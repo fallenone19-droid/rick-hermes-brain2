@@ -120,3 +120,12 @@ android/rick/build/
 android/rick/app/build/
 *.jks
 android/rick/**/store-pass.txt
+
+# Rick runtime state written into the repo by the loop (not source).
+.hermes/development/WAITING_TASKS.json
+.hermes/development/controller-deadline-arms/
+.hermes/development/discord-human-gate-receipts/
+.hermes/development/discord-human-gates/
+.hermes/development/post-approve-auto-sync/
+.hermes/development/stale-base-reconciliation-receipts/
+.hermes/development/supervisor/reviews/

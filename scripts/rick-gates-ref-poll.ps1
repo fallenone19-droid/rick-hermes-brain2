@@ -457,7 +457,7 @@ function Invoke-RickNtfyWatch {
       if (Test-Path -LiteralPath $c) { $tool = $c; break }
     }
     if (-not $tool) {
-      Write-Output "NTFY_WATCH=SKIP_TOOL_MISSING"
+      Write-Output "NTFY_WATCH=FAIL_TOOL_MISSING"
       return
     }
     $wsl = Convert-WinPathToWsl -WinPath $tool -DistroName $Distro

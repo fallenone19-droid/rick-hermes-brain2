@@ -23,6 +23,7 @@ import {
   HUMAN_GATE_CHANNEL_NAME,
 } from "./types";
 import { carryApprovalAfterBaseMove, selectCarrySource, type CarryGate } from "./carry-approval";
+import { stablePatchId } from "./patch-id";
 import { assertNotMergeGateForRequestChanges } from "./request-changes-orchestration";
 
 const DEFAULT_DIR = path.join(
@@ -113,6 +114,10 @@ export type CreatePrMergeGateInput = {
   expires_at?: string | null;
   channelBinding?: HumanGateChannelBinding;
   gate_type?: HumanGateType;
+  /** `git patch-id --stable` of base..head. Computed from repoDir when absent. */
+  bound_patch_id?: string | null;
+  /** Repo holding base and head objects, for the patch-id (default cwd). */
+  repoDir?: string;
 };
 
 export async function createDurableHumanGate(
@@ -202,10 +207,23 @@ export async function createDurableHumanGate(
     },
   };
 
+  // One re-approval gate per change: reuse a PENDING gate already bound to this head.
+  const existing = await findPendingGate(storeDir(), input.pr_number, head, diff);
+  if (existing) return existing;
+
+  const patchRepo = input.repoDir || process.cwd();
+  gate.bound_patch_id = input.bound_patch_id || stablePatchId(patchRepo, baseSha, head);
+  const previous = selectCarrySource(await readCarryCandidates(storeDir()), input.pr_number);
+  const previousPatchId =
+    previous && !previous.bound_patch_id && previous.bound_base_sha && previous.bound_head
+      ? stablePatchId(patchRepo, previous.bound_base_sha, previous.bound_head)
+      : null;
   const carried = carryApprovalAfterBaseMove({
-    previous: selectCarrySource(await readCarryCandidates(storeDir()), input.pr_number),
+    previous,
     nextDiffSha256: diff,
     nextBaseSha: baseSha,
+    nextPatchId: gate.bound_patch_id,
+    previousPatchId,
   });
   if (carried.carry) {
     gate.status = "APPROVED";
@@ -213,13 +231,37 @@ export async function createDurableHumanGate(
     gate.approval_carried_from = carried.approval_carried_from;
     gate.approved_at = new Date().toISOString();
     console.log(
-      `CARRY_APPROVAL approved_by=michael approval_carried_from=${carried.approval_carried_from} pr=${input.pr_number}`,
+      `CARRY_APPROVAL approved_by=michael approval_carried_from=${carried.approval_carried_from} pr=${input.pr_number} patch_id=${gate.bound_patch_id || "none"}`,
+    );
+  } else if (previous && carried.reason === "PATCH_ID_CHANGED") {
+    console.log(
+      `CARRY_APPROVAL=NO reason=PATCH_ID_CHANGED previous=${previous.gate_id} pr=${input.pr_number}`,
     );
   }
 
   await fs.mkdir(storeDir(), { recursive: true });
   await writeAtomicJson(gatePath(gate.gate_id), gate);
   return gate;
+}
+
+async function findPendingGate(
+  dir: string,
+  prNumber: number,
+  head: string,
+  diff: string,
+): Promise<DiscordHumanGate | null> {
+  for (const row of (await readCarryCandidates(dir)) as unknown as DiscordHumanGate[]) {
+    if (
+      row.kind === DISCORD_HUMAN_GATE_SCHEMA &&
+      row.status === "PENDING" &&
+      row.pr_number === prNumber &&
+      (row.bound_head || "").toLowerCase() === head &&
+      (row.bound_diff_sha256 || "").toLowerCase() === diff
+    ) {
+      return row;
+    }
+  }
+  return null;
 }
 
 async function readCarryCandidates(dir: string): Promise<CarryGate[]> {

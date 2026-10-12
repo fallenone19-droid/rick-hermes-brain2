@@ -1,1 +1,36 @@
 @AGENTS.md
+
+# Claude sessions (took over from Cursor 2026-10-12)
+
+Follow `.cursor/rules/session-handoff.mdc`. Summary of it and the hard rules:
+
+## Start of every chat
+
+Before any other work, read these and treat them as the current facts. Do not re-investigate a cause the notes already explain.
+
+- Notes (not in git): `/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/Cursor Session Notes.md`
+  (Windows: `C:\Users\falle\OneDrive\Desktop\RickVault\02 Current State\Cursor Session Notes.md`)
+- `/mnt/c/Users/falle/AppData/Local/hermes/rick-linux-mirror/STATUS.txt`
+- Last 20 lines of `/mnt/c/Users/falle/AppData/Local/hermes/rick-linux-mirror/PROGRESS.txt`
+
+## End of every task
+
+Update the notes in place: Current state (one paragraph); Done recently (newest first, one line each, PR numbers); Open problems; Next steps (numbered); Gotchas; Live edits not on main (every rick-dev edit not on origin/main, until its PR lands). Keep it under about 150 lines; condense the oldest Done lines into one summary line.
+
+Then tell Michael: "Notes saved — start a new chat for the next task."
+
+## Live edits
+
+Any live edit in rick-dev must become a pull request in the same session. List it under "Live edits not on main" until it lands. Do not sync over those edits while they exist only in rick-dev.
+
+## Hard rules
+
+- Never merge a PR or push to main. Only Rick's merger lands PRs, and only with an APPROVED Hermes gate where `approved_by=michael`.
+- Supervisor APPROVE before any gate. One gate per PR, published the way the loop doctor does (`runCompleteToSupervisorPath`).
+- Never read or print `hermes\.env` or any secret.
+- Push only to feature or backup branches. `--force-with-lease` only on a gate's own open feature branch.
+- Open PRs with `/home/omni/.local/bin/origin pr create` (no `gh` here).
+
+## Answers
+
+Keep answers short. Summarize logs. Do not paste large logs into chat.

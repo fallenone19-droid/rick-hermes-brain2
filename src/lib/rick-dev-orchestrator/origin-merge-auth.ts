@@ -323,6 +323,12 @@ export class OriginCliPrHandoffDriver implements PrHandoffDriver {
   async mergePr(opts: {
     prId: string;
   }): Promise<{ merged: boolean; mergeCommit: string | null; detail: string }> {
+    // Auto-merge never bypasses Michael: the PR needs an APPROVED gate at its live head.
+    const { guardPrMerge } = await import("@/lib/rick-discord-human-gate/merge-guard");
+    const guard = await guardPrMerge({ prNumber: Number(opts.prId), repoDir: process.cwd() });
+    if (!guard.ok) {
+      return { merged: false, mergeCommit: null, detail: guard.reason };
+    }
     const receipt = runOriginPrMergeAuthorized({ prId: opts.prId });
     if (mergeReceiptContainsSecrets(receipt)) {
       return {
