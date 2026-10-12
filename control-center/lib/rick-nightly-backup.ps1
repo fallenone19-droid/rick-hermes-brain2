@@ -61,6 +61,39 @@ function Test-SchtasksExists {
   }
 }
 
+# True when the task already exists and runs `wscript.exe <launcher.vbs>` daily at 02:30.
+function Test-RickNightlyTaskCurrent {
+  param([string]$Name, [string]$VbsPath)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $xmlText = (& schtasks.exe /Query /TN $Name /XML 2>$null) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return $false }
+    [xml]$taskXml = $xmlText
+  } catch {
+    return $false
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  if ($taskXml.Task.Settings.Enabled -eq "false") { return $false }
+  $daily = $false
+  foreach ($trigger in @($taskXml.Task.Triggers.CalendarTrigger)) {
+    if (-not $trigger) { continue }
+    if ($trigger.Enabled -eq "false") { continue }
+    if ($trigger.ScheduleByDay -and ([string]$trigger.ScheduleByDay.DaysInterval) -eq "1" -and ([string]$trigger.StartBoundary) -match 'T02:30:00') {
+      $daily = $true
+    }
+  }
+  if (-not $daily) { return $false }
+  foreach ($exec in @($taskXml.Task.Actions.Exec)) {
+    if (-not $exec) { continue }
+    $command = ([string]$exec.Command).Trim().Trim('"')
+    $arguments = (([string]$exec.Arguments) -replace '"', '').Trim()
+    if ($command -ieq "wscript.exe" -and $arguments -ieq $VbsPath) { return $true }
+  }
+  return $false
+}
+
 if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "scripts") | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "rick-nightly-backup-logs") | Out-Null
@@ -88,23 +121,34 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
 "@
   Write-Utf8NoBomLfFile -Path $vbsPath -Content $vbs
 
-  if (Test-SchtasksExists -Name $taskName) {
+  if (Test-RickNightlyTaskCurrent -Name $taskName -VbsPath $vbsPath) {
+    # A task made by an elevated sync can only be deleted or replaced by an admin. It already runs
+    # this launcher daily at 02:30: keep it, so a normal (non-admin) sync does not fail here.
+    Write-Output "SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT"
+    $createExit = 0
+  } else {
+    if (Test-SchtasksExists -Name $taskName) {
+      $prev = $ErrorActionPreference
+      $ErrorActionPreference = "Continue"
+      & schtasks.exe /Delete /TN $taskName /F 2>&1 | Out-Null
+      $ErrorActionPreference = $prev
+    }
+    # /TR must stay short — launch via VBS
+    $tr = "wscript.exe `"$vbsPath`""
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & schtasks.exe /Delete /TN $taskName /F 2>&1 | Out-Null
+    & schtasks.exe /Create /TN $taskName /TR $tr /SC DAILY /ST 02:30 /F /RL LIMITED 2>&1 | Out-Null
+    $createExit = $LASTEXITCODE
     $ErrorActionPreference = $prev
   }
-  # /TR must stay short — launch via VBS
-  $tr = "wscript.exe `"$vbsPath`""
-  $prev = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  & schtasks.exe /Create /TN $taskName /TR $tr /SC DAILY /ST 02:30 /F /RL LIMITED 2>&1 | Out-Null
-  $createExit = $LASTEXITCODE
-  $ErrorActionPreference = $prev
   if ($createExit -ne 0) {
     Write-Output ("SCHTASKS_CREATE=FAIL exit=" + $createExit)
     exit 1
   }
+  $scheduleDir = Join-Path $HermesHome "rick-nightly-backup"
+  New-Item -ItemType Directory -Force -Path $scheduleDir | Out-Null
+  $scheduleJson = '{"schedule":"DAILY 02:30","installed":true}' + "`n"
+  Write-Utf8NoBomLfFile -Path (Join-Path $scheduleDir "SCHEDULE.json") -Content $scheduleJson
   Write-Output ("SCHTASKS_CREATE=OK task=" + $taskName + " schedule=DAILY@02:30")
   Write-Output "RICK_NIGHTLY_BACKUP_LOGS=rick-nightly-backup-logs"
   if (-not $Once) { exit 0 }

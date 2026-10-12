@@ -99,7 +99,7 @@ export type DoctorJob = {
 export type DoctorAction =
   | { kind: "publish_gate"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
   | { kind: "close_done"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
-  | { kind: "fail_job"; jobId: string; taskId: string; roadmapItem: string; reason: string; retry: boolean }
+  | { kind: "fail_job"; jobId: string; taskId: string; roadmapItem: string; reason: string; retry: boolean; runEnded: boolean }
   | { kind: "launch_next" }
   | { kind: "plan_tasks" }
   | { kind: "alert_idle" }
@@ -248,6 +248,11 @@ export function prNumberFromUrl(url: string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The provider run is over (finished or failed), so there is no agent left to stop. */
+export function runAlreadyEnded(runStatus: string): boolean {
+  return ["FINISHED", "ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(runStatus.toUpperCase());
+}
+
 export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { wait: true } {
   const status = job.runStatus.toUpperCase();
   const age = ageMs(job.startedAt, now);
@@ -324,6 +329,7 @@ export function planDoctorPass(opts: {
         roadmapItem: job.roadmapItem,
         reason: what.reason,
         retry,
+        runEnded: runAlreadyEnded(job.runStatus),
       });
       if (!retry) {
         actions.push({
