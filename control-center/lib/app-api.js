@@ -3,7 +3,7 @@
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { send, readBody } from "./http.js";
 import { tryLogin, issueAppToken, sessionFromRequest } from "./auth.js";
@@ -12,6 +12,7 @@ import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
 import { resolveActiveUserThread } from "./chat-threads.js";
+import { gateIdInAlert, readAppAlertRows, shapeAppAlert } from "./app-alerts.js";
 
 export const APP_API_VERSION = 1;
 
@@ -70,10 +71,55 @@ export function homePayload(env = process.env) {
 
 export function approvalCards(env = process.env) {
   return listPendingMichaelGates(env).map((item) => ({
-    gateId: String(item.id || ""),
-    title: String(item.what || "Approval"),
-    body: `${item.whatRickWants || ""} ${item.willHappen || ""} ${item.willNotHappen || ""}`.replace(/\s+/g, " ").trim() || "Review this pull request.",
+    gateId: item.id,
+    title: item.what,
+    body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
   }));
+}
+
+export function appAlerts(env = process.env) {
+  const alerts = [];
+  const seen = new Set();
+  const push = (row) => {
+    const shaped = shapeAppAlert(row);
+    if (!shaped || seen.has(shaped.id)) return;
+    seen.add(shaped.id);
+    alerts.push(shaped);
+  };
+  if (readKillSwitch(env)) {
+    push({
+      id: "kill",
+      kind: "stop",
+      title: "Rick is stopped",
+      body: "Resume him from the Stop screen.",
+      screen: "Stop",
+      revision: "kill",
+    });
+  }
+  for (const row of readAppAlertRows(env)) push(row);
+  const covered = new Set(alerts.map((row) => gateIdInAlert(row.id)).filter(Boolean));
+  for (const card of approvalCards(env)) {
+    if (covered.has(card.gateId)) continue;
+    push({
+      id: card.gateId,
+      kind: "approval",
+      title: "Needs your approval",
+      body: card.title,
+      screen: "Approvals",
+      revision: card.gateId,
+    });
+  }
+  if (!alerts.length) {
+    push({
+      id: "quiet",
+      kind: "quiet",
+      title: "Nothing waiting",
+      body: "No approval and no stop.",
+      screen: "Alerts",
+      revision: "quiet",
+    });
+  }
+  return alerts;
 }
 
 function releaseDir(env) {
@@ -184,15 +230,7 @@ export async function handleAppApi(req, res, ctx) {
     return true;
   }
   if (p === "/api/app/v1/alerts" && method === "GET") {
-    const pending = approvalCards(env);
-    const stopped = readKillSwitch(env);
-    const alerts = [];
-    if (stopped) alerts.push({ id: "kill", title: "Rick is stopped", body: "Resume him from the Stop screen." });
-    for (const card of pending) {
-      alerts.push({ id: card.gateId, title: "Needs your approval", body: card.title });
-    }
-    if (!alerts.length) alerts.push({ id: "quiet", title: "Nothing waiting", body: "No approval and no stop." });
-    json(res, 200, { version: APP_API_VERSION, alerts });
+    json(res, 200, { version: APP_API_VERSION, alerts: appAlerts(env) });
     return true;
   }
   if (p === "/api/app/v1/chat" && method === "GET") {
@@ -229,17 +267,6 @@ export async function handleAppApi(req, res, ctx) {
   if (p === "/api/app/v1/update" && method === "GET") {
     const url = new URL(req.url || "/", "http://local");
     json(res, 200, updateOffer(url.searchParams.get("versionCode"), env));
-    return true;
-  }
-  if (p === "/api/app/v1/crash" && method === "POST") {
-    const body = await readBody(req);
-    const text = String(body.report || "").slice(0, 20000);
-    const dir = env.RICK_APP_CRASH_DIR || (env.HERMES_HOME ? path.join(env.HERMES_HOME, "rick-app-crashes") : "");
-    if (dir && text) {
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, `crash-${Date.now()}.txt`), text);
-    }
-    json(res, 200, { ok: true });
     return true;
   }
   const release = p.match(/^\/api\/app\/v1\/releases\/(Rick-\d+\.apk)$/);

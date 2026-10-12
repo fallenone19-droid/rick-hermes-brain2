@@ -296,6 +296,7 @@ $archivePaths = @(
   "scripts/set-ntfy.ps1",
   "scripts/ntfy-push.mjs",
   "scripts/rick-ntfy-watch.mjs",
+  "scripts/rick-app-alerts.mjs",
   "scripts/rick-phone-alerts.mjs",
   "scripts/rick-phone-alert-watch.mjs",
   "scripts/rick-phone-alerts-smoke.mjs",
