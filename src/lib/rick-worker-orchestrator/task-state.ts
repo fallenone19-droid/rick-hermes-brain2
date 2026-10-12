@@ -108,6 +108,9 @@ export async function createRoadmapTask(opts: {
   /** When set (e.g. Discord task_id), use as durable roadmap task_id. */
   task_id?: string;
   gate_id?: string | null;
+  added_by?: string | null;
+  added_at?: string | null;
+  inbox_id?: string | null;
 }): Promise<RoadmapTask> {
   const ledger = await loadTaskLedger();
   if (opts.task_id) {
@@ -141,6 +144,7 @@ export async function createRoadmapTask(opts: {
     finished_at: null,
     last_error: null,
     idempotency_key: opts.idempotency_key ?? null,
+    ...(opts.added_by ? { added_by: opts.added_by, added_at: opts.added_at ?? now, inbox_id: opts.inbox_id ?? null } : {}),
   };
   ledger.tasks.push(task);
   await saveTaskLedger(ledger);

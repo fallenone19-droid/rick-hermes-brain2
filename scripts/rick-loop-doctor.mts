@@ -21,6 +21,7 @@ import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencySta
 import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
+import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
@@ -212,6 +213,48 @@ function backfillLands(_rows: Array<Record<string, unknown>>): { key: string; li
  * A land only queues the PC sync. Start it here, hidden and non-admin (the
  * watchdog task runs LIMITED), so the PC installs the merge with no human step.
  */
+const ROADMAP_ORDER = "../control-center/lib/roadmap-order.js";
+
+/** Michael's roadmap additions become READY ledger tasks at the asked position. Never throws. */
+async function pickUpRoadmapInbox(state: DoctorState, now: Date) {
+  try {
+    const order = await import(ROADMAP_ORDER);
+    const entries = order.readInbox(process.env);
+    if (!entries.some(isNewEntry)) return;
+    const result = await pickUpInbox({
+      entries,
+      now,
+      loadTasks: async () => (await loadTaskLedger()).tasks as unknown as InboxTask[],
+      createTask: async (opts) => (await createRoadmapTask(opts)) as unknown as InboxTask,
+    });
+    if (Object.keys(result.patches).length) order.updateInboxEntries(result.patches, process.env);
+    for (const line of result.lines) say(line);
+    if (result.pickedUp) {
+      state.lastProgressAt = now.toISOString();
+      state.idleAlertOpen = false;
+    }
+  } catch (error) {
+    say(`Roadmap inbox was not read: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160)}`);
+  }
+}
+
+/** Rewrites RickVault ROADMAP.md when the order changed (pickup, land, status change). Writes nothing when unchanged. */
+async function refreshRoadmapMd(now: Date) {
+  try {
+    const order = await import(ROADMAP_ORDER);
+    const list = order.buildRoadmapList({
+      tasks: (await loadTaskLedger()).tasks,
+      jobs: await listWorkerJobs(),
+      gates: gates(),
+      inbox: order.readInbox(process.env),
+    });
+    const result = order.syncRoadmapMd(list, process.env, now);
+    if (result.written) say("Updated ROADMAP.md because the roadmap order changed.");
+  } catch (error) {
+    say(`ROADMAP.md was not updated: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160)}`);
+  }
+}
+
 async function runPostLandSync(env: Record<string, string>, state: DoctorState) {
   const latest = path.join(hermes, "rick-post-approve-auto-sync", "LATEST_QUEUED.json");
   let req: PostLandRequest | null = null;
@@ -956,6 +999,8 @@ async function doctorPass() {
   for (const alert of landTrack.alerts) {
     await phone(env, "Rick alert", `Approved gate ${alert.key} could not land: ${alert.reason}`, "urgent");
   }
+  // A gate approval or a land is progress. Without this the stall alert fires after every land.
+  state.lastProgressAt = progressFromGates(gates(), state.lastProgressAt);
   await runPostLandSync(env, state);
   let originMain = "";
   try {
@@ -1042,6 +1087,7 @@ async function doctorPass() {
   if (closed.length) say(`Closed ${closed.join(", ")} because that job's own pull request already landed.`);
 
   await orderQueue();
+  await pickUpRoadmapInbox(state, now);
   const beforeRefresh = await loadTaskLedger();
   const refreshed = await refreshDependencyStates();
   const unblocked = refreshed.filter((task) => {
@@ -1359,6 +1405,7 @@ async function doctorPass() {
     const message = error instanceof Error ? error.message : String(error);
     say(`Page-audit rebase did not run: ${scrubText(message).slice(0, 160)}`);
   }
+  await refreshRoadmapMd(now);
   try {
     await writeLinuxMirror({ originMain, agents });
     say("Wrote the Linux state mirror.");

@@ -15,6 +15,9 @@ import { readPcStats } from "./pc-stats.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
 import { loadTheme, themeAgentArt } from "./theme.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
+import { PIPELINE, taskProgress, taskStage } from "./task-progress.js";
+
+export { PIPELINE, taskProgress, taskStage };
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -141,36 +144,6 @@ const FAILED_TASK = /^FAILED/;
 const WAITING_TASK = new Set(["READY", "WAITING_HUMAN_FOREGROUND", "WAITING_HUMAN", "ESCALATED"]);
 const ACTIVE_TASK_ORDER = ["RUNNING", "WAITING_HUMAN_FOREGROUND", "WAITING_HUMAN", "ESCALATED", "READY"];
 
-const STATE_LABEL = {
-  WAITING_HUMAN_FOREGROUND: "Waiting on you",
-  WAITING_HUMAN: "Waiting on you",
-  ESCALATED: "Escalated",
-};
-
-/** Loop pipeline stages a task moves through. Progress is the stage, not a guess. */
-export const PIPELINE = ["Queued", "Worker running", "PR opened", "Gate posted", "Approved", "Landed"];
-
-export function taskStage(task, job, gate) {
-  if (task.state === "DONE") return 5;
-  if (gate?.status === "APPROVED") return 4;
-  if (gate?.status === "PENDING") return 3;
-  if (job?.result_metadata?.pr_number || gate?.pr_number) return 2;
-  if (task.state === "RUNNING") return 1;
-  return 0;
-}
-
-/** Step badge fields shared by Home and Roadmap. Waiting and escalated tasks are not moving through the pipeline, so they carry no step number. */
-export function taskProgress(t, job, gate) {
-  const stage = taskStage(t, job, gate);
-  const tone = t.state === "ESCALATED" ? "escalated" : STATE_LABEL[t.state] ? "waiting" : "progress";
-  return {
-    stage,
-    tone,
-    stepNumber: tone === "progress" ? stage + 1 : null,
-    stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : STATE_LABEL[t.state] || PIPELINE[stage],
-    stagePct: tone === "progress" ? Math.round((stage / (PIPELINE.length - 1)) * 100) : 100,
-  };
-}
 
 function agentName(agentsById, id) {
   const a = agentsById.get(String(id || "").toLowerCase());
