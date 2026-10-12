@@ -30,7 +30,7 @@ export function readKeepaliveStatus(filePath, env = process.env) {
     return {
       installed: true,
       listening: Boolean(parsed && parsed.listening),
-      host: "127.0.0.1",
+      host: parsed && parsed.host === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1",
       port: 8788,
       task: String((parsed && parsed.task) || ""),
       updatedAt: String((parsed && parsed.updatedAt) || ""),

@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow } from "../src/lib/rick-loop-doctor/decide";
+import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
@@ -13,8 +14,9 @@ import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/l
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
-import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask } from "../src/lib/rick-worker-orchestrator/task-state";
-import { listWorkerJobs } from "../src/lib/rick-worker-orchestrator/worker-job-store";
+import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
+import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
@@ -32,6 +34,11 @@ type DoctorState = {
   refreshAlerted: Record<string, boolean>;
   gatePublishFailures: Record<string, number>;
   handoffRepairAlerted: Record<string, boolean>;
+  blockedSince: string | null;
+  blockedAlerted: boolean;
+  workerDropTold: Record<string, boolean>;
+  rebaseStopped: Record<string, boolean>;
+  rebaseAlerted: Record<string, boolean>;
 };
 
 function loadState(): DoctorState {
@@ -46,15 +53,36 @@ function loadState(): DoctorState {
       refreshAlerted: parsed.refreshAlerted || {},
       gatePublishFailures: parsed.gatePublishFailures || {},
       handoffRepairAlerted: parsed.handoffRepairAlerted || {},
+      blockedSince: parsed.blockedSince || null,
+      blockedAlerted: Boolean(parsed.blockedAlerted),
+      workerDropTold: parsed.workerDropTold || {},
+      rebaseStopped: parsed.rebaseStopped || {},
+      rebaseAlerted: parsed.rebaseAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {} };
   }
 }
 
 function saveState(state: DoctorState) {
   mkdirSync(logDir, { recursive: true });
   writeFileSync(statePath, JSON.stringify(state, null, 2));
+}
+
+function blockedStreakStart(now: Date): string | null {
+  if (!existsSync(logPath)) return null;
+  const stamps = readFileSync(logPath, "utf8")
+    .split("\n")
+    .filter((line) => line.includes("No ready task"))
+    .map((line) => Date.parse(line.slice(0, 24)))
+    .filter((stamp) => Number.isFinite(stamp) && now.getTime() - stamp < 6 * 60 * 60 * 1000);
+  if (!stamps.length) return null;
+  let start = stamps[stamps.length - 1];
+  for (let i = stamps.length - 1; i > 0; i--) {
+    if (stamps[i] - stamps[i - 1] > 20 * 60 * 1000) break;
+    start = stamps[i - 1];
+  }
+  return new Date(start).toISOString();
 }
 
 function say(line: string) {
@@ -329,6 +357,15 @@ function clearStaleHandoffOnBranch(branch: string, markdown: string): boolean {
   }
 }
 
+function rebaseInProgress(cwd: string): boolean {
+  try {
+    const rel = git(["rev-parse", "--git-path", "rebase-merge"], cwd).trim();
+    return existsSync(path.isAbsolute(rel) ? rel : path.join(cwd, rel));
+  } catch {
+    return false;
+  }
+}
+
 function preparePr(pr: number, branch: string): { head: string; base: string } {
   git(["fetch", "origin", branch, "main"]);
   const main = git(["rev-parse", "origin/main"]).trim();
@@ -341,7 +378,11 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
     if (error instanceof Error && error.message === "ALREADY_ON_MAIN") throw error;
   }
   const viewBefore = execFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
-  if (/\bmerged\b/i.test(viewBefore.split("\n")[1] || "")) throw new Error("ALREADY_MERGED");
+  const guard = pushGuard(branch, viewBefore.split("\n")[1] || "");
+  if (guard !== "allow") {
+    say(`Security alert: refused to force-push ${branch} (${guard}).`);
+    throw new Error(guard);
+  }
   if (mergeBase !== main) {
     const wt = `/tmp/rick-doctor-rebase-${pr}`;
     git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
@@ -349,26 +390,31 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
       try {
         git(["rebase", "origin/main"], wt);
       } catch {
+        /* a conflict is resolved in the loop below */
+      }
+      for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
         const conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
         const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
-        if (!handoffOnly) {
+        if (conflicts.length && !handoffOnly) {
           git(["rebase", "--abort"], wt);
           throw new Error("REBASE_CONFLICT");
         }
-        writeFileSync(
-          path.join(wt, conflicts[0]),
-          [
-            "# Rick handoff",
-            "",
-            "CURRENT_STAGE: WAITING_HUMAN",
-            `ROADMAP_ITEM: worker-pr-${pr}`,
-            `PR: ${pr}`,
-            "MERGE_AUTHORIZED: NO",
-            "",
-          ].join("\n"),
-        );
-        git(["add", conflicts[0]], wt);
-        git(["-c", "core.editor=true", "rebase", "--continue"], wt);
+        for (const file of conflicts) {
+          writeFileSync(
+            path.join(wt, file),
+            ["# Rick handoff", "", "CURRENT_STAGE: WAITING_HUMAN", `ROADMAP_ITEM: worker-pr-${pr}`, `PR: ${pr}`, "MERGE_AUTHORIZED: NO", ""].join("\n"),
+          );
+          git(["add", file], wt);
+        }
+        try {
+          git(["-c", "core.editor=true", "rebase", "--continue"], wt);
+        } catch (error) {
+          if (!rebaseInProgress(wt)) throw error;
+        }
+      }
+      if (rebaseInProgress(wt)) {
+        git(["rebase", "--abort"], wt);
+        throw new Error("REBASE_CONFLICT");
       }
       head = git(["rev-parse", "HEAD"], wt).trim();
       if (head === main) throw new Error("ALREADY_ON_MAIN");
@@ -385,6 +431,12 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
 }
 
 async function publishGate(opts: { pr: number; branch: string; roadmapItem: string }) {
+  git(["fetch", "origin", opts.branch, "main"]);
+  const names = git(["diff", "--name-only", `origin/main...origin/${opts.branch}`]).split("\n").filter(Boolean);
+  if (!loopEditAllowed(opts.roadmapItem, names)) {
+    say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated.`);
+    throw new Error("LOOP_FREEZE");
+  }
   const prepared = preparePr(opts.pr, opts.branch);
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   git(["worktree", "add", "--detach", wt, prepared.head]);
@@ -414,18 +466,117 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       acceptanceCriteria: ["Scope is ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD"],
     });
     const gate = result.dispatch?.gate;
-    say(`Published a Discord gate for pull request ${opts.pr}${gate?.gate_id ? ` (${gate.gate_id})` : ""}.`);
+    if (!gate?.gate_id) {
+      const kind = result.submit?.next?.kind || "NO_GATE";
+      throw new Error(kind === "REQUEST_CHANGES_REPAIR" ? "SUPERVISOR_REJECT" : `NO_GATE:${kind}`);
+    }
+    say(`Published a Discord gate for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
   } finally {
     git(["worktree", "remove", "--force", wt]);
   }
 }
 
-const PLAN = [
-  { item: "income-experiment-basics", title: "Record experiment check dates: 14 days for listings and 7 days for videos. No publish and no spend.", priority: 36 },
-  { item: "income-etsy-niche-samples", title: "Research 3 Etsy printable niches from live market data and draft listings for a later approval batch. Do not publish.", priority: 42 },
-];
+async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[] }) {
+  const mirror = path.join(hermes, "rick-linux-mirror");
+  mkdirSync(mirror, { recursive: true });
+  const jobs = await listWorkerJobs();
+  const ledger = await loadTaskLedger();
+  const logText = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
+  const handoffPath = path.join(repo, "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md");
+  const handoffText = existsSync(handoffPath) ? readFileSync(handoffPath, "utf8") : "";
+  let controller = { phase: "", active_stage: null as string | null, active_pr: null as string | number | null, updated_at: "" };
+  const controllerPath = path.join(hermes, "AUTONOMOUS_CONTROLLER.json");
+  if (existsSync(controllerPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(controllerPath, "utf8").replace(/^\uFEFF/, ""));
+      controller = {
+        phase: String(parsed.phase || ""),
+        active_stage: parsed.activeStageId || null,
+        active_pr: parsed.activePr || null,
+        updated_at: String(parsed.updatedAt || ""),
+      };
+    } catch {
+      controller.phase = "UNREADABLE";
+    }
+  }
+  const snapshot = buildSnapshot({
+    writtenAt: new Date().toISOString(),
+    originMain: opts.originMain,
+    handoffText,
+    controller,
+    jobs: jobs.map((job) => ({
+      worker_job_id: job.worker_job_id,
+      task_id: job.task_id,
+      roadmap_item: job.roadmap_item,
+      state: job.state,
+      started_at: job.started_at,
+      finished_at: job.finished_at,
+      worker_agent_id: job.worker_agent_id,
+      provider_run_id: job.provider_run_id,
+      attempt: job.attempt,
+      error: job.failure_metadata ? scrubText(JSON.stringify(job.failure_metadata)).slice(0, 240) : null,
+    })),
+    tasks: ledger.tasks.map((task) => ({
+      task_id: task.task_id,
+      roadmap_item: task.roadmap_item,
+      title: task.title,
+      state: task.state,
+      priority: task.priority,
+      depends_on: task.depends_on,
+      blocked_reason: task.blocked_reason,
+      gate_id: task.gate_id,
+      last_error: task.last_error,
+    })),
+    agents: opts.agents,
+    doctorLogTail: logText,
+  });
+  writeFileSync(path.join(mirror, "SNAPSHOT.json"), snapshot);
+  writeFileSync(path.join(mirror, "loop-doctor-log.txt"), doctorLogSince(logText, new Date()) + "\n");
+  const errorLogs = [
+    "rick-permanent-watchdog-logs/LATEST.log",
+    "rick-gates-ref-poll-logs/LATEST.log",
+    "rick-nightly-backup-logs/LATEST.log",
+  ];
+  const tails: string[] = [];
+  for (const rel of errorLogs) {
+    const file = path.join(hermes, rel);
+    if (!existsSync(file)) continue;
+    tails.push(`# ${rel}`, tailLines(readFileSync(file, "utf8"), 50), "");
+  }
+  writeFileSync(path.join(mirror, "error-tails.txt"), tails.join("\n"));
+  const stage = JSON.parse(snapshot).handoff?.stage || "UNKNOWN";
+  writeFileSync(
+    path.join(mirror, "LOOP_STATUS.txt"),
+    [
+      `Written ${new Date().toISOString()}`,
+      `origin/main ${opts.originMain.slice(0, 12) || "UNKNOWN"}`,
+      `Handoff stage ${stage}`,
+      `Running agents ${opts.agents.length}`,
+      "Secrets are scrubbed. This folder is overwritten every loop-doctor pass.",
+      "Queue order: autonomy, command center, phone, income.",
+      "",
+    ].join("\n"),
+  );
+  const ordered = [...ledger.tasks].sort((a, b) => a.priority - b.priority || a.roadmap_item.localeCompare(b.roadmap_item));
+  writeFileSync(
+    path.join(mirror, "QUEUE.txt"),
+    scrubText(["ORDER: autonomy, command center, phone, income", ...ordered.map((task) => `${task.priority}\t${task.state}\t${task.roadmap_item}\t${task.task_id}\t${task.last_error || ""}`)].join("\n") + "\n"),
+  );
+}
 
 async function main() {
+  const gateFlag = process.argv.indexOf("--gate-pr");
+  if (gateFlag >= 0) {
+    const pr = Number(process.argv[gateFlag + 1]);
+    const branch = process.argv[gateFlag + 2] || "cursor/cc-pages-from-reconciler";
+    const roadmapItem = process.argv[gateFlag + 3] || "cc-page-audit-polish";
+    await publishGate({ pr, branch, roadmapItem });
+    return;
+  }
+  if (process.argv.includes("--land-approved")) {
+    for (const line of await landApprovedGates({ repoDir: repo, gates: gates() as GateRow[] })) say(line);
+    return;
+  }
   const lockPath = path.join(logDir, "PASS.lock");
   mkdirSync(logDir, { recursive: true });
   if (existsSync(lockPath)) {
@@ -443,16 +594,313 @@ async function main() {
   }
 }
 
+function openPullRequests(): Set<number> {
+  const set = new Set<number>();
+  try {
+    const text = execFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "open"], { cwd: repo, encoding: "utf8" });
+    for (const line of text.split("\n")) {
+      const match = line.match(/^#(\d+)\s+open\b/);
+      if (match) set.add(Number(match[1]));
+    }
+  } catch {
+    /* no open list means no refresh */
+  }
+  return set;
+}
+
+const ALREADY_ON_MAIN: Record<string, number> = {
+  "rick-healthchecks-deadman": 491,
+  "rick-permanent-watchdog": 491,
+  "worker-status": 485,
+  "cc-nav-coming-soon": 479,
+};
+
+async function stopDuplicateWork() {
+  const ledger = await loadTaskLedger();
+  for (const task of ledger.tasks) {
+    const pr = ALREADY_ON_MAIN[task.roadmap_item];
+    if (!pr || task.state === "DONE") continue;
+    await markDeliverableAlreadyOnMain(task.task_id, pr);
+    say(`Marked ${task.roadmap_item} done. It is already on main as pull request ${pr}.`);
+  }
+  const jobs = await listWorkerJobs();
+  for (const job of jobs) {
+    if (!["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state)) continue;
+    const pr = ALREADY_ON_MAIN[job.roadmap_item];
+    if (!pr) continue;
+    if (job.worker_agent_id) await stopAgent(job.worker_agent_id, job.provider_run_id);
+    await updateWorkerJob(job.worker_job_id, {
+      state: "CANCELLED",
+      failure_metadata: { error_type: "ALREADY_ON_MAIN", error_message: `Deliverable already landed as pull request ${pr}.` },
+      result_metadata: { source: "already_on_main", pr_number: pr },
+    });
+    say(`Stopped ${job.roadmap_item}. Pull request ${pr} already landed.`);
+  }
+}
+
+async function auditFalseCloses(transport: ReturnType<typeof createCursorApiTransport>, env: Record<string, string>) {
+  if (!env.CURSOR_API_KEY) return;
+  const jobs = await listWorkerJobs();
+  for (const job of jobs) {
+    const meta = job.result_metadata;
+    if (!meta || meta.source !== "landed_gate") continue;
+    if (!String(job.updated_at || "").startsWith("2026-10-11")) continue;
+    if (!job.worker_agent_id || !job.provider_run_id) continue;
+    const res = await transport.request({
+      method: "GET",
+      path: `/agents/${encodeURIComponent(job.worker_agent_id)}/runs/${encodeURIComponent(job.provider_run_id)}`,
+    });
+    if (res.status !== 200 || !res.json || typeof res.json !== "object") continue;
+    const parsed = runJsonPr(res.json as Record<string, unknown>);
+    const recorded = Number(meta.pr_number);
+    if (parsed.prNumber && parsed.prNumber === recorded) continue;
+    await updateWorkerJob(job.worker_job_id, {
+      state: "RUNNING",
+      finished_at: null,
+      failure_metadata: null,
+      result_metadata: parsed.prNumber
+        ? { source: "cursor_api", pr_number: parsed.prNumber, branch: parsed.branch }
+        : null,
+    });
+    await reopenFalselyClosedTask(job.task_id);
+    say(`Reopened ${job.roadmap_item}. It was closed against pull request ${recorded}, which is not this job's own pull request.`);
+    if (parsed.status === "FINISHED" && parsed.prNumber && parsed.branch) {
+      await publishGate({ pr: parsed.prNumber, branch: parsed.branch, roadmapItem: job.roadmap_item });
+    } else if (parsed.status === "FINISHED" || parsed.status === "ERROR" || parsed.status === "FAILED" || parsed.status === "CANCELLED" || parsed.status === "CANCELED") {
+      await updateWorkerJob(job.worker_job_id, {
+        state: "FAILED_TERMINAL",
+        failure_metadata: { error_type: "FINISHED_NO_OWN_PR", error_message: "Cursor finished without this job's own pull request." },
+        result_metadata: { source: "cursor_api", pr_number: parsed.prNumber, branch: parsed.branch },
+      });
+      await transitionTask(job.task_id, "BLOCKED_DEPENDENCY", { blocked_reason: "dependency", active_worker_job_id: null });
+      say(`${job.roadmap_item} finished without its own pull request. It waits until the phone work is done.`);
+    }
+  }
+}
+
+export async function orderQueue() {
+  const health = await createRoadmapTask({
+    roadmap_item: "cc-health-fix-button",
+    title: "Health Fix buttons for Discord identity, gate poll, sync, workers, and keepalive, plus poll status, log tail, and loop-doctor status.",
+    priority: 2,
+    idempotency_key: "queue-cc-health-fix-button",
+  });
+  const audit = await createRoadmapTask({
+    roadmap_item: "cc-page-audit-polish",
+    title: "Audit every Command Center nav page and fix anything broken or empty. Show Loop v2 from the reconciler, in plain English.",
+    priority: 3,
+    depends_on: ["rt_a4fb8af869ce"],
+    idempotency_key: "queue-cc-page-audit-polish",
+  });
+  const mobile = await createRoadmapTask({
+    roadmap_item: "phone-mobile-layout",
+    title: "Make Command Center usable on a phone, with home-screen install, and write Tailscale steps for Android, Windows, and Ubuntu.",
+    priority: 8,
+    depends_on: [audit.task_id],
+    idempotency_key: "queue-phone-mobile-layout",
+  });
+  const ntfy = await createRoadmapTask({
+    roadmap_item: "phone-ntfy-open-approvals",
+    title: "Point the phone Open button at the approvals page once that page is proven.",
+    priority: 16,
+    depends_on: ["rt_abaf4355f5c7"],
+    idempotency_key: "queue-phone-ntfy-open-approvals",
+  });
+  const phoneKill = await createRoadmapTask({
+    roadmap_item: "phone-kill-switch",
+    title: "Prove the phone kill switch, including the Command Center password reset path.",
+    priority: 17,
+    depends_on: [ntfy.task_id],
+    idempotency_key: "queue-phone-kill-switch",
+  });
+  const ledger = await loadTaskLedger();
+  const idOf = (item: string) => ledger.tasks.find((t) => t.roadmap_item === item && String(t.task_id).startsWith("rt_"))?.task_id;
+  const place = async (item: string, priority: number, dependsOn: string[]) => {
+    const id = idOf(item);
+    if (id) await placeTask(id, { priority, dependsOn, block: true });
+  };
+  await place("cc-roadmap-view", 3, [health.task_id]);
+  await place("cc-bak-cleanup", 4, []);
+  await place("cc-poll-status-log-tail", 5, []);
+  await placeTask(audit.task_id, { priority: 3, dependsOn: [health.task_id], block: true });
+  await placeTask(mobile.task_id, { priority: 7, dependsOn: [audit.task_id], block: true });
+  const phoneOnAudit = ["rick-phone-auth", "rick-phone-pwa", "rick-phone-push", "rick-phone-approve", "rick-phone-chat"];
+  for (const [index, item] of phoneOnAudit.entries()) {
+    const id = idOf(item);
+    if (id) await placeTask(id, { priority: 10 + index, dependsOn: [audit.task_id], block: true });
+  }
+  const tailscaleId = idOf("rick-phone-tailscale");
+  if (tailscaleId) await placeTask(tailscaleId, { priority: 9, dependsOn: [mobile.task_id], block: true });
+  const proofId = idOf("rick-phone-proof");
+  const proofDeps = ["rick-phone-tailscale", "rick-phone-auth", "rick-phone-pwa", "rick-phone-push", "rick-phone-approve", "rick-phone-chat"]
+    .map((item) => idOf(item))
+    .filter((id): id is string => Boolean(id));
+  if (proofId) await placeTask(proofId, { priority: 15, dependsOn: proofDeps.length ? proofDeps : [audit.task_id], block: true });
+  await placeTask(ntfy.task_id, { priority: 16, dependsOn: [proofId || audit.task_id], block: true });
+  const authId = idOf("rick-phone-auth");
+  await placeTask(phoneKill.task_id, { priority: 17, dependsOn: [authId || audit.task_id], block: true });
+  const superseded = [
+    "phone-mobile-layout",
+    "rick-phone-auth",
+    "rick-phone-pwa",
+    "rick-phone-push",
+    "rick-phone-approve",
+    "rick-phone-chat",
+    "phone-ntfy-open-approvals",
+    "rick-phone-tailscale",
+    "rick-phone-proof",
+    "phone-kill-switch",
+  ];
+  for (const item of superseded) {
+    const id = idOf(item);
+    if (id) await markSuperseded(id);
+  }
+  const ccDeps = ["cc-bak-cleanup", "cc-poll-status-log-tail"].map((item) => idOf(item)).filter((id): id is string => Boolean(id));
+  const alerts = await createRoadmapTask({
+    roadmap_item: "app-in-app-alerts",
+    title: "app: in-app alerts replace ntfy",
+    priority: 18,
+    depends_on: ccDeps,
+    idempotency_key: "queue-app-in-app-alerts",
+  });
+  const updateProof = await createRoadmapTask({
+    roadmap_item: "app-update-check-proof",
+    title: "app: update check + install prompt proof",
+    priority: 19,
+    depends_on: [alerts.task_id],
+    idempotency_key: "queue-app-update-check-proof",
+  });
+  const polish = await createRoadmapTask({
+    roadmap_item: "app-polish-feedback",
+    title: "app: polish from Michael's feedback",
+    priority: 20,
+    depends_on: [updateProof.task_id],
+    idempotency_key: "queue-app-polish-feedback",
+  });
+  await placeTask(alerts.task_id, { priority: 18, dependsOn: ccDeps, block: true });
+  await placeTask(updateProof.task_id, { priority: 19, dependsOn: [alerts.task_id], block: true });
+  await placeTask(polish.task_id, { priority: 20, dependsOn: [updateProof.task_id], block: true });
+  const moneyId = idOf("income-money-ledger");
+  if (moneyId) await placeTask(moneyId, { priority: 40, dependsOn: [], block: false });
+  await place("real-market-data", 41, [polish.task_id]);
+  await place("rick-morning-summary", 50, [polish.task_id]);
+  await place("rick-sec-prompt-injection", 60, [polish.task_id]);
+}
+
+async function rebasePageAuditAfterLand(
+  env: Record<string, string>,
+  transport: ReturnType<typeof createCursorApiTransport>,
+  state: DoctorState,
+) {
+  let merged = "";
+  try {
+    merged = git(["log", "origin/main", "--grep", "(#504)", "-1", "--format=%H"]).trim();
+  } catch {
+    return;
+  }
+  if (!merged) return;
+  const landedFiles = git(["diff", "--name-only", `${merged}^`, merged]).split("\n").filter(Boolean);
+  const jobs = await listWorkerJobs();
+  const job = jobs.find((item) => item.roadmap_item === "cc-page-audit-polish" && item.task_id === "rt_774bca118e8c");
+  const branch = String(job?.result_metadata?.branch || "cursor/rick-cc-page-audit-polish-cb9e");
+  const running = Boolean(job && ["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state));
+  if (running && job?.worker_agent_id && !state.workerDropTold[job.worker_agent_id] && env.CURSOR_API_KEY) {
+    const note = dropLandedWorkNote(504, landedFiles.filter((file) => file.startsWith("control-center/")));
+    const follow = await transport.request({
+      method: "POST",
+      path: `/agents/${encodeURIComponent(job.worker_agent_id)}/runs`,
+      body: { prompt: { text: note } },
+    });
+    if (follow.status === 200 || follow.status === 201) {
+      state.workerDropTold[job.worker_agent_id] = true;
+      say("Told the page-audit worker to drop the work pull request 504 already did.");
+    } else {
+      say(`Page-audit worker was not told yet (HTTP ${follow.status}).`);
+    }
+  }
+  let remote = "";
+  try {
+    git(["fetch", "origin", branch]);
+    remote = git(["rev-parse", `origin/${branch}`]).trim();
+  } catch {
+    return;
+  }
+  try {
+    git(["merge-base", "--is-ancestor", remote, "origin/main"]);
+    return;
+  } catch (error) {
+    if (error instanceof Error && error.message === "ALREADY_ON_MAIN") return;
+  }
+  const guard = pushGuard(branch, "open");
+  if (guard !== "allow") {
+    say(`Security alert: refused to rebase ${branch} (${guard}).`);
+    return;
+  }
+  if (state.rebaseStopped[branch]) return;
+  const workerFiles = git(["diff", "--name-only", `origin/main...origin/${branch}`]).split("\n").filter(Boolean);
+  const drop = new Set(filesAlreadyLanded(landedFiles, workerFiles));
+  const wt = "/tmp/rick-doctor-rebase-page-audit";
+  git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
+  try {
+    try {
+      git(["rebase", "origin/main"], wt);
+    } catch {
+      /* conflicts are resolved below */
+    }
+    for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
+      const conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
+      const onlyLanded = conflicts.length > 0 && conflicts.every((file) => drop.has(file) || file.endsWith("RICK_HANDOFF__CURRENT.md"));
+      if (!onlyLanded) {
+        git(["rebase", "--abort"], wt);
+        say("Page-audit rebase stopped. The conflict is not work pull request 504 already did.");
+        state.rebaseStopped[branch] = true;
+        if (!state.rebaseAlerted[branch]) {
+          state.rebaseAlerted[branch] = true;
+          await phone(env, "Rick alert", `Rick alert: pull request 505 could not rebase onto main. It will not be retried every pass.`, "urgent");
+        }
+        return;
+      }
+      for (const file of conflicts) git(["checkout", "--ours", "--", file], wt);
+      git(["add", ...conflicts], wt);
+      try {
+        git(["-c", "core.editor=true", "rebase", "--continue"], wt);
+      } catch (error) {
+        if (!rebaseInProgress(wt)) throw error;
+      }
+    }
+    if (rebaseInProgress(wt)) {
+      git(["rebase", "--abort"], wt);
+      say("Page-audit rebase did not finish.");
+      return;
+    }
+    const head = git(["rev-parse", "HEAD"], wt).trim();
+    const main = git(["rev-parse", "origin/main"]).trim();
+    if (head !== main && head !== remote) {
+      git(["push", "--force-with-lease", "origin", `HEAD:${branch}`], wt);
+      say(`Rebased ${branch} onto main and dropped the files pull request 504 already changed.`);
+    }
+  } finally {
+    git(["worktree", "remove", "--force", wt]);
+  }
+}
+
 async function doctorPass() {
   const env = envFile();
   const state = loadState();
   const now = new Date();
   ensureDefaultAdapters();
-  const closed = await closeJobsForLandedGates();
-  if (closed.length) {
-    say(`Closed ${closed.join(", ")} because the pull request already landed.`);
-  }
+  const removed = await removeStaleForegroundPlaceholders();
+  if (removed.length) say(`Removed stale waiting rows: ${removed.join("; ")}.`);
+  await stopDuplicateWork();
+  const transport = createCursorApiTransport();
+  await auditFalseCloses(transport, env);
   const rows = gates();
+  try {
+    for (const line of await landApprovedGates({ repoDir: repo, gates: rows as GateRow[] })) say(line);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    say(`Approved gates were not landed: ${scrubText(message).slice(0, 160)}`);
+  }
   let originMain = "";
   try {
     git(["fetch", "origin", "main"]);
@@ -460,11 +908,10 @@ async function doctorPass() {
   } catch {
     originMain = "";
   }
-  const refresh = originMain ? gatesNeedingRefresh(rows as Array<Record<string, string>>, originMain) : [];
+  const refresh = gatesNeedingRefresh(rows as GateRow[], openPullRequests(), now);
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
 
-  const transport = createCursorApiTransport();
   const rawRequest = transport.request.bind(transport);
   transport.request = async (req) => {
     let attempt = 0;
@@ -485,6 +932,7 @@ async function doctorPass() {
   };
   const jobs = (await listWorkerJobs()).filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state));
   const views: DoctorJob[] = [];
+  const agents: MirrorAgent[] = [];
   const runMeta = new Map<string, { branch: string }>();
   for (const job of jobs) {
     let status = "UNKNOWN";
@@ -500,9 +948,22 @@ async function doctorPass() {
         status = parsed.status;
         prNumber = parsed.prNumber;
         branch = parsed.branch;
+        if (prNumber || branch) {
+          await updateWorkerJob(job.worker_job_id, {
+            result_metadata: { source: "cursor_api", pr_number: prNumber, branch },
+          });
+        }
       }
     }
     runMeta.set(job.worker_job_id, { branch });
+    agents.push({
+      job_id: job.worker_job_id,
+      roadmap_item: job.roadmap_item,
+      agent_id: job.worker_agent_id,
+      run_id: job.provider_run_id,
+      status,
+      pr_number: prNumber,
+    });
     views.push({
       id: job.worker_job_id,
       taskId: job.task_id,
@@ -515,12 +976,24 @@ async function doctorPass() {
     });
   }
 
-  const ledger = await loadTaskLedger();
-  for (const task of ledger.tasks) {
+  const supersedeLedger = await loadTaskLedger();
+  for (const task of supersedeLedger.tasks) {
     if ((SUPERSEDED_PHONE_ITEMS as readonly string[]).includes(task.roadmap_item) && task.state !== "DONE" && task.state !== "RUNNING") {
       await markSuperseded(task.task_id);
     }
   }
+  const closed = await closeJobsForLandedGates();
+  if (closed.length) say(`Closed ${closed.join(", ")} because that job's own pull request already landed.`);
+
+  await orderQueue();
+  const beforeRefresh = await loadTaskLedger();
+  const refreshed = await refreshDependencyStates();
+  const unblocked = refreshed.filter((task) => {
+    const prior = beforeRefresh.tasks.find((item) => item.task_id === task.task_id);
+    return prior?.state === "BLOCKED_DEPENDENCY" && task.state === "READY";
+  });
+  if (unblocked.length) say(`Unblocked ${unblocked.map((task) => task.roadmap_item).join(", ")} because their dependencies are done.`);
+  const ledger = { ...beforeRefresh, tasks: refreshed };
   const runnable = ledger.tasks.filter((t) => ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"].includes(t.state)).length;
   const waiting = gatesWaitingOnMichael(rows).length;
   if (runnable < 3) {
@@ -662,10 +1135,14 @@ async function doctorPass() {
             }
           }
         }
-        const quiet = message.includes("ALREADY_ON_MAIN") || message.includes("ALREADY_MERGED");
-        if (action.kind === "refresh_gate" && !quiet && !state.refreshAlerted[action.gateId]) {
-          state.refreshAlerted[action.gateId] = true;
+        const quiet = /ALREADY_ON_MAIN|ALREADY_MERGED|REFUSE_PUSH_MAIN|REFUSE_FORCE_PUSH_MERGED/.test(message);
+        const alertKey = `${action.prNumber}:${now.toISOString().slice(0, 10)}`;
+        if (action.kind === "refresh_gate" && !quiet && !state.refreshAlerted[alertKey]) {
+          state.refreshAlerted[alertKey] = true;
           await phone(env, "Rick alert", `Rick alert: could not re-post the stale gate for pull request ${action.prNumber}.`, "urgent");
+        }
+        if (message.includes("SUPERVISOR_REJECT")) {
+          say(`Supervisor rejected pull request ${action.prNumber}. The notes go back to a worker.`);
         }
       }
     } else if (action.kind === "close_done") {
@@ -734,17 +1211,18 @@ async function doctorPass() {
         state.idleAlertOpen = false;
       }
     } else if (action.kind === "plan_tasks") {
-      const have = new Set((await loadTaskLedger()).tasks.map((t) => t.roadmap_item));
-      const next = PLAN.find((item) => !have.has(item.item));
-      if (!next) say("No ready task, and every planned income task is already queued.");
-      else {
-        await createRoadmapTask({
-          roadmap_item: next.item,
-          title: next.title,
-          priority: next.priority,
-          idempotency_key: `roadmap:${next.item}`,
-        });
-        say(`Queued ${next.item} from Goals because nothing was ready.`);
+      const reasons = explainBlockedTasks(ledger.tasks);
+      const why = reasons.length ? reasons.join(" ") : "Nothing is ready and nothing is blocked.";
+      say(`No ready task. ${why}`);
+      const nonDone = ledger.tasks.some((task) => task.state !== "DONE");
+      const runningNow = views.some((job) => job.runStatus !== "FINISHED");
+      if (nonDone && !runningNow) {
+        if (!state.blockedSince) state.blockedSince = blockedStreakStart(now) || now.toISOString();
+        const stuckFor = now.getTime() - Date.parse(state.blockedSince);
+        if (stuckFor >= DOCTOR_BLOCKED_STUCK_MS && !state.blockedAlerted) {
+          state.blockedAlerted = true;
+          await phone(env, "Rick alert", `Rick alert: no ready task while work is still queued. ${why}`, "urgent");
+        }
       }
     } else if (action.kind === "alert_idle") {
       state.idleAlertOpen = true;
@@ -790,7 +1268,26 @@ async function doctorPass() {
     }
   }
   if (!state.lastProgressAt) state.lastProgressAt = now.toISOString();
+  const runningLeft = (await listWorkerJobs()).some((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state));
+  const readyLeft = (await loadTaskLedger()).tasks.some((task) => task.state === "READY" || task.state === "FAILED_RETRYABLE" || task.state === "APPROVED_PENDING_RESUME");
+  if (runningLeft || readyLeft) {
+    state.blockedSince = null;
+    state.blockedAlerted = false;
+  }
   saveState(state);
+  try {
+    await rebasePageAuditAfterLand(env, transport, state);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    say(`Page-audit rebase did not run: ${scrubText(message).slice(0, 160)}`);
+  }
+  try {
+    await writeLinuxMirror({ originMain, agents });
+    say("Wrote the Linux state mirror.");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    say(`Could not write the Linux state mirror: ${scrubText(message).slice(0, 160)}`);
+  }
 }
 
 await main();

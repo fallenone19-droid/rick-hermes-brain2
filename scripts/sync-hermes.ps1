@@ -1837,6 +1837,26 @@ if ($LASTEXITCODE -ne 0) {
   Write-RickBlocked -Reason "APP_API_CONTRACT_FAILED" -Detail "control-center/test/app-api-contract.test.js"
 }
 Write-Host "    APP_API_CONTRACT = PASS"
+Write-Host "Verifying the loop checkout has a local tsx (no npx, no prompt)..."
+$depScript = @'
+set -euo pipefail
+export CI=1
+export npm_config_yes=true
+cd /home/omni/rick-dev
+if [ ! -x node_modules/.bin/tsx ]; then
+  npm ci --no-audit --no-fund </dev/null
+fi
+test -x node_modules/.bin/tsx
+echo TSX_PRESENT=YES
+'@
+$depFile = Join-Path $env:TEMP "rick-ensure-tsx.sh"
+[System.IO.File]::WriteAllText($depFile, ($depScript -replace "`r`n", "`n"))
+$depWsl = (& wsl.exe -d Ubuntu -e wslpath -a $depFile).Trim()
+& wsl.exe -d Ubuntu -e bash $depWsl
+if ($LASTEXITCODE -ne 0) {
+  Write-RickBlocked -Reason "TSX_MISSING_AFTER_SYNC" -Detail "npm ci did not produce node_modules/.bin/tsx"
+}
+
 Write-Host "==> POST_SYNC_SMOKE"
 $smokeBash = @'
 set -u

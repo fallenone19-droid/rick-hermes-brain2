@@ -46,6 +46,28 @@ export function missingHeartbeatIsStale(installedAt: string | null, now: Date, g
   return now.getTime() - installed >= graceMs;
 }
 export const DOCTOR_IDLE_MS = 60 * 60 * 1000;
+export const DOCTOR_BLOCKED_STUCK_MS = 15 * 60 * 1000;
+
+export const LOOP_FILE_PREFIXES = [
+  "scripts/rick-loop-doctor.mts",
+  "scripts/rick-gates-ref-poll.ps1",
+  "scripts/rick-post-approve-auto-sync.ps1",
+  "scripts/rick-permanent-watchdog.ps1",
+  "src/lib/rick-loop-doctor/",
+  "src/lib/rick-discord-human-gate/",
+];
+
+/** Command Center, phone, and income workers may not edit the loop. */
+export function loopEditAllowed(roadmapItem: string, files: string[]): boolean {
+  const touches = files.some((file) => LOOP_FILE_PREFIXES.some((prefix) => file.replace(/\\/g, "/").includes(prefix)));
+  if (!touches) return true;
+  return roadmapItem.startsWith("loop-");
+}
+
+/** A pass is healthy when a worker is running, Michael has a gate, or the queue is empty. */
+export function invariantHolds(opts: { workerRunning: boolean; gateWaiting: boolean; queueEmpty: boolean }): boolean {
+  return opts.workerRunning || opts.gateWaiting || opts.queueEmpty;
+}
 export const DOCTOR_WAITING_GATE_CAP = 3;
 export const DOCTOR_DAILY_LAUNCH_CAP = 3;
 
@@ -79,36 +101,101 @@ export type GateRow = {
   pr_number?: number | null;
   branch?: string | null;
   roadmap_item?: string | null;
+  requested_action?: string | null;
   bound_base_sha?: string | null;
   stale_at?: string | null;
   created_at?: string | null;
 };
 
-/** Stale gates whose base is no longer main. Only a recent open pull request, one at a time. */
-export function gatesNeedingRefresh(rows: GateRow[], originMain: string, now = new Date()): GateRow[] {
-  const main = originMain.trim().toLowerCase();
-  const landed = new Set(
-    rows.filter((g) => g.status === "CONSUMED").map((g) => Number(g.pr_number)),
-  );
-  const covered = new Set(
-    rows
-      .filter((g) => (g.status === "PENDING" || g.status === "APPROVED") && String(g.bound_base_sha || "").toLowerCase() === main)
-      .map((g) => Number(g.pr_number)),
-  );
-  const recent = now.getTime() - 48 * 60 * 60 * 1000;
+/** Phone and Discord approvals both sit here until the reconciler lands them. */
+export function approvedGatesAwaitingLand(rows: GateRow[]): GateRow[] {
+  return rows.filter((gate) => {
+    if (!gate.gate_id || !/^dhg_[a-f0-9]+$/.test(gate.gate_id)) return false;
+    if (String(gate.status) !== "APPROVED") return false;
+    if (gate.requested_action && gate.requested_action !== "MERGE_APPROVED_PR") return false;
+    return true;
+  });
+}
+
+/** Stale gate refresh: open pull request, newest gate, created within the last day. Older gates stay archived. */
+export function gatesNeedingRefresh(rows: GateRow[], openPrs: ReadonlySet<number>, now = new Date()): GateRow[] {
+  const newest = new Map<number, GateRow>();
+  for (const gate of rows) {
+    const pr = Number(gate.pr_number);
+    if (!pr) continue;
+    const prev = newest.get(pr);
+    const when = Date.parse(String(gate.created_at || ""));
+    const prevWhen = Date.parse(String(prev?.created_at || ""));
+    if (!prev || when >= prevWhen) newest.set(pr, gate);
+  }
+  const dayAgo = now.getTime() - 24 * 60 * 60 * 1000;
   const candidates: GateRow[] = [];
   for (const gate of rows) {
     const pr = Number(gate.pr_number);
     if (!pr || !gate.branch || !gate.gate_id) continue;
     if (gate.status !== "STALE") continue;
     if (gate.stale_reason !== "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN") continue;
-    if (landed.has(pr) || covered.has(pr)) continue;
+    if (!openPrs.has(pr)) continue;
+    if (newest.get(pr)?.gate_id !== gate.gate_id) continue;
     const created = Date.parse(String(gate.created_at || ""));
-    if (!Number.isFinite(created) || created < recent) continue;
+    if (!Number.isFinite(created) || created < dayAgo) continue;
     candidates.push(gate);
   }
-  candidates.sort((a, b) => Date.parse(String(b.stale_at || b.created_at || "")) - Date.parse(String(a.stale_at || a.created_at || "")));
+  candidates.sort((a, b) => Date.parse(String(b.created_at || "")) - Date.parse(String(a.created_at || "")));
   return candidates.slice(0, 1);
+}
+
+/** Hard guard. Main is never pushed. A merged or closed pull request branch is never force-pushed. */
+export function pushGuard(branch: string, prStatusLine: string): "allow" | "REFUSE_PUSH_MAIN" | "REFUSE_FORCE_PUSH_MERGED" {
+  const name = branch.replace(/^refs\/heads\//, "");
+  if (name === "main" || name === "master") return "REFUSE_PUSH_MAIN";
+  if (/\b(merged|closed)\b/i.test(prStatusLine)) return "REFUSE_FORCE_PUSH_MERGED";
+  return "allow";
+}
+
+export type BlockedTaskRow = {
+  task_id: string;
+  roadmap_item: string;
+  state: string;
+  depends_on: string[];
+  priority: number;
+};
+
+/** Why the next queued tasks are not ready. Names the unmet dependency. */
+export function explainBlockedTasks(tasks: BlockedTaskRow[]): string[] {
+  const byId = new Map(tasks.map((task) => [task.task_id, task]));
+  const open = tasks.filter(
+    (task) =>
+      task.state !== "DONE" &&
+      task.state !== "RUNNING" &&
+      task.state !== "READY" &&
+      task.state !== "FAILED_RETRYABLE" &&
+      task.state !== "APPROVED_PENDING_RESUME",
+  );
+  const heads = open.filter((task) => task.priority < 40);
+  const later = open.filter((task) => task.priority >= 40).sort((a, b) => a.priority - b.priority)[0];
+  const show = (later ? [...heads, later] : heads).sort((a, b) => a.priority - b.priority);
+  return show.map((task) => {
+    const unmet = task.depends_on
+      .map((id) => byId.get(id))
+      .filter((dep): dep is BlockedTaskRow => Boolean(dep && dep.state !== "DONE"));
+    if (!unmet.length && task.state === "BLOCKED_DEPENDENCY") {
+      return `${task.roadmap_item} is blocked even though its dependencies are done.`;
+    }
+    if (unmet.length) return `${task.roadmap_item} is blocked by ${unmet.map((dep) => dep.roadmap_item).join(", ")}.`;
+    return `${task.roadmap_item} is ${task.state}.`;
+  });
+}
+
+/** Files a later worker should leave alone because a landed pull request already changed them. */
+export function filesAlreadyLanded(landedFiles: string[], workerFiles: string[]): string[] {
+  const landed = new Set(landedFiles.map((file) => file.replace(/\\/g, "/")));
+  return workerFiles.filter((file) => landed.has(file.replace(/\\/g, "/")));
+}
+
+export function dropLandedWorkNote(pr: number, files: string[]): string {
+  const list = files.length ? files.join(", ") : "the files that pull request already changed";
+  return `Pull request ${pr} is on main. Drop these, they are already done: ${list}. Rebase onto origin/main and continue only the page work that pull request did not already do.`;
 }
 
 export function prNumberFromUrl(url: string | null | undefined): number | null {

@@ -55,6 +55,14 @@ export function discordMessageUrl(guildId, channelId, messageId) {
   return `https://discord.com/channels/${guild}/${channel}/${message}`;
 }
 
+function isTailscaleHost(host) {
+  const parts = String(host || "").split(".");
+  if (parts.length !== 4) return false;
+  const nums = parts.map((part) => Number(part));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return nums[0] === 100 && nums[1] >= 64 && nums[1] <= 127;
+}
+
 export function phoneApprovalsUrl(origin) {
   const raw = String(origin || "").trim();
   if (!raw) return "";
@@ -65,7 +73,9 @@ export function phoneApprovalsUrl(origin) {
     return "";
   }
   const host = url.hostname.toLowerCase();
-  if (url.protocol !== "https:" || !host.endsWith(".ts.net")) return "";
+  const magicDns = url.protocol === "https:" && host.endsWith(".ts.net");
+  const tailscaleIp = url.protocol === "http:" && isTailscaleHost(host) && url.port === "8788";
+  if (!magicDns && !tailscaleIp) return "";
   if (url.username || url.password) return "";
   url.pathname = "/approvals";
   url.search = "";
@@ -87,7 +97,10 @@ export function assertOpenActionOnly(action, publishToken = "") {
   const url = new URL(action.url);
   const host = url.hostname.toLowerCase();
   const discord = host === "discord.com";
-  const phone = host.endsWith(".ts.net") && url.pathname === "/approvals";
+  const phone =
+    url.pathname === "/approvals" &&
+    ((url.protocol === "https:" && host.endsWith(".ts.net")) ||
+      (url.protocol === "http:" && isTailscaleHost(host) && url.port === "8788"));
   if (!discord && !phone) throw new Error("NTFY_OPEN_HOST");
   if (url.search || url.hash) throw new Error("NTFY_QUERY");
   if (discord && !/^\/channels\/\d+\/\d+\/\d+$/.test(url.pathname)) throw new Error("NTFY_DISCORD_PATH");

@@ -75,7 +75,10 @@ bash '$wslPass'
     exit $code
   }
   $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
-  if (Test-Path -LiteralPath $watch) { node $watch }
+  if (Test-Path -LiteralPath $watch) {
+    if (-not $env:RICK_PHONE_APP_ORIGIN) { $env:RICK_PHONE_APP_ORIGIN = "http://100.107.13.126:8788" }
+    node $watch
+  }
   $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
   if (Test-Path -LiteralPath $phone) { node $phone }
   Write-Output "WATCHDOG_ONCE=DONE"

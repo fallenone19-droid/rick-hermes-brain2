@@ -113,11 +113,12 @@ if ($state -ne "ACTIVE_VERIFIED_CURRENT") {
   }
 }
 if ($state -ne "ACTIVE_VERIFIED_CURRENT") {
-  Write-Output "AUTO_DISPATCH=BLOCKED"
+  Write-Output "AUTO_DISPATCH=SKIP_DISCORD_MIRROR"
   Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_NOT_CURRENT"
   Write-Output ("GOT_STATE=" + $state)
-  Write-Output "CONTROL_CENTER_REPORT=identity_not_current_no_gate_post"
-  exit 2
+  Write-Output "DISCORD_MIRROR=OPTIONAL"
+  Write-Output "GATE_STORE_IS_AUTHORITY=YES"
+  exit 0
 }
 
 $desktopRoot = if ($env:RICK_WINDOWS_RUNTIME) {

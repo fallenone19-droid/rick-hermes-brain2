@@ -2,8 +2,9 @@
  * Command Center view of the Discord human-gate files.
  * Same store the poll reads. Decisions update that file. They do not merge.
  */
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const VERIFIED_APPROVALS_CHANNEL_ID = "1555002829209600060";
@@ -192,5 +193,56 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
   g.approved_by = actor || "michael";
   g.approved_at = now;
   writeGate(row.file, g);
+  try {
+    const inbox = env.RICK_CONTROLLER_WAKE_INBOX || process.env.RICK_CONTROLLER_WAKE_INBOX;
+    if (inbox) {
+      mkdirSync(inbox, { recursive: true });
+      const eventId = `cwe_${id.slice(4, 20)}`;
+      const eventPath = path.join(inbox, `${eventId}.json`);
+      if (!existsSync(eventPath)) {
+        writeFileSync(
+          eventPath,
+          JSON.stringify({
+            schemaVersion: 1,
+            kind: "controller_wake_event_v1",
+            event_id: eventId,
+            wake_reason: "HUMAN_GATE_APPROVED",
+            gate_id: id,
+            task_id: g.task_id || null,
+            created_at: now,
+            source: "apply_discord_decision",
+            authority: "NOTIFICATION_ONLY_NOT_AUTHORITY",
+            forbidden_payload: {
+              shell_command: null,
+              merge_instruction: null,
+              arbitrary_action: null,
+            },
+            walls: {
+              businessOperationsGate: "CLOSED",
+              liveAuthorityDecisionD: "NOT_AUTHORIZED",
+              authorityExpansion: "NO",
+              hourlyUnattendedPolling: "OFF",
+            },
+          }),
+        );
+      }
+    }
+  } catch {
+    /* the gate file is the authority; the wake is only a nudge */
+  }
+  if (env === process.env && process.env.RICK_CC_WAKE_SPAWN !== "0") {
+    try {
+      const script = process.env.RICK_WAKE_ONCE_SCRIPT || "/mnt/c/Users/falle/AppData/Local/hermes/scripts/rick-controller-wake-once.ps1";
+      if (existsSync(script)) {
+        spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Reason", "HUMAN_GATE_APPROVED", "-GateId", id], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        }).unref();
+      }
+    } catch {
+      /* the reconciler lands an APPROVED gate if this nudge does not start */
+    }
+  }
   return { ok: true, status: "APPROVED", gateId: id };
 }

@@ -3,20 +3,39 @@ import { readFileSync } from "node:fs";
 import {
   DOCTOR_IDLE_MS,
   DOCTOR_STALL_MS,
+  explainBlockedTasks,
   gatesNeedingRefresh,
   launchBlockedByArea,
   missingHeartbeatIsStale,
+  invariantHolds,
+  dropLandedWorkNote,
+  filesAlreadyLanded,
+  approvedGatesAwaitingLand,
+  loopEditAllowed,
   planDoctorPass,
+  pushGuard,
   prNumberFromUrl,
   publishGiveUp,
   roadmapItemAlreadyLanded,
   workerProtectedPrompt,
   type DoctorJob,
 } from "../src/lib/rick-loop-doctor/decide";
+import { buildSnapshot, doctorLogSince, scrubText } from "../src/lib/rick-loop-doctor/mirror";
 
 const now = new Date("2026-10-11T12:00:00.000Z");
 assert.equal(prNumberFromUrl("https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/497"), 497);
 assert.equal(prNumberFromUrl(""), null);
+assert.deepEqual(
+  filesAlreadyLanded(["control-center/server.js", "control-center/lib/nav.js"], ["control-center/server.js", "control-center/lib/health-ops-status.js"]),
+  ["control-center/server.js"],
+);
+assert.equal(approvedGatesAwaitingLand([{ gate_id: "dhg_abc", status: "PENDING" }]).length, 0);
+assert.equal(
+  approvedGatesAwaitingLand([{ gate_id: "dhg_abc123", status: "APPROVED", requested_action: "MERGE_APPROVED_PR" }]).length,
+  1,
+);
+assert.match(dropLandedWorkNote(504, ["control-center/server.js"]), /504/);
+assert.match(dropLandedWorkNote(504, ["control-center/server.js"]), /already done/);
 
 const finished: DoctorJob = {
   id: "wj_done",
@@ -127,17 +146,22 @@ assert.equal(capped.some((a) => a.kind === "launch_next"), false);
 
 const main = "b".repeat(40);
 const old = "a".repeat(40);
+const open = new Set([498]);
 const refresh = gatesNeedingRefresh([
-  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, stale_at: "2026-10-11T11:28:00.000Z" },
-  { gate_id: "dhg_new", status: "PENDING", pr_number: 498, branch: "cursor/overnight-keeps-working", bound_base_sha: main },
-  { gate_id: "dhg_landed", status: "CONSUMED", pr_number: 497, branch: "cursor/other", bound_base_sha: old },
-], main);
+  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, created_at: "2026-10-11T11:20:00.000Z" },
+  { gate_id: "dhg_new", status: "PENDING", pr_number: 498, branch: "cursor/overnight-keeps-working", bound_base_sha: main, created_at: "2026-10-11T11:28:00.000Z" },
+  { gate_id: "dhg_landed", status: "CONSUMED", pr_number: 497, branch: "cursor/other", bound_base_sha: old, created_at: "2026-10-11T11:00:00.000Z" },
+], open);
 assert.equal(refresh.length, 0);
 const onlyStale = gatesNeedingRefresh([
-  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, created_at: "2026-10-11T11:24:07.304Z", stale_at: "2026-10-11T11:28:27.824Z" },
+  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, created_at: "2026-10-11T11:24:07.304Z" },
   { gate_id: "dhg_ancient", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 455, branch: "cursor/old", roadmap_item: "old", bound_base_sha: old, created_at: "2026-10-09T17:30:42.285Z" },
-], main, now);
+], open, now);
 assert.equal(onlyStale.length, 1);
+assert.equal(gatesNeedingRefresh(onlyStale, new Set(), now).length, 0);
+assert.equal(pushGuard("main", "open"), "REFUSE_PUSH_MAIN");
+assert.equal(pushGuard("cursor/old", "michael-hall/rick • merged •"), "REFUSE_FORCE_PUSH_MERGED");
+assert.equal(pushGuard("cursor/open-branch", "michael-hall/rick • open •"), "allow");
 const planned = planDoctorPass({
   now,
   jobs: [],
@@ -206,5 +230,44 @@ assert.match(watchdog, /RickLoopDoctor/);
 const sentinel = readFileSync(new URL("./rick-sentinel.ps1", import.meta.url), "utf8");
 assert.match(sentinel, /sentinel\.log/);
 assert.match(sentinel, /since -lt 15/);
+const dirty = "email me@example.com token=abc123 sk-supersecretkey keep-this-sha";
+const clean = scrubText(dirty);
+assert.equal(clean.includes("me@example.com"), false);
+assert.equal(clean.includes("abc123"), false);
+assert.equal(clean.includes("sk-supersecretkey"), false);
+assert.equal(clean.includes("keep-this-sha"), true);
+const day = doctorLogSince(
+  "2026-10-10T00:00:00.000Z old\n2026-10-11T12:00:00.000Z new token=hide",
+  new Date("2026-10-11T13:00:00.000Z"),
+);
+assert.equal(day.includes("old"), false);
+assert.equal(day.includes("new"), true);
+assert.equal(day.includes("hide"), false);
+const snap = buildSnapshot({
+  writtenAt: "2026-10-11T13:00:00.000Z",
+  originMain: "a".repeat(40),
+  handoffText: "CURRENT_STAGE=LOOP_DOCTOR_RUNNING\nROADMAP_ITEM=income-money-ledger\nPR=498\nGATE_STATUS=CONSUMED\n",
+  controller: { phase: "SELECT_NEXT" },
+  jobs: [],
+  tasks: [],
+  agents: [],
+  doctorLogTail: "token=nope",
+});
+assert.equal(snap.includes("LOOP_DOCTOR_RUNNING"), true);
+assert.equal(snap.includes("nope"), false);
+
+const blocked = explainBlockedTasks([
+  { task_id: "rt_health", roadmap_item: "cc-health-fix-button", state: "DONE", depends_on: [], priority: 2 },
+  { task_id: "rt_road", roadmap_item: "cc-roadmap-view", state: "BLOCKED_DEPENDENCY", depends_on: ["rt_health"], priority: 3 },
+  { task_id: "rt_bak", roadmap_item: "cc-bak-cleanup", state: "BLOCKED_DEPENDENCY", depends_on: ["rt_road"], priority: 4 },
+]);
+assert.equal(blocked[0], "cc-roadmap-view is blocked even though its dependencies are done.");
+assert.equal(blocked[1], "cc-bak-cleanup is blocked by cc-roadmap-view.");
+
+assert.equal(invariantHolds({ workerRunning: false, gateWaiting: true, queueEmpty: false }), true);
+assert.equal(invariantHolds({ workerRunning: false, gateWaiting: false, queueEmpty: false }), false);
+assert.equal(loopEditAllowed("cc-roadmap-view", ["control-center/lib/roadmap.js"]), true);
+assert.equal(loopEditAllowed("cc-roadmap-view", ["scripts/rick-loop-doctor.mts"]), false);
+assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"]), true);
 
 console.log("LOOP_DOCTOR_SMOKE=PASS");

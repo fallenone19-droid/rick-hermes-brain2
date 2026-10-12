@@ -202,6 +202,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   allowMockFallback?: boolean;
   allowLocalProcess?: boolean;
   promptForTask?: (t: RoadmapTask) => string;
+  /** How many workers may run at once. Independent tasks can overlap. */
+  maxActiveWorkers?: number;
   /** Selection-only: pick READY work, never launch a worker (no Cursor). */
   selectOnly?: boolean;
 }): Promise<SchedulerTickOutcome> {
@@ -236,8 +238,13 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   await refreshDependencyStates();
   const ledger = await loadTaskLedger();
   const activeJobs = await listActiveWorkerJobs();
+  const maxActive = Math.max(1, opts?.maxActiveWorkers ?? 1);
+  const runningCount = Math.max(
+    activeJobs.length,
+    ledger.tasks.filter((task) => task.state === "RUNNING" && task.active_worker_job_id).length,
+  );
 
-  if (hasActiveWorkerRun(ledger.tasks) || activeJobs.length > 0) {
+  if (runningCount >= maxActive) {
     return {
       ok: true,
       liveness_enforced: "YES",
