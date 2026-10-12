@@ -1,0 +1,38 @@
+---
+description: Read and update Cursor Session Notes so a new chat can continue the task
+alwaysApply: true
+---
+
+# Session handoff
+
+Notes file (not in git): `/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/Cursor Session Notes.md`
+Windows: `C:\Users\falle\OneDrive\Desktop\RickVault\02 Current State\Cursor Session Notes.md`
+
+Mirror: `/mnt/c/Users/falle/AppData/Local/hermes/rick-linux-mirror/STATUS.txt` and `PROGRESS.txt`.
+
+## Start of every chat
+
+Before any other work, read the notes file, `STATUS.txt`, and the last 20 lines of `PROGRESS.txt`. Treat those as the current facts. Do not re-investigate a cause the notes already explain.
+
+## End of every task
+
+When a task finishes, or the chat is getting long, update the notes in place:
+
+- Current state: one paragraph
+- Done recently: newest first, one line each, include PR numbers
+- Open problems
+- Next steps: numbered
+- Gotchas: what broke before and why
+- Live edits not on main: every rick-dev edit that is not on origin/main, until that pull request lands
+
+Keep the file under about 150 lines. When Done recently grows, condense the oldest lines into one summary line.
+
+## Live edits
+
+Any live edit in rick-dev must become a pull request in the same session. List it under "Live edits not on main" in the notes until it lands. Do not sync over those edits while they exist only in rick-dev.
+
+Then tell Michael: "Notes saved — start a new chat for the next task."
+
+## Answers
+
+Keep answers short. Summarize logs. Do not paste large logs into chat.

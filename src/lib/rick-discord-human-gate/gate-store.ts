@@ -4,6 +4,7 @@
  * Does not open BOG / Decision D / spend / publish.
  */
 import { createHash, randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
@@ -48,6 +49,12 @@ export function listGateStoreDirs(): string[] {
       : null);
   if (hermes) {
     dirs.push(path.join(hermes, "rick-discord-human-gates"));
+  } else {
+    // Command Center writes here. Without HERMES_HOME the repo snapshot stays PENDING.
+    const wslGates =
+      process.env.RICK_HERMES_GATES_FALLBACK ||
+      "/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates";
+    if (existsSync(wslGates)) dirs.push(wslGates);
   }
   dirs.push(DEFAULT_DIR);
   dirs.push(
