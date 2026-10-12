@@ -263,7 +263,18 @@ async function runPostLandSync(env: Record<string, string>, state: DoctorState) 
   } catch {
     req = null;
   }
-  const step = postLandSyncStep(req, new Date(), state.healSent);
+  let installed = "";
+  try {
+    installed = readFileSync(path.join(hermes, "RICK_INSTALLED_COMMIT.txt"), "utf8").replace(/^\uFEFF/, "").trim();
+  } catch {
+    installed = "";
+  }
+  const step = postLandSyncStep(req, new Date(), state.healSent, installed);
+  if (step.kind === "note") {
+    say(step.message);
+    state.healSent[step.alertKey] = true;
+    return;
+  }
   if (step.kind === "alert") {
     say(step.message);
     state.healSent[step.alertKey] = true;

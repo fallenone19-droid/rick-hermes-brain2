@@ -30,3 +30,36 @@ test("a timed-out or stuck sync alerts", () => {
   const old = new Date(now.getTime() - POST_LAND_SYNC_STUCK_MS - 1000).toISOString();
   assert.equal(postLandSyncStep({ request_id: "paas_1", status: "RUNNING", drain_started_at: old }, now, {}).kind, "alert");
 });
+
+test("installed commit equals the landed merge: no urgent alarm, only a note", () => {
+  const merge = "c4515df768ff4e0a7f0d0d46c4bf64e10a6268e3";
+  for (const status of ["TIMEOUT", "FAIL"]) {
+    const req = { request_id: "paas_1", pr_number: 536, status, merge_commit: merge, drain_detail: "killed after 25 min" };
+    const step = postLandSyncStep(req, now, {}, `${merge.toUpperCase()}\n`);
+    assert.equal(step.kind, "note");
+    if (step.kind !== "note") return;
+    assert.match(step.message, /PR 536: install OK, a later step was slow/);
+    assert.doesNotMatch(step.message, /did not install/);
+  }
+  const old = new Date(now.getTime() - POST_LAND_SYNC_STUCK_MS - 1000).toISOString();
+  const stuck = { request_id: "paas_2", status: "RUNNING", drain_started_at: old, merge_commit: merge };
+  assert.equal(postLandSyncStep(stuck, now, {}, merge).kind, "note");
+});
+
+test("installed commit differs or is unknown: the urgent alarm stays", () => {
+  const merge = "c4515df768ff4e0a7f0d0d46c4bf64e10a6268e3";
+  const req = { request_id: "paas_1", pr_number: 536, status: "TIMEOUT", merge_commit: merge };
+  assert.equal(postLandSyncStep(req, now, {}, "a01786f189d60c03bcdbda88035b70b571ee84de").kind, "alert");
+  assert.equal(postLandSyncStep(req, now, {}, "").kind, "alert");
+  assert.equal(postLandSyncStep(req, now, {}, null).kind, "alert");
+  assert.equal(postLandSyncStep({ ...req, merge_commit: null }, now, {}, merge).kind, "alert");
+});
+
+test("a note is logged once", () => {
+  const merge = "c4515df768ff4e0a7f0d0d46c4bf64e10a6268e3";
+  const req = { request_id: "paas_1", status: "TIMEOUT", merge_commit: merge };
+  const step = postLandSyncStep(req, now, {}, merge);
+  assert.equal(step.kind, "note");
+  if (step.kind !== "note") return;
+  assert.equal(postLandSyncStep(req, now, { [step.alertKey]: true }, merge).kind, "none");
+});

@@ -32,7 +32,8 @@ param(
   [switch]$SkipWakeVerify,
   [switch]$ResolveOnly,
   [switch]$JournalSelfTest,
-  [switch]$LockSelfTest
+  [switch]$LockSelfTest,
+  [switch]$ActivateSelfTest
 )
 
 $ErrorActionPreference = "Stop"
@@ -161,6 +162,62 @@ function Invoke-RickVaultLandAfterSync {
   }
   $script:VaultLandWritten = $true
   Write-Output "VAULT_LAND_AFTER_SYNC=YES"
+}
+
+# Discord activation is optional and fails closed, so it must never block the install.
+# Start-Process -Wait on PowerShell 5.1 also waits for every process the child left
+# running (the activation restarts the Hermes gateway, which keeps running), so it
+# hung the sync after the child had already exited. Wait on the activation process only.
+function Get-RickActivateTimeoutSec {
+  $sec = 240
+  $raw = [string]$env:RICK_POST_LAND_ACTIVATE_TIMEOUT_SEC
+  $n = 0
+  if ($raw -and [int]::TryParse($raw, [ref]$n) -and $n -ge 5 -and $n -le 300) { $sec = $n }
+  return $sec
+}
+
+function Invoke-RickBoundedActivate {
+  param([string[]]$ActivateArgs, [string]$OutFile, [string]$ErrFile)
+  $timeoutSec = Get-RickActivateTimeoutSec
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $ec = 1
+  $timedOut = $false
+  try {
+    $p = Start-Process -FilePath "powershell.exe" `
+      -ArgumentList $ActivateArgs `
+      -PassThru `
+      -WindowStyle Hidden `
+      -RedirectStandardOutput $OutFile `
+      -RedirectStandardError $ErrFile
+    # PS 5.1: without -Wait, ExitCode stays empty unless the handle is cached right after start.
+    $null = $p.Handle
+    if ($p.WaitForExit($timeoutSec * 1000)) {
+      $ec = $p.ExitCode
+      if ($null -eq $ec) { $ec = 1 }
+    } else {
+      $timedOut = $true
+      $ec = 124
+      Write-Output ("DISCORD_LIVE_ACTIVATE_TIMEOUT sec=" + $timeoutSec + " pid=" + $p.Id + " (optional step; install continues)")
+      try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
+    }
+  } catch {
+    Write-Output ("DISCORD_LIVE_ACTIVATE_LAUNCH_FAILED " + $_.Exception.Message)
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  return [pscustomobject]@{ ExitCode = $ec; TimedOut = $timedOut }
+}
+
+if ($ActivateSelfTest -or $env:RICK_POST_LAND_ACTIVATE_SELFTEST -eq "1") {
+  # Runs a fake activation script (RICK_POST_LAND_ACTIVATE_SELFTEST_SCRIPT) through the same wait.
+  $fake = [string]$env:RICK_POST_LAND_ACTIVATE_SELFTEST_SCRIPT
+  $stOut = [System.IO.Path]::GetTempFileName()
+  $stErr = [System.IO.Path]::GetTempFileName()
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $r = Invoke-RickBoundedActivate -ActivateArgs @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $fake) -OutFile $stOut -ErrFile $stErr
+  Write-Output ("ACTIVATE_SELFTEST exit=" + $r.ExitCode + " timed_out=" + $r.TimedOut + " ms=" + $sw.ElapsedMilliseconds)
+  exit 0
 }
 
 if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
@@ -417,19 +474,8 @@ if (-not $skipActivateEnv) {
   }
   Write-Output ("DISCORD_LIVE_ACTIVATE_STDOUT=" + $actOut)
   Write-Output ("DISCORD_LIVE_ACTIVATE_STDERR=" + $actErr)
-  $actPrev = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  try {
-    $p = Start-Process -FilePath "powershell.exe" `
-      -ArgumentList $actArgs `
-      -Wait -PassThru `
-      -WindowStyle Hidden `
-      -RedirectStandardOutput $actOut `
-      -RedirectStandardError $actErr
-    $actEc = $p.ExitCode
-  } finally {
-    $ErrorActionPreference = $actPrev
-  }
+  $actResult = Invoke-RickBoundedActivate -ActivateArgs $actArgs -OutFile $actOut -ErrFile $actErr
+  $actEc = $actResult.ExitCode
   $outText = ""
   $errText = ""
   try { if (Test-Path -LiteralPath $actOut) { $outText = [System.IO.File]::ReadAllText($actOut) } } catch { }
