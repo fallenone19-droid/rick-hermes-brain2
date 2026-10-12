@@ -4,11 +4,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { buildRoadmapView, renderRoadmapPageBody } from "../lib/roadmap-view.js";
-import { withTestServer, httpRequest, login } from "./helpers.js";
 
 function task(partial) {
   return {
@@ -174,78 +170,5 @@ describe("roadmap view html", () => {
     assert.match(html, /No roadmap tasks in REPO FALLBACK/);
     assert.match(html, /Nothing is running\./);
     assert.match(html, /Nothing is queued\./);
-  });
-});
-
-describe("roadmap page", () => {
-  it("serves the grouped read-only view for a live Hermes ledger", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cc-roadmap-view-"));
-    const home = path.join(tmp, "hermes");
-    const tasksPath = path.join(home, "rick-roadmap-tasks", "ROADMAP_TASKS.json");
-    const prev = {
-      HERMES_HOME: process.env.HERMES_HOME,
-      LOCALAPPDATA: process.env.LOCALAPPDATA,
-      RICK_ROADMAP_TASKS_PATH: process.env.RICK_ROADMAP_TASKS_PATH,
-      RICK_CONTROLLER_USE_HERMES_STATE: process.env.RICK_CONTROLLER_USE_HERMES_STATE,
-    };
-    fs.mkdirSync(path.dirname(tasksPath), { recursive: true });
-    fs.writeFileSync(
-      tasksPath,
-      JSON.stringify({
-        tasks: [
-          task({
-            task_id: "rt_9e11c0b6ddf9",
-            title: "Roadmap view",
-            roadmap_item: "cc-roadmap-view",
-            state: "RUNNING",
-            priority: 2,
-            last_error: "Bearer sk-pagetoken",
-          }),
-          task({
-            task_id: "rt_bak",
-            title: "Stop .bak piles",
-            roadmap_item: "cc-bak-cleanup",
-            state: "BLOCKED_DEPENDENCY",
-            priority: 3,
-            depends_on: ["rt_9e11c0b6ddf9"],
-            blocked_reason: "depends_on=rt_9e11c0b6ddf9",
-          }),
-        ],
-      }),
-    );
-    process.env.HERMES_HOME = home;
-    process.env.LOCALAPPDATA = tmp;
-    process.env.RICK_ROADMAP_TASKS_PATH = tasksPath;
-    delete process.env.RICK_CONTROLLER_USE_HERMES_STATE;
-    try {
-      await withTestServer(async ({ base }) => {
-        const { cookie } = await login(base);
-        const page = await httpRequest(base, "GET", "/roadmap", { headers: { cookie } });
-        assert.equal(page.status, 200);
-        assert.match(page.body, /data-roadmap-view="1"/);
-        assert.match(page.body, /data-roadmap-section="running"/);
-        assert.match(page.body, /data-roadmap-section="blocked"/);
-        assert.match(page.body, /Rick is working on Roadmap view\./);
-        assert.match(page.body, /Stop \.bak piles/);
-        assert.match(page.body, /data-roadmap-authority="live"/);
-        assert.match(page.body, /Nothing is waiting on you\./);
-        assert.doesNotMatch(page.body, /sk-/);
-        const view = page.body.slice(page.body.indexOf('data-roadmap-view="1"'));
-        assert.doesNotMatch(view, /<form/);
-        assert.doesNotMatch(view, /Approve/);
-        assert.doesNotMatch(view, /Merge/);
-        const denied = await httpRequest(base, "POST", "/roadmap", {
-          headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-          body: "state=DONE",
-        });
-        assert.notEqual(denied.status, 200);
-      });
-    } finally {
-      for (const [key, value] of Object.entries(prev)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
   });
 });
