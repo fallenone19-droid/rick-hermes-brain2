@@ -108,18 +108,13 @@ private fun HomeScreen(api: RickApi, activity: MainActivity) {
     var update by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            val home = api.home()
-            val newer = api.update(BuildConfig.VERSION_CODE)
-            loadedUpdate(newer) to listOf(
-                home.getString("worker"),
-                home.getString("nextTask"),
-                home.getString("lastLand"),
-                home.getString("invariant"),
-            ).joinToString("\n\n")
+        try {
+            val loaded = withContext(Dispatchers.IO) { loadHome(api) }
+            update = loaded.first
+            body = loaded.second
+        } catch (_: Exception) {
+            body = "Couldn't load — Retry"
         }
-        update = loaded.first
-        body = loaded.second
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Home", style = MaterialTheme.typography.headlineMedium, color = Ink)
@@ -135,13 +130,13 @@ private fun HomeScreen(api: RickApi, activity: MainActivity) {
         }
         Button(onClick = {
             scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    val home = api.home()
-                    val newer = api.update(BuildConfig.VERSION_CODE)
-                    if (newer.optBoolean("updateAvailable")) update = newer
-                    listOf(home.getString("worker"), home.getString("nextTask"), home.getString("lastLand"), home.getString("invariant")).joinToString("\n\n")
+                try {
+                    val loaded = withContext(Dispatchers.IO) { loadHome(api) }
+                    update = loaded.first
+                    body = loaded.second
+                } catch (_: Exception) {
+                    body = "Couldn't load — Retry"
                 }
-                body = text
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Refresh") }
     }
@@ -157,22 +152,22 @@ private fun ApprovalsScreen(api: RickApi) {
         Text("Each card is one pull request. Approve records your decision and Rick merges only that one.", color = Ink)
         Text(note, color = Ink)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(cards, key = { it.getString("gateId") }) { card ->
+            items(cards, key = { it.optString("gateId", it.toString()) }) { card ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(card.getString("title"), color = Ink, style = MaterialTheme.typography.titleLarge)
-                    Text(card.getString("body"), color = Ink)
+                    Text(card.optString("title", "Approval"), color = Ink, style = MaterialTheme.typography.titleLarge)
+                    Text(card.optString("body", card.optString("status", "")), color = Ink)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             scope.launch {
                                 note = withContext(Dispatchers.IO) {
-                                    api.decide(card.getString("gateId"), "APPROVE").optString("status")
+                                    api.decide(card.optString("gateId"), "APPROVE").optString("status", "Couldn't load — Retry")
                                 }
                             }
                         }) { Text("Approve") }
                         Button(onClick = {
                             scope.launch {
                                 note = withContext(Dispatchers.IO) {
-                                    api.decide(card.getString("gateId"), "DENY").optString("status")
+                                    api.decide(card.optString("gateId"), "DENY").optString("status", "Couldn't load — Retry")
                                 }
                             }
                         }) { Text("Deny") }
@@ -182,8 +177,12 @@ private fun ApprovalsScreen(api: RickApi) {
         }
         Button(onClick = {
             scope.launch {
-                cards = withContext(Dispatchers.IO) { jsonList(api.approvals().getJSONArray("approvals")) }
-                note = if (cards.isEmpty()) "Nothing is waiting." else ""
+                try {
+                    cards = withContext(Dispatchers.IO) { safeObjects(api.approvals().optJSONArray("approvals")) }
+                    note = if (cards.isEmpty()) "Nothing is waiting." else ""
+                } catch (_: Exception) {
+                    note = "Couldn't load — Retry"
+                }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Refresh") }
     }
@@ -197,13 +196,13 @@ private fun KillScreen(api: RickApi) {
         Text("Stop", style = MaterialTheme.typography.headlineMedium, color = Ink)
         Text(label, color = Ink, style = MaterialTheme.typography.headlineSmall)
         Button(onClick = {
-            scope.launch { label = withContext(Dispatchers.IO) { api.setStopped(true).getString("label") } }
+            scope.launch { label = withContext(Dispatchers.IO) { runCatching { api.setStopped(true).optString("label", "Couldn't load — Retry") }.getOrDefault("Couldn't load — Retry") } }
         }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
         Button(onClick = {
-            scope.launch { label = withContext(Dispatchers.IO) { api.setStopped(false).getString("label") } }
+            scope.launch { label = withContext(Dispatchers.IO) { runCatching { api.setStopped(false).optString("label", "Couldn't load — Retry") }.getOrDefault("Couldn't load — Retry") } }
         }, modifier = Modifier.fillMaxWidth()) { Text("Resume") }
         Button(onClick = {
-            scope.launch { label = withContext(Dispatchers.IO) { api.killSwitch().getString("label") } }
+            scope.launch { label = withContext(Dispatchers.IO) { runCatching { api.killSwitch().optString("label", "Couldn't load — Retry") }.getOrDefault("Couldn't load — Retry") } }
         }, modifier = Modifier.fillMaxWidth()) { Text("Refresh") }
     }
 }
@@ -221,9 +220,13 @@ private fun ChatScreen(api: RickApi) {
             val message = draft
             scope.launch {
                 transcript = withContext(Dispatchers.IO) {
-                    api.sendChat(message)
-                    jsonList(api.chat().getJSONArray("messages")).joinToString("\n\n") {
-                        "${it.getString("role")}: ${it.getString("text")}"
+                    try {
+                        api.sendChat(message)
+                        safeObjects(api.chat().optJSONArray("messages")).joinToString("\n\n") {
+                            "${it.optString("role")}: ${it.optString("text")}"
+                        }
+                    } catch (_: Exception) {
+                        "Couldn't load — Retry"
                     }
                 }
                 draft = ""
@@ -242,8 +245,12 @@ private fun AlertsScreen(api: RickApi) {
         Button(onClick = {
             scope.launch {
                 lines = withContext(Dispatchers.IO) {
-                    jsonList(api.alerts().getJSONArray("alerts")).joinToString("\n\n") {
-                        "${it.getString("title")}\n${it.getString("body")}"
+                    try {
+                        safeObjects(api.alerts().optJSONArray("alerts")).joinToString("\n\n") {
+                            "${it.optString("title", it.optString("status", "Alert"))}\n${it.optString("body")}"
+                        }.ifBlank { "Couldn't load — Retry" }
+                    } catch (_: Exception) {
+                        "Couldn't load — Retry"
                     }
                 }
             }
@@ -251,8 +258,25 @@ private fun AlertsScreen(api: RickApi) {
     }
 }
 
-private fun loadedUpdate(newer: JSONObject): JSONObject? =
-    if (newer.optBoolean("updateAvailable")) newer else null
+private fun loadHome(api: RickApi): Pair<JSONObject?, String> {
+    val home = api.home()
+    val newer = api.update(BuildConfig.VERSION_CODE)
+    val offer = if (newer.optBoolean("updateAvailable") &&
+        newer.has("versionCode") && newer.has("sha256") && newer.has("path")
+    ) newer else null
+    val text = listOf("worker", "nextTask", "lastLand", "invariant").joinToString("\n\n") {
+        home.optString(it, "")
+    }
+    return offer to text.ifBlank { "Couldn't load — Retry" }
+}
 
-private fun jsonList(array: JSONArray): List<JSONObject> =
-    (0 until array.length()).map { array.getJSONObject(it) }
+private fun safeObjects(array: JSONArray?): List<JSONObject> {
+    if (array == null) return emptyList()
+    val rows = ArrayList<JSONObject>()
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        if (!item.has("gateId") && !item.has("title") && !item.has("role") && !item.has("text")) continue
+        rows.add(item)
+    }
+    return rows
+}

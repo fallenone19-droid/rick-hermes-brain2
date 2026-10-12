@@ -27,6 +27,25 @@ class MainActivity : ComponentActivity() {
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                File(filesDir, "crash-report.txt").writeText(error.stackTraceToString())
+            } catch (_: Exception) {
+                /* keep the original crash */
+            }
+            previous?.uncaughtException(thread, error)
+        }
+        Thread {
+            val report = File(filesDir, "crash-report.txt")
+            if (!report.exists()) return@Thread
+            try {
+                RickApi(SessionStore(this).token()).uploadCrash(report.readText())
+                report.delete()
+            } catch (_: Exception) {
+                /* try again next launch */
+            }
+        }.start()
         ContextCompat.startForegroundService(this, Intent(this, WatchService::class.java))
         setContent { RickApp(this) }
     }

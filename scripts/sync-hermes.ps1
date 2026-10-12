@@ -1830,6 +1830,13 @@ try {
   Write-RickBlocked -Reason "INSTALLED_COMMIT_STAMP_FAILED" -Detail $_.Exception.Message
 }
 
+$contractCc = Join-Path $Root "control-center"
+$contractWsl = (& wsl.exe -d $WslDistro -e wslpath -a $contractCc).Trim()
+& wsl.exe -d $WslDistro -e bash -lc "cd '$contractWsl' && node --test test/app-api-contract.test.js"
+if ($LASTEXITCODE -ne 0) {
+  Write-RickBlocked -Reason "APP_API_CONTRACT_FAILED" -Detail "control-center/test/app-api-contract.test.js"
+}
+Write-Host "    APP_API_CONTRACT = PASS"
 Write-Host "==> POST_SYNC_SMOKE"
 $smokeBash = @'
 set -u
