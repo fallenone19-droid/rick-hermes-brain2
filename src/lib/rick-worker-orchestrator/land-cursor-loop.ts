@@ -17,7 +17,7 @@ import { listWorkerJobs } from "./worker-job-store";
 import { cursorLiveLaunchEnabled, globalSafetyStop } from "./walls";
 
 export const LAND_CURSOR_SLICE = "cc-followups-v1";
-export const LAND_LOOP_DAILY_LAUNCH_CAP = 8;
+export const LAND_LOOP_DAILY_LAUNCH_CAP = 3;
 export const LAND_LOOP_MAX_FAILURES = 2;
 export const LAND_LOOP_SPEND_CAP_USD = 20;
 export const LAND_LOOP_WAITING_GATE_CAP = 3;

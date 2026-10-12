@@ -47,7 +47,7 @@ export function missingHeartbeatIsStale(installedAt: string | null, now: Date, g
 }
 export const DOCTOR_IDLE_MS = 60 * 60 * 1000;
 export const DOCTOR_WAITING_GATE_CAP = 3;
-export const DOCTOR_DAILY_LAUNCH_CAP = 8;
+export const DOCTOR_DAILY_LAUNCH_CAP = 3;
 
 export type DoctorJob = {
   id: string;
