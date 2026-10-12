@@ -21,19 +21,27 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
 
 function Read-State {
   if (-not (Test-Path -LiteralPath $StatePath)) {
-    return @{ seen = $false; failures = 0 }
+    return @{ seen = $false; failures = 0; installed_at = $null }
   }
   try {
     $parsed = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
-    return @{ seen = [bool]$parsed.seen; failures = [int]$parsed.failures }
+    return @{ seen = [bool]$parsed.seen; failures = [int]$parsed.failures; installed_at = [string]$parsed.installed_at }
   } catch {
-    return @{ seen = $true; failures = 0 }
+    return @{ seen = $true; failures = 0; installed_at = $null }
   }
 }
 
-function Save-State($seen, $failures) {
-  $json = '{"seen":' + ($(if ($seen) { "true" } else { "false" })) + ',"failures":' + $failures + '}'
+function Save-State($seen, $failures, $installedAt) {
+  $seenJson = $(if ($seen) { "true" } else { "false" })
+  $installed = if ($installedAt) { '"' + $installedAt + '"' } else { "null" }
+  $json = '{"seen":' + $seenJson + ',"failures":' + $failures + ',"installed_at":' + $installed + '}'
   Write-Utf8NoBom -Path $StatePath -Content $json
+}
+
+function Write-SentinelLog([string]$Line) {
+  New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+  $path = Join-Path $LogDir "sentinel.log"
+  Add-Content -LiteralPath $path -Value ((Get-Date).ToUniversalTime().ToString("o") + " " + $Line) -Encoding utf8
 }
 
 function Get-HeartbeatAgeMinutes {
@@ -92,8 +100,13 @@ function Invoke-SentinelOnce {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
   $state = Read-State
   $age = Get-HeartbeatAgeMinutes
+  if (-not $state.installed_at) { $state.installed_at = (Get-Date).ToUniversalTime().ToString("o") }
   if ($null -eq $age) {
-    if (-not $state.seen) {
+    $installed = [datetime]::Parse($state.installed_at).ToUniversalTime()
+    $since = ([datetime]::UtcNow - $installed).TotalMinutes
+    if (-not $state.seen -and $since -lt 15) {
+      Save-State $false $state.failures $state.installed_at
+      Write-SentinelLog "SENTINEL=WAIT_FOR_FIRST_HEARTBEAT"
       Write-Output "SENTINEL=WAIT_FOR_FIRST_HEARTBEAT"
       return
     }
@@ -102,20 +115,23 @@ function Invoke-SentinelOnce {
     $state.seen = $true
   }
   if ($age -ge 0 -and $age -le 12) {
-    Save-State $true 0
+    Save-State $true 0 $state.installed_at
+    Write-SentinelLog "SENTINEL=OK"
     Write-Output "SENTINEL=OK"
     return
   }
   $reason = $(if ($age -lt 0) { "HEARTBEAT_CORRUPT" } else { "HEARTBEAT_STALE" })
   if ($state.failures -ge 2) {
     Send-UrgentOnce $reason
-    Save-State $true $state.failures
+    Save-State $true $state.failures $state.installed_at
+    Write-SentinelLog "SENTINEL=URGENT $reason"
     Write-Output "SENTINEL=URGENT $reason"
     return
   }
   Stop-RickLoop
   & schtasks.exe /Run /TN RickPermanentWatchdog | Out-Null
-  Save-State $true ($state.failures + 1)
+  Save-State $true ($state.failures + 1) $state.installed_at
+  Write-SentinelLog "SENTINEL=RESTART $reason failures=$($state.failures + 1)"
   Write-Output "SENTINEL=RESTART $reason failures=$($state.failures + 1)"
 }
 

@@ -1,6 +1,50 @@
 /** What the PC-side loop doctor should do on one pass. No network, no secrets. */
 
-export const DOCTOR_STALL_MS = 90 * 60 * 1000;
+export const DOCTOR_STALL_MS = 120 * 60 * 1000;
+export const PROTECTED_WORKER_PATHS = [
+  "scripts/rick-loop-doctor.mts",
+  "scripts/rick-loop-doctor.ps1",
+  "scripts/rick-permanent-watchdog.ps1",
+  "scripts/rick-watchdog-pass.sh",
+  "scripts/rick-sentinel.ps1",
+  "scripts/sync-hermes.ps1",
+  "src/lib/rick-loop-doctor/",
+  "src/lib/rick-discord-human-gate/",
+  "src/lib/rick-development-supervisor/",
+];
+
+export function workerProtectedPrompt(): string {
+  return `Protected paths: ${PROTECTED_WORKER_PATHS.join(", ")}. Do not edit these; if your task needs them, stop and report. Branch from the latest origin/main.`;
+}
+
+export function taskArea(roadmapItem: string): string {
+  const item = roadmapItem.toLowerCase();
+  if (item.startsWith("app-") || item.includes("android")) return "app";
+  if (item.startsWith("cc-") || item.includes("health") || item.includes("control-center")) return "command-center";
+  if (item.startsWith("loop-") || item.includes("watchdog") || item.includes("sentinel") || item.includes("sync")) return "loop";
+  const head = item.split("-")[0];
+  return head || item;
+}
+
+export function launchBlockedByArea(runningItems: string[], nextItem: string): boolean {
+  const area = taskArea(nextItem);
+  return runningItems.some((item) => taskArea(item) === area);
+}
+
+export function publishGiveUp(failures: number): boolean {
+  return failures >= 2;
+}
+
+export function roadmapItemAlreadyLanded(item: string, rows: GateRow[]): boolean {
+  return rows.some((gate) => gate.status === "CONSUMED" && gate.roadmap_item === item);
+}
+
+/** A missing heartbeat is stale 15 minutes after the sentinel was installed. */
+export function missingHeartbeatIsStale(installedAt: string | null, now: Date, graceMs = 15 * 60 * 1000): boolean {
+  const installed = Date.parse(installedAt || "");
+  if (!Number.isFinite(installed)) return false;
+  return now.getTime() - installed >= graceMs;
+}
 export const DOCTOR_IDLE_MS = 60 * 60 * 1000;
 export const DOCTOR_WAITING_GATE_CAP = 3;
 export const DOCTOR_DAILY_LAUNCH_CAP = 8;
@@ -77,13 +121,13 @@ export function prNumberFromUrl(url: string | null | undefined): number | null {
 export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { wait: true } {
   const status = job.runStatus.toUpperCase();
   const age = ageMs(job.startedAt, now);
+  if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
   if (status === "FINISHED" && job.prNumber && !job.prAlreadyGated) return { publish: true };
   if (status === "FINISHED" && job.prNumber && job.prAlreadyGated) return { close: true };
   if (status === "FINISHED") return { fail: true, reason: "FINISHED_NO_PR" };
   if (["ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
     return { fail: true, reason: status };
   }
-  if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "RUNNING_OVER_90_MIN" };
   return { wait: true };
 }
 
@@ -103,6 +147,8 @@ export function planDoctorPass(opts: {
   idleAlertOpen: boolean;
   heals: Array<{ key: string; line: string }>;
   refresh?: GateRow[];
+  runningAreas?: string[];
+  nextRoadmapItem?: string | null;
 }): DoctorAction[] {
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
@@ -167,13 +213,16 @@ export function planDoctorPass(opts: {
   const underCaps =
     opts.launchesToday < DOCTOR_DAILY_LAUNCH_CAP &&
     opts.waitingGateCount < DOCTOR_WAITING_GATE_CAP;
-  if (!busy && underCaps) {
+  const sameArea = Boolean(
+    opts.nextRoadmapItem && launchBlockedByArea(opts.runningAreas || [], opts.nextRoadmapItem),
+  );
+  if (!busy && underCaps && !sameArea) {
     if (opts.runnableTaskCount > 0) actions.push({ kind: "launch_next" });
     else actions.push({ kind: "plan_tasks" });
   }
 
   const progressAge = ageMs(opts.lastProgressAt, opts.now);
-  const progressing = stillRunning || gateWaiting;
+  const progressing = gateWaiting;
   if (!progressing && progressAge >= DOCTOR_IDLE_MS && !opts.idleAlertOpen) {
     actions.push({ kind: "alert_idle" });
   }

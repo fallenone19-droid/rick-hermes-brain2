@@ -15,15 +15,6 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
   [System.IO.File]::WriteAllText($Path, $Content, $utf8)
 }
 
-function Invoke-BoundedProcess([string]$File, [string[]]$ArgumentList, [int]$TimeoutMs) {
-  $proc = Start-Process -FilePath $File -ArgumentList $ArgumentList -NoNewWindow -PassThru
-  if (-not $proc.WaitForExit($TimeoutMs)) {
-    & taskkill.exe /F /T /PID $proc.Id | Out-Null
-    return 124
-  }
-  return $proc.ExitCode
-}
-
 function Invoke-WatchdogOnce {
   $scriptDir = $PSScriptRoot
   $pass = Join-Path $scriptDir "rick-watchdog-pass.sh"
@@ -31,8 +22,42 @@ function Invoke-WatchdogOnce {
     $pass = "\\wsl$\Ubuntu\home\omni\rick-dev\scripts\rick-watchdog-pass.sh"
   }
   $wslPass = (& wsl.exe -d Ubuntu -e wslpath -a $pass).Trim()
-  $bash = "export CI=1; export GIT_TERMINAL_PROMPT=0; export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1; bash '$wslPass'"
-  $code = Invoke-BoundedProcess "wsl.exe" @("-d", "Ubuntu", "-e", "bash", "-lc", $bash) 300000
+  $runner = Join-Path $HermesHome "rick-watchdog-once.sh"
+  $bash = @"
+set -u
+export CI=1
+export GIT_TERMINAL_PROMPT=0
+export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes
+export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs
+export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json
+export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events
+export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates
+export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1
+bash '$wslPass'
+"@
+  Write-Utf8NoBom -Path $runner -Content ($bash -replace "`r`n", "`n")
+  $wslRunner = (& wsl.exe -d Ubuntu -e wslpath -a $runner).Trim()
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = "wsl.exe"
+  $psi.Arguments = "-d Ubuntu -e bash $wslRunner"
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $proc = New-Object System.Diagnostics.Process
+  $proc.StartInfo = $psi
+  [void]$proc.Start()
+  $null = $proc.Handle
+  if (-not $proc.WaitForExit(180000)) {
+    try { $proc.Kill() } catch {}
+    Write-Output "STEP_TIMEOUT=watchdog-pass"
+    Write-Output "WATCHDOG_ONCE=FAIL exit=124"
+    exit 124
+  }
+  $out = $proc.StandardOutput.ReadToEnd()
+  $err = $proc.StandardError.ReadToEnd()
+  if ($out) { Write-Output $out.TrimEnd() }
+  if ($err) { Write-Output $err.TrimEnd() }
+  $code = $proc.ExitCode
   if ($code -eq 124) {
     Write-Output "STEP_TIMEOUT=watchdog-pass"
   }
@@ -101,6 +126,8 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   }
   Write-Output ("SCHTASKS_CREATE_EXIT=" + $createEc)
   if ($createEc -ne 0) { exit 2 }
+  & schtasks.exe /Delete /TN RickLoopDoctor /F 2>$null | Out-Null
+  Write-Output "RICK_LOOP_DOCTOR_TASK=REMOVED"
   Write-Output "WATCHDOG_SCHEDULE_INSTALLED=YES"
   Write-Output "WATCHDOG_TRIGGER=5_MINUTES"
   exit 0

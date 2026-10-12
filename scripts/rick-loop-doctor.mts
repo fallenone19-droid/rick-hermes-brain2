@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, type DoctorJob } from "../src/lib/rick-loop-doctor/decide";
+import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow } from "../src/lib/rick-loop-doctor/decide";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
@@ -227,6 +227,70 @@ function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: n
     prNumber: prNumberFromUrl(first?.prUrl),
     branch: String(first?.branch || ""),
   };
+}
+
+function closePullRequest(pr: number, reason: string) {
+  execFileSync(
+    "/home/omni/.local/bin/origin",
+    ["pr", "close", String(pr), "--comment", `Closed after two failed gate publishes: ${reason.slice(0, 240)}`],
+    { cwd: repo, encoding: "utf8" },
+  );
+}
+
+async function giveUpOnPublish(opts: {
+  action: { kind: string; jobId?: string; taskId: string; roadmapItem: string; prNumber: number };
+  reason: string;
+  jobs: Array<{ worker_job_id: string; worker_agent_id?: string | null; provider_run_id?: string | null }>;
+  state: DoctorState;
+  env: Record<string, string>;
+}) {
+  const key = String(opts.action.prNumber);
+  opts.state.gatePublishFailures[key] = (opts.state.gatePublishFailures[key] || 0) + 1;
+  if (!publishGiveUp(opts.state.gatePublishFailures[key])) return;
+  try {
+    closePullRequest(opts.action.prNumber, opts.reason);
+  } catch {
+    say(`Could not close pull request ${opts.action.prNumber}.`);
+  }
+  if (opts.action.kind === "publish_gate" && opts.action.jobId) {
+    const job = opts.jobs.find((item) => item.worker_job_id === opts.action.jobId);
+    await ingestWorkerObservation({
+      worker_job_id: opts.action.jobId,
+      observe: {
+        ok: true,
+        worker_agent_id: job?.worker_agent_id || null,
+        provider_run_id: job?.provider_run_id || null,
+        provider_status: "FINISHED",
+        terminal: true,
+        succeeded: false,
+        error_type: opts.reason.slice(0, 80),
+        error_message: opts.reason.slice(0, 240),
+        metadata: { source: "loop_doctor", pr_number: opts.action.prNumber },
+      },
+    });
+  }
+  const tries = opts.state.retries[opts.action.taskId] || 0;
+  opts.state.gatePublishFailures[key] = 0;
+  if (tries >= 1) {
+    try {
+      await transitionTask(opts.action.taskId, "ESCALATED", { last_error: opts.reason.slice(0, 240), active_worker_job_id: null });
+    } catch {
+      /* already escalated */
+    }
+    if (!opts.state.skipAlerted[opts.action.taskId]) {
+      opts.state.skipAlerted[opts.action.taskId] = true;
+      await phone(opts.env, "Rick alert", `Rick alert: ${opts.action.roadmapItem} failed twice (${opts.reason.slice(0, 80)}) and will not be tried again.`, "urgent");
+    }
+    say(`${opts.action.roadmapItem} failed twice and was escalated.`);
+    return;
+  }
+  opts.state.retries[opts.action.taskId] = tries + 1;
+  try {
+    await transitionTask(opts.action.taskId, "FAILED_RETRYABLE", { last_error: opts.reason.slice(0, 240), active_worker_job_id: null });
+  } catch {
+    /* illegal transition; the closed pull request still frees the slot */
+  }
+  say(`${opts.action.roadmapItem} failed once. The next try starts a fresh worker from origin/main.`);
 }
 
 function git(args: string[], cwd = repo): string {
@@ -470,6 +534,9 @@ async function doctorPass() {
   }
   const day = now.toISOString().slice(0, 10);
   const launchesToday = (await listWorkerJobs()).filter((j) => String(j.created_at || "").startsWith(day) && j.worker_adapter === "cursor-cloud").length;
+  const nextReady = ledger.tasks
+    .filter((task) => task.state === "READY" || task.state === "FAILED_RETRYABLE")
+    .sort((a, b) => a.priority - b.priority)[0];
   const actions = planDoctorPass({
     now,
     jobs: views,
@@ -477,6 +544,8 @@ async function doctorPass() {
     waitingGateCount: waiting,
     launchesToday,
     lastProgressAt: state.lastProgressAt,
+    runningAreas: views.filter((job) => job.runStatus !== "FINISHED").map((job) => job.roadmapItem),
+    nextRoadmapItem: nextReady?.roadmap_item || null,
     idleAlertOpen: state.idleAlertOpen,
     heals: freshHeals,
     refresh,
@@ -512,12 +581,48 @@ async function doctorPass() {
               metadata: { source: "loop_doctor", pr_number: action.prNumber },
             },
           });
+          state.lastProgressAt = now.toISOString();
+          state.idleAlertOpen = false;
         } else {
           say(`Re-posted the stale gate for pull request ${action.prNumber}.`);
+          state.lastProgressAt = now.toISOString();
+          state.idleAlertOpen = false;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        if (roadmapItemAlreadyLanded(action.roadmapItem, gates() as GateRow[])) {
+          try {
+            await markSuperseded(action.taskId);
+          } catch {
+            /* already finished */
+          }
+          if (action.kind === "publish_gate") {
+            await ingestWorkerObservation({
+              worker_job_id: action.jobId,
+              observe: {
+                ok: true,
+                worker_agent_id: jobs.find((j) => j.worker_job_id === action.jobId)?.worker_agent_id || null,
+                provider_run_id: jobs.find((j) => j.worker_job_id === action.jobId)?.provider_run_id || null,
+                provider_status: "FINISHED",
+                terminal: true,
+                succeeded: false,
+                error_type: "SUPERSEDED",
+                error_message: "roadmap item already landed",
+                metadata: { source: "loop_doctor", pr_number: action.prNumber },
+              },
+            });
+          }
+          say(`Marked ${action.roadmapItem} superseded because that work already landed.`);
+        } else {
+          await giveUpOnPublish({
+            action,
+            reason: message,
+            jobs,
+            state,
+            env,
+          });
+        }
         if (message.includes("HANDOFF_DUPLICATE_ACTIVE_KEY") && branch) {
           const key = String(action.prNumber);
           state.gatePublishFailures[key] = (state.gatePublishFailures[key] || 0) + 1;
@@ -536,6 +641,8 @@ async function doctorPass() {
               try {
                 await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
                 say(`Published a gate for pull request ${action.prNumber} after clearing the stale handoff key.`);
+                state.lastProgressAt = now.toISOString();
+                state.idleAlertOpen = false;
               } catch (retryError) {
                 const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
                 say(`Could not publish a gate for pull request ${action.prNumber}: ${retryMessage.slice(0, 180)}`);
@@ -577,6 +684,8 @@ async function doctorPass() {
         },
       });
       say(`Closed ${action.roadmapItem} because pull request ${action.prNumber} already has a gate.`);
+      state.lastProgressAt = now.toISOString();
+      state.idleAlertOpen = false;
     } else if (action.kind === "fail_job") {
       const job = jobs.find((j) => j.worker_job_id === action.jobId);
       const stopped = job?.worker_agent_id ? await stopAgent(job.worker_agent_id, job.provider_run_id) : false;
@@ -620,6 +729,10 @@ async function doctorPass() {
       await refreshDependencyStates();
       const outcome = await tickWorkerOrchestratorScheduler({ allowMockFallback: false, allowLocalProcess: false });
       say(outcome.launched_job_id ? `Launched the next task (${outcome.selected_task_id}).` : `Did not launch (${outcome.next_action}).`);
+      if (outcome.launched_job_id) {
+        state.lastProgressAt = now.toISOString();
+        state.idleAlertOpen = false;
+      }
     } else if (action.kind === "plan_tasks") {
       const have = new Set((await loadTaskLedger()).tasks.map((t) => t.roadmap_item));
       const next = PLAN.find((item) => !have.has(item.item));
@@ -639,8 +752,6 @@ async function doctorPass() {
     }
   }
 
-  const runningLeft = (await listWorkerJobs()).some((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state));
-  const waitingLeft = gatesWaitingOnMichael(gates()).length > 0;
   const mirror = path.join(hermes, "rick-linux-mirror");
   mkdirSync(mirror, { recursive: true });
   let beatAge: number | null = null;
@@ -678,10 +789,7 @@ async function doctorPass() {
       /* the clock file is optional */
     }
   }
-  if (runningLeft || waitingLeft) {
-    state.lastProgressAt = now.toISOString();
-    state.idleAlertOpen = false;
-  } else if (!state.lastProgressAt) state.lastProgressAt = now.toISOString();
+  if (!state.lastProgressAt) state.lastProgressAt = now.toISOString();
   saveState(state);
 }
 
