@@ -104,7 +104,7 @@ const stalled = planDoctorPass({
   heals: [{ key: "tool", line: "Installed the missing job-close tool." }],
 });
 assert.equal(stalled[0]?.kind, "heal");
-assert.ok(stalled.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN"));
+assert.ok(stalled.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN" && a.runEnded === false));
 
 const idle = planDoctorPass({
   now,
@@ -189,7 +189,8 @@ const tooOld = planDoctorPass({
   idleAlertOpen: false,
   heals: [],
 });
-assert.ok(tooOld.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN"));
+// Over 120 minutes but the run already FINISHED: close it without asking Cursor to stop it.
+assert.ok(tooOld.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN" && a.runEnded === true));
 assert.equal(publishGiveUp(1), false);
 assert.equal(publishGiveUp(2), true);
 assert.equal(roadmapItemAlreadyLanded("app-crash-safe", [{ status: "CONSUMED", roadmap_item: "app-crash-safe" }]), true);

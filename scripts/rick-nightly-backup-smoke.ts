@@ -136,6 +136,16 @@ async function main(): Promise<void> {
   assert.doesNotMatch(statusRaw, /xoxb-secret/);
   pass("status JSON has no secret values");
 
+  const ps1 = fs.readFileSync(path.join(process.cwd(), "scripts", "rick-nightly-backup.ps1"), "utf8");
+  const libPs1 = fs.readFileSync(path.join(process.cwd(), "control-center", "lib", "rick-nightly-backup.ps1"), "utf8");
+  assert.equal(ps1, libPs1);
+  const keep = ps1.indexOf("if (Test-RickNightlyTaskCurrent -Name $taskName -VbsPath $vbsPath)");
+  const skipped = ps1.indexOf("SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT");
+  const del = ps1.indexOf("& schtasks.exe /Delete /TN $taskName");
+  const create = ps1.indexOf("& schtasks.exe /Create /TN $taskName");
+  assert.ok(keep > 0 && keep < skipped && skipped < del && del < create);
+  pass("install keeps a current daily task (no admin-only delete/create); copies match");
+
   console.log("NIGHTLY_BACKUP_SMOKE=PASS");
 }
 

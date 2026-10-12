@@ -1200,7 +1200,8 @@ async function doctorPass() {
       state.idleAlertOpen = false;
     } else if (action.kind === "fail_job") {
       const job = jobs.find((j) => j.worker_job_id === action.jobId);
-      const stopped = job?.worker_agent_id ? await stopAgent(job.worker_agent_id, job.provider_run_id) : false;
+      // A run that already ended has nothing to stop. The provider refuses the stop, so close the job anyway.
+      const stopped = !action.runEnded && job?.worker_agent_id ? await stopAgent(job.worker_agent_id, job.provider_run_id) : false;
       await ingestWorkerObservation({
         worker_job_id: action.jobId,
         observe: {
@@ -1212,7 +1213,7 @@ async function doctorPass() {
           succeeded: false,
           error_type: action.reason,
           error_message: action.reason,
-          metadata: { source: "loop_doctor", stopped },
+          metadata: { source: "loop_doctor", stopped, run_ended: action.runEnded },
         },
       });
       state.retries[action.taskId] = (state.retries[action.taskId] || 0) + 1;
@@ -1230,7 +1231,7 @@ async function doctorPass() {
           /* already escalated or illegal; the fail is recorded */
         }
       }
-      say(`${action.roadmapItem} ${action.retry ? "failed and will be tried once more" : "failed twice and was skipped"} (${action.reason}). Agent ${stopped ? "stopped" : "stop was refused"}.`);
+      say(`${action.roadmapItem} ${action.retry ? "failed and will be tried once more" : "failed twice and was skipped"} (${action.reason}). Agent ${action.runEnded ? "had already finished" : stopped ? "stopped" : "stop was refused"}.`);
     } else if (action.kind === "alert_skipped") {
       if (!state.skipAlerted[action.taskId]) {
         state.skipAlerted[action.taskId] = true;
