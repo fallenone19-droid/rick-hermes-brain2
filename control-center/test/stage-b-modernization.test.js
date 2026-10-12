@@ -181,9 +181,12 @@ describe("control-center Stage B", () => {
       }
 
       const home = await httpRequest(base, "GET", "/", { headers });
-      assert.match(home.body, /NOT CONNECTED|NO DATA/);
-      assert.match(home.body, /PARKED_HUMAN/);
-      assert.match(home.body, /Check Again/);
+      assert.equal(home.status, 200);
+      // Money and sync detail moved off Home to their own pages.
+      const incomeMoved = await httpRequest(base, "GET", "/income", { headers });
+      assert.match(incomeMoved.body, /NOT CONNECTED|NO DATA/);
+      const syncPage = await httpRequest(base, "GET", "/system/sync", { headers });
+      assert.match(syncPage.body, /Check Again/);
 
       const chat = await httpRequest(base, "GET", "/chat", { headers });
       const csrf = extractCsrf(chat.body);

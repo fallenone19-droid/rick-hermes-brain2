@@ -178,8 +178,8 @@ describe("control-center Phase 9 Opportunity Engine", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /Opportunities/);
-      assert.match(home.body, /Open Opportunities|heuristic-only|Live research/i);
+      // Home links Opportunities from Quick Actions.
+      assert.match(home.body, /href="\/opportunities"/);
     });
   });
 });

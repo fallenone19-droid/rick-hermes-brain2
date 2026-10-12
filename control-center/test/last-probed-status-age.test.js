@@ -207,7 +207,6 @@ describe("audit observation metadata → status cards", () => {
     assert.doesNotMatch(AGE_JS, /new Date\(\)\.toISOString\(\)/);
     assert.match(PAGES_JS, /Last probed/);
     assert.doesNotMatch(PAGES_JS, /Last checked:/);
-    assert.match(HOME_JS, /Last probed|lastProbedLabel|probe-age/);
     assert.doesNotMatch(HOME_JS, /Checked \$\{escapeHtml\(checkTs\)\}/);
     assert.match(AUDIT_JS, /completeSetCompositeObservation/);
     assert.match(AUDIT_JS, /OLDEST|oldest|MINIMUM|minimum/i);
@@ -570,7 +569,7 @@ describe("Last probed HTTP + walls", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /Last probed:/);
+      // Home has no sync card now; it must still never show a render time as a probe time.
       assert.doesNotMatch(home.body, /Last checked:/);
     });
   });

@@ -33,7 +33,7 @@ function missionStatusHtml() {
     running = tasks.filter((t) => t.workflowState === "WORKING").length;
     const sync = buildSyncRepairView();
     const comps = sync.components || [];
-    // Align with modern-home systemHealth — never OK on NEEDS_ACTIVATION/UNKNOWN.
+    // Never OK on NEEDS_ACTIVATION/UNKNOWN (UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY=false).
     if (comps.some((c) => c.state === "ERROR" || c.state === "STALE")) {
       systemLabel = "Needs Repair";
       systemKind = "bad";

@@ -1,0 +1,48 @@
+{
+  "id": "rick",
+  "name": "RICK",
+  "product": "AI Command Center",
+  "tagline": "More brains. Fewer rules.",
+  "sign": "Automate the boring stuff. Invent weirder stuff. — Rick",
+  "quote": "Part mad science, part good science, all progress.",
+  "location": "Garage Lab",
+  "title": "Chief Science Officer (Probably)",
+  "orchestratorLabel": "AI Orchestrator",
+  "teamLine": "A team of weirdos doing brilliant things together",
+  "footer": "Real intelligence for an absurd world",
+  "footerSteps": ["Experiment", "Automate", "Iterate", "Break things", "Repeat"],
+  "featuredAgents": ["scout", "analyst", "forge", "navigator", "operations"],
+  "art": {
+    "avatar": "/art/exact-reference/06-rick-orchestrator.png",
+    "avatarThumb": "/art/exact-reference/06-rick-face.png",
+    "headerScene": "/art/lab/header-clean.png",
+    "deskScene": "/art/lab/desk-clean.png",
+    "agents": {
+      "scout": "/art/exact-reference/agents/agent-spark.png",
+      "analyst": "/art/exact-reference/agents/agent-byte.png",
+      "forge": "/art/exact-reference/agents/agent-gear.png",
+      "navigator": "/art/exact-reference/agents/agent-volt.png",
+      "operations": "/art/exact-reference/agents/agent-orbit.png"
+    },
+    "families": {
+      "research": "/art/families/research.png",
+      "software": "/art/families/software.png",
+      "creative": "/art/families/creative.png",
+      "business": "/art/families/business.png",
+      "security": "/art/families/security.png",
+      "memory": "/art/families/memory.png"
+    }
+  },
+  "colors": {
+    "bg": "#02080d",
+    "panel": "#06151d",
+    "panel2": "#0a1f2a",
+    "line": "#15485c",
+    "text": "#dff8ff",
+    "muted": "#86aab8",
+    "accent": "#43ff8f",
+    "accent2": "#25e3ff",
+    "warn": "#ffcb4d",
+    "bad": "#ff5a6e"
+  }
+}

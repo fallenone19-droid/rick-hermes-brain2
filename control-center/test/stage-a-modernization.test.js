@@ -41,15 +41,12 @@ describe("control-center Stage A modernization", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /class="sidebar"/);
+      assert.match(home.body, /class="side"/);
       assert.match(home.body, /Chat with Rick/);
-      assert.match(home.body, /Money/);
-      assert.match(home.body, /System Sync/);
-      assert.match(home.body, /NOT CONNECTED/);
-      assert.match(home.body, /PARKED_HUMAN/);
-      assert.match(home.body, /ORIGIN_TOKEN_SCOPE/);
-      assert.match(home.body, /SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES/);
-      assert.match(home.body, /rick-canonical-sync\.ps1/);
+      assert.match(home.body, /href="\/system\/sync"/);
+      // Sync detail (and its recovery bootstrapper) lives on /system/sync now.
+      const syncPage = await httpRequest(base, "GET", "/system/sync", { headers });
+      assert.match(syncPage.body, /Sync &amp; Repair|Sync & Repair/);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
 
       const routes = [
