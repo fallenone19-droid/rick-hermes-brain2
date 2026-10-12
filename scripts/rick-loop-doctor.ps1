@@ -18,9 +18,47 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
 
 function Invoke-LoopDoctorOnce {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-  $bash = "export CI=1; export GIT_TERMINAL_PROMPT=0; test -x /home/omni/rick-dev/node_modules/.bin/tsx || { echo MISSING_DEP=tsx; exit 2; }; timeout --kill-after=30s 240 /home/omni/rick-dev/node_modules/.bin/tsx /home/omni/rick-dev/scripts/rick-loop-doctor.mts </dev/null"
-  & wsl.exe -d Ubuntu -e bash -lc $bash
-  Write-Output "LOOP_DOCTOR_ONCE=DONE"
+  $bash = @'
+set -u
+cd /home/omni/rick-dev
+export CI=1
+export GIT_TERMINAL_PROMPT=0
+TSX="/home/omni/rick-dev/node_modules/.bin/tsx"
+TSCONFIG="/home/omni/rick-dev/tsconfig.json"
+LOGDIR="/mnt/c/Users/falle/AppData/Local/hermes/rick-loop-doctor"
+ERR="$LOGDIR/pass.err"
+STREAK="$LOGDIR/fail-streak"
+mkdir -p "$LOGDIR"
+if [ ! -x "$TSX" ] || [ ! -f "$TSCONFIG" ]; then
+  echo "LOOP_DOCTOR_ONCE=FAIL doctor tsx or tsconfig missing"
+  exit 2
+fi
+set +e
+timeout --kill-after=30s 240 "$TSX" --tsconfig "$TSCONFIG" scripts/rick-loop-doctor.mts </dev/null >"$LOGDIR/pass.out" 2>"$ERR"
+ec=$?
+set -e
+if [ "$ec" -ne 0 ]; then
+  line=$(grep -m1 -E 'Error:|Cannot find module|MISSING_DEP' "$ERR" || true)
+  line=${line:-"exit $ec"}
+  echo "LOOP_DOCTOR_ONCE=FAIL doctor $line"
+  n=0
+  if [ -f "$STREAK" ]; then n=$(cat "$STREAK"); fi
+  n=$((n + 1))
+  echo "$n" > "$STREAK"
+  if [ "$n" -ge 2 ]; then
+    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed $n passes. $line" </dev/null || true
+  fi
+  exit "$ec"
+fi
+rm -f "$STREAK" "$LOGDIR/doctor-fail.alerted"
+echo "LOOP_DOCTOR_ONCE=DONE"
+exit 0
+'@
+  $runner = Join-Path $HermesHome "rick-loop-doctor-pass.sh"
+  Write-Utf8NoBom -Path $runner -Content ($bash -replace "`r`n", "`n")
+  $wslRunner = (& wsl.exe -d Ubuntu -e wslpath -a $runner).Trim()
+  & wsl.exe -d Ubuntu -e bash $wslRunner
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 if ($InstallSchedule) {
@@ -65,7 +103,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
 
 if ($Once) {
   Invoke-LoopDoctorOnce
-  exit 0
+  exit $LASTEXITCODE
 }
 
 Write-Output "LOOP_DOCTOR_USAGE=InstallSchedule_or_Once"

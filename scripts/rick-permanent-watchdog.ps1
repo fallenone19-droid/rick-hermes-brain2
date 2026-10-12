@@ -46,6 +46,8 @@ function Invoke-WatchdogOnce {
     Write-Output "HEALTHCHECKS_PING=AFTER_PASS"
   } else {
     Write-Output "HEALTHCHECKS_PING=SKIPPED"
+    Write-Output ("WATCHDOG_ONCE=FAIL exit=" + $code)
+    exit $code
   }
   $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
   if (Test-Path -LiteralPath $watch) { node $watch }
@@ -106,7 +108,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
 
 if ($Once) {
   Invoke-WatchdogOnce
-  exit 0
+  exit $LASTEXITCODE
 }
 
 Write-Output "WATCHDOG_USAGE=InstallSchedule_or_Once"
