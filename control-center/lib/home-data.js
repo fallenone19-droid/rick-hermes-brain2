@@ -14,6 +14,7 @@ import { readKillSwitch } from "./kill-switch.js";
 import { readPcStats } from "./pc-stats.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
 import { loadTheme, themeAgentArt } from "./theme.js";
+import { loadDevelopmentSnapshot } from "./dev-state.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -21,6 +22,10 @@ const DAY = 24 * HOUR;
 const PASS_MS = 5 * 60_000;
 /** A heartbeat older than three missed passes is stale. */
 const HEARTBEAT_FRESH_MS = 15 * 60_000;
+/** The doctor sends "no progress for 60 minutes" after this long with nothing running and nothing waiting. */
+export const STALL_MS = 60 * 60_000;
+/** A phone-urgent line stays a live problem for two hours; the doctor repeats real ones hourly. */
+export const URGENT_FRESH_MS = 2 * HOUR;
 
 export const WORKER_MODEL = { label: "Composer 2.5", provider: "Cursor" };
 export const CHAT_MODEL_PROVIDER = "Ollama Cloud";
@@ -96,12 +101,22 @@ export function readHomeSources(env = process.env) {
     doctorLog: parseLogLines(readText(path.join(mirror, "loop-doctor-log.txt")), 200),
     statusEvents: readStatusEvents(env, 20),
     sentinel: readJsonFile(path.join(home, "rick-sentinel-state.json")),
+    humanAttention: readHumanAttention(),
     killSwitch: readKillSwitch(env),
     pc: readPcStats(env),
     chat,
     chatModel: RICK_CHAT_MODEL,
     supervisorModel: supervisorModel(env),
   };
+}
+
+/** Same snapshot that drives the HUMAN ATTENTION banner; null when it cannot be read. */
+function readHumanAttention() {
+  try {
+    return Boolean(loadDevelopmentSnapshot().humanAttentionRequired);
+  } catch {
+    return null;
+  }
 }
 
 function ms(iso) {
@@ -149,10 +164,44 @@ function agentName(agentsById, id) {
   return a ? a.DISPLAY_NAME : id ? String(id) : null;
 }
 
+/** Newest sign of loop progress: a job, a gate, a land, or a finished task. */
+function lastProgressMs(src) {
+  const times = [
+    ...(src.jobs || []).flatMap((j) => [j.started_at, j.finished_at]),
+    ...(src.gates || []).flatMap((g) => [g.created_at, g.approved_at]),
+    ...(src.statusEvents || []).map((e) => e.at),
+    ...(src.tasks || []).filter((t) => t.state === "DONE").map((t) => t.finished_at || t.updated_at),
+  ]
+    .map(ms)
+    .filter((t) => t != null);
+  return times.length ? Math.max(...times) : null;
+}
+
+/** Same rule as the doctor's stall alert: nothing running, nothing waiting on approval, no progress for 60 minutes. */
+function stallState(src, now) {
+  if (!(src.tasks || []).length && !(src.jobs || []).length && !(src.gates || []).length) return null;
+  if ((src.tasks || []).some((t) => t.state === "RUNNING") || src.worker?.active) return false;
+  if ((src.gates || []).some((g) => g.status === "PENDING")) return false;
+  const last = lastProgressMs(src);
+  if (last == null) return null;
+  return now.getTime() - last > STALL_MS;
+}
+
+/** The doctor's newest "Phone urgent" line, if it is recent. */
+function latestUrgent(src, now) {
+  const urgent = (src.doctorLog || []).filter((l) => /^Phone urgent:/.test(l.text) && ms(l.at) != null);
+  if (!urgent.length) return null;
+  const newest = urgent.reduce((a, b) => (ms(b.at) > ms(a.at) ? b : a));
+  return now.getTime() - ms(newest.at) <= URGENT_FRESH_MS ? newest : null;
+}
+
 function healthChecks(src, now) {
   const hb = src.heartbeat;
   const hbAt = ms(hb?.written_at);
   const fresh = hbAt != null && now.getTime() - hbAt <= HEARTBEAT_FRESH_MS;
+  const haveLog = Boolean(hb) || Boolean(src.doctorLog?.length);
+  const urgent = haveLog ? latestUrgent(src, now) : null;
+  const stalled = stallState(src, now);
   const checks = [
     { name: "Heartbeat fresh", ok: hb ? fresh : null },
     { name: "Last doctor pass", ok: hb ? hb.result === "PASS" : null },
@@ -160,15 +209,22 @@ function healthChecks(src, now) {
       name: "Sentinel",
       ok: src.sentinel ? Number(src.sentinel.failures || 0) === 0 : null,
     },
+    { name: "No urgent alert", ok: haveLog ? !urgent : null },
+    { name: "No human attention flag", ok: src.humanAttention == null ? null : !src.humanAttention },
+    { name: "Loop making progress", ok: stalled == null ? null : !stalled },
   ];
   const known = checks.filter((c) => c.ok != null);
-  const passed = known.filter((c) => c.ok).length;
+  const failed = known.filter((c) => !c.ok);
+  const passed = known.length - failed.length;
   let label = "—";
   let kind = "neutral";
   if (known.length) {
-    if (passed === known.length) {
+    if (!failed.length) {
       label = known.length === checks.length ? "Healthy" : "Partly known";
       kind = known.length === checks.length ? "ok" : "warn";
+    } else if (failed.length === 1 && failed[0].name === "Loop making progress") {
+      label = "Stalled";
+      kind = "warn";
     } else {
       label = "Needs attention";
       kind = "bad";
@@ -179,6 +235,8 @@ function healthChecks(src, now) {
     pct: known.length ? Math.round((passed / checks.length) * 100) : null,
     label,
     kind,
+    problems: failed.map((c) => c.name),
+    urgentText: urgent ? urgent.text.replace(/^Phone urgent:\s*/, "") : null,
     heartbeatAt: hb?.written_at || null,
     heartbeatFresh: hb ? fresh : null,
   };
@@ -255,7 +313,7 @@ export function buildHomeModel(src, now = new Date()) {
   const firstSlot = slots.size ? Math.min(...slots) : null;
   const lastFullSlot = Math.floor(nowMs / PASS_MS) - 1;
   const expectedPasses = firstSlot == null ? 0 : Math.max(1, lastFullSlot - firstSlot + 1);
-  const coveredSlots = [...slots].filter((n) => n <= lastFullSlot).length;
+  const coveredSlots = Math.min([...slots].filter((n) => n <= lastFullSlot).length, expectedPasses);
   const windowHours = Math.max(1, Math.round((expectedPasses * PASS_MS) / HOUR));
   const uptimePct = firstSlot == null
     ? null
@@ -351,6 +409,8 @@ export function buildHomeModel(src, now = new Date()) {
       const job = jobById.get(t.active_worker_job_id) || null;
       const gate = gateById.get(t.gate_id) || null;
       const stage = taskStage(t, job, gate);
+      // Waiting and escalated tasks are not moving through the pipeline, so they carry no step number.
+      const tone = t.state === "ESCALATED" ? "escalated" : STATE_LABEL[t.state] ? "waiting" : "progress";
       return {
         id: t.task_id,
         title: t.title || t.roadmap_item,
@@ -358,8 +418,10 @@ export function buildHomeModel(src, now = new Date()) {
         agent: agentName(agentsById, t.assigned_permanent_ai_id),
         state: t.state,
         stage,
-        stageLabel: STATE_LABEL[t.state] && stage === 0 ? STATE_LABEL[t.state] : PIPELINE[stage],
-        stagePct: Math.round((stage / (PIPELINE.length - 1)) * 100),
+        tone,
+        stepNumber: tone === "progress" ? stage + 1 : null,
+        stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : STATE_LABEL[t.state] || PIPELINE[stage],
+        stagePct: tone === "progress" ? Math.round((stage / (PIPELINE.length - 1)) * 100) : 100,
         pr: gate?.pr_number || job?.result_metadata?.pr_number || null,
       };
     });
@@ -427,6 +489,7 @@ export function buildHomeModel(src, now = new Date()) {
           : "No task is ready",
     status: {
       label: health.kind === "ok" ? "All systems operational" : health.label === "—" ? "Status unknown" : health.label,
+      detail: health.urgentText,
       kind: health.kind,
       uptimePct,
       activeAgents: workingAgentIds.size,

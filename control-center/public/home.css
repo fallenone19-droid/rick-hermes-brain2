@@ -821,6 +821,16 @@ h2 {
   border-color: var(--warn);
 }
 
+.task-ico.tone-waiting {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.task-ico.tone-escalated {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
 .task-title {
   display: block;
   color: var(--text);
@@ -862,6 +872,15 @@ h2 {
 
 .bar-fill {
   fill: var(--accent);
+}
+
+.bar-waiting .bar-fill {
+  fill: var(--warn);
+  opacity: 0.45;
+}
+
+.bar-escalated .bar-fill {
+  fill: var(--bad);
 }
 
 .task-stage {
@@ -1360,4 +1379,10 @@ h2 {
   .side {
     transition: none;
   }
+}
+
+.status-detail {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--muted);
 }
