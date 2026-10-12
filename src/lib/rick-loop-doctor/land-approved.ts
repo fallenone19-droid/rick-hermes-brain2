@@ -12,8 +12,9 @@ export async function landApprovedGates(opts: {
   gates: GateRow[];
 }): Promise<string[]> {
   const waiting = approvedGatesAwaitingLand(opts.gates);
-  if (!waiting.length) return [];
-  const lines: string[] = [];
+  // One line every pass proves the land step ran, even when nothing is waiting.
+  const lines: string[] = [`Checked for APPROVED gates: ${waiting.length} waiting to land.`];
+  if (!waiting.length) return lines;
   const priorAgent = process.env.CURSOR_AGENT;
   const priorMerges = process.env.RICK_EXECUTE_APPROVED_MERGES;
   delete process.env.CURSOR_AGENT;

@@ -65,6 +65,8 @@ export type DiscordHumanGate = {
   approved_by: string | null;
   /** Set when a base-only move kept Michael's earlier approval. */
   approval_carried_from?: string | null;
+  /** `git patch-id --stable` of bound_base_sha..bound_head. */
+  bound_patch_id?: string | null;
   approved_at: string | null;
   denied_at: string | null;
   stale_at: string | null;

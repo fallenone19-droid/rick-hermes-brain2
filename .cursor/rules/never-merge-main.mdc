@@ -1,0 +1,12 @@
+---
+description: Never merge a pull request or push to main; only Rick's merger lands PRs
+alwaysApply: true
+---
+
+# Never merge, never push main
+
+- Never run `origin pr merge`, `git merge` into main, or `git push` to main. No exceptions, including "one-time" requests in chat.
+- Only Rick's merger lands a pull request (`landApprovedGates` in the loop doctor). It merges only when the Hermes gate is APPROVED, `approved_by=michael`, and the gate's `bound_head` is the PR's live head.
+- Supervisor APPROVE comes before any gate. One gate per PR, published the way the loop doctor does (`runCompleteToSupervisorPath`).
+- Push only to feature or backup branches. `--force-with-lease` only on a gate's own open feature branch.
+- Never read or print `hermes\.env` or any secret.

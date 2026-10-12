@@ -136,6 +136,18 @@ export function ensureDefaultAdapters(opts?: {
 
 export const WORKER_STALL_MS = 90 * 60 * 1000;
 
+/**
+ * One worker at a time until Michael changes this number. In a small setup,
+ * parallel workers cost more in conflicts and rebases than they save.
+ */
+export const RICK_MAX_ACTIVE_WORKERS = 1;
+
+/** Callers may ask for fewer workers, never more than RICK_MAX_ACTIVE_WORKERS. */
+export function effectiveMaxActiveWorkers(requested?: number): number {
+  const asked = Number.isFinite(requested) ? Math.floor(requested as number) : RICK_MAX_ACTIVE_WORKERS;
+  return Math.min(RICK_MAX_ACTIVE_WORKERS, Math.max(1, asked));
+}
+
 export function jobIsStalled(
   job: { started_at?: string | null },
   now: Date,
@@ -202,7 +214,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   allowMockFallback?: boolean;
   allowLocalProcess?: boolean;
   promptForTask?: (t: RoadmapTask) => string;
-  /** How many workers may run at once. Independent tasks can overlap. */
+  /** How many workers may run at once (capped at RICK_MAX_ACTIVE_WORKERS). */
   maxActiveWorkers?: number;
   /** Selection-only: pick READY work, never launch a worker (no Cursor). */
   selectOnly?: boolean;
@@ -238,7 +250,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   await refreshDependencyStates();
   const ledger = await loadTaskLedger();
   const activeJobs = await listActiveWorkerJobs();
-  const maxActive = Math.max(1, opts?.maxActiveWorkers ?? 1);
+  const maxActive = effectiveMaxActiveWorkers(opts?.maxActiveWorkers);
   const runningCount = Math.max(
     activeJobs.length,
     ledger.tasks.filter((task) => task.state === "RUNNING" && task.active_worker_job_id).length,

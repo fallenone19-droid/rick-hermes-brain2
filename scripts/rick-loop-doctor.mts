@@ -257,12 +257,11 @@ function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: n
   };
 }
 
-function closePullRequest(pr: number, reason: string) {
-  execFileSync(
-    "/home/omni/.local/bin/origin",
-    ["pr", "close", String(pr), "--comment", `Closed after two failed gate publishes: ${reason.slice(0, 240)}`],
-    { cwd: repo, encoding: "utf8" },
-  );
+function closePullRequest(pr: number, reason: string, comment = `Closed after two failed gate publishes: ${reason.slice(0, 240)}`) {
+  execFileSync("/home/omni/.local/bin/origin", ["pr", "close", String(pr), "--comment", comment], {
+    cwd: repo,
+    encoding: "utf8",
+  });
 }
 
 async function giveUpOnPublish(opts: {
@@ -1064,6 +1063,17 @@ async function doctorPass() {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        const closedKey = `already-on-main-${action.prNumber}`;
+        if (message === "ALREADY_ON_MAIN" && !state.healSent[closedKey]) {
+          // The change is already on main, so the PR can only be retried forever. Close it once.
+          state.healSent[closedKey] = true;
+          try {
+            closePullRequest(action.prNumber, message, "Closed by the loop doctor: this change is already on main.");
+            say(`Closed pull request ${action.prNumber} because its change is already on main.`);
+          } catch {
+            say(`Could not close pull request ${action.prNumber}.`);
+          }
+        }
         if (roadmapItemAlreadyLanded(action.roadmapItem, gates() as GateRow[])) {
           try {
             await markSuperseded(action.taskId);

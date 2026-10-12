@@ -18,6 +18,8 @@ import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
 import { mergeAuthorizedByMichael, carryApprovalAfterBaseMove } from "./carry-approval";
 import { loadHumanGate } from "./gate-store";
+import { rebasePrBranchAndCarry } from "./rebase-carry";
+import { michaelMergeGuard } from "./merge-guard";
 import {
   clearWaitingTask,
   listByKind,
@@ -238,16 +240,16 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           status?: string;
           baseSha?: string;
         };
-        const gateForApproval = await loadHumanGateByPr(prNumber);
-        const allowed = mergeAuthorizedByMichael(gateForApproval);
-        if (!allowed.ok) {
-          return { result: "FAILED", detail: allowed.reason };
-        }
         if ((j.headSha || "").toLowerCase() !== expectedHead.toLowerCase()) {
           return {
             result: "FAILED",
             detail: `HEAD_MISMATCH remote=${j.headSha} expected=${expectedHead}`,
           };
+        }
+        const gateForApproval = await loadHumanGateByPr(prNumber, expectedHead);
+        const allowed = michaelMergeGuard(gateForApproval, j.headSha);
+        if (!allowed.ok) {
+          return { result: "FAILED", detail: allowed.reason };
         }
         if (j.status === "merged") {
           return {
@@ -270,7 +272,7 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
         if (pub.published) {
           console.log(`PR_PUBLISHED_BEFORE_MERGE=YES pr=${prNumber}`);
         }
-        const gate = await loadHumanGateByPr(prNumber);
+        const gate = gateForApproval;
         if (
           gate?.bound_base_sha &&
           j.baseSha &&
@@ -443,10 +445,16 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
 
 async function loadHumanGateByPr(
   prNumber: number,
+  boundHead: string,
 ): Promise<DiscordHumanGate | null> {
   const { listApprovedUnconsumedGates } = await import("./gate-store");
   const rows = await listApprovedUnconsumedGates();
-  return rows.find((r) => r.gate.pr_number === prNumber)?.gate || null;
+  const head = boundHead.toLowerCase();
+  return (
+    rows.find(
+      (r) => r.gate.pr_number === prNumber && (r.gate.bound_head || "").toLowerCase() === head,
+    )?.gate || null
+  );
 }
 
 /**
@@ -460,6 +468,19 @@ export async function executeApprovedResumeMerges(opts: {
   const driver = createWakeConsumerMergeDriver(opts.repoDir);
   const attempts: ApprovedResumeMergeAttempt[] = [];
 
+  // Merge queue: land in the order Michael approved, one at a time.
+  const approvedAt = new Map<string, string>();
+  for (const row of resumes) {
+    if (!row.gate_id) continue;
+    const g = await loadHumanGate(row.gate_id);
+    approvedAt.set(row.gate_id, String(g?.approved_at || "9999"));
+  }
+  resumes.sort((a, b) =>
+    String(approvedAt.get(a.gate_id || "") || "9999").localeCompare(
+      String(approvedAt.get(b.gate_id || "") || "9999"),
+    ),
+  );
+
   for (const row of resumes) {
     if (!row.gate_id) {
       attempts.push({
@@ -470,7 +491,7 @@ export async function executeApprovedResumeMerges(opts: {
       });
       continue;
     }
-    const gate = await loadHumanGate(row.gate_id);
+    let gate = await loadHumanGate(row.gate_id);
     if (!gate) {
       attempts.push({
         gate_id: row.gate_id,
@@ -601,62 +622,24 @@ export async function executeApprovedResumeMerges(opts: {
     });
 
     if (cls.kind === "STALE_BASE_ADVANCED") {
-      const prep = await markStaleAndPrepareBaseReconciliation({
+      // Rebase the PR branch onto main; same patch-id carries the approval.
+      const queued = await rebasePrBranchAndCarry({
         repoDir: opts.repoDir,
         gate,
-        originMainSha: cls.origin_main_sha,
+        originMainSha: cls.origin_main_sha!,
       });
-      const sameDiff =
-        !!prep.new_complete &&
-        prep.new_complete.toLowerCase() === (gate.bound_diff_sha256 || "").toLowerCase();
-      if (
-        sameDiff &&
-        prep.new_head &&
-        prep.new_base &&
-        mergeAuthorizedByMichael({ status: "APPROVED", approved_by: gate.approved_by }).ok
-      ) {
-        const { createDurableHumanGate } = await import("./gate-store");
-        const successor = await createDurableHumanGate({
-          run_id: gate.run_id,
-          pr_number: gate.pr_number || 0,
-          branch: prep.reconcile_branch,
-          bound_head: prep.new_head,
-          bound_diff_sha256: prep.new_complete,
-          bound_base_ref: "main",
-          bound_base_sha: prep.new_base,
-          supervisor_review_id: gate.supervisor_review_id || "",
-          supervisor_verdict: "APPROVE",
-          raw_external_verdict: gate.raw_external_verdict,
-          roadmap_item: gate.roadmap_item,
-          stage_id: gate.stage_id,
-          scope: gate.scope,
+      if (queued.kind !== "CARRIED") {
+        attempts.push({
+          gate_id: gate.gate_id,
+          pr_number: gate.pr_number,
+          ok: false,
+          reason: queued.kind === "REGATE" ? `REGATE_${queued.reason}` : queued.reason,
+          stale_base: true,
         });
-        if (mergeAuthorizedByMichael(successor).ok) {
-          attempts.push({
-            gate_id: successor.gate_id,
-            pr_number: successor.pr_number,
-            ok: false,
-            reason: "CARRY_APPROVAL_WAITING_MERGE",
-            stale_base: false,
-          });
-          continue;
-        }
+        continue;
       }
-      attempts.push({
-        gate_id: gate.gate_id,
-        pr_number: gate.pr_number,
-        ok: false,
-        reason: STALE_BASE_ADVANCED,
-        stale_base: true,
-        reconcile_branch: prep.reconcile_branch,
-        new_head: prep.new_head,
-        new_complete: prep.new_complete,
-        receipt_path: prep.receipt_path,
-      });
-      continue;
-    }
-
-    if (cls.kind !== "EXACT_BIND_STILL_VALID") {
+      gate = queued.successor;
+    } else if (cls.kind !== "EXACT_BIND_STILL_VALID") {
       attempts.push({
         gate_id: gate.gate_id,
         pr_number: gate.pr_number,

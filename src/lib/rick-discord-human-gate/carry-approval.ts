@@ -1,7 +1,9 @@
 /**
  * A merge is allowed only when Michael approved the gate.
- * If main moved and the bound diff is unchanged, that approval is carried
- * onto the successor. Any diff change waits for a new approval.
+ * If main moved and the change is the same, that approval is carried onto the
+ * successor. "Same" means the same `git patch-id --stable` when both sides have
+ * one (a trivial rebase keeps it), else the same bound diff hash.
+ * Any real change waits for a new approval.
  */
 
 export const BASE_MOVED_STALE_REASON = "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN";
@@ -17,6 +19,8 @@ export type CarryGate = {
   stale_reason?: string | null;
   bound_diff_sha256: string | null;
   bound_base_sha: string | null;
+  bound_head?: string | null;
+  bound_patch_id?: string | null;
   consumed_at?: string | null;
   pr_number?: number | null;
   created_at?: string | null;
@@ -30,7 +34,7 @@ export type CarryDecision =
       bound_diff_sha256: string;
       bound_base_sha: string;
     }
-  | { carry: false; reason: "DIFF_CHANGED" | "NOT_MICHAEL" | "NOT_BASE_MOVE" };
+  | { carry: false; reason: "DIFF_CHANGED" | "PATCH_ID_CHANGED" | "NOT_MICHAEL" | "NOT_BASE_MOVE" };
 
 export function mergeAuthorizedByMichael(gate: {
   status?: string | null;
@@ -48,6 +52,10 @@ export function carryApprovalAfterBaseMove(opts: {
   previous: CarryGate | null;
   nextDiffSha256: string;
   nextBaseSha: string;
+  /** `git patch-id --stable` of the new change. */
+  nextPatchId?: string | null;
+  /** Patch-id of the approved change when the old gate has none stored. */
+  previousPatchId?: string | null;
 }): CarryDecision {
   const previous = opts.previous;
   if (!previous) return { carry: false, reason: "NOT_MICHAEL" };
@@ -55,9 +63,15 @@ export function carryApprovalAfterBaseMove(opts: {
     return { carry: false, reason: "NOT_MICHAEL" };
   }
   if (previous.consumed_at) return { carry: false, reason: "NOT_BASE_MOVE" };
-  const oldDiff = (previous.bound_diff_sha256 || "").toLowerCase();
   const nextDiff = opts.nextDiffSha256.toLowerCase();
-  if (!oldDiff || oldDiff !== nextDiff) return { carry: false, reason: "DIFF_CHANGED" };
+  const oldPatch = (previous.bound_patch_id || opts.previousPatchId || "").toLowerCase();
+  const nextPatch = (opts.nextPatchId || "").toLowerCase();
+  if (oldPatch && nextPatch) {
+    if (oldPatch !== nextPatch) return { carry: false, reason: "PATCH_ID_CHANGED" };
+  } else {
+    const oldDiff = (previous.bound_diff_sha256 || "").toLowerCase();
+    if (!oldDiff || oldDiff !== nextDiff) return { carry: false, reason: "DIFF_CHANGED" };
+  }
   const oldBase = (previous.bound_base_sha || "").toLowerCase();
   const nextBase = opts.nextBaseSha.toLowerCase();
   if (!oldBase || !nextBase || oldBase === nextBase) return { carry: false, reason: "NOT_BASE_MOVE" };

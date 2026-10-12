@@ -1,0 +1,110 @@
+/**
+ * Merge queue step for an APPROVED gate whose base fell behind main.
+ * Rebase the pull request's own branch onto main, then compare
+ * `git patch-id --stable` of the approved change with the rebased change:
+ * - same → push the rebased branch (force-with-lease on its own branch) and
+ *   mint a successor gate that carries Michael's approval (approval_carried_from).
+ * - different or conflict → mark the old gate STALE; the doctor posts ONE
+ *   re-approval gate through the Supervisor.
+ */
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { createDurableHumanGate, markGateStale } from "./gate-store";
+import { stablePatchId } from "./patch-id";
+import { recomputeCompleteDiffSha256 } from "./remote-revalidate";
+import type { DiscordHumanGate } from "./types";
+
+export const PATCH_ID_CHANGED = "PATCH_ID_CHANGED";
+export const REBASE_CONFLICT = "REBASE_CONFLICT";
+
+export type RebaseCarryResult =
+  | { kind: "CARRIED"; successor: DiscordHumanGate; new_head: string; patch_id: string }
+  | { kind: "REGATE"; reason: string; old_gate_id: string }
+  | { kind: "FAILED"; reason: string };
+
+function git(repoDir: string, args: string[]): { code: number; out: string } {
+  const r = spawnSync("git", args, { cwd: repoDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return { code: r.status ?? 1, out: `${r.stdout || ""}${r.stderr || ""}`.trim() };
+}
+
+export async function rebasePrBranchAndCarry(opts: {
+  repoDir: string;
+  gate: DiscordHumanGate;
+  originMainSha: string;
+}): Promise<RebaseCarryResult> {
+  const { gate, repoDir } = opts;
+  const branch = String(gate.branch || "");
+  const oldHead = (gate.bound_head || "").toLowerCase();
+  const oldBase = (gate.bound_base_sha || "").toLowerCase();
+  const main = opts.originMainSha.toLowerCase();
+  if (!branch || branch === "main" || !/^[0-9a-f]{40}$/.test(oldHead) || !/^[0-9a-f]{40}$/.test(oldBase)) {
+    return { kind: "FAILED", reason: "GATE_BIND_INCOMPLETE" };
+  }
+  const fetched = git(repoDir, ["fetch", "origin", "main", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+  if (fetched.code !== 0) return { kind: "FAILED", reason: `FETCH_FAILED ${fetched.out.slice(0, 200)}` };
+  const remote = git(repoDir, ["rev-parse", `refs/remotes/origin/${branch}`]).out.toLowerCase();
+  if (remote !== oldHead) {
+    // Someone pushed after approval. Never carry onto unreviewed commits.
+    await markGateStale(gate.gate_id, "PR_HEAD_MOVED_AFTER_APPROVAL");
+    return { kind: "REGATE", reason: "PR_HEAD_MOVED_AFTER_APPROVAL", old_gate_id: gate.gate_id };
+  }
+
+  const approvedPatch = gate.bound_patch_id || stablePatchId(repoDir, oldBase, oldHead);
+  const wt = path.join("/tmp", `rick-queue-${gate.pr_number}-${oldHead.slice(0, 8)}-${Date.now().toString(36)}`);
+  const add = git(repoDir, ["worktree", "add", "--detach", wt, oldHead]);
+  if (add.code !== 0) return { kind: "FAILED", reason: `WORKTREE_ADD_FAILED ${add.out.slice(0, 200)}` };
+  try {
+    const rebase = git(wt, ["rebase", main]);
+    if (rebase.code !== 0) {
+      git(wt, ["rebase", "--abort"]);
+      await markGateStale(gate.gate_id, REBASE_CONFLICT);
+      return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id };
+    }
+    const newHead = git(wt, ["rev-parse", "HEAD"]).out.toLowerCase();
+    const newPatch = stablePatchId(repoDir, main, newHead);
+    if (!approvedPatch || !newPatch || approvedPatch !== newPatch) {
+      await markGateStale(gate.gate_id, PATCH_ID_CHANGED);
+      console.log(
+        `MERGE_QUEUE_REGATE pr=${gate.pr_number} gate=${gate.gate_id} approved_patch=${approvedPatch || "none"} rebased_patch=${newPatch || "none"}`,
+      );
+      return { kind: "REGATE", reason: PATCH_ID_CHANGED, old_gate_id: gate.gate_id };
+    }
+    const push = git(wt, [
+      "push",
+      `--force-with-lease=refs/heads/${branch}:${oldHead}`,
+      "origin",
+      `HEAD:refs/heads/${branch}`,
+    ]);
+    if (push.code !== 0) return { kind: "FAILED", reason: `PUSH_FAILED ${push.out.slice(0, 200)}` };
+    git(repoDir, ["fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+
+    // Old gate goes STALE (base move) so the successor can carry its approval.
+    await markGateStale(gate.gate_id, "STALE_BASE_ADVANCED");
+    const successor = await createDurableHumanGate({
+      run_id: gate.run_id,
+      pr_number: gate.pr_number || 0,
+      branch,
+      bound_head: newHead,
+      bound_diff_sha256: recomputeCompleteDiffSha256({ repoDir, baseCommit: main, remoteHead: newHead }),
+      bound_base_ref: "main",
+      bound_base_sha: main,
+      bound_patch_id: newPatch,
+      repoDir,
+      supervisor_review_id: gate.supervisor_review_id || "",
+      supervisor_verdict: "APPROVE",
+      raw_external_verdict: gate.raw_external_verdict,
+      roadmap_item: gate.roadmap_item,
+      stage_id: gate.stage_id,
+      scope: gate.scope,
+    });
+    if (successor.status !== "APPROVED" || successor.approval_carried_from !== gate.gate_id) {
+      return { kind: "REGATE", reason: "CARRY_REFUSED", old_gate_id: gate.gate_id };
+    }
+    console.log(
+      `MERGE_QUEUE_CARRY pr=${gate.pr_number} approval_carried_from=${gate.gate_id} successor=${successor.gate_id} patch_id=${newPatch}`,
+    );
+    return { kind: "CARRIED", successor, new_head: newHead, patch_id: newPatch };
+  } finally {
+    git(repoDir, ["worktree", "remove", "--force", wt]);
+  }
+}
