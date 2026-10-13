@@ -132,6 +132,7 @@ export async function withTestServer(fn, opts = {}) {
       HOST: "127.0.0.1",
       CONTROL_CENTER_DATA_DIR: dataDir,
       RICK_ROOT: rickRoot,
+      ...(opts.serverEnv || {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

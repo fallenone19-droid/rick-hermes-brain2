@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { withTestServer, httpRequest } from "./helpers.js";
-import { appAlerts, homePayload, updateOffer } from "../lib/app-api.js";
+import { appAlerts, homePayload, releaseDir, updateOffer } from "../lib/app-api.js";
 import { writeKillSwitch } from "../lib/kill-switch.js";
 
 test("app login returns a bearer token and home refuses a missing token", async () => {
@@ -154,4 +154,49 @@ test("update offer only names a newer signed apk", () => {
   assert.equal(newer.sha256.length, 64);
   const current = updateOffer(2, { RICK_APP_RELEASE_DIR: dir });
   assert.equal(current.updateAvailable, false);
+});
+
+test("release dir defaults under Hermes when unset", () => {
+  const home = path.join("/tmp", `rick-hermes-${Date.now()}`);
+  assert.equal(releaseDir({ HERMES_HOME: home }), path.join(home, "rick-android-release"));
+  assert.equal(releaseDir({}), "");
+});
+
+test("app update route checks version and serves apk bytes", async () => {
+  const dir = path.join("/tmp", `rick-app-http-${Date.now()}`);
+  mkdirSync(dir, { recursive: true });
+  const bytes = "rick-apk-proof-bytes";
+  writeFileSync(path.join(dir, "Rick-3.apk"), bytes);
+  await withTestServer(
+    async ({ base }) => {
+      const denied = await httpRequest(base, "GET", "/api/app/v1/update?versionCode=2");
+      assert.equal(denied.status, 401);
+      const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+        headers: { "content-type": "application/json" },
+        body: { password: "test-password-ok" },
+      });
+      const token = login.json.token;
+      const offer = await httpRequest(base, "GET", "/api/app/v1/update?versionCode=2", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(offer.status, 200);
+      assert.equal(offer.json.updateAvailable, true);
+      assert.equal(offer.json.versionCode, 3);
+      assert.match(offer.json.path, /^\/api\/app\/v1\/releases\/Rick-3\.apk$/);
+      const current = await httpRequest(base, "GET", "/api/app/v1/update?versionCode=3", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(current.json.updateAvailable, false);
+      const apk = await httpRequest(base, "GET", offer.json.path, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(apk.status, 200);
+      assert.equal(apk.body, bytes);
+      const traversal = await httpRequest(base, "GET", "/api/app/v1/releases/Rick-99.apk", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(traversal.status, 404);
+    },
+    { serverEnv: { RICK_APP_RELEASE_DIR: dir } },
+  );
 });

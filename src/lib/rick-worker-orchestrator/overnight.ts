@@ -43,6 +43,12 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
     "control-center/lib/app-alerts.js",
     "android/rick/app/src/main/java/com/michaelhall/rick",
   ],
+  "app-update-check-proof": [
+    "scripts/rick-app-update-check-smoke.mjs",
+    "control-center/lib/app-api.js",
+    "control-center/test/app-api.test.js",
+    "android/rick/app/src/main/java/com/michaelhall/rick",
+  ],
   "rick-healthchecks-deadman": [
     "scripts/healthchecks-ping.mjs",
     "scripts/set-healthchecks.ps1",
