@@ -807,6 +807,7 @@ function Sync-ControlCenterFromStaging {
     "set-cursor-key.ps1",
     "set-youtube-key.ps1",
     "set-etsy-key.ps1",
+    "rick-market-report.mts",
     "set-ntfy.ps1",
     "ntfy-push.mjs",
     "rick-ntfy-watch.mjs",
