@@ -44,6 +44,7 @@ export const PROVIDER_FALLBACK_ERROR_TYPES = new Set([
   "AGENT_BUSY",
   "SPAWN_FAILED",
   "LAUNCH_FAILURE",
+  "LAUNCH_TIMEOUT",
   "PROVIDER_UNAVAILABLE",
 ]);
 
@@ -123,3 +124,25 @@ export type ProviderAttemptRecord = {
   duration_ms: number | null;
   worker_job_id: string | null;
 };
+
+/** A launch that has not produced a running worker after this long counts as a failed launch. */
+export const LAUNCH_STUCK_MS = 5 * 60 * 1000;
+
+/**
+ * A provider that failed a launch is skipped for this long, then tried again (credits may be back).
+ * This bounds retries to one per provider per hour instead of one every pass.
+ */
+export const PROVIDER_RETRY_COOLDOWN_MS = 60 * 60 * 1000;
+
+/** Plain-English reason for a failed launch, for the phone alert and the log. */
+export function plainLaunchReason(errorType: string | null | undefined, message: string | null | undefined): string {
+  const text = `${errorType || ""} ${message || ""}`.toLowerCase();
+  if (text.includes("hard limit") || text.includes("out of credits") || text.includes("spend limit") || text.includes("quota")) {
+    return "out of credits (raise the spend limit)";
+  }
+  if (text.includes("not available or invalid") && text.includes("model")) return "the chosen model was refused";
+  if (text.includes("401") || text.includes("unauthorized") || text.includes("auth")) return "login or key was refused";
+  if (text.includes("launch_timeout")) return "the worker never started";
+  const raw = (message || errorType || "launch failed").replace(/\s+/g, " ").trim();
+  return raw.length > 120 ? `${raw.slice(0, 117)}...` : raw;
+}

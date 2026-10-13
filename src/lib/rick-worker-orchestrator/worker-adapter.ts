@@ -41,6 +41,8 @@ export function clearWorkerAdaptersForTests(): void {
 export async function selectCompatibleAdapter(
   req: LaunchRequest,
   preferredIds?: string[],
+  /** Providers that already failed this task. Never picked again, not even by the "any adapter" pass. */
+  excludeIds?: ReadonlySet<string>,
 ): Promise<WorkerAdapter | null> {
   const order =
     preferredIds && preferredIds.length
@@ -48,11 +50,12 @@ export async function selectCompatibleAdapter(
       : [...registry.keys()];
   for (const id of order) {
     const a = registry.get(id);
-    if (!a) continue;
+    if (!a || excludeIds?.has(id)) continue;
     if (await a.canHandle(req)) return a;
   }
   // Fallback: any registered that can handle
   for (const a of registry.values()) {
+    if (excludeIds?.has(a.id)) continue;
     if (await a.canHandle(req)) return a;
   }
   return null;
