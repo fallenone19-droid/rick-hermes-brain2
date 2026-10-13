@@ -78,6 +78,13 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
   timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$RUN" >/dev/null 2>&1 || true
   rm -rf "$RUN"
   if timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree add --detach "$RUN" origin/main >/dev/null 2>&1; then
+    # One pass once found control-center/lib/roadmap-order.js missing from this fresh tree. A tracked file that is
+    # not on disk means the checkout is incomplete: restore it from git before the doctor runs.
+    if [ -n "$(git -C "$RUN" ls-files -d 2>/dev/null | head -1)" ]; then
+      echo "DOCTOR_TREE_INCOMPLETE=restoring missing files"
+      log_line "The doctor's working copy was missing files; restored them from main"
+      git -C "$RUN" checkout -- . >/dev/null 2>&1 || true
+    fi
     echo "DOCTOR_TREE=origin/main"
   else
     RUN="$REPO"

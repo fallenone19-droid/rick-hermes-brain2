@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const root = process.cwd();
 const hasPowerShell = spawnSync("powershell.exe", ["-NoProfile", "-Command", "1"], { encoding: "utf8" }).status === 0;
 const WIN_TMP = process.env.RICK_SMOKE_WIN_TMP || "/mnt/c/Users/falle/AppData/Local/Temp";
+
+const made: string[] = [];
+after(() => {
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+});
 
 const sh = (cwd: string, cmd: string, args: string[]) => {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
@@ -23,7 +29,8 @@ const PACK = (names: string[]) => `$hermesPollPack = @(\n${names.map((n) => `   
  * poll pack). The "installed bootstrapper" only exports what commit 1 knew. One reconcile must stage the rest.
  */
 function scenario(opts: { dummyInCommit: boolean }) {
-  const repo = fs.mkdtempSync(path.join("/tmp", "reconcile-repo-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "reconcile-repo-"));
+  made.push(repo);
   sh(repo, "git", ["init", "-q", "-b", "main"]);
   fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(repo, "scripts", "old-tool.ps1"), "# old\n");
@@ -40,7 +47,9 @@ function scenario(opts: { dummyInCommit: boolean }) {
   const commit = sh(repo, "git", ["rev-parse", "HEAD"]);
   // what the OLD bootstrapper exports: its own built-in list, which does not know the dummy
   const staging = fs.mkdtempSync(path.join(WIN_TMP, "reconcile-staging-"));
-  const tar = path.join("/tmp", `reconcile-${path.basename(repo)}.tar`);
+  made.push(staging);
+  const tar = path.join(os.tmpdir(), `reconcile-${path.basename(repo)}.tar`);
+  made.push(tar);
   sh(repo, "git", ["archive", "--format=tar", `--output=${tar}`, commit, "scripts/old-tool.ps1", "scripts/RICK_INSTRUCTION_SCRIPTS.txt", "scripts/sync-hermes.ps1"]);
   sh(repo, "tar", ["-xf", tar, "-C", staging]);
   return { repo, commit, staging };

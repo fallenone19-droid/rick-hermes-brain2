@@ -24,6 +24,7 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
+import { planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
 import { nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
@@ -704,6 +705,28 @@ function readPrDescription(pr: number): string {
   }
 }
 
+/** /tmp is small. Remove folders a killed test run left (our own prefix only), and warn Michael above 80%. */
+async function runTmpGuard(env: Record<string, string>, now: Date) {
+  try {
+    const removed = removeStaleTestRuns("/tmp", now);
+    if (removed.length) say(`Removed ${removed.length} old test-run folder(s) from the temporary space.`);
+    const warnedPath = path.join(logDir, "tmp-warned.json");
+    let lastWarnedAt: string | null = null;
+    try {
+      lastWarnedAt = JSON.parse(readFileSync(warnedPath, "utf8")).at || null;
+    } catch {
+      lastWarnedAt = null;
+    }
+    const plan = planTmpWarning({ usedPercent: tmpUsedPercent("/tmp"), now, lastWarnedAt });
+    if (!plan.warn) return;
+    say(plan.message);
+    writeFileSync(warnedPath, JSON.stringify({ at: now.toISOString() }));
+    await phone(env, "Rick alert", plan.message, "high");
+  } catch (error) {
+    say(`The temporary-space check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+}
+
 /** Gates made before the plain-English card existed get their card while they still wait for Michael. */
 async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: Date) {
   try {
@@ -1211,6 +1234,7 @@ async function doctorPass() {
   const openPrs = openPullRequests();
   const refresh = gatesNeedingRefresh(rows as GateRow[], openPrs, now);
   await runPlainCardBackfill(rows as GateRow[], openPrs, now);
+  await runTmpGuard(env, now);
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
   await runAlertSelfTest(env, state);
