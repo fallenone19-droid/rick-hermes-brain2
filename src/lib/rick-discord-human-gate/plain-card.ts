@@ -92,7 +92,8 @@ export function classifyRiskFloor(files: readonly string[], diff?: string): { ri
   const reasons = new Set<string>();
   if (diff) {
     for (const [file, added] of addedLinesByFile(diff)) {
-      if (DOC_FILE.test(file) || /(^|\/)(test|tests|__tests__)\//.test(file) || /\.test\.[a-z]+$/.test(file)) continue;
+      // Lessons are notes about past failures; they quote key names without handling any.
+      if (DOC_FILE.test(file) || /^lessons\//.test(file) || /(^|\/)(test|tests|__tests__)\//.test(file) || /\.test\.[a-z]+$/.test(file)) continue;
       if (added.some((l) => SECRET_SIGNAL.test(l))) {
         risk = "RED";
         reasons.add("handles keys or logins");
@@ -180,8 +181,11 @@ export function detectShipsSwitchedOff(diff: string, description?: string): bool
   const phrase = /(ships?|shipped|stays?|is|are|comes?|default(s|ed)?( to)?)\s+(switched\s+|turned\s+)?off\b|switched off|off by default|disabled by default|nothing changes until you turn it on/i;
   if (description && phrase.test(description)) return true;
   const flag = /(\benabled\b\s*[:=]\s*(false|0)\b|_ENABLED\s*[:=]\s*["']?(0|false|off)\b|\bENABLED\s*=\s*["']?(0|false)\b)/i;
-  for (const lines of addedLinesByFile(diff).values()) {
-    if (lines.some((l) => flag.test(l) || /switched\s+off|off by default|disabled by default/i.test(l))) return true;
+  // Only real settings in code count. Words about "switched off" inside notes, data or tests (a lessons file,
+  // a test fixture) describe something else and used to make a live change look switched off.
+  for (const [file, lines] of addedLinesByFile(diff)) {
+    if (DOC_FILE.test(file) || /\.(json|md|txt)$/i.test(file) || /(^|\/)(test|tests|__tests__)\//.test(file) || /\.test\.[a-z]+$/.test(file)) continue;
+    if (lines.some((l) => flag.test(l))) return true;
   }
   return false;
 }
