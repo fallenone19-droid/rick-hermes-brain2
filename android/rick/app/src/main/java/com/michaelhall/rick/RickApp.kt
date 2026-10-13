@@ -159,6 +159,10 @@ private fun ApprovalsScreen(api: RickApi) {
     var cards by remember { mutableStateOf(listOf<JSONObject>()) }
     var note by remember { mutableStateOf("Loading.") }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        cards = withContext(Dispatchers.IO) { jsonList(api.approvals().getJSONArray("approvals")) }
+        note = if (cards.isEmpty()) "No gates yet." else ""
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Approvals", style = MaterialTheme.typography.headlineMedium, color = Ink)
         Text("Each card is one pull request. Approve records your decision and Rick merges only that one.", color = Ink)
@@ -167,22 +171,36 @@ private fun ApprovalsScreen(api: RickApi) {
             items(cards, key = { it.getString("gateId") }) { card ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(card.getString("title"), color = Ink, style = MaterialTheme.typography.titleLarge)
+                    val pr = card.optInt("prNumber", 0)
+                    val task = card.optString("taskName", "")
+                    if (pr > 0 || task.isNotEmpty()) {
+                        Text(
+                            listOfNotNull(if (pr > 0) "PR $pr" else null, task.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                            color = Ink,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                     Text(card.getString("body"), color = Ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            scope.launch {
-                                note = withContext(Dispatchers.IO) {
-                                    api.decide(card.getString("gateId"), "APPROVE").optString("status")
+                    for (line in approvalStatusLines(card)) {
+                        Text(line, color = Ink)
+                    }
+                    if (card.optBoolean("canDecide")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                scope.launch {
+                                    note = withContext(Dispatchers.IO) {
+                                        api.decide(card.getString("gateId"), "APPROVE").optString("status")
+                                    }
                                 }
-                            }
-                        }) { Text("Approve") }
-                        Button(onClick = {
-                            scope.launch {
-                                note = withContext(Dispatchers.IO) {
-                                    api.decide(card.getString("gateId"), "DENY").optString("status")
+                            }) { Text("Approve") }
+                            Button(onClick = {
+                                scope.launch {
+                                    note = withContext(Dispatchers.IO) {
+                                        api.decide(card.getString("gateId"), "DENY").optString("status")
+                                    }
                                 }
-                            }
-                        }) { Text("Deny") }
+                            }) { Text("Deny") }
+                        }
                     }
                 }
             }
@@ -190,7 +208,7 @@ private fun ApprovalsScreen(api: RickApi) {
         Button(onClick = {
             scope.launch {
                 cards = withContext(Dispatchers.IO) { jsonList(api.approvals().getJSONArray("approvals")) }
-                note = if (cards.isEmpty()) "Nothing is waiting." else ""
+                note = if (cards.isEmpty()) "No gates yet." else ""
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Refresh") }
     }

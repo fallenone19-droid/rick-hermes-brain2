@@ -7,7 +7,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { send, readBody } from "./http.js";
 import { tryLogin, issueAppToken, sessionFromRequest } from "./auth.js";
-import { decideDiscordGate, listPendingMichaelGates } from "./discord-gate-inbox.js";
+import {
+  decideDiscordGate,
+  listDiscordGateRecords,
+  listPendingMichaelGates,
+  discordGateToAttentionItem,
+  PRODUCTION_MERGE_SCOPE,
+  VERIFIED_APPROVALS_CHANNEL_ID,
+} from "./discord-gate-inbox.js";
 import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
@@ -69,12 +76,58 @@ export function homePayload(env = process.env) {
   };
 }
 
+const APPROVAL_LIST_STATUSES = new Set(["PENDING", "APPROVED", "CONSUMED", "STALE"]);
+
+function plainRoadmapItem(value) {
+  const words = String(value || "work").replace(/-/g, " ").trim();
+  return words || "work";
+}
+
+function isProductionMergeGate(gate) {
+  return (
+    gate.human_gate_channel_id === VERIFIED_APPROVALS_CHANNEL_ID &&
+    gate.human_gate_channel_verified === true &&
+    gate.scope === PRODUCTION_MERGE_SCOPE
+  );
+}
+
+function gateReplacesEarlier(gate, allGates) {
+  if (gate.approval_carried_from) return true;
+  const pr = gate.pr_number;
+  if (!pr) return false;
+  const created = String(gate.created_at || "");
+  return allGates.some((other) => {
+    if (other.gate_id === gate.gate_id) return false;
+    if (other.pr_number !== pr) return false;
+    if (String(other.status || "").toUpperCase() !== "STALE") return false;
+    return String(other.created_at || "") < created;
+  });
+}
+
 export function approvalCards(env = process.env) {
-  return listPendingMichaelGates(env).map((item) => ({
-    gateId: item.id,
-    title: item.what,
-    body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
-  }));
+  const records = listDiscordGateRecords(env);
+  const allGates = records.map((row) => row.gate);
+  const cards = [];
+  for (const gate of allGates) {
+    const status = String(gate.status || "").toUpperCase();
+    if (!APPROVAL_LIST_STATUSES.has(status) || !isProductionMergeGate(gate)) continue;
+    const item = discordGateToAttentionItem(gate);
+    cards.push({
+      gateId: gate.gate_id,
+      title: item.what,
+      body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
+      status,
+      prNumber: gate.pr_number ?? null,
+      taskName: plainRoadmapItem(gate.roadmap_item),
+      createdAt: gate.created_at || null,
+      approvedAt: gate.approved_at || null,
+      consumedAt: gate.consumed_at || null,
+      replacesEarlier: gateReplacesEarlier(gate, allGates),
+      canDecide: item.actionable === true,
+    });
+  }
+  cards.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  return cards;
 }
 
 export function appAlerts(env = process.env) {
@@ -99,6 +152,7 @@ export function appAlerts(env = process.env) {
   for (const row of readAppAlertRows(env)) push(row);
   const covered = new Set(alerts.map((row) => gateIdInAlert(row.id)).filter(Boolean));
   for (const card of approvalCards(env)) {
+    if (!card.canDecide) continue;
     if (covered.has(card.gateId)) continue;
     push({
       id: card.gateId,
