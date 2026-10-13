@@ -22,6 +22,15 @@
 # EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA
 # CRITICAL_PATH_BASH_LC_REQUIRED = NO
 
+# -ReconcileSelfTest is for tests only: it runs the staging reconcile step alone on a temp repo.
+param(
+  [switch]$ReconcileSelfTest,
+  [string]$SelfTestRepo = "",
+  [string]$SelfTestCommit = "",
+  [string]$SelfTestStaging = "",
+  [string]$SelfTestDistro = "Ubuntu"
+)
+
 $ErrorActionPreference = "Stop"
 $SyncToolVersion = "2.0.4-a2"
 
@@ -134,6 +143,115 @@ function Test-RickLooksLikeEnvDump {
   if ($Raw -match 'BASH_ARGV|BASH_EXECUTION_STRING|BASH_VERSINFO') { return $true }
   if ($Raw.Length -gt 80) { return $true }
   return $false
+}
+
+# ---------------------------------------------------------------------------
+# Reconcile the staging folder with what the TARGET commit declares it needs.
+#
+# This bootstrapper exports files with its own built-in list. The installed copy is always one sync
+# behind the commit being installed, so a script added to the target's install list used to be missing
+# from staging and the install BLOCKED "one sync late" (547 -> 551). Now, after the export, every
+# script the target commit itself names is checked and any that are missing are exported from the
+# same commit:
+#   - scripts/RICK_INSTRUCTION_SCRIPTS.txt (the scripts Michael is told to run)
+#   - the $hermesPollPack list inside the staged scripts/sync-hermes.ps1 (what the installer checks)
+#   - scripts/RICK_CANONICAL_EXPORT_EXTRA.txt (optional: one repo path per line)
+# A name that is not in the commit at all is left alone: the installer reports it, correctly.
+# ---------------------------------------------------------------------------
+function Get-RickDeclaredScriptNames {
+  param([string]$StagingRoot)
+  $names = New-Object System.Collections.Generic.List[string]
+  $instr = Join-Path $StagingRoot "scripts\RICK_INSTRUCTION_SCRIPTS.txt"
+  if (Test-Path -LiteralPath $instr) {
+    foreach ($line in @(Get-Content -LiteralPath $instr)) {
+      $t = ([string]$line).Trim()
+      if ($t -and -not $t.StartsWith("#")) { $names.Add($t) }
+    }
+  }
+  $syncPs1 = Join-Path $StagingRoot "scripts\sync-hermes.ps1"
+  if (Test-Path -LiteralPath $syncPs1) {
+    $text = [System.IO.File]::ReadAllText($syncPs1)
+    $m = [regex]::Match($text, '\$hermesPollPack\s*=\s*@\(([\s\S]*?)\r?\n\s*\)')
+    if ($m.Success) {
+      foreach ($q in [regex]::Matches($m.Groups[1].Value, '"([^"\r\n]+)"')) {
+        $names.Add($q.Groups[1].Value)
+      }
+    }
+  }
+  $out = @()
+  foreach ($n in ($names | Select-Object -Unique)) {
+    # plain file names only: no folders, no parent paths
+    if ($n -match '^[A-Za-z0-9][A-Za-z0-9._-]*$') { $out += $n }
+  }
+  return $out
+}
+
+function Invoke-RickReconcileStaging {
+  param(
+    [string]$Distro,
+    [string]$LinuxRepo,
+    [string]$Commit,
+    [string]$StagingRoot,
+    [string]$WslStaging
+  )
+  $result = @{ Added = @(); NotInCommit = @(); Failed = $false }
+  $missing = @()
+  foreach ($n in @(Get-RickDeclaredScriptNames -StagingRoot $StagingRoot)) {
+    $inScripts = Join-Path $StagingRoot ("scripts\" + $n)
+    $inLib = Join-Path $StagingRoot ("control-center\lib\" + $n)
+    if (-not (Test-Path -LiteralPath $inScripts) -and -not (Test-Path -LiteralPath $inLib)) { $missing += $n }
+  }
+  # optional extra paths the commit wants exported
+  $extraList = Join-Path $StagingRoot "scripts\RICK_CANONICAL_EXPORT_EXTRA.txt"
+  $extraPaths = @()
+  if (Test-Path -LiteralPath $extraList) {
+    foreach ($line in @(Get-Content -LiteralPath $extraList)) {
+      $t = ([string]$line).Trim()
+      if ($t -and -not $t.StartsWith("#") -and $t -notmatch '\.\.' -and $t -match '^[A-Za-z0-9._/-]+$') {
+        if (-not (Test-Path -LiteralPath (Join-Path $StagingRoot ($t -replace '/', '\')))) { $extraPaths += $t }
+      }
+    }
+  }
+  $toExport = @()
+  foreach ($n in $missing) {
+    foreach ($rel in @(("scripts/" + $n), ("control-center/lib/" + $n))) {
+      $probe = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "cat-file", "-e", ($Commit + ":" + $rel))
+      if ($probe.ExitCode -eq 0) { $toExport += $rel; break }
+    }
+    if (-not ($toExport | Where-Object { $_ -like ("*/" + $n) })) { $result.NotInCommit += $n }
+  }
+  foreach ($rel in $extraPaths) {
+    $probe = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "cat-file", "-e", ($Commit + ":" + $rel))
+    if ($probe.ExitCode -eq 0) { $toExport += $rel } else { $result.NotInCommit += $rel }
+  }
+  if ($toExport.Count -gt 0) {
+    $wslTar2 = $WslStaging.TrimEnd('/') + "/RICK_EXPORT_RECONCILE.tar"
+    $archiveArgs2 = @("-C", $LinuxRepo, "-c", "core.quotepath=false", "archive", "--format=tar", ("--output=" + $wslTar2), $Commit) + @($toExport)
+    $a2 = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs $archiveArgs2
+    if ($a2.ExitCode -ne 0) { $result.Failed = $true; return $result }
+    $x2 = Invoke-WslNative -Distro $Distro -Exe "tar" -NativeArgs @("-xf", $wslTar2, "-C", $WslStaging)
+    Invoke-WslNative -Distro $Distro -Exe "rm" -NativeArgs @("-f", $wslTar2) | Out-Null
+    if ($x2.ExitCode -ne 0) { $result.Failed = $true; return $result }
+    $result.Added = @($toExport)
+  }
+  return $result
+}
+
+function Write-RickReconcileReport {
+  param($Result)
+  foreach ($a in @($Result.Added)) { Write-Host ("    RECONCILE_ADDED=" + $a) }
+  foreach ($n in @($Result.NotInCommit)) { Write-Host ("    RECONCILE_NOT_IN_COMMIT=" + $n) }
+  if ($Result.Failed) { Write-Host "    RECONCILE_STAGING=FAILED" }
+  elseif (@($Result.Added).Count -gt 0) { Write-Host ("    RECONCILE_STAGING=ADDED " + @($Result.Added).Count) }
+  else { Write-Host "    RECONCILE_STAGING=OK (every script the target names is staged)" }
+}
+
+if ($ReconcileSelfTest) {
+  $wslp = Invoke-WslNative -Distro $SelfTestDistro -Exe "wslpath" -NativeArgs @("-a", $SelfTestStaging) -CaptureStdout
+  $r = Invoke-RickReconcileStaging -Distro $SelfTestDistro -LinuxRepo $SelfTestRepo -Commit $SelfTestCommit -StagingRoot $SelfTestStaging -WslStaging $wslp.Output
+  Write-RickReconcileReport -Result $r
+  if ($r.Failed) { exit 1 }
+  exit 0
 }
 
 Write-Host "==> Rick canonical sync bootstrap ($SyncToolVersion)"
@@ -354,6 +472,14 @@ if ($extracted.ExitCode -ne 0) {
 
 # Remove tar after extract (best-effort)
 Invoke-WslNative -Distro $Distro -Exe "rm" -NativeArgs @("-f", $wslTar) | Out-Null
+
+# The built-in list above is this (installed, possibly older) bootstrapper's. Add anything the target
+# commit itself says it needs, so a new install-list entry works on the first sync.
+$reconciled = Invoke-RickReconcileStaging -Distro $Distro -LinuxRepo $LinuxRepo -Commit $CanonicalCommit -StagingRoot $StagingRoot -WslStaging $wslStaging
+Write-RickReconcileReport -Result $reconciled
+if ($reconciled.Failed) {
+  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail "RECONCILE_STAGING_FAILED"
+}
 
 # Stamp export commit from Windows side (text stamp only; not tar bytes)
 $exportCommitFile = Join-Path $StagingRoot "RICK_EXPORT_COMMIT.txt"
