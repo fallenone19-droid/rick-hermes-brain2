@@ -361,7 +361,9 @@ if [ ! -f "`$TSX" ]; then
   echo "BLOCKER=TSX_MISSING"
   exit 2
 fi
-"`$NODE_BIN" "`$TSX" scripts/rick-gates-ref-poll.ts "`$WT"
+# The poll runs every minute: a hung git or network call must end itself, not stall the schedule.
+export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=45
+timeout --kill-after=5s 90s "`$NODE_BIN" "`$TSX" scripts/rick-gates-ref-poll.ts "`$WT"
 "@
 Write-Utf8NoBomLfFile -Path $runnerWin -Content $runnerBody
 Write-Output ("POLL_RUNNER_WRITTEN=" + $runnerWin + " LF_NO_BOM=YES")
@@ -436,7 +438,7 @@ function Invoke-RickPhoneAlertWatch {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-      $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      $out = & wsl.exe -d $Distro -e timeout --kill-after=5s 60s node $wsl 2>&1
       $watchEc = $LASTEXITCODE
       foreach ($line in @($out)) { Write-Output $line }
       if ($watchEc -ne 0) { Write-Output ("PHONE_ALERT_WATCH=FAIL exit=" + $watchEc) }
@@ -470,7 +472,7 @@ function Invoke-RickNtfyWatch {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-      $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      $out = & wsl.exe -d $Distro -e timeout --kill-after=5s 60s node $wsl 2>&1
       $watchEc = $LASTEXITCODE
       foreach ($line in @($out)) { Write-Output $line }
       if ($watchEc -ne 0) { Write-Output ("NTFY_WATCH=FAIL exit=" + $watchEc) }

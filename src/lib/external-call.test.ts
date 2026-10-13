@@ -70,3 +70,30 @@ test("fetchWithTimeout aborts a stalled server with a plain error and does not h
   await new Promise((resolve) => ok.close(resolve));
   void spawn;
 });
+
+test("the doctor and the land path no longer use unbounded child_process calls", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const files = [
+    "scripts/rick-loop-doctor.mts",
+    "src/lib/rick-discord-human-gate/approved-resume-merge.ts",
+    "src/lib/rick-discord-human-gate/dispatch-fresh-revalidate.ts",
+    "src/lib/rick-discord-human-gate/freeze-gates.ts",
+    "src/lib/rick-discord-human-gate/gate-ref-transport.ts",
+    "src/lib/rick-discord-human-gate/origin-bin.ts",
+    "src/lib/rick-discord-human-gate/patch-id.ts",
+    "src/lib/rick-discord-human-gate/post-freeze-git-wall.ts",
+    "src/lib/rick-discord-human-gate/rebase-carry.ts",
+    "src/lib/rick-discord-human-gate/remote-revalidate.ts",
+    "src/lib/rick-discord-human-gate/stale-base-reconciliation.ts",
+    "src/lib/rick-worker-orchestrator/overnight.ts",
+    "src/lib/rick-worker-orchestrator/resolve-node-runtime.ts",
+  ];
+  for (const rel of files) {
+    const text = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.doesNotMatch(text, /import\s*\{[^}]*\b(execFileSync|spawnSync|execSync)\b[^}]*\}\s*from\s*"node:child_process"/, `${rel} imports an unbounded child_process call`);
+  }
+  for (const rel of ["src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter.ts", "src/lib/rick-discord-human-gate/live-discord-adapter.ts", "src/lib/rick-development-supervisor/linear-live-client.ts"]) {
+    assert.match(fs.readFileSync(path.join(process.cwd(), rel), "utf8"), /fetchWithTimeout/, `${rel} should use fetchWithTimeout`);
+  }
+});

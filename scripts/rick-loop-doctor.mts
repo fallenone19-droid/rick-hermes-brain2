@@ -3,7 +3,7 @@
  * Prints plain-English lines only. Never prints keys.
  */
 import "./rick-repo-root-env.mjs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
