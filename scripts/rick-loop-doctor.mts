@@ -3,7 +3,7 @@
  * Prints plain-English lines only. Never prints keys.
  */
 import "./rick-repo-root-env.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,7 @@ import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestr
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
+import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -146,24 +147,81 @@ function prGated(pr: number, rows: Array<Record<string, unknown>>): boolean {
 
 async function phone(env: Record<string, string>, title: string, message: string, priority: string) {
   if (priority !== "urgent" && inPhoneQuietHours(new Date(), "America/New_York")) return;
-  const result = await publishNtfy({ title, message, priority, actions: [], actionsHeader: "" }, env);
-  say(result.ok ? `Phone ${priority}: ${message}` : `Phone not sent (${result.reason}).`);
+  // An alert that cannot be sent must never abort the pass (one network blip once did).
+  try {
+    const result = await publishNtfy({ title, message, priority, actions: [], actionsHeader: "" }, env);
+    say(result.ok ? `Phone ${priority}: ${message}` : `Phone not sent (${result.reason}).`);
+  } catch (error) {
+    say(`Phone not sent (${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 80)}).`);
+  }
 }
 
 function copyMissingTools(): { key: string; line: string } | null {
-  const names = ["set-youtube-key.ps1", "set-etsy-key.ps1", "rick-close-landed-jobs.mts", "rick-loop-doctor.ps1", "rick-loop-doctor.mts"];
+  const names = ["set-youtube-key.ps1", "set-etsy-key.ps1", "rick-close-landed-jobs.mts", "rick-loop-doctor.ps1", "rick-loop-doctor.mts", ...ALERT_SCRIPTS];
   const destDir = path.join(hermes, "scripts");
   mkdirSync(destDir, { recursive: true });
   const copied: string[] = [];
+  // The doctor's own tree is rebuilt from origin/main every pass, so it is the fresh source. The repo
+  // checkout (rick-dev) can be old and is only the fallback.
+  const sources = [path.dirname(fileURLToPath(import.meta.url)), path.join(repo, "scripts")];
   for (const name of names) {
-    const src = path.join(repo, "scripts", name);
+    const src = sources.map((dir) => path.join(dir, name)).find((file) => existsSync(file)) || "";
     const dest = path.join(destDir, name);
-    if (!existsSync(src) || existsSync(dest)) continue;
+    if (!src || existsSync(dest)) continue;
     copyFileSync(src, dest);
     copied.push(name);
   }
   if (!copied.length) return null;
   return { key: "tools:" + copied.join(","), line: `Installed missing tools: ${copied.join(", ")}.` };
+}
+
+/** After the alert code is installed or changed, send one test alert and check it reached the app inbox. */
+async function runAlertSelfTest(env: Record<string, string>, state: DoctorState): Promise<void> {
+  try {
+    const dir = path.join(hermes, "scripts");
+    const missing = missingAlertScripts((name) => existsSync(path.join(dir, name)));
+    if (missing.length) {
+      const key = `alert-scripts-missing:${missing.join(",")}`;
+      if (!state.infraAlerted[key]) {
+        state.infraAlerted[key] = true;
+        say(`The alert scripts are missing from the Hermes scripts folder: ${missing.join(", ")}.`);
+        await phone(env, "Rick alert", `Rick alert: app alerts cannot run, these scripts are not installed: ${missing.join(", ")}.`, "urgent");
+      }
+      return;
+    }
+    const read = (name: string) => {
+      try {
+        return readFileSync(path.join(dir, name), "utf8");
+      } catch {
+        return null;
+      }
+    };
+    const step = planAlertSelfTest(alertFingerprint(read), state.healSent);
+    if (step.kind !== "run") return;
+    const started = new Date();
+    const run = spawnSync(process.execPath, [path.join(dir, "rick-ntfy-watch.mjs"), "--test-push"], {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: { ...process.env, HERMES_HOME: hermes },
+    });
+    const inboxFile = process.env.RICK_APP_ALERTS_FILE || path.join(hermes, "rick-app-alerts", "inbox.json");
+    let inbox: string | null = null;
+    try {
+      inbox = readFileSync(inboxFile, "utf8");
+    } catch {
+      inbox = null;
+    }
+    state.healSent[step.key] = true;
+    if (run.status === 0 && inboxHasFreshTestAlert(inbox, started)) {
+      say("Alert self-test passed: a test alert reached the Rick app inbox.");
+      return;
+    }
+    const why = scrubText(String(run.stderr || run.stdout || `exit ${run.status}`).split("\n").filter(Boolean).slice(-1)[0] || `exit ${run.status}`).slice(0, 100);
+    say(`Alert self-test FAILED: ${why}`);
+    await phone(env, "Rick alert", `Rick alert: the app alert self-test failed (${why}). App notifications may not be working.`, "urgent");
+  } catch (error) {
+    say(`Alert self-test did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
 }
 
 function toWindowsPath(filePath: string): string {
@@ -1054,6 +1112,7 @@ async function doctorPass() {
   const refresh = gatesNeedingRefresh(rows as GateRow[], openPullRequests(), now);
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
+  await runAlertSelfTest(env, state);
 
   const rawRequest = transport.request.bind(transport);
   transport.request = async (req) => {

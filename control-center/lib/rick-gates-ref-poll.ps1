@@ -437,7 +437,9 @@ function Invoke-RickPhoneAlertWatch {
     $ErrorActionPreference = "Continue"
     try {
       $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      $watchEc = $LASTEXITCODE
       foreach ($line in @($out)) { Write-Output $line }
+      if ($watchEc -ne 0) { Write-Output ("PHONE_ALERT_WATCH=FAIL exit=" + $watchEc) }
     } finally {
       $ErrorActionPreference = $prev
     }
@@ -469,7 +471,9 @@ function Invoke-RickNtfyWatch {
     $ErrorActionPreference = "Continue"
     try {
       $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      $watchEc = $LASTEXITCODE
       foreach ($line in @($out)) { Write-Output $line }
+      if ($watchEc -ne 0) { Write-Output ("NTFY_WATCH=FAIL exit=" + $watchEc) }
     } finally {
       $ErrorActionPreference = $prev
     }
