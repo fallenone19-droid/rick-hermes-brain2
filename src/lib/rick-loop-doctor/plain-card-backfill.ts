@@ -20,6 +20,7 @@ export type BackfillWriter = (input: {
   supervisorSummary: string;
   changedFiles: string[];
   exactDiff: string;
+  prDescription?: string;
   floor: { risk: RiskColor; reasons: string[] };
 }) => Promise<{ ok: true; card: PlainCard } | { ok: false; problems: string[] }>;
 
@@ -37,11 +38,20 @@ export function gatesNeedingCards(gates: BackfillGate[], now: Date, openPrs: Set
 
 export type BackfillResult = { gateId: string; ok: boolean; detail: string };
 
+function safeText(read: () => string): string {
+  try {
+    return read();
+  } catch {
+    return "";
+  }
+}
+
 export async function backfillPlainCards(opts: {
   gates: BackfillGate[];
   now: Date;
   openPrs: Set<number>;
   readDiff: (pr: number) => string;
+  readDescription?: (pr: number) => string;
   write: (gateId: string, fields: { plain_summary: PlainCard; risk_color: RiskColor; changed_files: string[] }) => void;
   writer: BackfillWriter;
 }): Promise<BackfillResult[]> {
@@ -58,6 +68,7 @@ export async function backfillPlainCards(opts: {
         supervisorSummary: String(gate.roadmap_item || ""),
         changedFiles: files,
         exactDiff: diff,
+        prDescription: opts.readDescription ? safeText(() => opts.readDescription!(Number(gate.pr_number))) : undefined,
         floor,
       });
       if (!written.ok) {

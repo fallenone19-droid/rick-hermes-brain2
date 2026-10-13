@@ -7,6 +7,7 @@
 import { openaiChatCompletion, openaiSecretStatus, resolveOpenAIReviewModel } from "../rick-dev-review/openai-client";
 import {
   classifyRiskFloor,
+  detectShipsSwitchedOff,
   fixturePlainCard,
   JARGON_REPLACEMENTS,
   JARGON_WORDS,
@@ -30,6 +31,7 @@ export const PLAIN_CARD_SYSTEM = [
   "- businessEffect: REQUIRED when risk is RED: the exact business effect, e.g. \"Lists 3 coloring books on Amazon under your account at $6.99 each.\" Otherwise null.",
   `These words are REJECTED automatically, anywhere in the card: ${JARGON_WORDS.join(", ")}. Also rejected: file names, folder paths, and code names with underscores or capital letters inside.`,
   `Use everyday replacements instead, for example: ${JARGON_REPLACEMENTS.map(([a, b]) => `${a} -> ${b}`).join("; ")}.`,
+  "If shipsSwitchedOff is true, the change ships switched OFF: whatChanges or whatItDoes MUST say plainly that it ships switched off and nothing changes until Michael turns it on. Never promise something Michael will \"see\" or \"get\" unless the change is on right away. Use changeDescription (the author's own description) to judge what is on or off.",
   "Never lower the risk below floorRisk. If unsure between two colours, pick the higher one. Be honest: do not reassure when there is real risk.",
   "Return JSON only with exactly these keys.",
 ].join(" ");
@@ -40,6 +42,8 @@ export type PlainCardInput = {
   supervisorSummary: string;
   changedFiles: string[];
   exactDiff: string;
+  /** The change's own description (title and body). Says what ships on or off, which the diff alone can hide. */
+  prDescription?: string;
   floor: { risk: RiskColor; reasons: string[] };
 };
 
@@ -54,7 +58,7 @@ export type WrittenCard =
   | { ok: true; card: PlainCard; attempts: number }
   | { ok: false; problems: string[]; attempts: number };
 
-function userPayload(input: PlainCardInput, previous?: { json: string; problems: string[] }) {
+function userPayload(input: PlainCardInput, shipsSwitchedOff: boolean, previous?: { json: string; problems: string[] }) {
   return JSON.stringify(
     {
       task: previous
@@ -64,6 +68,8 @@ function userPayload(input: PlainCardInput, previous?: { json: string; problems:
       floorReasons: input.floor.reasons,
       changeGoal: input.goal.slice(0, 600),
       reviewerSummary: input.supervisorSummary.slice(0, 600),
+      changeDescription: (input.prDescription || "").slice(0, 3000),
+      shipsSwitchedOff,
       // For your understanding only. Do NOT repeat names or paths from here.
       touchedAreas: input.changedFiles.slice(0, 40),
       diffExcerpt: input.exactDiff.slice(0, 10_000),
@@ -91,12 +97,13 @@ export async function writePlainCard(
     return { ok: false, problems: ["the Supervisor is unavailable (no key), so no card could be written"], attempts: 0 };
   }
   const model = resolveOpenAIReviewModel();
+  const shipsSwitchedOff = detectShipsSwitchedOff(input.exactDiff, input.prDescription);
   let previous: { json: string; problems: string[] } | undefined;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await chat({
       messages: [
         { role: "system", content: PLAIN_CARD_SYSTEM },
-        { role: "user", content: userPayload(input, previous) },
+        { role: "user", content: userPayload(input, shipsSwitchedOff, previous) },
       ],
       model,
       temperature: attempt === 1 ? 0.2 : 0.4,
@@ -111,7 +118,7 @@ export async function writePlainCard(
     } catch {
       parsed = null;
     }
-    const checked = validatePlainCard(parsed, { floor: input.floor.risk, floorReasons: input.floor.reasons, writtenBy: "supervisor", model: res.model || model });
+    const checked = validatePlainCard(parsed, { floor: input.floor.risk, floorReasons: input.floor.reasons, writtenBy: "supervisor", model: res.model || model, shipsSwitchedOff });
     if (checked.ok) return { ok: true, card: checked.card, attempts: attempt };
     previous = { json: res.content.slice(0, 3000), problems: checked.problems };
     if (attempt === 2) return { ok: false, problems: checked.problems, attempts: attempt };

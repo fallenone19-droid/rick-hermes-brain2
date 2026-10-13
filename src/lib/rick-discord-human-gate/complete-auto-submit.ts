@@ -76,6 +76,8 @@ export type CompleteAutoSubmitInput = {
   auditResults?: Array<{ id: string; passed: boolean; detail?: string }>;
   acceptanceCriteria?: string[];
   canonicalStageGoal?: string;
+  /** The PR's title and body, so the card can say what ships on or off. */
+  prDescription?: string;
   securityImpact?: string[];
   authorityImpact?: string[];
   repairHistory?: string[];
@@ -369,6 +371,7 @@ export async function freezeAndSubmitComplete(
         supervisorSummary: review.summary,
         changedFiles: touched,
         exactDiff: exactDiffText,
+        prDescription: input.prDescription,
         floor,
       },
       { fixture: input.fixture === true },

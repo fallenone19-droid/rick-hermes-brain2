@@ -101,6 +101,18 @@ function Exit-RickPostLandIfSuperseded {
   exit 0
 }
 
+# Remove RUNNING.json when this run ends, whatever the reason (finished, failed, superseded, thrown).
+# Only a lock this process wrote is removed: a newer run's lock is never touched. Before this the file
+# was never removed, so the next doctor pass "cleared a stale post-land lock" and phoned Michael after
+# every land. The main body below runs inside try/finally, and finally runs after exit N and after a throw.
+function Remove-RickPostLandLockIfMine {
+  try {
+    $lockPath = Get-RickPostLandLockPath
+    $cur = Read-RickPostLandLock
+    if ($cur -and ([int]$cur.pid -eq [int]$PID)) { Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue }
+  } catch { }
+}
+
 function Claim-RickPostLandRun {
   $dir = Join-Path $HermesHome "rick-post-approve-auto-sync"
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -225,7 +237,15 @@ if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
   exit 0
 }
 Claim-RickPostLandRun
-if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
+try {
+if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") {
+  # Test hook: pretend a newer run took the lock over before this one ended. This run must leave it alone.
+  if ($env:RICK_POST_LAND_LOCK_SELFTEST_TAKEOVER -eq "1") {
+    $utf8t = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText((Get-RickPostLandLockPath), ('{"pid":4,"commit":"newer","pr":"0","started":"2026-01-01T00:00:00.0000000Z"}' + [Environment]::NewLine), $utf8t)
+  }
+  exit 0
+}
 # The land already happened. Write Lands.md before sync, so a failed or
 # superseded sync cannot skip the journal line.
 Invoke-RickVaultLandAfterSync
@@ -606,3 +626,6 @@ Write-Output "CONTINUOUS_AUTONOMY_CLAIMED=NO"
 Write-Output "REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN"
 try { Post-RickAutoSyncDiscordReport -Pass:$true -Detail "canonical sync + Discord activate + wake verify PASS" } catch { }
 exit 0
+} finally {
+  Remove-RickPostLandLockIfMine
+}
