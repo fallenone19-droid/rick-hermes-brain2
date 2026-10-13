@@ -28,6 +28,17 @@ function readJson(file) {
   }
 }
 
+/** Written by the loop doctor each pass: how many lessons exist and which failures came back after their fix. */
+export function readLessonsStatus(env = process.env) {
+  const parsed = readJson(path.join(hermesHome(env), "rick-loop-doctor", "lessons-status.json"));
+  if (!parsed) return { count: 0, repeats: [], label: "No lessons check yet" };
+  const repeats = Array.isArray(parsed.repeats)
+    ? parsed.repeats.slice(0, 10).map((r) => ({ id: String(r.id || "").slice(0, 12), title: String(r.title || "").slice(0, 100), repeats: Number(r.repeats) || 0 }))
+    : [];
+  const count = Number(parsed.count) || 0;
+  return { count, repeats, label: `${count} lessons known; ${repeats.length} came back after their fix` };
+}
+
 export function readDiscordIdentityStatus(env = process.env) {
   const home = hermesHome(env);
   const file = path.join(home, "DISCORD_RICK_IDENTITY.json");
@@ -117,6 +128,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
       plan: healthFixPlan("keepalive", snapshot),
     },
     loopDoctor: readLoopDoctorStatus(env),
+    lessons: readLessonsStatus(env),
     logTail: readLogTail(env),
   };
 }
@@ -153,6 +165,7 @@ export function renderHealthOpsHtml(ops, csrf) {
   }).join("");
   const poll = ops.gatePoll || {};
   const doctor = ops.loopDoctor || {};
+  const lessons = ops.lessons || {};
   const tail = (ops.logTail && ops.logTail.lines) || [];
   const tailText = tail.length
     ? tail.map((line) => `${line.source}  ${line.text}`).join("\n")
@@ -167,6 +180,10 @@ export function renderHealthOpsHtml(ops, csrf) {
     <h2>Loop doctor</h2>
     <p data-health-loop-doctor="1">${escapeHtml(doctor.label || "NOT_RUN")}${
       doctor.lastLine ? ` · ${escapeHtml(doctor.lastLine)}` : ""
+    }</p>
+    <h2>Lessons learned</h2>
+    <p data-health-lessons="1">${escapeHtml(lessons.label || "No lessons check yet")}${
+      (lessons.repeats || []).length ? ` · repeat failures: ${(lessons.repeats || []).map((r) => escapeHtml(`${r.id} ${r.title}`)).join("; ")}` : ""
     }</p>
     <h2>Log tail</h2>
     <pre class="health-log" data-health-log-tail="1">${escapeHtml(tailText)}</pre>`;
