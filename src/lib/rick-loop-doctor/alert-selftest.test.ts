@@ -95,7 +95,8 @@ test("without rick-app-alerts.mjs the watcher crashes (the old bug); the wrapper
     const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", toWin(path.join(dir, "rick-permanent-watchdog.ps1")), "-AlertStepsOnly"], {
       encoding: "utf8",
       timeout: 90_000,
-      env: { ...process.env, HERMES_HOME: toWin(dir), WSLENV: "HERMES_HOME/p" } as NodeJS.ProcessEnv,
+      // Linux path + "/p": WSL translates it to the Windows path for the Windows node (passing a Windows path made it a relative folder in the repo).
+      env: { ...process.env, HERMES_HOME: dir, WSLENV: "HERMES_HOME/p" } as NodeJS.ProcessEnv,
     });
     return { code: r.status, out: `${r.stdout}\n${r.stderr}` };
   };
@@ -110,4 +111,25 @@ test("without rick-app-alerts.mjs the watcher crashes (the old bug); the wrapper
   assert.doesNotMatch(fixed.out, /FAIL/);
   assert.match(fixed.out, /WATCHDOG_ALERT_STEPS=PASS/);
   assert.equal(fixed.code, 0);
+});
+
+test("a hung alert step is stopped at its limit and reported as FAIL, not left to freeze the schedule (Windows PowerShell 5.1)", { skip: spawnSync("powershell.exe", ["-NoProfile", "-Command", "node --version"], { encoding: "utf8" }).status !== 0 }, () => {
+  const winTmp = process.env.RICK_SMOKE_WIN_TMP || "/mnt/c/Users/falle/AppData/Local/Temp";
+  const dir = fs.mkdtempSync(path.join(winTmp, "wd-hang-"));
+  const toWin = (p: string) => spawnSync("wslpath", ["-w", p], { encoding: "utf8" }).stdout.trim();
+  fs.copyFileSync(path.join(root, "scripts", "rick-permanent-watchdog.ps1"), path.join(dir, "rick-permanent-watchdog.ps1"));
+  // a watcher that never returns, with a child that keeps running
+  fs.writeFileSync(path.join(dir, "rick-ntfy-watch.mjs"), "setInterval(() => {}, 1000);\n");
+  const started = Date.now();
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", toWin(path.join(dir, "rick-permanent-watchdog.ps1")), "-AlertStepsOnly"], {
+    encoding: "utf8",
+    timeout: 90_000,
+    env: { ...process.env, RICK_ALERT_STEP_TIMEOUT_SEC: "4", WSLENV: "RICK_ALERT_STEP_TIMEOUT_SEC" } as NodeJS.ProcessEnv,
+  });
+  const out = `${r.stdout}\n${r.stderr}`;
+  assert.match(out, /STEP_TIMEOUT=rick-ntfy-watch\.mjs after 4s/);
+  assert.match(out, /NTFY_WATCH=FAIL exit=124/);
+  assert.match(out, /WATCHDOG_ONCE=FAIL exit=124/);
+  assert.notEqual(r.status, 0);
+  assert.ok(Date.now() - started < 60_000, `took ${Date.now() - started}ms`);
 });

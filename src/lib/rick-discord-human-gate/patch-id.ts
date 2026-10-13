@@ -2,7 +2,7 @@
  * Stable patch-id of a whole change (GitLab 16.7 / Gerrit trivial-rebase style).
  * A rebase that only moves line numbers or context keeps the same id.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 
 export function stablePatchId(repoDir: string, baseSha: string, headSha: string): string | null {
   try {

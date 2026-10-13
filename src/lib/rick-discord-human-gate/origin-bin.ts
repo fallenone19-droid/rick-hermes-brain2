@@ -4,7 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../external-call";
 
 export const DEFAULT_ORIGIN_BIN = "/home/omni/.local/bin/origin" as const;
 

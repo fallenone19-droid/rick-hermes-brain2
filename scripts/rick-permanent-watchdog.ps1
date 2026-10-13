@@ -16,12 +16,47 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
   [System.IO.File]::WriteAllText($Path, $Content, $utf8)
 }
 
+# Runs "node <script>" with a time limit. Output goes to the log as it is; the exit code (124 on timeout) is left in
+# $script:BoundedNodeExit, because a return value would be mixed with the output lines.
+# Start-Process without -Wait + WaitForExit(ms): -Wait also waits for descendants and can hang (PS 5.1).
+function Invoke-BoundedNode([string]$Script, [int]$Seconds) {
+  $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+  if (-not $nodeCmd) { $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue }
+  $script:BoundedNodeExit = 1
+  if (-not $nodeCmd) { Write-Output "NODE_MISSING"; $script:BoundedNodeExit = 127; return }
+  $outFile = [System.IO.Path]::GetTempFileName()
+  $errFile = [System.IO.Path]::GetTempFileName()
+  try {
+    $p = Start-Process -FilePath $nodeCmd.Source -ArgumentList @($Script) -PassThru -WindowStyle Hidden -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    $null = $p.Handle
+    $done = $p.WaitForExit($Seconds * 1000)
+    if (-not $done) {
+      try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    foreach ($f in @($outFile, $errFile)) {
+      try { foreach ($line in [System.IO.File]::ReadAllLines($f)) { Write-Output $line } } catch { }
+    }
+    if (-not $done) {
+      Write-Output ("STEP_TIMEOUT=" + (Split-Path -Leaf $Script) + " after " + $Seconds + "s")
+      $script:BoundedNodeExit = 124
+      return
+    }
+    $ec = $p.ExitCode
+    if ($null -eq $ec) { $ec = 1 }
+    $script:BoundedNodeExit = [int]$ec
+  } finally {
+    Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+  }
+}
+
 # The alert watchers run after the pass. Their output goes to the log as it is; the result is left in
 # $script:AlertStepExit (0, or the first failing step's exit code). It is not "returned", because a function
 # would mix the node output into its return value.
 function Invoke-AlertSteps {
   $scriptDir = $PSScriptRoot
   $script:AlertStepExit = 0
+  $stepSeconds = 60
+  if ($env:RICK_ALERT_STEP_TIMEOUT_SEC -match '^\d+$') { $stepSeconds = [int]$env:RICK_ALERT_STEP_TIMEOUT_SEC }
   # A step that fails must say FAIL and fail the run. It used to print the next step's PASS and exit 0
   # while the alert watcher crashed on every pass. PS 5.1: native stderr under Stop throws, so use Continue.
   $stepFail = 0
@@ -31,8 +66,8 @@ function Invoke-AlertSteps {
     $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
     if (Test-Path -LiteralPath $watch) {
       if (-not $env:RICK_PHONE_APP_ORIGIN) { $env:RICK_PHONE_APP_ORIGIN = "http://100.107.13.126:8788" }
-      node $watch
-      $watchEc = $LASTEXITCODE
+      Invoke-BoundedNode $watch $stepSeconds
+      $watchEc = $script:BoundedNodeExit
       if ($watchEc -ne 0) {
         Write-Output ("NTFY_WATCH=FAIL exit=" + $watchEc)
         if ($stepFail -eq 0) { $stepFail = $watchEc }
@@ -40,8 +75,8 @@ function Invoke-AlertSteps {
     }
     $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
     if (Test-Path -LiteralPath $phone) {
-      node $phone
-      $phoneEc = $LASTEXITCODE
+      Invoke-BoundedNode $phone $stepSeconds
+      $phoneEc = $script:BoundedNodeExit
       if ($phoneEc -ne 0) {
         Write-Output ("PHONE_ALERT_WATCH=FAIL exit=" + $phoneEc)
         if ($stepFail -eq 0) { $stepFail = $phoneEc }
@@ -85,7 +120,7 @@ bash '$wslPass'
   $proc.StartInfo = $psi
   [void]$proc.Start()
   $null = $proc.Handle
-  if (-not $proc.WaitForExit(180000)) {
+  if (-not $proc.WaitForExit(240000)) {
     try { $proc.Kill() } catch {}
     Write-Output "STEP_TIMEOUT=watchdog-pass"
     Write-Output "WATCHDOG_ONCE=FAIL exit=124"

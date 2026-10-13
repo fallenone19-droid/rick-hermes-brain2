@@ -5,7 +5,7 @@
  * Only keys in HANDOFF_REPEATABLE_ACTIVE_KEYS may repeat.
  * HISTORICAL/SUPERSEDED/PRE_REPAIR sections are exempt.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 import fs from "node:fs";
 import path from "node:path";
 

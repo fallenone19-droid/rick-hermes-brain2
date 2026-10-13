@@ -9,7 +9,7 @@
  * - any other git error (e.g. "empty ident name") → FAILED with the real error.
  *   The gate stays APPROVED so the next pass retries.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../external-call";
 import path from "node:path";
 import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
 import { createDurableHumanGate, markGateStale } from "./gate-store";

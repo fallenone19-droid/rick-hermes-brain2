@@ -226,7 +226,7 @@ assert.equal(sameArea.some((a) => a.kind === "launch_next"), false);
 const watchdog = readFileSync(new URL("./rick-permanent-watchdog.ps1", import.meta.url), "utf8");
 assert.doesNotMatch(watchdog, /-lc/);
 assert.match(watchdog, /rick-watchdog-once.sh/);
-assert.match(watchdog, /WaitForExit\(180000\)/);
+assert.match(watchdog, /WaitForExit\(240000\)/);
 assert.match(watchdog, /RickLoopDoctor/);
 const sentinel = readFileSync(new URL("./rick-sentinel.ps1", import.meta.url), "utf8");
 assert.match(sentinel, /sentinel\.log/);

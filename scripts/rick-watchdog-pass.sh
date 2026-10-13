@@ -4,6 +4,12 @@ set -u
 export CI=1
 export GIT_TERMINAL_PROMPT=0
 export npm_config_yes=false
+# A stalled git transfer gives up by itself instead of waiting forever.
+export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=45
+# Time limits (seconds) for the steps of one pass. The defaults add up to less than the wrapper's 240 s kill.
+FETCH_LIMIT="${RICK_PASS_FETCH_TIMEOUT_SEC:-40}"
+TREE_LIMIT="${RICK_PASS_WORKTREE_TIMEOUT_SEC:-15}"
+DOCTOR_LIMIT="${RICK_PASS_DOCTOR_TIMEOUT_SEC:-150}"
 # Take the lock FIRST, atomically (flock -n on one file), before touching any state:
 # the worktree reset below must never run under a second pass.
 LOCK="${RICK_WATCHDOG_LOCK:-/tmp/rick-watchdog.lock}"
@@ -66,11 +72,12 @@ REPO="${RICK_LOOP_DOCTOR_REPO:-/home/omni/rick-dev}"
 TSX="$REPO/node_modules/.bin/tsx"
 RUN="$REPO"
 if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
-  git -C "$REPO" fetch origin main --quiet || true
+  # Every outside call has a limit: a hung fetch used to hold the lock and freeze the pass.
+  timeout --kill-after=5s "${FETCH_LIMIT}s" git -C "$REPO" fetch origin main --quiet || echo "FETCH_SKIPPED=origin main (timed out or failed)"
   RUN=/tmp/rick-loop-scheduled
-  git -C "$REPO" worktree remove --force "$RUN" >/dev/null 2>&1 || true
+  timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$RUN" >/dev/null 2>&1 || true
   rm -rf "$RUN"
-  if git -C "$REPO" worktree add --detach "$RUN" origin/main >/dev/null 2>&1; then
+  if timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree add --detach "$RUN" origin/main >/dev/null 2>&1; then
     echo "DOCTOR_TREE=origin/main"
   else
     RUN="$REPO"
@@ -90,7 +97,7 @@ run_step() {
   echo "STEP_START=$name"
   set +e
   # fd 9 is the pass lock: close it for the child so a survivor cannot keep the lock after this pass ends.
-  timeout --kill-after=30s "$limit" "$@" </dev/null 9>&-
+  timeout --kill-after=5s "$limit" "$@" </dev/null 9>&-
   local ec=$?
   set -e
   local ms=$(( ($(date +%s) - began) * 1000 ))
@@ -124,7 +131,9 @@ else
   export GIT_AUTHOR_NAME="Rick Loop" GIT_AUTHOR_EMAIL="rick-loop@local"
   export GIT_COMMITTER_NAME="Rick Loop" GIT_COMMITTER_EMAIL="rick-loop@local"
   ERR="$(dirname "$LOCK")/rick-doctor-pass.err"
-  run_step doctor 240 "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
+  # Worst case 40+15+15+150+5 = 225 s, below the Windows wrapper's 240 s kill: a slow pass ends itself,
+  # logs STEP_TIMEOUT and writes its heartbeat. (It used to be 240 s here against a 180 s wrapper.)
+  run_step doctor "$DOCTOR_LIMIT" "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
 fi
 
 LOGDIR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-loop-doctor"
@@ -138,7 +147,7 @@ if [ "$RESULT" != "PASS" ]; then
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
   if [ "$n" -ge 2 ]; then
-    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
+    timeout --kill-after=5s 30s node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
   fi
 else
   rm -f "$LOGDIR/fail-streak"

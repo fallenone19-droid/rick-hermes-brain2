@@ -11,7 +11,7 @@
  * Default land host = PC (`origin pr merge`). No git merge / no git push to main
  * unless RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=1 (break-glass only).
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "../external-call";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";

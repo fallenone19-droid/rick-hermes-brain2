@@ -3,9 +3,10 @@
  * Prints plain-English lines only. Never prints keys.
  */
 import "./rick-repo-root-env.mjs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
@@ -111,6 +112,40 @@ function say(line: string) {
   mkdirSync(logDir, { recursive: true });
   appendFileSync(logPath, stamped + "\n");
   console.log(stamped);
+}
+
+/** A slow outside call (git, Origin, Cursor, ntfy) is cut off at its limit; the pass logs why, skips that step and goes on. */
+const PASS_STARTED_AT = Date.now();
+const PASS_BUDGET_MS = Number(process.env.RICK_DOCTOR_PASS_BUDGET_MS) || 120_000;
+const timeoutNotes: string[] = [];
+
+function noteTimeout(message: string) {
+  timeoutNotes.push(message);
+}
+
+function passBudgetUsed(): boolean {
+  return Date.now() - PASS_STARTED_AT > PASS_BUDGET_MS;
+}
+
+/** After the pass: count passes in a row that hit a timeout, and tell Michael once when it reaches 3. */
+async function recordTimeoutStreak(env: Record<string, string>) {
+  const file = path.join(logDir, "timeout-streak.json");
+  let streak = 0;
+  try {
+    streak = Number(JSON.parse(readFileSync(file, "utf8")).streak) || 0;
+  } catch {
+    streak = 0;
+  }
+  streak = timeoutNotes.length ? streak + 1 : 0;
+  try {
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ streak, last: timeoutNotes.slice(-3) }));
+  } catch {
+    /* the streak is a convenience */
+  }
+  if (streak === 3) {
+    await phone(env, "Rick alert", `Rick alert: outside calls timed out on 3 passes in a row (${timeoutNotes.slice(-2).join("; ").slice(0, 120)}). Rick keeps trying; check Origin and the network.`, "urgent");
+  }
 }
 
 function envFile(): Record<string, string> {
@@ -242,7 +277,7 @@ function installBackupSchedule(already: Record<string, boolean>): { key: string;
   }
   if (!existsSync(dest)) return null;
   try {
-    execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", toWindowsPath(dest), "-InstallSchedule"], {
+    boundedExecFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", toWindowsPath(dest), "-InstallSchedule"], {
       encoding: "utf8",
       timeout: 60_000,
     });
@@ -261,7 +296,7 @@ function backfillLands(_rows: Array<Record<string, unknown>>): { key: string; li
   const lands = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/09 History/Lands.md";
   let log = "";
   try {
-    log = execFileSync("git", ["log", "origin/main", "--first-parent", "--pretty=format:%cI%x09%H%x09%s"], { cwd: repo, encoding: "utf8" });
+    log = boundedExecFileSync("git", ["log", "origin/main", "--first-parent", "--pretty=format:%cI%x09%H%x09%s"], { cwd: repo, encoding: "utf8" });
   } catch {
     return null;
   }
@@ -356,7 +391,7 @@ async function runPostLandSync(env: Record<string, string>, state: DoctorState) 
     mkdirSync(path.dirname(dest), { recursive: true });
     copyFileSync(src, dest);
     const args = `'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','"${toWindowsPath(dest)}"','-LimitMinutes','${POST_LAND_SYNC_LIMIT_MIN}'`;
-    execFileSync(
+    boundedExecFileSync(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList ${args}`],
       { encoding: "utf8", timeout: 60_000, cwd: "/mnt/c" },
@@ -371,7 +406,7 @@ async function runPostLandSync(env: Record<string, string>, state: DoctorState) 
 function windowsPidAlive(pid: number): boolean {
   if (!Number.isFinite(pid) || pid <= 0) return false;
   try {
-    const out = execFileSync(
+    const out = boundedExecFileSync(
       "powershell.exe",
       ["-NoProfile", "-Command", `if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { 'YES' } else { 'NO' }`],
       { encoding: "utf8", timeout: 20_000 },
@@ -428,7 +463,7 @@ function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: n
 }
 
 function closePullRequest(pr: number, reason: string, comment = `Closed after two failed gate publishes: ${reason.slice(0, 240)}`) {
-  execFileSync("/home/omni/.local/bin/origin", ["pr", "close", String(pr), "--comment", comment], {
+  boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "close", String(pr), "--comment", comment], {
     cwd: repo,
     encoding: "utf8",
   });
@@ -491,7 +526,7 @@ async function giveUpOnPublish(opts: {
 }
 
 function git(args: string[], cwd = repo): string {
-  return execFileSync("git", args, {
+  return boundedExecFileSync("git", args, {
     cwd,
     encoding: "utf8",
     env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" },
@@ -538,7 +573,7 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   } catch (error) {
     if (error instanceof Error && error.message === "ALREADY_ON_MAIN") throw error;
   }
-  const viewBefore = execFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
+  const viewBefore = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   const guard = pushGuard(branch, viewBefore.split("\n")[1] || "");
   if (guard !== "allow") {
     say(`Security alert: refused to force-push ${branch} (${guard}).`);
@@ -588,9 +623,9 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
       git(["worktree", "remove", "--force", wt]);
     }
   }
-  const view = execFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
+  const view = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   if (/\bdraft\b/i.test(view)) {
-    execFileSync("/home/omni/.local/bin/origin", ["pr", "ready", String(pr)], { cwd: repo, encoding: "utf8" });
+    boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "ready", String(pr)], { cwd: repo, encoding: "utf8" });
   }
   return { head, base: main };
 }
@@ -776,15 +811,26 @@ async function main() {
   writeFileSync(lockPath, String(Date.now()));
   try {
     await doctorPass();
+  } catch (error) {
+    if (!isExternalTimeout(error)) throw error;
+    // A step outside the action loop timed out. End the pass cleanly instead of failing it.
+    const message = scrubText((error as Error).message).slice(0, 160);
+    noteTimeout(message);
+    say(`A step timed out (${message}); this pass ended early and the next pass retries it.`);
   } finally {
     if (existsSync(lockPath)) unlinkSync(lockPath);
+  }
+  try {
+    await recordTimeoutStreak(envFile());
+  } catch {
+    /* never fail a pass over the streak note */
   }
 }
 
 function openPullRequests(): Set<number> {
   const set = new Set<number>();
   try {
-    const text = execFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "open"], { cwd: repo, encoding: "utf8" });
+    const text = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "open"], { cwd: repo, encoding: "utf8" });
     for (const line of text.split("\n")) {
       const match = line.match(/^#(\d+)\s+open\b/);
       if (match) set.add(Number(match[1]));
@@ -1239,6 +1285,12 @@ async function doctorPass() {
   }
 
   for (const action of actions) {
+    if (passBudgetUsed()) {
+      say("This pass used its time budget; the remaining steps run on the next pass.");
+      noteTimeout("pass time budget used");
+      break;
+    }
+    try {
     if (action.kind === "heal") {
       say(action.line);
       state.healSent[action.key] = true;
@@ -1276,6 +1328,11 @@ async function doctorPass() {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        if (isExternalTimeout(error)) {
+          // Slow, not wrong. Never counts toward closing the PR, no alert; the next pass retries.
+          noteTimeout(message);
+          continue;
+        }
         const closedKey = `already-on-main-${action.prNumber}`;
         if (message === "ALREADY_ON_MAIN" && !state.healSent[closedKey]) {
           // The change is already on main, so the PR can only be retried forever. Close it once.
@@ -1496,6 +1553,12 @@ async function doctorPass() {
       state.idleAlertOpen = true;
       const why = state.launchProblem ? ` The last launch failed: ${state.launchProblem}.` : "";
       await phone(env, "Rick alert", `Rick alert: no worker is running and no approval is waiting. The loop has made no progress for 60 minutes.${why}`, "urgent");
+    }
+    } catch (error) {
+      if (!isExternalTimeout(error)) throw error;
+      const message = scrubText((error as Error).message).slice(0, 160);
+      noteTimeout(message);
+      say(`Skipped a step: ${message}. The next pass retries it.`);
     }
   }
 

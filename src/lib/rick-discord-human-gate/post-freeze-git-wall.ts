@@ -4,7 +4,7 @@
  * After the exact remote HEAD is frozen, Supervisor review and machine
  * receipts must not mutate the git worktree. Receipts live outside the repo.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 import fs from "node:fs";
 import path from "node:path";
 
