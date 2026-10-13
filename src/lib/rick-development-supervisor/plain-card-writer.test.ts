@@ -79,3 +79,41 @@ test("a model that cannot answer fails the card with the reason; fixtures never 
   assert.equal(fx.ok, true);
   assert.equal(dead.calls.length, 1);
 });
+
+// A 553-like change: a morning summary that ships switched OFF.
+const offDiff = "diff --git a/control-center/lib/night-shift-config.js b/control-center/lib/night-shift-config.js\n+++ b/control-center/lib/night-shift-config.js\n+  enabled: false,\n";
+const overclaim = JSON.stringify({ ...JSON.parse(plain), whatChanges: "You will see a summary card each morning." });
+const honest = JSON.stringify({ ...JSON.parse(plain), whatChanges: "It ships switched off, so nothing changes until you turn it on." });
+
+test("a change that ships switched off cannot be described as already working", async () => {
+  const f = fake([overclaim, honest]);
+  const r = await writePlainCard({ ...input, exactDiff: offDiff }, { chat: f.chat });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.attempts, 2, "the first card was rejected for overclaiming");
+  assert.match(r.card.what_changes, /switched off/);
+  const first = JSON.parse(f.calls[0].messages[1].content);
+  assert.equal(first.shipsSwitchedOff, true);
+  assert.match(JSON.stringify(JSON.parse(f.calls[1].messages[1].content).problems), /ships switched OFF/);
+});
+
+test("the author's description alone is enough to know it ships off, and is given to the writer", async () => {
+  const f = fake([honest]);
+  const r = await writePlainCard({ ...input, prDescription: "Adds the morning batch. Ships switched OFF by default." }, { chat: f.chat });
+  assert.equal(r.ok, true);
+  const payload = JSON.parse(f.calls[0].messages[1].content);
+  assert.equal(payload.shipsSwitchedOff, true);
+  assert.match(payload.changeDescription, /switched OFF/);
+});
+
+test("a normal change is not forced to say anything about being switched off", async () => {
+  const f = fake([plain]);
+  const r = await writePlainCard(input, { chat: f.chat });
+  assert.equal(r.ok, true);
+  assert.equal(JSON.parse(f.calls[0].messages[1].content).shipsSwitchedOff, false);
+});
+
+test("the writer is told about switched-off changes", () => {
+  assert.match(PLAIN_CARD_SYSTEM, /shipsSwitchedOff/);
+  assert.match(PLAIN_CARD_SYSTEM, /nothing changes until Michael turns it on/);
+});

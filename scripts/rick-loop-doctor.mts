@@ -671,6 +671,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
       roadmap_item: opts.roadmapItem,
       canonicalStageGoal: `Worker finished pull request ${opts.pr}. Publish the Discord gate.`,
+      prDescription: readPrDescription(opts.pr),
       acceptanceCriteria: ["Scope is ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD"],
     });
     const gate = result.dispatch?.gate;
@@ -694,6 +695,15 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
   }
 }
 
+/** The PR's title and body, bounded. The card writer needs it: the diff alone cannot say what ships switched off. */
+function readPrDescription(pr: number): string {
+  try {
+    return boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }).slice(0, 6000);
+  } catch {
+    return "";
+  }
+}
+
 /** Gates made before the plain-English card existed get their card while they still wait for Michael. */
 async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: Date) {
   try {
@@ -704,6 +714,7 @@ async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: 
       openPrs,
       readDiff: (pr) =>
         boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "diff", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }),
+      readDescription: (pr) => readPrDescription(pr),
       write: (id, fields) => {
         const file = path.join(dir, `${id}.json`);
         const current = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));

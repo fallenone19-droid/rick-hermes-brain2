@@ -171,6 +171,26 @@ function pick(raw: Record<string, unknown>, snake: string, camel: string): unkno
   return raw[snake] ?? raw[camel];
 }
 
+/**
+ * True when the change (its description or the lines it adds) says it ships switched OFF. Such a change does
+ * nothing until Michael turns it on, and the card must say so. Deterministic on purpose: the card writer
+ * is not trusted to notice.
+ */
+export function detectShipsSwitchedOff(diff: string, description?: string): boolean {
+  const phrase = /(ships?|shipped|stays?|is|are|comes?|default(s|ed)?( to)?)\s+(switched\s+|turned\s+)?off\b|switched off|off by default|disabled by default|nothing changes until you turn it on/i;
+  if (description && phrase.test(description)) return true;
+  const flag = /(\benabled\b\s*[:=]\s*(false|0)\b|_ENABLED\s*[:=]\s*["']?(0|false|off)\b|\bENABLED\s*=\s*["']?(0|false)\b)/i;
+  for (const lines of addedLinesByFile(diff).values()) {
+    if (lines.some((l) => flag.test(l) || /switched\s+off|off by default|disabled by default/i.test(l))) return true;
+  }
+  return false;
+}
+
+/** Does the card say plainly that nothing changes until Michael turns it on? */
+export function saysSwitchedOff(text: string): boolean {
+  return /(switched|turned)\s+off|\boff by default\b|\bnot (yet )?(turned|switched) on\b|nothing (changes|happens|is different) until you (turn|switch)/i.test(text);
+}
+
 export type PlainCardValidation = { ok: true; card: PlainCard } | { ok: false; problems: string[] };
 
 /**
@@ -179,7 +199,7 @@ export type PlainCardValidation = { ok: true; card: PlainCard } | { ok: false; p
  */
 export function validatePlainCard(
   raw: unknown,
-  opts: { floor: RiskColor; floorReasons?: string[]; writtenBy?: "supervisor" | "fixture"; model?: string | null },
+  opts: { floor: RiskColor; floorReasons?: string[]; writtenBy?: "supervisor" | "fixture"; model?: string | null; shipsSwitchedOff?: boolean },
 ): PlainCardValidation {
   const problems: string[] = [];
   if (!raw || typeof raw !== "object") return { ok: false, problems: ["no card was written"] };
@@ -211,6 +231,9 @@ export function validatePlainCard(
   ].filter(Boolean).join(" \n ");
   const jargon = findJargon(allText);
   if (jargon.length) problems.push(`it uses developer words or code (${jargon.join(", ")}); say it in everyday language`);
+  if (opts.shipsSwitchedOff && !saysSwitchedOff(`${card.what_it_does} ${card.what_changes}`)) {
+    problems.push('this change ships switched OFF: "what it does" or "what changes" must say plainly that it ships switched off and nothing changes until Michael turns it on');
+  }
 
   if (problems.length) return { ok: false, problems };
   return {

@@ -104,6 +104,16 @@ if ($p.WaitForExit($LimitMinutes * 60 * 1000)) {
   $detail = "killed after " + $LimitMinutes + " min"
 }
 
+# Backstop: if the sync was killed (timeout) or died, its lock is still there. Remove it, but only if it is the
+# lock of the process this drain started. A lock owned by another process is a newer run and is left alone.
+try {
+  $lockFile = Join-Path $qDir "RUNNING.json"
+  if (Test-Path -LiteralPath $lockFile) {
+    $lockObj = Read-Json $lockFile
+    if ([int]$lockObj.pid -eq [int]$p.Id) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
+  }
+} catch { }
+
 Set-Field $req "status" $status
 Set-Field $req "drain_detail" $detail
 Set-Field $req "drain_log" $out
