@@ -5,7 +5,7 @@
  */
 import path from "node:path";
 import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
-import { chooseCursorWorkerModel } from "./cursor-model";
+import { chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -41,6 +41,9 @@ import { globalSafetyStop, WORKER_ORCHESTRATOR_WALLS } from "./walls";
 import {
   classifyFallbackReason,
   isProviderFallbackError,
+  LAUNCH_STUCK_MS,
+  PROVIDER_RETRY_COOLDOWN_MS,
+  plainLaunchReason,
   resolveCodingProviderOrder,
 } from "./provider-chain";
 import { appendWorkerRunLog } from "./run-log";
@@ -62,8 +65,13 @@ export type SchedulerTickOutcome = {
     | "SAFETY_STOP"
     | "HUMAN_GATED_CONTINUE"
     | "RECONCILED"
-    | "SELECTED_ONLY";
+    | "SELECTED_ONLY"
+    | "LAUNCH_FAILED";
   detail: string;
+  /** A launch was tried and failed. launched_job_id stays null: nothing is running. */
+  launch_error?: { job_id: string; provider: string; error_type: string | null; reason: string };
+  /** Every provider in the order failed or is not available. Say why, per provider. */
+  exhausted?: Array<{ provider: string; reason: string }>;
   walls: typeof WORKER_ORCHESTRATOR_WALLS;
 };
 
@@ -162,6 +170,31 @@ export async function reconcileActiveJobs(now = new Date()): Promise<string[]> {
   const active = await listActiveWorkerJobs();
   const ingested: string[] = [...closed];
   for (const job of active) {
+    // A launch that never produced a running worker is a failed launch, not a quiet wait.
+    if (
+      (job.state === "QUEUED" || job.state === "LAUNCHING") &&
+      !job.started_at &&
+      now.getTime() - Date.parse(job.created_at || "") > LAUNCH_STUCK_MS
+    ) {
+      await updateWorkerJob(job.worker_job_id, {
+        state: "FAILED_RETRYABLE",
+        failure_metadata: {
+          error_type: "LAUNCH_TIMEOUT",
+          error_message: `No running worker ${Math.round(LAUNCH_STUCK_MS / 60000)} minutes after launch (${job.worker_adapter}).`,
+          fallback_reason: classifyFallbackReason("LAUNCH_TIMEOUT"),
+          fallback_eligible: true,
+        },
+      });
+      try {
+        await transitionTask(job.task_id, "READY", {
+          active_worker_job_id: null,
+          last_error: "LAUNCH_TIMEOUT",
+        });
+      } catch {
+        /* the task already moved on */
+      }
+      continue;
+    }
     const adapter = getWorkerAdapter(job.worker_adapter);
     if (!adapter) {
       await updateWorkerJob(job.worker_job_id, {
@@ -327,10 +360,12 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const priorFailures =
     selected.repair_cycles +
     priorForTask.filter((job) => job.state === "FAILED_RETRYABLE" || job.state === "FAILED_TERMINAL").length;
+  const allJobs = await listWorkerJobs();
   const cursorModel = chooseCursorWorkerModel({
     roadmapItem: selected.roadmap_item,
     title: selected.title,
     priorFailures,
+    premiumRefused: allJobs.some(jobShowsPremiumRefused),
   });
   const launchReq = {
     task: selected,
@@ -345,9 +380,12 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       ? ["local-process"]
       : resolveCodingProviderOrder();
   // Skip providers already tried for this task with infra/launch fallback.
+  // Only recent failures count: after the cooldown the provider gets one more try (credits may be back).
+  const nowMs = Date.now();
   const exhaustedProviders = new Set(
     priorForTask
       .filter((j) => {
+        if (nowMs - Date.parse(j.updated_at || j.created_at || "") > PROVIDER_RETRY_COOLDOWN_MS) return false;
         const et = String(
           (j.failure_metadata as { error_type?: string } | null)?.error_type ||
             "",
@@ -362,47 +400,21 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const preferredFiltered = preferred.filter(
     (id) => !exhaustedProviders.has(id),
   );
-  const adapter = await selectCompatibleAdapter(
-    launchReq,
-    preferredFiltered.length ? preferredFiltered : preferred,
-  );
-  if (!adapter) {
-    await appendSchedulerEvent({
-      event_kind: "NO_COMPATIBLE_WORKER_AVAILABLE",
-      task_id: selected.task_id,
-      detail:
-        exhaustedProviders.size > 0
-          ? `all providers exhausted after fallback: ${[...exhaustedProviders].join(",")}`
-          : "no adapter canHandle — Rick brain retained",
-    });
-    if (exhaustedProviders.size > 0) {
-      try {
-        const { createDiscordNotifier } = await import(
-          "@/lib/rick-dev-orchestrator/discord-notifier"
-        );
-        await createDiscordNotifier().send(
-          `[Rick] ALL_PROVIDERS_EXHAUSTED task=${selected.task_id} ` +
-            `tried=${[...exhaustedProviders].join(",")}. Launches stopped for this task. ` +
-            `Check /workers. Walls: BOG CLOSED, Decision D NOT_AUTHORIZED.`,
-        );
-      } catch {
-        /* non-fatal */
-      }
-      await appendWorkerRunLog({
-        task_id: selected.task_id,
-        roadmap_item: selected.roadmap_item,
-        worker_job_id: null,
-        provider: "none",
-        adapter_id: "none",
-        started_at: new Date().toISOString(),
-        finished_at: new Date().toISOString(),
-        duration_ms: 0,
-        outcome: "ESCALATED",
-        fallback_reason: "ALL_PROVIDERS_EXHAUSTED",
-        error_type: "ALL_PROVIDERS_EXHAUSTED",
-        summary: "all coding providers exhausted",
-      });
+  // Exhausted providers are excluded outright. Before, a fallback pass picked Cursor again
+  // whenever Claude and Ollama were not switched on, and the same task relaunched forever.
+  const adapter = await selectCompatibleAdapter(launchReq, preferredFiltered, exhaustedProviders);
+  if (!adapter && exhaustedProviders.size > 0) {
+    const failedBy = new Map<string, { type: string | null; message: string | null }>();
+    for (const j of priorForTask) {
+      if (!exhaustedProviders.has(j.worker_adapter)) continue;
+      const f = (j.failure_metadata || {}) as { error_type?: string; error_message?: string };
+      failedBy.set(j.worker_adapter, { type: f.error_type || null, message: f.error_message || null });
     }
+    const exhausted = preferred.map((id) => {
+      const failed = failedBy.get(id);
+      if (failed) return { provider: id, reason: plainLaunchReason(failed.type, failed.message) };
+      return { provider: id, reason: id === "claude-code" ? "not switched on" : id === "ollama-cloud" ? "not set up" : "not available" };
+    });
     return {
       ok: true,
       liveness_enforced: "YES",
@@ -412,10 +424,27 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       launched_job_id: null,
       ingested_jobs: ingested,
       next_action: "NO_COMPATIBLE_WORKER",
-      detail:
-        exhaustedProviders.size > 0
-          ? "ALL_PROVIDERS_EXHAUSTED"
-          : "NO_COMPATIBLE_WORKER_AVAILABLE",
+      detail: "ALL_PROVIDERS_EXHAUSTED",
+      exhausted,
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+  if (!adapter) {
+    await appendSchedulerEvent({
+      event_kind: "NO_COMPATIBLE_WORKER_AVAILABLE",
+      task_id: selected.task_id,
+      detail: "no adapter canHandle — Rick brain retained",
+    });
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "NO_COMPATIBLE_WORKER",
+      detail: "NO_COMPATIBLE_WORKER_AVAILABLE",
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
   }
@@ -590,12 +619,18 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       hourly_unattended_polling: "OFF",
       safety_stop: false,
       selected_task_id: selected.task_id,
-      launched_job_id: job.worker_job_id,
+      launched_job_id: null,
       ingested_jobs: ingested,
-      next_action: fallbackEligible ? "RECONCILED" : "NO_COMPATIBLE_WORKER",
+      next_action: "LAUNCH_FAILED",
       detail: fallbackEligible
         ? `FALLBACK_NEXT provider=${adapter.id} reason=${fallbackReason}`
         : launched.error_type || "launch failed",
+      launch_error: {
+        job_id: job.worker_job_id,
+        provider: adapter.id,
+        error_type: launched.error_type || null,
+        reason: plainLaunchReason(launched.error_type, launched.error_message),
+      },
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
   }

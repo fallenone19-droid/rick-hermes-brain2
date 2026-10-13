@@ -20,6 +20,7 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
+import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
@@ -48,6 +49,8 @@ type DoctorState = {
   rebaseAlerted: Record<string, boolean>;
   landFailures: Record<string, number>;
   infraAlerted: Record<string, boolean>;
+  /** Why the last launch did not produce a running worker. Used in the idle alert. */
+  launchProblem: string | null;
 };
 
 function loadState(): DoctorState {
@@ -55,6 +58,7 @@ function loadState(): DoctorState {
     const parsed = JSON.parse(readFileSync(statePath, "utf8"));
     return {
       lastProgressAt: parsed.lastProgressAt || null,
+      launchProblem: parsed.launchProblem || null,
       idleAlertOpen: Boolean(parsed.idleAlertOpen),
       retries: parsed.retries || {},
       skipAlerted: parsed.skipAlerted || {},
@@ -71,7 +75,7 @@ function loadState(): DoctorState {
       infraAlerted: parsed.infraAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {}, launchProblem: null };
   }
 }
 
@@ -1119,7 +1123,7 @@ async function doctorPass() {
     }
   }
   const day = now.toISOString().slice(0, 10);
-  const launchesToday = (await listWorkerJobs()).filter((j) => String(j.created_at || "").startsWith(day) && j.worker_adapter === "cursor-cloud").length;
+  const launchesToday = (await listWorkerJobs()).filter((j) => String(j.created_at || "").startsWith(day) && j.worker_adapter === "cursor-cloud" && (j.started_at || j.provider_run_id)).length;
   const nextReady = ledger.tasks
     .filter((task) => task.state === "READY" || task.state === "FAILED_RETRYABLE")
     .sort((a, b) => a.priority - b.priority)[0];
@@ -1340,10 +1344,25 @@ async function doctorPass() {
       process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
       await refreshDependencyStates();
       const outcome = await tickWorkerOrchestratorScheduler({ allowMockFallback: false, allowLocalProcess: false });
-      say(outcome.launched_job_id ? `Launched the next task (${outcome.selected_task_id}).` : `Did not launch (${outcome.next_action}).`);
-      if (outcome.launched_job_id) {
+      const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
+      const step = launchOutcomeStep(outcome, launchedTask?.roadmap_item || null, state.infraAlerted);
+      if (step.kind === "launched") {
+        say(step.message);
         state.lastProgressAt = now.toISOString();
         state.idleAlertOpen = false;
+        state.launchProblem = null;
+      } else if (step.kind === "failed") {
+        say(step.message);
+        state.launchProblem = step.problem;
+      } else if (step.kind === "alert") {
+        say(step.message);
+        state.infraAlerted[step.alertKey] = true;
+        state.launchProblem = step.problem;
+        await phone(env, "Rick alert", step.message, "urgent");
+      } else if (step.kind === "quiet") {
+        state.launchProblem = step.problem;
+      } else {
+        say(step.message);
       }
     } else if (action.kind === "plan_tasks") {
       const reasons = explainBlockedTasks(ledger.tasks);
@@ -1361,7 +1380,8 @@ async function doctorPass() {
       }
     } else if (action.kind === "alert_idle") {
       state.idleAlertOpen = true;
-      await phone(env, "Rick alert", "Rick alert: no worker is running and no approval is waiting. The loop has made no progress for 60 minutes.", "urgent");
+      const why = state.launchProblem ? ` The last launch failed: ${state.launchProblem}.` : "";
+      await phone(env, "Rick alert", `Rick alert: no worker is running and no approval is waiting. The loop has made no progress for 60 minutes.${why}`, "urgent");
     }
   }
 

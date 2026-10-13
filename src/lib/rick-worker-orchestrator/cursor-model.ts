@@ -17,7 +17,7 @@ const CORE_LOOP_MARKERS = [
 export type CursorModelChoice = {
   id: string;
   params?: Array<{ id: string; value: string }>;
-  reason: "default" | "core-loop" | "retry";
+  reason: "default" | "core-loop" | "retry" | "premium-refused";
 };
 
 export function taskTouchesCoreLoop(roadmapItem: string, title: string): boolean {
@@ -30,7 +30,12 @@ export function chooseCursorWorkerModel(opts: {
   roadmapItem: string;
   title: string;
   priorFailures: number;
+  /** Cursor already refused the premium model ("not available or invalid"). Stop asking for it. */
+  premiumRefused?: boolean;
 }): CursorModelChoice {
+  if (opts.premiumRefused) {
+    return { id: CURSOR_CHEAP_MODEL_ID, params: [{ id: "fast", value: "false" }], reason: "premium-refused" };
+  }
   if (taskTouchesCoreLoop(opts.roadmapItem, opts.title)) {
     return { id: CURSOR_PREMIUM_MODEL_ID, reason: "core-loop" };
   }
@@ -42,4 +47,17 @@ export function chooseCursorWorkerModel(opts: {
     params: [{ id: "fast", value: "false" }],
     reason: "default",
   };
+}
+
+/** True when a failed job shows Cursor refused the premium model. */
+export function jobShowsPremiumRefused(job: {
+  failure_metadata?: unknown;
+  result_metadata?: unknown;
+}): boolean {
+  const fail = (job.failure_metadata || {}) as { error_message?: string };
+  const res = (job.result_metadata || {}) as { cursor_model?: string };
+  return (
+    res.cursor_model === CURSOR_PREMIUM_MODEL_ID &&
+    /not available or invalid/i.test(String(fail.error_message || ""))
+  );
 }
