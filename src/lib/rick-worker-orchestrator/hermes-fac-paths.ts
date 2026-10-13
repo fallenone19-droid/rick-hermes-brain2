@@ -7,6 +7,7 @@
  */
 import path from "node:path";
 import { rickRepoRoot } from "../rick-repo-root";
+import { assertNotStaleLedgerPath } from "./live-ledger";
 
 export const RUNTIME_ROADMAP_TASKS_DIRNAME = "rick-roadmap-tasks" as const;
 export const RUNTIME_ROADMAP_TASKS_FILENAME = "ROADMAP_TASKS.json" as const;
@@ -53,41 +54,41 @@ export function assertWakeRoadmapConfigOrThrow(): {
 
 export function resolveRoadmapTasksPath(): string {
   if (process.env.RICK_ROADMAP_TASKS_PATH) {
-    return path.resolve(process.env.RICK_ROADMAP_TASKS_PATH);
+    return assertNotStaleLedgerPath(path.resolve(process.env.RICK_ROADMAP_TASKS_PATH));
   }
   if (useHermesFacState()) {
     const home = resolveHermesHome();
     if (home) {
-      return path.join(
+      return assertNotStaleLedgerPath(path.join(
         home,
         RUNTIME_ROADMAP_TASKS_DIRNAME,
         RUNTIME_ROADMAP_TASKS_FILENAME,
-      );
+      ));
     }
   }
-  return path.join(rickRepoRoot(), ".hermes", "development", "ROADMAP_TASKS.json");
+  return assertNotStaleLedgerPath(path.join(rickRepoRoot(), ".hermes", "development", "ROADMAP_TASKS.json"));
 }
 
 export function resolveWorkerJobsDir(): string {
   if (process.env.RICK_WORKER_JOBS_DIR) {
-    return path.resolve(process.env.RICK_WORKER_JOBS_DIR);
+    return assertNotStaleLedgerPath(path.resolve(process.env.RICK_WORKER_JOBS_DIR));
   }
   if (useHermesFacState()) {
     const home = resolveHermesHome();
-    if (home) return path.join(home, RUNTIME_WORKER_JOBS_DIRNAME);
+    if (home) return assertNotStaleLedgerPath(path.join(home, RUNTIME_WORKER_JOBS_DIRNAME));
   }
-  return path.join(rickRepoRoot(), ".hermes", "development", "worker-jobs");
+  return assertNotStaleLedgerPath(path.join(rickRepoRoot(), ".hermes", "development", "worker-jobs"));
 }
 
 export function resolveSchedulerEventsDir(): string {
   if (process.env.RICK_SCHEDULER_EVENTS_DIR) {
-    return path.resolve(process.env.RICK_SCHEDULER_EVENTS_DIR);
+    return assertNotStaleLedgerPath(path.resolve(process.env.RICK_SCHEDULER_EVENTS_DIR));
   }
   if (useHermesFacState()) {
     const home = resolveHermesHome();
-    if (home) return path.join(home, RUNTIME_SCHEDULER_EVENTS_DIRNAME);
+    if (home) return assertNotStaleLedgerPath(path.join(home, RUNTIME_SCHEDULER_EVENTS_DIRNAME));
   }
-  return path.join(rickRepoRoot(), ".hermes", "development", "scheduler-events");
+  return assertNotStaleLedgerPath(path.join(rickRepoRoot(), ".hermes", "development", "scheduler-events"));
 }
 
 export function resolveMergeReceiptsDir(): string {

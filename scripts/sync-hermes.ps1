@@ -1871,14 +1871,16 @@ smoke_ec=$?
 if [ "$smoke_ec" -ne 0 ]; then exit "$smoke_ec"; fi
 TSX="$REPO/node_modules/.bin/tsx"
 TSCONFIG="$REPO/tsconfig.json"
-timeout --kill-after=30s 240 "$TSX" --tsconfig "$TSCONFIG" "$REPO/scripts/rick-loop-doctor.mts" </dev/null
+# Never run a real doctor pass here. It runs from rick-dev with no ledger env, and it once
+# launched work from rick-dev's stale ledger one minute after every install. A pass belongs to
+# rick-watchdog-pass.sh only. This just proves tsx runs in the installed tree.
+timeout --kill-after=30s 120 "$TSX" --tsconfig "$TSCONFIG" -e 'console.log("TSX_OK")' </dev/null
 ec=$?
 if [ "$ec" -ne 0 ]; then
-  line=$(echo "doctor exit $ec")
-  echo "LOOP_DOCTOR_ONCE=FAIL doctor $line"
+  echo "POST_SYNC_TSX_FAIL exit $ec"
   exit "$ec"
 fi
-echo "LOOP_DOCTOR_ONCE=DONE"
+echo "LOOP_DOCTOR_ONCE=SKIPPED_NO_REAL_PASS_AFTER_SYNC"
 exit 0
 '@
 $smokeFile = Join-Path $env:TEMP "rick-post-sync-smoke.sh"

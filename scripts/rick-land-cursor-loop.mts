@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { pinLiveLedgerOrThrow } from "../src/lib/rick-worker-orchestrator/live-ledger.ts";
 import { runLandCursorLoop } from "../src/lib/rick-worker-orchestrator/land-cursor-loop.ts";
 
 function hermesEnvPath(): string | null {
@@ -27,6 +28,12 @@ function loadCursorKey(): void {
   }
 }
 
+try {
+  pinLiveLedgerOrThrow(process.env);
+} catch (error) {
+  console.log(`LAND_CURSOR_LOOP=SKIP_STALE_LEDGER ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(0);
+}
 loadCursorKey();
 process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
 const result = await runLandCursorLoop();
