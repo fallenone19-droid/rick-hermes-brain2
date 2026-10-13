@@ -2,6 +2,7 @@
  * Real Cursor Cloud Agents API adapter (v1).
  * Secrets never logged. Live launch gated by RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1.
  */
+import { fetchWithTimeout } from "../../external-call";
 import type { WorkerAdapter } from "../worker-adapter";
 import {
   assertNoSecretLeak,
@@ -62,15 +63,20 @@ export function createCursorApiTransport(
           json: { error: { message: "CURSOR_API_KEY missing" } },
         };
       }
-      const res = await fetch(`${API_BASE}${p}`, {
-        method,
-        headers: {
-          Authorization: basicAuthHeader(key),
-          "Content-Type": "application/json",
-          Accept: "application/json",
+      const res = await fetchWithTimeout(
+        `${API_BASE}${p}`,
+        {
+          method,
+          headers: {
+            Authorization: basicAuthHeader(key),
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+        Number(env.RICK_CURSOR_API_TIMEOUT_MS) || 30_000,
+        "Cursor API",
+      );
       let json: unknown = null;
       try {
         json = await res.json();

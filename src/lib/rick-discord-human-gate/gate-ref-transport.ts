@@ -6,7 +6,7 @@
  * HOURLY_UNATTENDED_POLLING=OFF. Notification/dispatch only — never merge.
  */
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

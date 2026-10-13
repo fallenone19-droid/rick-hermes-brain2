@@ -10,7 +10,7 @@
  * Short/unresolved SHAs fail closed. Base SHA drift rejects stale approvals.
  */
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 import {
   assertBranchUnchangedAfterReview,
   assertPrBaseIsMain,

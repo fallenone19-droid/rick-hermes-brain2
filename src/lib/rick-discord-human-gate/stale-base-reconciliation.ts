@@ -8,7 +8,7 @@
  * Does NOT widen old approval onto a new integration base.
  */
 import { createHash } from "node:crypto";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "../external-call";
 import fs from "node:fs";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";

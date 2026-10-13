@@ -11,7 +11,7 @@
  * CLI values must not manufacture authority.
  */
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 import { PRODUCTION_MERGE_SCOPE, TEST_ONLY_SCOPE } from "./runtime-materialize";
 import { ALLOWED_GATED_ACTION_MERGE } from "./types";
 

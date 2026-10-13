@@ -3,6 +3,7 @@
  * Ordering: CREATE_DURABLE_GATE → BIND → DISPATCH → RECEIVE → MAP → REVALIDATE → …
  * Discord remains transport only. Fail closed when bot token / channel not ready.
  */
+import { fetchWithTimeout } from "../external-call";
 import {
   assertLiveDispatchAllowed,
 } from "./channel-binding";
@@ -63,7 +64,7 @@ export class BotApiDiscordTransport implements LiveDiscordTransport {
     components: unknown[];
   }): Promise<{ ok: true; messageId: string } | { ok: false; reason: string }> {
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://discord.com/api/v10/channels/${opts.channelId}/messages`,
         {
           method: "POST",
@@ -77,6 +78,8 @@ export class BotApiDiscordTransport implements LiveDiscordTransport {
             components: opts.components,
           }),
         },
+        20_000,
+        "Discord",
       );
       if (!res.ok) {
         return { ok: false, reason: `DISCORD_HTTP_${res.status}` };

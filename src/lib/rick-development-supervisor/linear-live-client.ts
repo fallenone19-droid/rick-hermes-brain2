@@ -3,6 +3,7 @@
  * Fail closed when LINEAR_API_KEY absent or api.linear.app unreachable.
  * Never logs API keys.
  */
+import { fetchWithTimeout } from "../external-call";
 import type { LinearIssueStatus } from "./types";
 
 export const LINEAR_API_HOST = "api.linear.app";
@@ -96,14 +97,19 @@ async function linearGraphql<T>(
   }
 
   try {
-    const res = await fetch(LINEAR_GRAPHQL_URL, {
-      method: "POST",
-      headers: {
-        Authorization: key,
-        "Content-Type": "application/json",
+    const res = await fetchWithTimeout(
+      LINEAR_GRAPHQL_URL,
+      {
+        method: "POST",
+        headers: {
+          Authorization: key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ query, variables }),
       },
-      body: JSON.stringify({ query, variables }),
-    });
+      20_000,
+      "Linear",
+    );
     if (!res.ok) {
       return {
         ok: false,

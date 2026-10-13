@@ -3,7 +3,7 @@
  * One running worker. Up to three waiting gates. Disjoint files only.
  * Nothing here merges. Michael's Approve is still required.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../external-call";
 
 export const OVERNIGHT_WAITING_GATE_CAP = 3;
 
