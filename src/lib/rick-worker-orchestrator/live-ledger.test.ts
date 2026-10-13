@@ -24,7 +24,7 @@ function dirs() {
   fs.writeFileSync(path.join(stale, "ROADMAP_TASKS.json"), '{"tasks":[{"task_id":"rt_old"}]}');
   fs.writeFileSync(path.join(stale, "worker-jobs", "wj_1.json"), "{}");
   fs.writeFileSync(path.join(stale, "WAITING_TASKS.json"), "{}");
-  const env: NodeJS.ProcessEnv = { RICK_LIVE_LEDGER_DIR: live, RICK_STALE_LEDGER_DIRS: stale };
+  const env = { RICK_LIVE_LEDGER_DIR: live, RICK_STALE_LEDGER_DIRS: stale } as unknown as NodeJS.ProcessEnv;
   return { root, live, stale, env };
 }
 
