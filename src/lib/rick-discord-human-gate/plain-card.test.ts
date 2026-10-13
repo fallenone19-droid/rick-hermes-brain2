@@ -119,3 +119,13 @@ test("risk floor: process.env and opts.env are not the env FILE", () => {
     assert.equal(classifyRiskFloor(["a.ts"], diff(line)).risk, "RED", line);
   }
 });
+
+test("words about 'switched off' in notes or data do not make a live change look switched off", async () => {
+  const { detectShipsSwitchedOff, classifyRiskFloor } = await import("./plain-card");
+  const dataDiff = 'diff --git a/lessons/LESSONS.json b/lessons/LESSONS.json\n--- a/lessons/LESSONS.json\n+++ b/lessons/LESSONS.json\n+  "rule": "Say it ships switched off. Never print OPENAI_API_KEY.",\n';
+  assert.equal(detectShipsSwitchedOff(dataDiff), false);
+  assert.equal(classifyRiskFloor(["lessons/LESSONS.json"], dataDiff).risk, "GREEN");
+  const codeDiff = "diff --git a/control-center/lib/night-shift-config.js b/control-center/lib/night-shift-config.js\n--- a/control-center/lib/night-shift-config.js\n+++ b/control-center/lib/night-shift-config.js\n+  enabled: false,\n";
+  assert.equal(detectShipsSwitchedOff(codeDiff), true);
+  assert.equal(detectShipsSwitchedOff("", "Ships switched OFF by default."), true);
+});

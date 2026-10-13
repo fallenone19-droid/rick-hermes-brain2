@@ -25,6 +25,7 @@ import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../s
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
+import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
 import { nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
@@ -727,6 +728,36 @@ async function runTmpGuard(env: Record<string, string>, now: Date) {
   }
 }
 
+/**
+ * Lessons learned. Reads the log lines written since the last pass, counts the ones that match a known failure,
+ * and says so once when a failure comes back after its fix landed. Health shows the totals.
+ */
+function runLessonScan() {
+  try {
+    const lessons = loadLessons();
+    if (!lessons.length) return;
+    const file = path.join(logDir, "lessons-hits.json");
+    const first = !existsSync(file);
+    let saved: { offset: number; hits: LessonHits } = { offset: 0, hits: {} };
+    try {
+      saved = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      saved = { offset: 0, hits: {} };
+    }
+    const text = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
+    // First run starts at the end of the log: old history was fixed long ago and would all look like repeats.
+    // A log that got shorter was rotated: read it from the top.
+    const start = first ? text.length : saved.offset > text.length ? 0 : saved.offset;
+    const scan = scanLogLines(text.slice(start).split("\n").filter(Boolean), lessons, saved.hits || {});
+    for (const l of scan.newRepeats) say(`Repeat of a known problem ${l.id} (${l.title}) after its fix (${l.fixed_in}). Rule: ${l.rule}`);
+    writeFileSync(file, JSON.stringify({ offset: existsSync(logPath) ? readFileSync(logPath, "utf8").length : 0, hits: scan.hits }));
+    const repeats = lessons.filter((l) => (scan.hits[l.id]?.repeats || 0) > 0).map((l) => ({ id: l.id, title: l.title, repeats: scan.hits[l.id].repeats, lastSeen: scan.hits[l.id].lastSeen }));
+    writeFileSync(path.join(logDir, "lessons-status.json"), JSON.stringify({ count: lessons.length, repeats, updatedAt: new Date().toISOString() }));
+  } catch (error) {
+    say(`The lessons check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+}
+
 /** Gates made before the plain-English card existed get their card while they still wait for Michael. */
 async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: Date) {
   try {
@@ -1235,6 +1266,7 @@ async function doctorPass() {
   const refresh = gatesNeedingRefresh(rows as GateRow[], openPrs, now);
   await runPlainCardBackfill(rows as GateRow[], openPrs, now);
   await runTmpGuard(env, now);
+  runLessonScan();
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
   await runAlertSelfTest(env, state);
@@ -1408,7 +1440,7 @@ async function doctorPass() {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}${lessonNote(message, loadLessons())}`);
         if (isExternalTimeout(error)) {
           // Slow, not wrong. Never counts toward closing the PR, no alert; the next pass retries.
           noteTimeout(message);
