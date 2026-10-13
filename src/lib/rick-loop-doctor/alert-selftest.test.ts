@@ -72,7 +72,7 @@ test("a test alert reaches the Rick app inbox and is served by the app API", asy
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "alerts-home-"));
   const run = spawnSync(process.execPath, [path.join(root, "scripts", "rick-ntfy-watch.mjs"), "--test-push"], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH, HOME: home, HERMES_HOME: home } as NodeJS.ProcessEnv,
+    env: { PATH: process.env.PATH, HOME: home, HERMES_HOME: home } as unknown as NodeJS.ProcessEnv,
   });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /APP_ALERT_TEST=QUEUED/);
