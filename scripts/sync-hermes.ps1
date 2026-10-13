@@ -810,6 +810,7 @@ function Sync-ControlCenterFromStaging {
     "set-ntfy.ps1",
     "ntfy-push.mjs",
     "rick-ntfy-watch.mjs",
+    "rick-app-alerts.mjs",
     "rick-phone-alerts.mjs",
     "rick-phone-alert-watch.mjs",
     "set-healthchecks.ps1",

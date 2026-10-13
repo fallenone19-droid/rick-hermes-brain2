@@ -2,7 +2,8 @@
 # Starts at logon and repeats every 5 minutes. Hidden. Does not print the ping URL.
 param(
   [switch]$InstallSchedule,
-  [switch]$Once
+  [switch]$Once,
+  [switch]$AlertStepsOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,6 +14,43 @@ $LogDir = Join-Path $HermesHome "rick-permanent-watchdog-logs"
 function Write-Utf8NoBom([string]$Path, [string]$Content) {
   $utf8 = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllText($Path, $Content, $utf8)
+}
+
+# The alert watchers run after the pass. Their output goes to the log as it is; the result is left in
+# $script:AlertStepExit (0, or the first failing step's exit code). It is not "returned", because a function
+# would mix the node output into its return value.
+function Invoke-AlertSteps {
+  $scriptDir = $PSScriptRoot
+  $script:AlertStepExit = 0
+  # A step that fails must say FAIL and fail the run. It used to print the next step's PASS and exit 0
+  # while the alert watcher crashed on every pass. PS 5.1: native stderr under Stop throws, so use Continue.
+  $stepFail = 0
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
+    if (Test-Path -LiteralPath $watch) {
+      if (-not $env:RICK_PHONE_APP_ORIGIN) { $env:RICK_PHONE_APP_ORIGIN = "http://100.107.13.126:8788" }
+      node $watch
+      $watchEc = $LASTEXITCODE
+      if ($watchEc -ne 0) {
+        Write-Output ("NTFY_WATCH=FAIL exit=" + $watchEc)
+        if ($stepFail -eq 0) { $stepFail = $watchEc }
+      }
+    }
+    $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
+    if (Test-Path -LiteralPath $phone) {
+      node $phone
+      $phoneEc = $LASTEXITCODE
+      if ($phoneEc -ne 0) {
+        Write-Output ("PHONE_ALERT_WATCH=FAIL exit=" + $phoneEc)
+        if ($stepFail -eq 0) { $stepFail = $phoneEc }
+      }
+    }
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  $script:AlertStepExit = $stepFail
 }
 
 function Invoke-WatchdogOnce {
@@ -74,13 +112,12 @@ bash '$wslPass'
     Write-Output ("WATCHDOG_ONCE=FAIL exit=" + $code)
     exit $code
   }
-  $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
-  if (Test-Path -LiteralPath $watch) {
-    if (-not $env:RICK_PHONE_APP_ORIGIN) { $env:RICK_PHONE_APP_ORIGIN = "http://100.107.13.126:8788" }
-    node $watch
+  Invoke-AlertSteps
+  if ($script:AlertStepExit -ne 0) {
+    Write-Output ("WATCHDOG_ONCE=FAIL exit=" + $script:AlertStepExit)
+    exit $script:AlertStepExit
   }
-  $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
-  if (Test-Path -LiteralPath $phone) { node $phone }
+  $global:LASTEXITCODE = 0
   Write-Output "WATCHDOG_ONCE=DONE"
 }
 
@@ -91,7 +128,7 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $scriptDestDir | Out-Null
   Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scriptDestDir "rick-permanent-watchdog.ps1") -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot "healthchecks-ping.mjs") -Destination (Join-Path $scriptDestDir "healthchecks-ping.mjs") -Force
-  foreach ($name in @("rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs", "rick-watchdog-pass.sh")) {
+  foreach ($name in @("rick-ntfy-watch.mjs", "rick-app-alerts.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs", "rick-watchdog-pass.sh")) {
     $src = Join-Path $PSScriptRoot $name
     if (Test-Path -LiteralPath $src) {
       Copy-Item -LiteralPath $src -Destination (Join-Path $scriptDestDir $name) -Force
@@ -148,6 +185,16 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   }
   Write-Output "WATCHDOG_SCHEDULE_INSTALLED=YES"
   Write-Output "WATCHDOG_TRIGGER=5_MINUTES"
+  exit 0
+}
+
+if ($AlertStepsOnly) {
+  Invoke-AlertSteps
+  if ($script:AlertStepExit -ne 0) {
+    Write-Output ("WATCHDOG_ONCE=FAIL exit=" + $script:AlertStepExit)
+    exit $script:AlertStepExit
+  }
+  Write-Output "WATCHDOG_ALERT_STEPS=PASS"
   exit 0
 }
 

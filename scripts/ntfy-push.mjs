@@ -424,12 +424,27 @@ export async function publishNtfy(notice, env, fetchImpl = globalThis.fetch) {
   };
   if (notice.actionsHeader) headers.Actions = notice.actionsHeader;
   if (env.RICK_NTFY_TOKEN) headers.Authorization = `Bearer ${env.RICK_NTFY_TOKEN}`;
-  const res = await fetchImpl(`${server}/${encodeURIComponent(topic)}`, {
-    method: "POST",
-    headers,
-    body: notice.message,
-  });
-  return { ok: Boolean(res.ok), status: res.status, reason: res.ok ? "SENT" : `HTTP_${res.status}` };
+  // A failed or slow alert must never crash the caller (it once aborted a whole doctor pass:
+  // "TypeError: fetch failed"). Limit the wait and report the plain reason instead of throwing.
+  const timeoutMs = Number(env.RICK_NTFY_TIMEOUT_MS) || 10000;
+  // An explicit, referenced timer (AbortSignal.timeout is unreferenced and cannot keep a script alive).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException("ntfy timeout", "TimeoutError")), timeoutMs);
+  try {
+    const res = await fetchImpl(`${server}/${encodeURIComponent(topic)}`, {
+      method: "POST",
+      headers,
+      body: notice.message,
+      signal: controller.signal,
+    });
+    return { ok: Boolean(res.ok), status: res.status, reason: res.ok ? "SENT" : `HTTP_${res.status}` };
+  } catch (error) {
+    const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
+    const reason = name === "TimeoutError" || name === "AbortError" ? "NTFY_TIMEOUT" : "NTFY_NETWORK_ERROR";
+    return { ok: false, status: 0, reason };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function buildTestPush(publishToken = "") {
