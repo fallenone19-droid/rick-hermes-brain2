@@ -4606,3 +4606,14 @@ body.exact-ref-v11 .lab-bg-right {
 .rm-form { display: grid; gap: 0.6rem; max-width: 40rem; margin-top: 0.75rem; }
 .rm-form label { display: grid; gap: 0.25rem; }
 @media (max-width: 640px) { .rm-list { padding-right: 0; } .rm-row { grid-template-columns: 1.6rem 2rem 1fr; } .rm-stage { grid-column: 3; text-align: left; } }
+
+/* Plain-English approval card: the card leads, technical details sit in a fold. */
+.plain-card { border-left: 4px solid var(--line); padding: 0.4rem 0.8rem; margin: 0.6rem 0; }
+.plain-card h3 { margin: 0.7rem 0 0.1rem; font-size: 0.82rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.plain-card p { margin: 0.15rem 0; font-size: 1.02rem; line-height: 1.45; }
+.plain-card .plain-risk { font-size: 0.95rem; }
+.plain-card.risk-green { border-left-color: rgba(57, 255, 136, 0.7); }
+.plain-card.risk-amber { border-left-color: rgba(255, 184, 74, 0.8); }
+.plain-card.risk-red { border-left-color: rgba(255, 91, 104, 0.9); }
+.tech-details { margin-top: 0.6rem; }
+.tech-details summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }

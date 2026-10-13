@@ -15,6 +15,7 @@ import {
   PRODUCTION_MERGE_SCOPE,
   VERIFIED_APPROVALS_CHANNEL_ID,
 } from "./discord-gate-inbox.js";
+import { plainCardText } from "./plain-card-view.js";
 import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
@@ -112,10 +113,15 @@ export function approvalCards(env = process.env) {
     const status = String(gate.status || "").toUpperCase();
     if (!APPROVAL_LIST_STATUSES.has(status) || !isProductionMergeGate(gate)) continue;
     const item = discordGateToAttentionItem(gate);
+    const plain = item.plainCard;
+    const technical = `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim();
     cards.push({
       gateId: gate.gate_id,
-      title: item.what,
-      body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
+      // The phone app shows title and body as they are, so they lead with the plain card.
+      title: plain ? `[${plain.risk}] ${plain.what_it_does}` : item.what,
+      body: plain ? `${plainCardText(plain)}\n\nDetails\n${item.technicalWhat}. ${technical}` : technical,
+      risk: plain ? plain.risk : null,
+      plain: plain ? { whatItDoes: plain.what_it_does, whyItMatters: plain.why_it_matters, riskReason: plain.risk_reason, whatChanges: plain.what_changes, whatCouldGoWrong: plain.what_could_go_wrong, howToUndo: plain.how_to_undo, businessEffect: plain.business_effect || null } : null,
       status,
       prNumber: gate.pr_number ?? null,
       taskName: plainRoadmapItem(gate.roadmap_item),

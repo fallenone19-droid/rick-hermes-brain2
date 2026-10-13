@@ -4,7 +4,7 @@
  */
 import "./rick-repo-root-env.mjs";
 import { spawnSync } from "../src/lib/external-call";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,8 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
+import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
+import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -669,6 +671,11 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (!gate?.gate_id) {
       const kind = result.submit?.next?.kind || "NO_GATE";
       if (kind === "REQUEST_CHANGES_REPAIR") throw new Error("SUPERVISOR_REJECT");
+      // Approved, but no plain-English card Michael could understand. No card, no gate.
+      if (kind === "PLAIN_CARD_FAILED") {
+        const problems = (result.submit?.next as { problems?: string[] } | undefined)?.problems || [];
+        throw new Error(`PLAIN_CARD_FAILED: ${problems.join("; ").slice(0, 200) || "no valid card"}`);
+      }
       const outcome = classifySupervisorResult(result.submit?.review as never);
       // "Unavailable" is not a verdict: never report it as BLOCK.
       if (outcome.kind === "unavailable") throw new Error(`SUPERVISOR_UNAVAILABLE: ${outcome.reason}`);
@@ -678,6 +685,35 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     say(`Published a Discord gate for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
   } finally {
     git(["worktree", "remove", "--force", wt]);
+  }
+}
+
+/** Gates made before the plain-English card existed get their card while they still wait for Michael. */
+async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: Date) {
+  try {
+    const dir = process.env.RICK_DISCORD_HUMAN_GATE_DIR || path.join(hermes, "rick-discord-human-gates");
+    const results = await backfillPlainCards({
+      gates: rows as never,
+      now,
+      openPrs,
+      readDiff: (pr) =>
+        boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "diff", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }),
+      write: (id, fields) => {
+        const file = path.join(dir, `${id}.json`);
+        const current = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+        // Re-check right before writing: Michael may have decided in the meantime.
+        if (String(current.status).toUpperCase() !== "PENDING" || current.plain_summary) return;
+        const tmp = `${file}.${process.pid}.tmp`;
+        writeFileSync(tmp, JSON.stringify({ ...current, ...fields }, null, 2));
+        renameSync(tmp, file);
+      },
+      writer: (input) => writePlainCard(input),
+    });
+    for (const r of results) {
+      say(r.ok ? `Added the plain-English card to gate ${r.gateId} (${r.detail}).` : `Could not add a plain-English card to gate ${r.gateId}: ${scrubText(r.detail)}`);
+    }
+  } catch (error) {
+    say(`Plain-English cards were not added: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
 }
 
@@ -1155,7 +1191,9 @@ async function doctorPass() {
   } catch {
     originMain = "";
   }
-  const refresh = gatesNeedingRefresh(rows as GateRow[], openPullRequests(), now);
+  const openPrs = openPullRequests();
+  const refresh = gatesNeedingRefresh(rows as GateRow[], openPrs, now);
+  await runPlainCardBackfill(rows as GateRow[], openPrs, now);
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
   await runAlertSelfTest(env, state);
@@ -1344,15 +1382,18 @@ async function doctorPass() {
             say(`Could not close pull request ${action.prNumber}.`);
           }
         }
-        if (message.startsWith("SUPERVISOR_UNAVAILABLE")) {
+        if (message.startsWith("SUPERVISOR_UNAVAILABLE") || message.startsWith("PLAIN_CARD_FAILED")) {
           // Not a verdict. Pause gate publishing for 30 minutes and say the real reason once.
-          const reason = message.replace(/^SUPERVISOR_UNAVAILABLE:\s*/, "");
+          const plainCardFailed = message.startsWith("PLAIN_CARD_FAILED");
+          const reason = plainCardFailed
+            ? `the Supervisor could not explain it in plain English: ${message.replace(/^PLAIN_CARD_FAILED:\s*/, "")}`
+            : message.replace(/^SUPERVISOR_UNAVAILABLE:\s*/, "");
           state.supervisorBackoffUntil = new Date(now.getTime() + SUPERVISOR_BACKOFF_MS).toISOString();
-          say(`The Supervisor is unavailable (${reason}), so pull request ${action.prNumber} cannot be gated yet. Gate publishing pauses for 30 minutes.`);
+          say(`${plainCardFailed ? "No plain-English card yet" : "The Supervisor is unavailable"} (${reason}), so pull request ${action.prNumber} cannot be gated yet. Gate publishing pauses for 30 minutes.`);
           const unavailKey = `supervisor-unavailable:${reason}`;
           if (!state.infraAlerted[unavailKey]) {
             state.infraAlerted[unavailKey] = true;
-            await phone(env, "Rick alert", `Rick alert: the Supervisor is unavailable (${reason}). Pull request ${action.prNumber} cannot be gated until it is back.`, "urgent");
+            await phone(env, "Rick alert", plainCardFailed ? `Rick alert: pull request ${action.prNumber} cannot be gated yet, because ${reason}. Rick will not ask you to approve something you cannot understand; he retries in 30 minutes.` : `Rick alert: the Supervisor is unavailable (${reason}). Pull request ${action.prNumber} cannot be gated until it is back.`, "urgent");
           }
           continue;
         }
