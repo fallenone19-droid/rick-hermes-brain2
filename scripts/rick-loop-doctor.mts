@@ -21,6 +21,7 @@ import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencySta
 import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
+import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -52,6 +53,8 @@ type DoctorState = {
   infraAlerted: Record<string, boolean>;
   /** Why the last launch did not produce a running worker. Used in the idle alert. */
   launchProblem: string | null;
+  /** While set and in the future, gate publishing is paused because the Supervisor is unavailable. */
+  supervisorBackoffUntil: string | null;
 };
 
 function loadState(): DoctorState {
@@ -60,6 +63,7 @@ function loadState(): DoctorState {
     return {
       lastProgressAt: parsed.lastProgressAt || null,
       launchProblem: parsed.launchProblem || null,
+      supervisorBackoffUntil: parsed.supervisorBackoffUntil || null,
       idleAlertOpen: Boolean(parsed.idleAlertOpen),
       retries: parsed.retries || {},
       skipAlerted: parsed.skipAlerted || {},
@@ -76,7 +80,7 @@ function loadState(): DoctorState {
       infraAlerted: parsed.infraAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {}, launchProblem: null };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {}, launchProblem: null, supervisorBackoffUntil: null };
   }
 }
 
@@ -571,7 +575,12 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     const gate = result.dispatch?.gate;
     if (!gate?.gate_id) {
       const kind = result.submit?.next?.kind || "NO_GATE";
-      throw new Error(kind === "REQUEST_CHANGES_REPAIR" ? "SUPERVISOR_REJECT" : `NO_GATE:${kind}`);
+      if (kind === "REQUEST_CHANGES_REPAIR") throw new Error("SUPERVISOR_REJECT");
+      const outcome = classifySupervisorResult(result.submit?.review as never);
+      // "Unavailable" is not a verdict: never report it as BLOCK.
+      if (outcome.kind === "unavailable") throw new Error(`SUPERVISOR_UNAVAILABLE: ${outcome.reason}`);
+      if (outcome.kind === "verdict") throw new Error(`SUPERVISOR_BLOCKED: ${outcome.decision}: ${outcome.summary}`);
+      throw new Error(`NO_GATE:${kind}`);
     }
     say(`Published a Discord gate for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
   } finally {
@@ -683,6 +692,8 @@ async function main() {
     console.error(message);
     process.exit(2);
   }
+  // The Supervisor needs OPENAI_API_KEY; scheduled passes have no interactive shell to export it.
+  loadSupervisorKey(process.env, hermes);
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
@@ -1174,6 +1185,8 @@ async function doctorPass() {
       state.healSent[action.key] = true;
       if (!action.key.endsWith("-failed")) await phone(env, "Rick loop", `Loop doctor fixed: ${action.line}`, "low");
     } else if (action.kind === "publish_gate" || action.kind === "refresh_gate") {
+      // Paused: the Supervisor was unavailable a moment ago, or it already gave a verdict that needs Michael.
+      if (supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[`supervisor-blocked:${action.prNumber}`]) continue;
       const branch = action.kind === "publish_gate" ? runMeta.get(action.jobId)?.branch : action.branch;
       try {
         if (!branch) throw new Error("NO_BRANCH");
@@ -1214,6 +1227,26 @@ async function doctorPass() {
           } catch {
             say(`Could not close pull request ${action.prNumber}.`);
           }
+        }
+        if (message.startsWith("SUPERVISOR_UNAVAILABLE")) {
+          // Not a verdict. Pause gate publishing for 30 minutes and say the real reason once.
+          const reason = message.replace(/^SUPERVISOR_UNAVAILABLE:\s*/, "");
+          state.supervisorBackoffUntil = new Date(now.getTime() + SUPERVISOR_BACKOFF_MS).toISOString();
+          say(`The Supervisor is unavailable (${reason}), so pull request ${action.prNumber} cannot be gated yet. Gate publishing pauses for 30 minutes.`);
+          const unavailKey = `supervisor-unavailable:${reason}`;
+          if (!state.infraAlerted[unavailKey]) {
+            state.infraAlerted[unavailKey] = true;
+            await phone(env, "Rick alert", `Rick alert: the Supervisor is unavailable (${reason}). Pull request ${action.prNumber} cannot be gated until it is back.`, "urgent");
+          }
+          continue;
+        }
+        if (message.startsWith("SUPERVISOR_BLOCKED")) {
+          // A real verdict. Do not retry, do not close: Michael decides.
+          const blockedKey = `supervisor-blocked:${action.prNumber}`;
+          state.infraAlerted[blockedKey] = true;
+          say(`The Supervisor did not approve pull request ${action.prNumber} (${message.replace(/^SUPERVISOR_BLOCKED:\s*/, "").slice(0, 200)}). Not retrying; it needs Michael.`);
+          await phone(env, "Rick alert", `Rick alert: the Supervisor did not approve pull request ${action.prNumber}: ${scrubText(message.replace(/^SUPERVISOR_BLOCKED:\s*/, "")).slice(0, 160)}. It needs your decision.`, "urgent");
+          continue;
         }
         const infra = publishFailureKind(message) === "INFRA";
         if (infra) {

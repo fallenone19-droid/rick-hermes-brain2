@@ -21,12 +21,12 @@ export function liveLedgerDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function staleLedgerDirs(env: NodeJS.ProcessEnv = process.env): string[] {
-  const extra = (env.RICK_STALE_LEDGER_DIRS || "").split(path.delimiter).filter(Boolean);
-  return [
-    "/home/omni/rick-dev/.hermes/development",
-    "/home/omni/rick-land-cwd/.hermes/development",
-    ...extra,
-  ].map((p) => path.resolve(p));
+  // When RICK_STALE_LEDGER_DIRS is set (even empty) it is the whole list. Tests use this so they
+  // can never move the real rick-dev files.
+  if (env.RICK_STALE_LEDGER_DIRS !== undefined) {
+    return env.RICK_STALE_LEDGER_DIRS.split(path.delimiter).filter(Boolean).map((p) => path.resolve(p));
+  }
+  return ["/home/omni/rick-dev/.hermes/development", "/home/omni/rick-land-cwd/.hermes/development"].map((p) => path.resolve(p));
 }
 
 export function isStaleLedgerPath(p: string, env: NodeJS.ProcessEnv = process.env): boolean {
