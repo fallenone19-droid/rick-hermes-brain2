@@ -20,6 +20,7 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
+import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -667,6 +668,21 @@ async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[
 }
 
 async function main() {
+  // One live ledger only. A run with no ledger env uses the live one; a run pointed at an old copy refuses.
+  if (process.argv.includes("--ledger-check")) {
+    const plan = resolveLedgerEnv(process.env);
+    console.log(plan.message);
+    process.exit(plan.action === "refuse" ? 2 : 0);
+  }
+  try {
+    const plan = pinLiveLedgerOrThrow(process.env);
+    if (plan.action === "redirect") say(plan.message);
+  } catch (error) {
+    const message = scrubText(error instanceof Error ? error.message : String(error));
+    say(message);
+    console.error(message);
+    process.exit(2);
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
@@ -1101,6 +1117,12 @@ async function doctorPass() {
   const closed = await closeJobsForLandedGates();
   if (closed.length) say(`Closed ${closed.join(", ")} because that job's own pull request already landed.`);
 
+  try {
+    const moved = retireStaleLedgers(process.env, now);
+    if (moved.length) say(`Moved the old ledger files (${moved.map((p) => path.basename(p)).join(", ")}) from ${path.dirname(moved[0]!)} into _stale_do_not_use/. Nothing was deleted.`);
+  } catch (error) {
+    say(`Old ledger files were not moved: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160)}`);
+  }
   await orderQueue();
   await pickUpRoadmapInbox(state, now);
   const beforeRefresh = await loadTaskLedger();
