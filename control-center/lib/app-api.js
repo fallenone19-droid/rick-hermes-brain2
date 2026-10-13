@@ -122,8 +122,11 @@ export function appAlerts(env = process.env) {
   return alerts;
 }
 
-function releaseDir(env) {
-  return env.RICK_APP_RELEASE_DIR || "";
+export function releaseDir(env = process.env) {
+  if (env.RICK_APP_RELEASE_DIR) return path.resolve(env.RICK_APP_RELEASE_DIR);
+  const hermes =
+    env.HERMES_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "hermes") : "");
+  return hermes ? path.join(hermes, "rick-android-release") : "";
 }
 
 export function updateOffer(installedCode, env = process.env) {

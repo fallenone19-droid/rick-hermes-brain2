@@ -127,9 +127,14 @@ private fun HomeScreen(api: RickApi, activity: MainActivity) {
         Text("Home", style = MaterialTheme.typography.headlineMedium, color = Ink)
         Text(body, color = Ink)
         update?.let { offer ->
+            val code = offer.getInt("versionCode")
+            Text(
+                "Rick build $code is ready. Tap Install update to download it and open the Android installer.",
+                color = Accent,
+            )
             Button(onClick = {
                 activity.offerUpdate(
-                    offer.getInt("versionCode"),
+                    code,
                     offer.getString("sha256"),
                     offer.getString("path"),
                 )
