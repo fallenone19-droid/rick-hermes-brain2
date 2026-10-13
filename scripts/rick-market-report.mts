@@ -3,9 +3,9 @@ import path from "node:path";
 import { buildMarketReport, renderMarketReportMarkdown } from "../src/lib/rick-market/report";
 
 function hermesEnv(): Record<string, string> {
-  const home = process.env.HERMES_HOME || process.env.LOCALAPPDATA
-    ? path.join(process.env.HERMES_HOME || path.join(process.env.LOCALAPPDATA || "", "hermes"), ".env")
-    : "";
+  const hermesRoot =
+    process.env.HERMES_HOME || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "hermes") : "");
+  const home = hermesRoot ? path.join(hermesRoot, ".env") : "";
   const out: Record<string, string> = {};
   if (!home || !fs.existsSync(home)) return out;
   for (const line of fs.readFileSync(home, "utf8").split(/\r?\n/)) {
