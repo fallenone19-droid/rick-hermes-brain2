@@ -119,6 +119,10 @@ export type CreatePrMergeGateInput = {
   bound_patch_id?: string | null;
   /** Repo holding base and head objects, for the patch-id (default cwd). */
   repoDir?: string;
+  /** The plain-English card and its colour. The colour is never lower than the deterministic floor. */
+  plain_summary?: import("./plain-card").PlainCard | null;
+  risk_color?: "GREEN" | "AMBER" | "RED" | null;
+  changed_files?: string[] | null;
 };
 
 export async function createDurableHumanGate(
@@ -179,6 +183,9 @@ export async function createDurableHumanGate(
     normalized_internal_verdict: "APPROVE",
     created_at: new Date().toISOString(),
     expires_at: input.expires_at ?? null,
+    plain_summary: input.plain_summary ?? null,
+    risk_color: input.plain_summary?.risk ?? input.risk_color ?? null,
+    changed_files: input.changed_files ? input.changed_files.slice(0, 60) : null,
     status: "PENDING",
     approved_by: null,
     approved_at: null,

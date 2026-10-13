@@ -63,6 +63,9 @@ export async function supervisorApproveToHumanGate(opts: {
   prBaseRef?: string;
   executionMode?: "live" | "test";
   testOnly?: TestOnlyAuthorityInjection;
+  /** Plain-English card from the Supervisor, stored on the gate. */
+  plain_summary?: import("./plain-card").PlainCard | null;
+  changed_files?: string[] | null;
 }): Promise<Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>> {
   const executionMode = opts.executionMode ?? "live";
   const { dispatch } = await createHumanGateAfterSupervisorApprove({
@@ -87,6 +90,9 @@ export async function supervisorApproveToHumanGate(opts: {
       supervisor_verdict: "APPROVE",
       requested_action: ALLOWED_GATED_ACTION_MERGE,
       scope: opts.scope,
+      plain_summary: opts.plain_summary ?? null,
+      risk_color: opts.plain_summary?.risk ?? null,
+      changed_files: opts.changed_files ?? null,
     },
   });
   if (dispatch.ok || dispatch.gate) {
@@ -145,6 +151,8 @@ export async function runCompleteToSupervisorPath(
       callerClaimedPrBaseRef: input.callerClaimedPrBaseRef ?? input.prBaseRef,
       executionMode: input.executionMode ?? "live",
       testOnly: input.testOnly,
+      plain_summary: submit.plain_card ?? null,
+      changed_files: submit.changed_files ?? null,
     });
     return { submit, dispatch };
   }

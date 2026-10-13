@@ -28,6 +28,11 @@ export type HumanGateType =
   | "OTHER";
 
 export type DiscordHumanGate = {
+  /** Plain-English card written by the Supervisor for Michael. Older gates have none. */
+  plain_summary?: import("./plain-card").PlainCard | null;
+  risk_color?: "GREEN" | "AMBER" | "RED" | null;
+  /** Files the change touches, for the Details fold. */
+  changed_files?: string[] | null;
   schemaVersion: 1;
   kind: typeof DISCORD_HUMAN_GATE_SCHEMA;
   gate_id: string;

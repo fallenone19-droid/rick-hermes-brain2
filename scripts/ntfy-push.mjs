@@ -20,6 +20,12 @@ export const NTFY_LIMITS = {
 };
 
 export function plainEnglishWhat(gate) {
+  // The Supervisor's plain-English card leads: its colour and one plain sentence.
+  const card = gate?.plain_summary;
+  if (card && typeof card === "object" && card.what_it_does && ["GREEN", "AMBER", "RED"].includes(String(card.risk))) {
+    const base = `[${card.risk}] ${String(card.what_it_does).trim()}`;
+    return card.risk === "RED" && card.business_effect ? `${base} ${String(card.business_effect).trim()}` : base;
+  }
   const action = String(gate?.requested_action || "");
   const title = String(gate?.pr_title || gate?.roadmap_item || "").trim();
   const short = title.length > 80 ? String(gate?.roadmap_item || "an item").trim() : title;

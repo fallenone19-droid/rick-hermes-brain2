@@ -30,6 +30,8 @@ import { persistWaitingTask } from "./waiting-tasks";
 import type { DiscordHumanGateAdapter } from "./discord-adapter";
 import { scanForSecrets } from "@/lib/rick-security/secret-scan";
 import type { CreatePrMergeGateInput } from "./gate-store";
+import { classifyRiskFloor, parseChangedFilesFromDiff, type PlainCard } from "./plain-card";
+import { writePlainCard } from "../rick-development-supervisor/plain-card-writer";
 import type { AuthoritativePrMetadata } from "./remote-revalidate";
 import { REQUIRED_PR_BASE_REF } from "./freeze-gates";
 import type { TestOnlyAuthorityInjection } from "./authority-source";
@@ -90,8 +92,12 @@ export type CompleteAutoSubmitResult = {
   external_pass: boolean;
   authoritativePrBaseRef: string;
   authoritativePrBaseSha: string;
+  /** Set when the Supervisor approved and wrote a valid plain-English card. */
+  plain_card?: PlainCard;
+  changed_files?: string[];
   next:
     | { kind: "CREATE_HUMAN_GATE"; review_id: string }
+    | { kind: "PLAIN_CARD_FAILED"; review_id: string; problems: string[] }
     | {
         kind: "REQUEST_CHANGES_REPAIR";
         review_id: string;
@@ -353,6 +359,33 @@ export async function freezeAndSubmitComplete(
   );
 
   if (normalized === "APPROVE" && pass.ok) {
+    // The Supervisor also writes the card Michael reads. No valid plain-English card, no gate.
+    const touched = packet.changedFiles.length ? packet.changedFiles : parseChangedFilesFromDiff(exactDiffText);
+    const floor = classifyRiskFloor(touched, exactDiffText);
+    const written = await writePlainCard(
+      {
+        stageId: input.stageId,
+        goal: packet.canonicalStageGoal,
+        supervisorSummary: review.summary,
+        changedFiles: touched,
+        exactDiff: exactDiffText,
+        floor,
+      },
+      { fixture: input.fixture === true },
+    );
+    if (!written.ok) {
+      return {
+        artifact,
+        review,
+        external_verdict: external,
+        normalized_verdict: normalized,
+        external_pass: true,
+        authoritativePrBaseRef: authMeta.baseRef,
+        authoritativePrBaseSha: authBaseSha,
+        changed_files: touched,
+        next: { kind: "PLAIN_CARD_FAILED", review_id: review.reviewId, problems: written.problems },
+      };
+    }
     await persistWaitingTask({
       task_id: `waiting_human_merge_${input.runId}`,
       stage_id: input.stageId,
@@ -368,6 +401,8 @@ export async function freezeAndSubmitComplete(
       external_pass: true,
       authoritativePrBaseRef: authMeta.baseRef,
       authoritativePrBaseSha: authBaseSha,
+      plain_card: written.card,
+      changed_files: touched,
       next: { kind: "CREATE_HUMAN_GATE", review_id: review.reviewId },
     };
   }
