@@ -8,7 +8,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
-import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -25,6 +25,7 @@ import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../s
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
+import { assessLoop, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
@@ -725,6 +726,61 @@ async function runTmpGuard(env: Record<string, string>, now: Date) {
     await phone(env, "Rick alert", plan.message, "high");
   } catch (error) {
     say(`The temporary-space check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+}
+
+/**
+ * One line for Health ("Rick is doing X / waiting on Y because Z"), anything past its time limit, and the
+ * self-check: READY work, nothing running, 30+ minutes without progress. Reads and explains; it changes nothing.
+ */
+async function runNextActionReport(env: Record<string, string>, state: DoctorState, rows: GateRow[], now: Date, facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }) {
+  try {
+    const ledger = await loadTaskLedger();
+    const jobList = await listWorkerJobs();
+    const itemOf = new Map(ledger.tasks.map((t) => [t.task_id, t.roadmap_item]));
+    const tasks: TaskRow[] = ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state, updated_at: t.updated_at, blocked_reason: t.blocked_reason, depends_on: t.depends_on, priority: t.priority }));
+    const jobs: JobRow[] = jobList.map((j) => ({ id: j.worker_job_id, roadmap_item: itemOf.get(j.task_id) || j.task_id, state: j.state, updated_at: j.updated_at || null, started_at: j.started_at || null }));
+    const gates: GateInfo[] = rows.map((g) => ({ gate_id: g.gate_id, status: g.status, roadmap_item: g.roadmap_item, pr_number: g.pr_number, created_at: g.created_at, stale_at: g.stale_at }));
+    const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
+    const ctx: LoopContext = {
+      quietHoursNow: facts.quiet,
+      workersOff: false,
+      launchesToday: facts.launchesToday,
+      dailyLaunchCap: DOCTOR_DAILY_LAUNCH_CAP,
+      waitingGates: gatesWaitingOnMichael(rows).length,
+      waitingGateCap: DOCTOR_WAITING_GATE_CAP,
+      areaClash: Boolean(facts.nextReadyItem && launchBlockedByArea(running, facts.nextReadyItem)),
+      launchProblem: state.launchProblem,
+    };
+    const a = assessLoop({ tasks, jobs, gates, now, lastProgressAt: state.lastProgressAt, ctx });
+    const file = path.join(logDir, "next-action.json");
+    let memo: { headline?: string; idleKey?: string; alertedKey?: string; overdueKey?: string } = {};
+    try {
+      memo = JSON.parse(readFileSync(file, "utf8")).memo || {};
+    } catch {
+      memo = {};
+    }
+    if (a.headline !== memo.headline) say(a.headline);
+    const overdueKey = a.overdue.slice(0, 5).map((o) => `${o.id}:${o.state}`).join(",");
+    if (overdueKey && overdueKey !== memo.overdueKey) {
+      for (const o of a.overdue.slice(0, 3)) say(`Past its time limit: ${o.item} has been ${o.state} for ${o.minutes} min (limit ${o.limitMinutes}). Next: ${o.next} (${o.owner}).`);
+    }
+    let idleKey = "";
+    if (a.idle.idle) {
+      idleKey = `${a.idle.explained ? "known" : "unknown"}:${a.idle.reason}`;
+      if (idleKey !== memo.idleKey) {
+        say(`Self-check: ${a.idle.readyCount} task(s) are ready and nothing has moved for ${a.idle.minutes} minutes. Cause: ${a.idle.reason}.`);
+      }
+      if (!a.idle.explained && memo.alertedKey !== idleKey) {
+        await phone(env, "Rick alert", `Rick alert: ${a.idle.readyCount} task(s) are ready, nothing is running and nothing has moved for ${a.idle.minutes} minutes, and Rick cannot explain why. ${a.idle.reason}.`, "urgent");
+        memo.alertedKey = idleKey;
+      }
+    } else {
+      memo.alertedKey = "";
+    }
+    writeFileSync(file, JSON.stringify({ assessment: a, memo: { headline: a.headline, idleKey, alertedKey: memo.alertedKey || "", overdueKey } }));
+  } catch (error) {
+    say(`The next-action check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
 }
 
@@ -1731,6 +1787,7 @@ async function doctorPass() {
     state.blockedSince = null;
     state.blockedAlerted = false;
   }
+  await runNextActionReport(env, state, rows as GateRow[], now, { launchesToday, quiet: nightModeNow(nsCfg, now), nextReadyItem: nextReady?.roadmap_item || null });
   saveState(state);
   try {
     await rebasePageAuditAfterLand(env, transport, state);
