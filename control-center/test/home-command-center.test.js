@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,19 +137,21 @@ test("sparkline and helpers", () => {
   assert.equal(parseWindowsMemory("nope"), null);
 });
 
-test("launch next task: refused when paused or busy, starts the pass otherwise", () => {
+test("launch next task: refused when paused or busy, starts the pass otherwise", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "cc-launch-"));
   const script = path.join(dir, "once.sh");
   writeFileSync(script, "#!/bin/bash\n");
   const env = { HERMES_HOME: dir, RICK_CC_LAUNCH_SCRIPT: script, RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json") };
   writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: true }));
   let started = 0;
-  const start = () => ++started > 0;
-  assert.equal(launchNextTask({ env, start }).ok, false);
-  writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: false }));
-  assert.equal(launchNextTask({ env, start, lockFree: () => false }).ok, false);
+  const start = async () => ({ started: ++started > 0 });
+  assert.equal((await launchNextTask({ env, start })).ok, false);
   assert.equal(started, 0);
-  assert.equal(launchNextTask({ env, start, lockFree: () => true }).ok, true);
+  writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: false }));
+  const busy = await launchNextTask({ env, start: async () => ({ busy: true }) });
+  assert.equal(busy.ok, false);
+  assert.match(busy.note, /already running/);
+  assert.equal((await launchNextTask({ env, start })).ok, true);
   assert.equal(started, 1);
 });
 
@@ -239,4 +242,34 @@ test("active task badge shows real stage; waiting and escalated look different",
   assert.match(html, /bar-waiting/);
   assert.match(html, /bar-progress/);
   assert.doesNotMatch(html, /style=/);
+});
+
+test("launch next task uses the pass script's own lock: a held lock is refused, a free one starts", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cc-launch-real-"));
+  const lock = path.join(dir, "wd.lock");
+  const pass = path.join(ROOT, "..", "scripts", "rick-watchdog-pass.sh");
+  const repo = path.join(dir, "repo");
+  mkdirSync(path.join(repo, "node_modules", ".bin"), { recursive: true });
+  writeFileSync(path.join(repo, "node_modules", ".bin", "tsx"), "#!/bin/bash\nsleep 1\n", { mode: 0o755 });
+  const once = path.join(dir, "once.sh");
+  writeFileSync(once, `#!/bin/bash\nexec bash "${pass}"\n`);
+  const env = {
+    ...process.env,
+    HERMES_HOME: dir,
+    RICK_CC_LAUNCH_SCRIPT: once,
+    RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json"),
+    RICK_WATCHDOG_LOCK: lock,
+    RICK_LOOP_DOCTOR_REPO: repo,
+  };
+  writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: false }));
+  const holder = spawn("flock", [lock, "sleep", "6"], { stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 300));
+  writeFileSync(`${lock}.meta`, `${holder.pid} ${Math.floor(Date.now() / 1000)}\n`);
+  const refused = await launchNextTask({ env });
+  holder.kill();
+  assert.equal(refused.ok, false);
+  assert.match(refused.note, /already running/);
+  await new Promise((r) => setTimeout(r, 300));
+  const started = await launchNextTask({ env });
+  assert.equal(started.ok, true);
 });

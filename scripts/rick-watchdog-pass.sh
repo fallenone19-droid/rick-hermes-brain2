@@ -4,6 +4,64 @@ set -u
 export CI=1
 export GIT_TERMINAL_PROMPT=0
 export npm_config_yes=false
+# Take the lock FIRST, atomically (flock -n on one file), before touching any state:
+# the worktree reset below must never run under a second pass.
+LOCK="${RICK_WATCHDOG_LOCK:-/tmp/rick-watchdog.lock}"
+LOCK_STALE_MIN="${RICK_WATCHDOG_LOCK_STALE_MIN:-15}"
+HERMES_DIR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}"
+mkdir -p "$(dirname "$LOCK")"
+
+log_line() {
+  mkdir -p "$HERMES_DIR/rick-loop-doctor" 2>/dev/null || true
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1" >> "$HERMES_DIR/rick-loop-doctor/LOG.txt" 2>/dev/null || true
+}
+
+skip_busy() {
+  echo "WATCHDOG_LOCK=BUSY"
+  log_line "Another pass is running, skipped"
+  # The Command Center sets RICK_WATCHDOG_BUSY_EXIT=75 to tell "busy" from a started pass.
+  exit "${RICK_WATCHDOG_BUSY_EXIT:-0}"
+}
+
+# The holder is stale when its PID is dead (a child that outlived it may still hold the
+# old file) or the lock is older than LOCK_STALE_MIN. Clearing is serialized on LOCK.reclaim
+# and re-checked under it, so two passes cannot both clear and both run.
+try_clear_stale() {
+  local seen_pid seen_at
+  read -r seen_pid seen_at < "$LOCK.meta" 2>/dev/null || return 1
+  [ -n "${seen_pid:-}" ] && [ -n "${seen_at:-}" ] || return 1
+  local stale=0
+  kill -0 "$seen_pid" 2>/dev/null || stale=1
+  [ $(( $(date +%s) - seen_at )) -gt $(( LOCK_STALE_MIN * 60 )) ] && stale=1
+  [ "$stale" = 1 ] || return 1
+  (
+    exec 8>"$LOCK.reclaim"
+    flock -w 5 8 || exit 1
+    local now_pid now_at
+    read -r now_pid now_at < "$LOCK.meta" 2>/dev/null || exit 1
+    [ "$now_pid" = "$seen_pid" ] && [ "$now_at" = "$seen_at" ] || exit 1
+    rm -f "$LOCK"
+    exec 9>"$LOCK"
+    flock -n 9 || exit 1
+    printf '%s %s\n' "$$" "$(date +%s)" > "$LOCK.meta"
+    exit 0
+  ) || return 1
+  return 0
+}
+
+exec 9>"$LOCK"
+if flock -n 9; then
+  printf '%s %s\n' "$$" "$(date +%s)" > "$LOCK.meta"
+elif try_clear_stale; then
+  log_line "Cleared a stale pass lock"
+  # The subshell held the new file; take it for this process.
+  exec 9>"$LOCK"
+  flock -n 9 || skip_busy
+  printf '%s %s\n' "$$" "$(date +%s)" > "$LOCK.meta"
+else
+  skip_busy
+fi
+
 REPO="${RICK_LOOP_DOCTOR_REPO:-/home/omni/rick-dev}"
 TSX="$REPO/node_modules/.bin/tsx"
 RUN="$REPO"
@@ -19,14 +77,7 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
   fi
 fi
 MIRROR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-linux-mirror"
-LOCK="${RICK_WATCHDOG_LOCK:-/tmp/rick-watchdog.lock}"
-mkdir -p "$MIRROR" "$(dirname "$LOCK")"
-exec 9>"$LOCK"
-if ! flock -w 1 9; then
-  echo "WATCHDOG_LOCK=BUSY"
-  exit 0
-fi
-
+mkdir -p "$MIRROR"
 PASS_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 START=$(date +%s)
 STEPS=""
@@ -38,7 +89,8 @@ run_step() {
   local began=$(date +%s)
   echo "STEP_START=$name"
   set +e
-  timeout --kill-after=30s "$limit" "$@" </dev/null
+  # fd 9 is the pass lock: close it for the child so a survivor cannot keep the lock after this pass ends.
+  timeout --kill-after=30s "$limit" "$@" </dev/null 9>&-
   local ec=$?
   set -e
   local ms=$(( ($(date +%s) - began) * 1000 ))
@@ -86,7 +138,7 @@ if [ "$RESULT" != "PASS" ]; then
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
   if [ "$n" -ge 2 ]; then
-    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null || true
+    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
   fi
 else
   rm -f "$LOGDIR/fail-streak"

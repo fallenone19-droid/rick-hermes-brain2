@@ -2191,7 +2191,7 @@ const server = http.createServer(async (req, res) => {
   if (p === "/loop/launch-next" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const result = launchNextTask();
+    const result = await launchNextTask();
     writeAudit({
       actor: "michael",
       action: result.ok ? "LOOP_LAUNCH_NEXT" : "LOOP_LAUNCH_NEXT_REFUSED",
