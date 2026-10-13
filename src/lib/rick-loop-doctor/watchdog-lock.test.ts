@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
 
 /** A fake doctor repo: its tsx records one line per run and holds for a moment, so overlapping passes show. */
+const madeRoots: string[] = [];
+after(() => {
+  for (const d of madeRoots) rmSync(d, { recursive: true, force: true });
+});
+
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "wd-lock-"));
+  madeRoots.push(root);
   const repo = path.join(root, "repo");
   const bin = path.join(repo, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });

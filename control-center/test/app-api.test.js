@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { withTestServer, httpRequest } from "./helpers.js";
 import { appAlerts, homePayload, releaseDir, updateOffer } from "../lib/app-api.js";
@@ -26,7 +27,7 @@ test("app login returns a bearer token and home refuses a missing token", async 
 });
 
 test("home payload stays in plain sentences", () => {
-  const dir = path.join("/tmp", `rick-app-snap-${Date.now()}`);
+  const dir = path.join(os.tmpdir(), `rick-app-snap-${Date.now()}`);
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "SNAPSHOT.json");
   writeFileSync(
@@ -68,7 +69,7 @@ test("app alerts require a session and stay plain", async () => {
 });
 
 test("app alerts serve the inbox once and drop a token", () => {
-  const dir = path.join("/tmp", `rick-app-alerts-${Date.now()}`);
+  const dir = path.join(os.tmpdir(), `rick-app-alerts-${Date.now()}`);
   const gates = path.join(dir, "gates");
   mkdirSync(gates, { recursive: true });
   const inbox = path.join(dir, "inbox.json");
@@ -144,7 +145,7 @@ test("app alerts serve the inbox once and drop a token", () => {
 });
 
 test("update offer only names a newer signed apk", () => {
-  const dir = path.join("/tmp", `rick-app-apk-${Date.now()}`);
+  const dir = path.join(os.tmpdir(), `rick-app-apk-${Date.now()}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "Rick-1.apk"), "one");
   writeFileSync(path.join(dir, "Rick-2.apk"), "two");
@@ -157,13 +158,13 @@ test("update offer only names a newer signed apk", () => {
 });
 
 test("release dir defaults under Hermes when unset", () => {
-  const home = path.join("/tmp", `rick-hermes-${Date.now()}`);
+  const home = path.join(os.tmpdir(), `rick-hermes-${Date.now()}`);
   assert.equal(releaseDir({ HERMES_HOME: home }), path.join(home, "rick-android-release"));
   assert.equal(releaseDir({}), "");
 });
 
 test("app update route checks version and serves apk bytes", async () => {
-  const dir = path.join("/tmp", `rick-app-http-${Date.now()}`);
+  const dir = path.join(os.tmpdir(), `rick-app-http-${Date.now()}`);
   mkdirSync(dir, { recursive: true });
   const bytes = "rick-apk-proof-bytes";
   writeFileSync(path.join(dir, "Rick-3.apk"), bytes);
