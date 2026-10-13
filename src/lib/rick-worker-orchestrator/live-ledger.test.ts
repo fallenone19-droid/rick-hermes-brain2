@@ -10,6 +10,7 @@ import {
   pinLiveLedgerOrThrow,
   resolveLedgerEnv,
   retireStaleLedgers,
+  staleLedgerDirs,
   STALE_FOLDER_NAME,
   TOMBSTONE_TEXT,
 } from "./live-ledger";
@@ -113,4 +114,10 @@ test("the post-sync smoke in sync-hermes.ps1 never runs a real doctor pass", () 
   assert.ok(block.length > 200);
   assert.doesNotMatch(block, /"\$TSX"[^\n]*rick-loop-doctor\.mts/);
   assert.match(block, /SKIPPED_NO_REAL_PASS_AFTER_SYNC/);
+});
+
+test("with RICK_STALE_LEDGER_DIRS set, the real rick-dev paths are never touched", () => {
+  const { env } = dirs();
+  assert.ok(!staleLedgerDirs(env).includes("/home/omni/rick-dev/.hermes/development"));
+  assert.deepEqual(staleLedgerDirs({ RICK_STALE_LEDGER_DIRS: "" } as unknown as NodeJS.ProcessEnv), []);
 });
