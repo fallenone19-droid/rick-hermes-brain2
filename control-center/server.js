@@ -58,6 +58,8 @@ import {
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
+import { approveNightShiftBulk, currentNightShiftReport, readNightShiftConfig, writeNightShiftConfig } from "./lib/night-shift-batch.js";
+import { nightShiftPageHtml } from "./lib/night-shift-page.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
 import { readRebootRecoveryStatus } from "./lib/reboot-recovery.js";
@@ -809,95 +811,10 @@ function humanGatePolicyPage(req, res) {
   );
 }
 
-function nightShiftPage(req, res) {
-  page(
-    req,
-    res,
-    "Night Shift",
-    `<h1>Night Shift</h1>
-     <p class="lede">Night Shift is archived. The loop runs from the reconciler, including overnight.</p>
-     ${renderLoopSummaryHtml()}`,
-  );
-  return;
-  const ns = loadNightShiftObservability();
-  const walls = ns.walls || {};
-  page(
-    req,
-    res,
-    "Night Shift",
-    `<h1>Night Shift</h1>
-     <p class="lede">Read-only observability for the autonomous Night Shift session. Does not start workers or change authority.</p>
-     <div class="metrics">
-       <div class="card"><h2>Status</h2><div class="n">${escapeHtml(ns.sessionStatus || "—")}</div></div>
-       <div class="card"><h2>Ready</h2><div class="n">${escapeHtml(String(ns.queueDepthReady ?? 0))}</div></div>
-       <div class="card"><h2>Parked</h2><div class="n">${escapeHtml(String(ns.queueDepthParkedHuman ?? 0))}</div></div>
-       <div class="card"><h2>Blocked</h2><div class="n">${escapeHtml(String(ns.queueDepthBlocked ?? 0))}</div></div>
-       <div class="card"><h2>Done</h2><div class="n">${escapeHtml(String(ns.completedTaskCount ?? 0))}</div></div>
-       <div class="card"><h2>Fingerprints</h2><div class="n">${escapeHtml(String(ns.completedFingerprintCount ?? "—"))}</div></div>
-     </div>
-     <section class="dash-card">
-       <h2>Autonomous merge capability</h2>
-       <p><span class="badge warn">PARKED_HUMAN</span></p>
-       <p class="note">NIGHT_SHIFT_ACTIVE = NO · REAL_OVERNIGHT_ACCEPTANCE = BLOCKED · BLOCKER = ORIGIN_TOKEN_SCOPE</p>
-       <p class="note">Do not show PASS for merge capability while token scope remains blocked.</p>
-     </section>
-     ${kvTable([
-       ["Session ID", ns.sessionId],
-       ["Session start", ns.sessionStart],
-       ["Generated at", ns.generatedAt],
-       ["Active work ms", ns.activeWorkMs],
-       ["Active work / 10h", ns.activeWorkProgressPct != null ? `${ns.activeWorkProgressPct}%` : null],
-       ["Minimum active work met", ns.minimumActiveWorkMet == null ? null : ns.minimumActiveWorkMet ? "YES" : "NO"],
-       ["Fingerprint PR range", Array.isArray(ns.completedPrRange) ? ns.completedPrRange.join("–") : null],
-       ["Tip stack PR", ns.tipStackPr],
-       ["Tip stack head", ns.tipStackHead],
-       ["Merge stack parked", ns.mergeStackParked],
-       ["SOURCE_PR_CREATION", ns.sourcePrCreation],
-       ["TIMER_ARMED", ns.timerArmed],
-       ["SESSION_CONTINUATION_TIMER_AUTH", ns.sessionContinuationTimerAuth],
-       ["PROCESS_RESTART_TRIGGER", ns.processRestartTrigger],
-       ["READY_FOR_UNATTENDED_10H", ns.nightShiftReadyForUnattended10h],
-       ["NO_IDLE defect", ns.noIdleDefectStatus],
-       ["POST_BLOCK_RESUME defect", ns.postBlockResumeDefectStatus],
-       ["Lease-without-RUNNING", ns.leaseWithoutRunningWarning || "OK"],
-       ["Current task", ns.currentTaskId],
-       ["Current phase", ns.currentPhase],
-       ["Active worker", ns.activeWorkerId],
-       ["Branch", ns.currentBranch],
-       ["PR", ns.currentPr],
-       ["OpenAI review", ns.openaiReviewId],
-       ["OpenAI decision", ns.openaiDecision],
-       ["Active leases", ns.activeLeaseCount],
-       ["Lease expires", ns.currentLeaseExpiresAt],
-       ["Lease phase", ns.currentLeasePhase],
-       ["Next selected", ns.nextSelectedTaskId],
-       ["Parked task ids", (ns.parkedHumanTaskIds || []).join(", ") || "—"],
-       ["Parked registry refs", (ns.parkedHumanRefs || []).join(", ") || "—"],
-       ["Block reasons", (ns.blockReasons || []).join("; ") || "—"],
-       ["HOURLY_POLLING", ns.hourlyPolling],
-       ["Handoff", ns.handoffPath],
-       ["Backlog present", ns.backlogPresent ? "YES" : "NO"],
-       ["Fingerprints mirror", ns.fingerprintsMirrorPresent ? "YES" : "NO"],
-     ])}
-     <h2>Walls</h2>
-     ${kvTable([
-       ["STAGE_605_STATUS", walls.STAGE_605_STATUS],
-       ["TI_D6C_STATUS", walls.TI_D6C_STATUS],
-       ["TI_D6D_STATUS", walls.TI_D6D_STATUS],
-       ["TI_D6E_STATUS", walls.TI_D6E_STATUS],
-       ["TI_C2B_STATUS", walls.TI_C2B_STATUS],
-       ["BUSINESS_OPERATIONS_GATE", walls.BUSINESS_OPERATIONS_GATE],
-       ["TENANT_ISOLATION_VERIFIED", walls.TENANT_ISOLATION_VERIFIED],
-       ["AUTHORITY_EXPANSION", walls.AUTHORITY_EXPANSION],
-     ])}
-     <h2>Handoff preview</h2>
-     ${
-       ns.handoffPreview
-         ? `<pre class="note">${escapeHtml(ns.handoffPreview)}</pre>`
-         : emptyState("No Night Shift handoff found.")
-     }
-     <p class="note">${escapeHtml(ns.note || "")}</p>`,
-  );
+function nightShiftPage(req, res, flash = "") {
+  const env = process.env;
+  const report = currentNightShiftReport(env);
+  page(req, res, "Night Shift", nightShiftPageHtml(report, { csrf: getCsrf(req), cfg: readNightShiftConfig(env) }), flash);
 }
 
 function inboxPage(req, res, flash) {
@@ -2798,8 +2715,49 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
+  if (p === "/night-shift/approve-bulk" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const out = approveNightShiftBulk({ env: process.env });
+    writeAudit({
+      actor: "michael",
+      action: "NIGHT_SHIFT_BULK_APPROVE",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    const refused = out.results.filter((r) => !r.ok).length;
+    nightShiftPage(
+      req,
+      res,
+      `Approved ${out.approved} GREEN and AMBER item${out.approved === 1 ? "" : "s"}.${refused ? ` ${refused} could not be approved (changed since you looked).` : ""}${out.skippedRed ? ` ${out.skippedRed} RED item${out.skippedRed === 1 ? "" : "s"} still need your own tap.` : ""} Rick lands them in order.`,
+    );
+    return;
+  }
+  if (p === "/night-shift/switch" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const on = String(body.enabled) === "1";
+    writeNightShiftConfig({ enabled: on }, process.env);
+    writeAudit({
+      actor: "michael",
+      action: on ? "NIGHT_SHIFT_ON" : "NIGHT_SHIFT_OFF",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    nightShiftPage(req, res, on ? "Night shift is ON. Gates now wait quietly overnight and you get one report in the morning." : "Night shift is OFF. Rick behaves as before.");
+    return;
+  }
+  if (p === "/night-shift/decide" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = decideDiscordGate({ gateId: body.gate_id, decision: body.decision, actor: "michael" });
+    nightShiftPage(req, res, result.ok ? `${result.status} recorded on ${result.gateId}.` : `Refused: ${result.reason}`);
+    return;
+  }
   if (p === "/night-shift" && method !== "GET") {
-    send(res, 405, "NIGHT SHIFT STATUS is read-only — mutation methods not allowed");
+    send(res, 405, "Use the buttons on the Night Shift page");
     return;
   }
   if (p === "/perimeter" && method === "GET") return perimeterPage(req, res);

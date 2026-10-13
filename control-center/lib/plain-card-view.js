@@ -36,3 +36,17 @@ export function plainCardText(card) {
   lines.push(`How to undo it: ${card.how_to_undo}`);
   return lines.join("\n");
 }
+
+/** The card as HTML (Approvals page and the Night shift page). `esc` is the page's HTML escaper. */
+export function plainCardHtml(pc, esc) {
+  const badge = pc.risk === "GREEN" ? "ok" : pc.risk === "AMBER" ? "warn" : "bad";
+  return `<div class="plain-card ${riskClass(pc.risk)}" data-risk="${esc(pc.risk)}">
+          <p class="plain-risk"><span class="badge ${badge}">${esc(pc.risk)}</span> ${esc(riskWord(pc.risk))}. ${esc(pc.risk_reason)}</p>
+          <h3>What it does</h3><p>${esc(pc.what_it_does)}</p>
+          <h3>Why it matters to you</h3><p>${esc(pc.why_it_matters)}</p>
+          ${pc.business_effect ? `<h3>Business effect</h3><p><strong>${esc(pc.business_effect)}</strong></p>` : ""}
+          <h3>After you approve</h3><p>${esc(pc.what_changes)}</p>
+          <h3>What could go wrong</h3><p>${esc(pc.what_could_go_wrong)}</p>
+          <h3>How to undo it</h3><p>${esc(pc.how_to_undo)}</p>
+        </div>`;
+}

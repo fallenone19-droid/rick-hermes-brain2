@@ -16,6 +16,7 @@ import {
   VERIFIED_APPROVALS_CHANNEL_ID,
 } from "./discord-gate-inbox.js";
 import { plainCardText } from "./plain-card-view.js";
+import { approveNightShiftBulk, currentNightShiftReport } from "./night-shift-batch.js";
 import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
@@ -269,6 +270,25 @@ export async function handleAppApi(req, res, ctx) {
       return true;
     }
     json(res, 200, { ok: true, gateId: result.gateId, status: result.status });
+    return true;
+  }
+  if (p === "/api/app/v1/night-shift" && method === "GET") {
+    const report = currentNightShiftReport(env);
+    json(res, 200, {
+      version: APP_API_VERSION,
+      enabled: report.enabled,
+      headline: report.headline,
+      counts: report.counts,
+      bulkCount: report.bulkIds.length,
+      launches: report.launches,
+      failures: report.failures.map((f) => ({ item: f.roadmapItem, reason: f.reason })),
+      items: report.items.map((i) => ({ gateId: i.gateId, title: i.card ? i.card.what_it_does : null, risk: i.risk, status: i.status, inBulk: i.inBulk })),
+    });
+    return true;
+  }
+  if (p === "/api/app/v1/night-shift/approve-bulk" && method === "POST") {
+    const out = approveNightShiftBulk({ env });
+    json(res, 200, { ok: true, approved: out.approved, refused: out.results.filter((r) => !r.ok).length, redLeft: out.skippedRed });
     return true;
   }
   if (p === "/api/app/v1/kill-switch" && method === "GET") {

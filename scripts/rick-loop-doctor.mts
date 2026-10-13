@@ -26,6 +26,8 @@ import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, sup
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
+import { nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
+import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -183,7 +185,11 @@ function prGated(pr: number, rows: Array<Record<string, unknown>>): boolean {
 }
 
 async function phone(env: Record<string, string>, title: string, message: string, priority: string) {
-  if (priority !== "urgent" && inPhoneQuietHours(new Date(), "America/New_York")) return;
+  if (priority !== "urgent") {
+    // Night shift ON: quiet until the report hour. OFF: 22:00 to 07:00 as before.
+    const ns = readNightShiftConfig(process.env);
+    if (inPhoneQuietHours(new Date(), ns.enabled ? ns.timezone : "America/New_York", ns.enabled ? ns.reportHour : 7, ns.enabled ? ns.quietStartHour : 22)) return;
+  }
   // An alert that cannot be sent must never abort the pass (one network blip once did).
   try {
     const result = await publishNtfy({ title, message, priority, actions: [], actionsHeader: "" }, env);
@@ -1303,7 +1309,9 @@ async function doctorPass() {
   const nextReady = ledger.tasks
     .filter((task) => task.state === "READY" || task.state === "FAILED_RETRYABLE")
     .sort((a, b) => a.priority - b.priority)[0];
+  const nsCfg = readNightShiftConfig(process.env);
   const actions = planDoctorPass({
+    caps: nightShiftCaps(nsCfg, now),
     now,
     jobs: views,
     runnableTaskCount: runnable,
@@ -1555,7 +1563,16 @@ async function doctorPass() {
     } else if (action.kind === "launch_next") {
       process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
       await refreshDependencyStates();
-      const outcome = await tickWorkerOrchestratorScheduler({ allowMockFallback: false, allowLocalProcess: false });
+      // Night shift ON, during the quiet hours: start only work that cannot clash with what is running or waiting.
+      const openItems = [
+        ...views.filter((job) => job.runStatus !== "FINISHED").map((job) => job.roadmapItem),
+        ...(rows as GateRow[]).filter((g) => ["PENDING", "APPROVED"].includes(String(g.status))).map((g) => String(g.roadmap_item || "")),
+      ];
+      const outcome = await tickWorkerOrchestratorScheduler({
+        allowMockFallback: false,
+        allowLocalProcess: false,
+        taskFilter: nightModeNow(nsCfg, now) ? nightLaunchFilter(openItems) : undefined,
+      });
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const step = launchOutcomeStep(outcome, launchedTask?.roadmap_item || null, state.infraAlerted);
       if (step.kind === "launched") {
