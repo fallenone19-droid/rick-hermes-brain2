@@ -24,6 +24,10 @@ test("approval cards are strings even when a gate field is missing", () => {
     assertString(card.gateId, "gateId");
     assertString(card.title, "title");
     assert.equal(typeof card.body, "string");
+    assert.equal(typeof card.status, "string");
+    assert.equal(typeof card.taskName, "string");
+    assert.equal(typeof card.replacesEarlier, "boolean");
+    assert.equal(typeof card.canDecide, "boolean");
   }
 });
 
