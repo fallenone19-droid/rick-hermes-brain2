@@ -177,9 +177,28 @@ export function resolveWorkerJobsDir(env = process.env) {
   return candidates[0] || "";
 }
 
-export function inPhoneQuietHours(now, timeZone = "America/New_York") {
+export function inPhoneQuietHours(now, timeZone = "America/New_York", endHour = 7, startHour = 22) {
   const { hour } = localParts(now, timeZone);
-  return hour >= 22 || hour < 7;
+  return startHour > endHour ? hour >= startHour || hour < endHour : hour >= startHour && hour < endHour;
+}
+
+/** Night shift ON: one report, RED first (they need their own tap), the rest are bulk-approvable in Command Center. */
+function nightShiftSummary(gates) {
+  const risk = (g) => (g?.plain_summary && ["GREEN", "AMBER", "RED"].includes(String(g.plain_summary.risk)) ? g.plain_summary.risk : "NONE");
+  const count = (c) => gates.filter((g) => risk(g) === c).length;
+  const mix = [];
+  if (count("GREEN")) mix.push(`${count("GREEN")} GREEN`);
+  if (count("AMBER")) mix.push(`${count("AMBER")} AMBER`);
+  if (count("RED")) mix.push(`${count("RED")} RED`);
+  if (count("NONE")) mix.push(`${count("NONE")} without a card`);
+  const n = gates.length;
+  const title = `Night shift report: ${n} ${n === 1 ? "item" : "items"} ready`;
+  const order = { RED: 0, NONE: 1, AMBER: 2, GREEN: 3 };
+  const lines = [...gates].sort((a, b) => order[risk(a)] - order[risk(b)]).map((g) => `- ${plainEnglishWhat(g)}`);
+  const how = count("RED") + count("NONE") > 0
+    ? "Open Command Center > Night Shift: Approve all GREEN and AMBER at once; RED items need their own tap."
+    : "Open Command Center > Night Shift to approve everything at once.";
+  return { title, message: `${title} (${mix.join(", ")}).\n${how}\n${lines.join("\n")}` };
 }
 
 function morningSummary(gates) {
@@ -309,7 +328,7 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
   const sends = [];
   const token = snapshot.publishToken || "";
   const zone = snapshot.timeZone || "America/New_York";
-  const quiet = inPhoneQuietHours(now, zone);
+  const quiet = inPhoneQuietHours(now, zone, snapshot.quietEndHour ?? 7, snapshot.quietStartHour ?? 22);
   const { dateKey } = localParts(now, zone);
   const pending = (snapshot.gates || []).filter((gate) => {
     if (String(gate.status) !== "PENDING" || !gate.gate_id) return false;
@@ -321,7 +340,7 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
   } else {
     const queued = pending.filter((gate) => next.queued[gate.gate_id]);
     if (queued.length && next.morningDate !== dateKey) {
-      const summary = morningSummary(queued);
+      const summary = snapshot.nightShift === true ? nightShiftSummary(queued) : morningSummary(queued);
       const openUrl = snapshot.inApp === true ? "" : openUrlForGate(queued[0], snapshot);
       const built = buildNtfyMessage({
         title: summary.title,

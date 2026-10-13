@@ -48,6 +48,7 @@ import {
 } from "./provider-chain";
 import { appendWorkerRunLog } from "./run-log";
 import { closeJobsForLandedGates } from "./landed-job-close";
+import type { RoadmapTask, WorkerJobState } from "./types";
 
 export type SchedulerTickOutcome = {
   ok: boolean;
@@ -251,6 +252,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   maxActiveWorkers?: number;
   /** Selection-only: pick READY work, never launch a worker (no Cursor). */
   selectOnly?: boolean;
+  /** Only tasks this accepts may start (night shift: nothing that touches the same files as work already waiting). */
+  taskFilter?: (task: RoadmapTask) => boolean;
 }): Promise<SchedulerTickOutcome> {
   ensureDefaultAdapters({
     preferMock: opts?.preferMock,
@@ -307,7 +310,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     };
   }
 
-  const runnable = selectRunnableTasks(ledger.tasks);
+  const runnable = selectRunnableTasks(ledger.tasks).filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));
   if (!runnable.length) {
     const waitingFg = ledger.tasks.some(
       (t) => t.state === "WAITING_HUMAN_FOREGROUND",

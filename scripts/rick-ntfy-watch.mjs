@@ -71,7 +71,19 @@ function loadSnapshot(home, env) {
   const activity = [];
   for (const gate of gates) activity.push(gate.created_at, gate.approved_at, gate.consumed_at);
   for (const job of jobs) activity.push(job.started_at, job.updated_at, job.finished_at);
+  // Night shift (switched off by default): quiet until the report hour, then one report.
+  let nightShift = {};
+  try {
+    nightShift = readJson(path.join(home, "RICK_NIGHT_SHIFT.json"));
+  } catch {
+    nightShift = {};
+  }
+  const nsOn = nightShift && nightShift.enabled === true;
+  const hourOr = (v, d) => (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 23 ? Number(v) : d);
   return {
+    nightShift: nsOn,
+    quietEndHour: nsOn ? hourOr(nightShift.report_hour, 8) : 7,
+    quietStartHour: nsOn ? hourOr(nightShift.quiet_start_hour, 22) : 22,
     identityState: identity.activationState || "",
     identityUpdatedAt: identity.updatedAt || identity.verifiedAt || "",
     gates,
@@ -83,7 +95,7 @@ function loadSnapshot(home, env) {
     phoneOrigin: "",
     publishToken: "",
     inApp: true,
-    timeZone: "America/New_York",
+    timeZone: nsOn && typeof nightShift.timezone === "string" && nightShift.timezone ? nightShift.timezone : "America/New_York",
   };
 }
 

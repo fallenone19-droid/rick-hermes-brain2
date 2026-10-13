@@ -152,12 +152,16 @@ export function unlandedFromLandLines(lines: string[]): Array<{ key: string; rea
 }
 
 export function approvedGatesAwaitingLand(rows: GateRow[]): GateRow[] {
-  return rows.filter((gate) => {
-    if (!gate.gate_id || !/^dhg_[a-f0-9]+$/.test(gate.gate_id)) return false;
-    if (String(gate.status) !== "APPROVED") return false;
-    if (gate.requested_action && gate.requested_action !== "MERGE_APPROVED_PR") return false;
-    return true;
-  });
+  return rows
+    .filter((gate) => {
+      if (!gate.gate_id || !/^dhg_[a-f0-9]+$/.test(gate.gate_id)) return false;
+      if (String(gate.status) !== "APPROVED") return false;
+      if (gate.requested_action && gate.requested_action !== "MERGE_APPROVED_PR") return false;
+      return true;
+    })
+    // Oldest first: a morning bulk approval lands in the order the work was built. Each land moves main, and
+    // the next one is rebased or re-gated by the usual rules if it now clashes.
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.gate_id).localeCompare(String(b.gate_id)));
 }
 
 /** Stale gate refresh: open pull request, newest gate, created within the last day. Older gates stay archived. */
@@ -284,6 +288,8 @@ export function planDoctorPass(opts: {
   refresh?: GateRow[];
   runningAreas?: string[];
   nextRoadmapItem?: string | null;
+  /** Night shift raises these overnight. Left out, the plain constants apply. */
+  caps?: { dailyLaunch?: number; waitingGate?: number };
 }): DoctorAction[] {
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
@@ -347,8 +353,8 @@ export function planDoctorPass(opts: {
   const gateWaiting = opts.waitingGateCount > 0;
   const busy = stillRunning || actions.some((a) => a.kind === "publish_gate");
   const underCaps =
-    opts.launchesToday < DOCTOR_DAILY_LAUNCH_CAP &&
-    opts.waitingGateCount < DOCTOR_WAITING_GATE_CAP;
+    opts.launchesToday < (opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP) &&
+    opts.waitingGateCount < (opts.caps?.waitingGate ?? DOCTOR_WAITING_GATE_CAP);
   const sameArea = Boolean(
     opts.nextRoadmapItem && launchBlockedByArea(opts.runningAreas || [], opts.nextRoadmapItem),
   );

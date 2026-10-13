@@ -1,7 +1,7 @@
 /**
  * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
-import { riskClass, riskWord } from "./plain-card-view.js";
+import { plainCardHtml } from "./plain-card-view.js";
 import { escapeHtml } from "./html.js";
 import { emptyState, kvTable } from "./layout.js";
 import {
@@ -1204,17 +1204,7 @@ export function approvalsInboxPageHtml(opts = {}) {
         : status;
     // The plain-English card leads. Everything technical stays under "Details".
     const pc = i.plainCard;
-    const plainBlock = pc
-      ? `<div class="plain-card ${riskClass(pc.risk)}" data-risk="${escapeHtml(pc.risk)}">
-          <p class="plain-risk"><span class="badge ${pc.risk === "GREEN" ? "ok" : pc.risk === "AMBER" ? "warn" : "bad"}">${escapeHtml(pc.risk)}</span> ${escapeHtml(riskWord(pc.risk))}. ${escapeHtml(pc.risk_reason)}</p>
-          <h3>What it does</h3><p>${escapeHtml(pc.what_it_does)}</p>
-          <h3>Why it matters to you</h3><p>${escapeHtml(pc.why_it_matters)}</p>
-          ${pc.business_effect ? `<h3>Business effect</h3><p><strong>${escapeHtml(pc.business_effect)}</strong></p>` : ""}
-          <h3>After you approve</h3><p>${escapeHtml(pc.what_changes)}</p>
-          <h3>What could go wrong</h3><p>${escapeHtml(pc.what_could_go_wrong)}</p>
-          <h3>How to undo it</h3><p>${escapeHtml(pc.how_to_undo)}</p>
-        </div>`
-      : "";
+    const plainBlock = pc ? plainCardHtml(pc, escapeHtml) : "";
     return `<article class="dash-card" id="${escapeHtml(i.id)}" data-approval-state="${escapeHtml(stateLabel)}" data-actionable="${actionableBound || (i.actions?.approve && i.raw) ? "yes" : "no"}" data-attention-kind="${i.boundApproval || i.raw ? "approval" : "informational"}">
         <h2>WHAT NEEDS ME: ${escapeHtml(i.what || "unavailable")}</h2>
         <p><span class="badge ${statusKind}">${escapeHtml(stateLabel)}</span>
