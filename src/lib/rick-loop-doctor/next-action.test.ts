@@ -128,3 +128,15 @@ test("the 60-minute idle alert stays quiet when a known cause explains it (sourc
   assert.match(body, /knownIdleCause/);
   assert.ok(body.indexOf("knownIdleCause") < body.indexOf("phone("), "the calm check runs before any phone alert");
 });
+
+test("old stale gates are history and are not reported as overdue", () => {
+  const o = findOverdue({ now, tasks: [], jobs: [], gates: [{ gate_id: "dhg_old", status: "STALE", roadmap_item: "old", stale_at: ago(5000) }, { gate_id: "dhg_new", status: "STALE", roadmap_item: "new", stale_at: ago(90) }] });
+  assert.deepEqual(o.map((x) => x.item), ["new"]);
+});
+
+test("old finished jobs and ready work waiting for a known reason are not overdue", () => {
+  const jobs = [{ id: "j1", roadmap_item: "old", state: "SUCCEEDED", updated_at: ago(5000) }, { id: "j2", roadmap_item: "live", state: "RUNNING", started_at: ago(300) }];
+  const o = findOverdue({ now, tasks: [task("READY", "r", ago(900))], jobs, gates: [], knownWaitReason: "Cursor is out of credits" });
+  assert.deepEqual(o.map((x) => x.item), ["live"]);
+  assert.deepEqual(findOverdue({ now, tasks: [task("READY", "r", ago(900))], jobs: [], gates: [] }).map((x) => x.item), ["r"], "with no known reason it is overdue");
+});
