@@ -75,9 +75,12 @@ test("phone app: title and body lead with the plain card; the old fields stay", 
   withGates([gate({ plain_summary: card }), gate({ gate_id: "dhg_0000000000000002", pr_number: 547, created_at: "2026-10-13T20:00:00.000Z" })], (env) => {
     const cards = approvalCards(env);
     const withCard = cards.find((c) => c.gateId === "dhg_aabbccddeeff0011");
-    assert.match(withCard.title, /^\[AMBER\] Fixes Rick's phone alerts/);
+    assert.match(withCard.title, /^PR 546 · Alerts reliable · .* · built by Rick$/);
+    assert.equal(withCard.shortTitle, "Alerts reliable");
+    assert.equal(withCard.builtBy, "Rick");
     assert.match(withCard.body, /^What it does: Fixes Rick's phone alerts/);
-    assert.match(withCard.body, /Risk: AMBER \(changes how Rick runs\)/);
+    assert.match(withCard.body, /Risk: AMBER \(changes how Rick runs\)\./);
+    assert.equal((`${withCard.title}\n${withCard.body}`.match(/AMBER/g) || []).length, 1, "the colour appears once");
     assert.match(withCard.body, /How to undo it: /);
     assert.match(withCard.body, /\n\nDetails\nPR 546 merge\./);
     assert.ok(withCard.body.indexOf("What it does") < withCard.body.indexOf("Details"));
@@ -99,6 +102,8 @@ test("Command Center: plain card first, a colour badge, and the technical table 
     const html = approvalsInboxPageHtml({ csrf: "t", filter: {} });
     assert.match(html, /class="plain-card risk-amber"/);
     assert.match(html, /<span class="badge warn">AMBER<\/span>/);
+    assert.equal((html.replace(/<[^>]*>/g, " ").match(/AMBER/g) || []).length, 1, "the colour is visible once, as the badge");
+    assert.match(html, /<p class="plain-head"><strong>PR 546 · Alerts reliable · .* · built by Rick<\/strong><\/p>/);
     assert.match(html, /<h3>What it does<\/h3><p>Fixes Rick&#39;s phone alerts|<h3>What it does<\/h3><p>Fixes Rick's phone alerts/);
     assert.match(html, /<h3>What could go wrong<\/h3>/);
     assert.match(html, /<details class="tech-details"><summary>Details/);
@@ -126,4 +131,20 @@ test("phone notification: one line with the colour; RED adds the business effect
   assert.match(approvalText(gate({ plain_summary: card })), /^Rick needs you to approve: \[AMBER\] Fixes/);
   assert.match(approvalText(gate({ plain_summary: card }), true), /^Still waiting\. Rick needs you to approve: \[AMBER\]/);
   assert.equal(plainEnglishWhat(gate({ pr_number: 484, roadmap_item: "income-audit-market-analysis" })), "pull request 484, income-audit-market-analysis");
+});
+
+test("card header: PR number, short title, local created time, and who built it", async () => {
+  const { cardHeader, localWhen, shortTitle, builtBy } = await import("../lib/plain-card-view.js");
+  const now = new Date("2026-10-14T13:00:00Z"); // 9:00 AM in New York
+  assert.equal(localWhen("2026-10-14T11:21:00Z", now), "today 7:21 AM");
+  assert.equal(localWhen("2026-10-14T01:30:00Z", now), "yesterday 9:30 PM");
+  assert.match(localWhen("2026-10-10T20:00:00Z", now), /^Oct 10 · 4:00 PM$/);
+  assert.equal(localWhen(null, now), "time unknown");
+  assert.equal(shortTitle("loop-install-list-from-commit"), "Install list from commit");
+  assert.equal(builtBy("claude/loop-x"), "Claude Code");
+  assert.equal(builtBy("cursor/income-x-1a2b"), "Rick");
+  assert.equal(
+    cardHeader({ prNumber: 562, roadmapItem: "loop-install-list-from-commit", branch: "claude/loop-install-list-from-commit", createdAt: "2026-10-14T11:21:00Z" }, now),
+    "PR 562 · Install list from commit · today 7:21 AM · built by Claude Code",
+  );
 });

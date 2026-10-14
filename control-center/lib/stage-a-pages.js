@@ -1213,9 +1213,9 @@ export function approvalsInboxPageHtml(opts = {}) {
         : status;
     // The plain-English card leads. Everything technical stays under "Details".
     const pc = i.plainCard;
-    const plainBlock = pc ? plainCardHtml(pc, escapeHtml) : "";
+    const plainBlock = pc ? plainCardHtml(pc, escapeHtml, i.header) : "";
     return `<article class="dash-card" id="${escapeHtml(i.id)}" data-approval-state="${escapeHtml(stateLabel)}" data-actionable="${actionableBound || (i.actions?.approve && i.raw) ? "yes" : "no"}" data-attention-kind="${i.boundApproval || i.raw ? "approval" : "informational"}">
-        <h2>WHAT NEEDS ME: ${escapeHtml(i.what || "unavailable")}</h2>
+        <h2>${i.header && !pc ? `${escapeHtml(i.header)} · ` : ""}WHAT NEEDS ME: ${escapeHtml(i.what || "unavailable")}</h2>
         <p><span class="badge ${statusKind}">${escapeHtml(stateLabel)}</span>
            <span class="badge ${urgencyKind === "bad" ? "bad" : urgencyKind === "warn" ? "warn" : ""}">${escapeHtml(i.urgency || "LOW")}</span>
            ${i.stale ? `<span class="badge bad">STALE</span>` : ""}

@@ -25,8 +25,8 @@ function itemHtml(item, csrf) {
       ? `<p class="ns-note warn">No plain-English card was written for this one, so it is not part of "Approve all".</p>`
       : "";
   return `<article class="dash-card ns-item" id="${esc(item.gateId)}" data-risk="${esc(item.risk || "NONE")}" data-status="${esc(item.status)}">
-      <h2>${item.risk ? `<span class="badge ${item.risk === "GREEN" ? "ok" : item.risk === "AMBER" ? "warn" : "bad"}">${esc(item.risk)}</span> ` : ""}${esc(title)}</h2>
-      <p class="ns-meta">${esc(status)}${item.prNumber ? ` · change ${esc(item.prNumber)}` : ""}</p>
+      <h2>${item.header ? esc(item.header) : esc(title)}</h2>
+      <p class="ns-meta">${esc(status)}${item.card ? "" : ` · ${esc(title)}`}</p>
       ${note}
       ${item.card ? plainCardHtml(item.card, esc) : ""}
       ${buttons}

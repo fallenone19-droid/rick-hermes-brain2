@@ -2,7 +2,7 @@
  * Command Center view of the Discord human-gate files.
  * Same store the poll reads. Decisions update that file. They do not merge.
  */
-import { cardFromGate } from "./plain-card-view.js";
+import { builtBy, cardFromGate, cardHeader } from "./plain-card-view.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -95,6 +95,10 @@ export function discordGateToAttentionItem(gate) {
     what: plain ? plain.what_it_does : `PR ${gate.pr_number || "?"} merge`,
     why: plain && actionable ? plain.why_it_matters : why,
     plainCard: plain,
+    prNumber: gate.pr_number ?? null,
+    roadmapItem: gate.roadmap_item || null,
+    builtBy: builtBy(gate.branch),
+    header: cardHeader({ prNumber: gate.pr_number, roadmapItem: gate.roadmap_item, branch: gate.branch, createdAt: gate.created_at }),
     riskColor: plain ? plain.risk : null,
     changedFiles: Array.isArray(gate.changed_files) ? gate.changed_files : [],
     technicalWhat: `PR ${gate.pr_number || "?"} merge`,
