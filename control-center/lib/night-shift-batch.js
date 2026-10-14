@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { inQuietWindow, windowFor, readNightShiftConfig, NIGHT_SHIFT_DEFAULTS } from "./night-shift-config.js";
 import { readLedger } from "./worker-status.js";
-import { cardFromGate } from "./plain-card-view.js";
+import { builtBy, cardFromGate, cardHeader } from "./plain-card-view.js";
 import { decideDiscordGate } from "./discord-gate-inbox.js";
 
 export { NIGHT_SHIFT_DEFAULTS, inQuietWindow, windowFor, readNightShiftConfig };
@@ -61,6 +61,8 @@ export function buildNightShiftReport(src, now, cfg) {
       roadmapItem: gate.roadmap_item || null,
       status,
       createdAt: gate.created_at || null,
+      builtBy: builtBy(gate.branch),
+      header: cardHeader({ prNumber: gate.pr_number, roadmapItem: gate.roadmap_item, branch: gate.branch, createdAt: gate.created_at }),
       risk: card ? card.risk : null,
       card,
       pending: status === "PENDING",

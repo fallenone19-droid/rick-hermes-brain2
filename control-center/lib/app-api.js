@@ -15,7 +15,7 @@ import {
   PRODUCTION_MERGE_SCOPE,
   VERIFIED_APPROVALS_CHANNEL_ID,
 } from "./discord-gate-inbox.js";
-import { plainCardText } from "./plain-card-view.js";
+import { plainCardText, shortTitle } from "./plain-card-view.js";
 import { approveNightShiftBulk, currentNightShiftReport } from "./night-shift-batch.js";
 import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
@@ -119,13 +119,17 @@ export function approvalCards(env = process.env) {
     cards.push({
       gateId: gate.gate_id,
       // The phone app shows title and body as they are, so they lead with the plain card.
-      title: plain ? `[${plain.risk}] ${plain.what_it_does}` : item.what,
+      // The colour appears once, in the body's Risk line (and in `risk`), not in the title as well.
+      title: item.header,
       body: plain ? `${plainCardText(plain)}\n\nDetails\n${item.technicalWhat}. ${technical}` : technical,
       risk: plain ? plain.risk : null,
       plain: plain ? { whatItDoes: plain.what_it_does, whyItMatters: plain.why_it_matters, riskReason: plain.risk_reason, whatChanges: plain.what_changes, whatCouldGoWrong: plain.what_could_go_wrong, howToUndo: plain.how_to_undo, businessEffect: plain.business_effect || null } : null,
       status,
       prNumber: gate.pr_number ?? null,
       taskName: plainRoadmapItem(gate.roadmap_item),
+      shortTitle: shortTitle(gate.roadmap_item),
+      builtBy: item.builtBy,
+      header: item.header,
       createdAt: gate.created_at || null,
       approvedAt: gate.approved_at || null,
       consumedAt: gate.consumed_at || null,
