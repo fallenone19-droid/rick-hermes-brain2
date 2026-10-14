@@ -114,6 +114,22 @@ try {
   }
 } catch { }
 
+# On a failure, keep the exact error lines the sync printed so the doctor can show them (not only "exit=1").
+if ($status -ne "PASS") {
+  $errLines = @()
+  try {
+    foreach ($ln in @(Get-Content -LiteralPath $out -ErrorAction Stop)) {
+      $t = ([string]$ln).Trim()
+      if ($t -match '^ERROR:' -or $t -match '_NOT_INSTALLED=' -or $t -match '_MISSING=' -or $t -match '^POST_APPROVE_AUTO_SYNC_FAIL=') {
+        if ($errLines -notcontains $t) { $errLines += $t }
+      }
+    }
+  } catch { }
+  if ($errLines.Count -eq 0) {
+    try { $errLines = @(Get-Content -LiteralPath $err -TotalCount 2 -ErrorAction Stop) } catch { }
+  }
+  Set-Field $req "drain_error" ((($errLines | Select-Object -First 6) -join " | "))
+}
 Set-Field $req "status" $status
 Set-Field $req "drain_detail" $detail
 Set-Field $req "drain_log" $out

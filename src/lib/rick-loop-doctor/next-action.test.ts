@@ -140,3 +140,14 @@ test("old finished jobs and ready work waiting for a known reason are not overdu
   assert.deepEqual(o.map((x) => x.item), ["live"]);
   assert.deepEqual(findOverdue({ now, tasks: [task("READY", "r", ago(900))], jobs: [], gates: [] }).map((x) => x.item), ["r"], "with no known reason it is overdue");
 });
+
+test("a finished job whose task is DONE or whose pull request already has a gate is not 'past its time limit'", () => {
+  const jobs = [
+    { id: "j1", roadmap_item: "app-update-check-proof", state: "SUCCEEDED", updated_at: ago(266) },
+    { id: "j2", roadmap_item: "real-market-data", state: "SUCCEEDED", updated_at: ago(246) },
+    { id: "j3", roadmap_item: "never-gated", state: "SUCCEEDED", updated_at: ago(100) },
+  ];
+  const tasks = [task("DONE", "app-update-check-proof"), task("RUNNING", "real-market-data"), task("RUNNING", "never-gated")];
+  const gates = [{ gate_id: "dhg_1", status: "CONSUMED", roadmap_item: "real-market-data", created_at: ago(300) }];
+  assert.deepEqual(findOverdue({ now, tasks, jobs, gates }).map((x) => x.item), ["never-gated"], "only the job nobody handled is overdue");
+});
