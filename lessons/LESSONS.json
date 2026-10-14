@@ -314,6 +314,19 @@
       "rule": "Check a card against the change itself before approving. Detect 'ships off' from settings in code (enabled: false), not from prose in notes or data.",
       "worker_prompt": false,
       "source": "found while gating PR 556"
+    },
+    {
+      "id": "L-025",
+      "title": "Card claimed a change to the stop switch that was not there",
+      "area": "cards",
+      "signature": "how the stop switch works|stop switch|kill switch|pause|resume",
+      "root_cause": "PR 564's card said it changed 'how the stop switch works'. The diff only touched app-api.js, and its unchanged surrounding lines (an import of the kill-switch module) mention the kill switch. The card writer treated unchanged context as changed code.",
+      "fix": "Card text must only describe lines the PR adds or removes; context lines and file names are not evidence of a change.",
+      "fixed_in": "this lesson (loop-phone-live-approvals)",
+      "fixed_at": "2026-10-14T12:30:00Z",
+      "rule": "Before approving, check any card claim about safety or stop/pause behaviour against the actual added and removed lines (git diff, '+'/'-' only). A claim about a safety feature that no +/- line touches is a wrong card: say so, do not let it stand.",
+      "worker_prompt": false,
+      "source": "Michael's question on PR 564, 2026-10-14"
     }
   ]
 }

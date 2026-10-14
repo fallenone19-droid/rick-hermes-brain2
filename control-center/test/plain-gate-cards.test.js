@@ -75,12 +75,12 @@ test("phone app: title and body lead with the plain card; the old fields stay", 
   withGates([gate({ plain_summary: card }), gate({ gate_id: "dhg_0000000000000002", pr_number: 547, created_at: "2026-10-13T20:00:00.000Z" })], (env) => {
     const cards = approvalCards(env);
     const withCard = cards.find((c) => c.gateId === "dhg_aabbccddeeff0011");
-    assert.match(withCard.title, /^PR 546 · Alerts reliable · .* · built by Rick$/);
+    assert.match(withCard.title, /^🟡 PR 546 · Alerts reliable · .* · built by Rick$/);
     assert.equal(withCard.shortTitle, "Alerts reliable");
     assert.equal(withCard.builtBy, "Rick");
     assert.match(withCard.body, /^What it does: Fixes Rick's phone alerts/);
     assert.match(withCard.body, /Risk: AMBER \(changes how Rick runs\)\./);
-    assert.equal((`${withCard.title}\n${withCard.body}`.match(/AMBER/g) || []).length, 1, "the colour appears once");
+    assert.equal((`${withCard.title}\n${withCard.body}`.match(/AMBER/g) || []).length, 1, "the colour word appears once");
     assert.match(withCard.body, /How to undo it: /);
     assert.match(withCard.body, /\n\nDetails\nPR 546 merge\./);
     assert.ok(withCard.body.indexOf("What it does") < withCard.body.indexOf("Details"));
@@ -147,4 +147,12 @@ test("card header: PR number, short title, local created time, and who built it"
     cardHeader({ prNumber: 562, roadmapItem: "loop-install-list-from-commit", branch: "claude/loop-install-list-from-commit", createdAt: "2026-10-14T11:21:00Z" }, now),
     "PR 562 · Install list from commit · today 7:21 AM · built by Claude Code",
   );
+});
+
+test("phone approvals: live only by default, History shows the rest and removes nothing", () => {
+  withGates([gate({ plain_summary: card, status: "PENDING" }), gate({ gate_id: "dhg_0000000000000009", pr_number: 540, status: "CONSUMED", created_at: "2026-10-12T20:00:00.000Z" }), gate({ gate_id: "dhg_000000000000000a", pr_number: 541, status: "STALE", created_at: "2026-10-12T21:00:00.000Z" })], (env) => {
+    assert.deepEqual(approvalCards(env).map((c) => c.status), ["PENDING"]);
+    assert.deepEqual(approvalCards(env, { history: true }).map((c) => c.status).sort(), ["CONSUMED", "PENDING", "STALE"]);
+    assert.match(approvalCards(env)[0].title, /^🟡 /, "colour dot leads the title");
+  });
 });

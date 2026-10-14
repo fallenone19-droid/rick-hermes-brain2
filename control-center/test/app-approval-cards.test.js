@@ -86,7 +86,9 @@ test("approval cards include lifecycle timestamps and sort newest first", () => 
     }),
   );
 
-  const cards = approvalCards(env);
+  const live = approvalCards(env);
+  assert.deepEqual(live.map((c) => c.status), ["PENDING"], "the default list is only what is waiting for Michael");
+  const cards = approvalCards(env, { history: true });
   assert.equal(cards.length, 5);
   assert.deepEqual(cards.map((c) => c.gateId), [
     "dhg_0000000000000005",
