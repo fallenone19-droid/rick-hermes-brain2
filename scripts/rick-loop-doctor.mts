@@ -12,6 +12,7 @@ import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLa
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
+import { recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
@@ -391,6 +392,11 @@ async function runPostLandSync(env: Record<string, string>, state: DoctorState) 
   if (step.kind === "alert") {
     say(step.message);
     state.healSent[step.alertKey] = true;
+    try {
+      await recordFailedLand();
+    } catch {
+      /* never fail a pass over the streak */
+    }
     await phone(env, "Rick alert", step.message, "urgent");
     return;
   }
@@ -1330,6 +1336,14 @@ async function doctorPass() {
     say(`Approved gates were not landed: ${message}`);
     for (const gate of approvedGatesAwaitingLand(rows as GateRow[])) {
       unlanded.push({ key: String(gate.pr_number ?? gate.gate_id), reason: message });
+    }
+  }
+  // A real land failure restarts the clean-land count. A gate still waiting for Michael (GATE_STATUS_PENDING) is not one.
+  if (unlanded.some((u) => !/^GATE_STATUS_PENDING/.test(u.reason))) {
+    try {
+      await recordFailedLand();
+    } catch {
+      /* never fail a pass over the streak */
     }
   }
   const landTrack = trackLandFailures(state.landFailures, unlanded);
