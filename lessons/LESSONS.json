@@ -327,6 +327,19 @@
       "rule": "Before approving, check any card claim about safety or stop/pause behaviour against the actual added and removed lines (git diff, '+'/'-' only). A claim about a safety feature that no +/- line touches is a wrong card: say so, do not let it stand.",
       "worker_prompt": false,
       "source": "Michael's question on PR 564, 2026-10-14"
+    },
+    {
+      "id": "L-026",
+      "title": "A parked file was swept into an unrelated PR",
+      "area": "git",
+      "signature": "git add -A|untracked parked file|unrelated to its task",
+      "root_cause": "PR 566 was staged with `git add -A src`, which also added an untracked, parked 309-line local-agent adapter that sat in the same folder. The PR then contained something unrelated to its task.",
+      "fix": "Parked files now live on the local branch claude/loop-backup-workers-on, not loose in the working tree. The card writer also escalates when a change contains something unrelated to its task (loop-card-writer-scope).",
+      "fixed_in": "loop-card-writer-scope",
+      "fixed_at": "2026-10-14T12:45:00Z",
+      "rule": "Stage NAMED files only (git add path/to/file). Never `git add -A`, `git add .` or `git add <folder>` in this repo. Run `git diff --stat origin/main...HEAD` before opening a PR and check every file belongs to the task.",
+      "worker_prompt": true,
+      "source": "PR 566, 2026-10-14"
     }
   ]
 }

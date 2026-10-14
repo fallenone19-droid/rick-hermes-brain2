@@ -100,6 +100,8 @@ export type CompleteAutoSubmitResult = {
   next:
     | { kind: "CREATE_HUMAN_GATE"; review_id: string }
     | { kind: "PLAIN_CARD_FAILED"; review_id: string; problems: string[] }
+    /** The changes contain something unrelated to the task. The Supervisor escalates; no gate is published. */
+    | { kind: "ESCALATE_OUT_OF_SCOPE"; review_id: string; what: string }
     | {
         kind: "REQUEST_CHANGES_REPAIR";
         review_id: string;
@@ -367,6 +369,7 @@ export async function freezeAndSubmitComplete(
     const written = await writePlainCard(
       {
         stageId: input.stageId,
+        roadmapItem: input.stageId,
         goal: packet.canonicalStageGoal,
         supervisorSummary: review.summary,
         changedFiles: touched,
@@ -376,6 +379,19 @@ export async function freezeAndSubmitComplete(
       },
       { fixture: input.fixture === true },
     );
+    if (!written.ok && written.outOfScope) {
+      return {
+        artifact,
+        review,
+        external_verdict: "ESCALATE",
+        normalized_verdict: "ESCALATE",
+        external_pass: false,
+        authoritativePrBaseRef: authMeta.baseRef,
+        authoritativePrBaseSha: authBaseSha,
+        changed_files: touched,
+        next: { kind: "ESCALATE_OUT_OF_SCOPE", review_id: review.reviewId, what: written.outOfScope },
+      };
+    }
     if (!written.ok) {
       return {
         artifact,

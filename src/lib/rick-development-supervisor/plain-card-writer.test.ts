@@ -117,3 +117,78 @@ test("the writer is told about switched-off changes", () => {
   assert.match(PLAIN_CARD_SYSTEM, /shipsSwitchedOff/);
   assert.match(PLAIN_CARD_SYSTEM, /nothing changes until Michael turns it on/);
 });
+
+import { changedLinesOnly, findUnrelatedNewFiles, OUT_OF_SCOPE_SENTENCE } from "./plain-card-writer";
+
+const DIFF_564 = [
+  "diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js",
+  "--- a/control-center/lib/app-api.js",
+  "+++ b/control-center/lib/app-api.js",
+  "@@ -10,6 +10,7 @@",
+  ' import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";',
+  " const unchangedLine = 1;",
+  '+import { shortTitle } from "./plain-card-view.js";',
+  "-const oldThing = 2;",
+].join("\n");
+
+test("the writer sees only added and removed lines, never unchanged context", async () => {
+  const text = changedLinesOnly(DIFF_564);
+  assert.equal(text, 'FILE control-center/lib/app-api.js\n+import { shortTitle } from "./plain-card-view.js";\n-const oldThing = 2;');
+  assert.doesNotMatch(text, /kill-switch|unchangedLine|@@|\+\+\+/);
+  const { chat, calls } = fake([plain]);
+  const out = await writePlainCard({ ...input, exactDiff: DIFF_564, changedFiles: ["control-center/lib/app-api.js"] }, { chat });
+  assert.equal(out.ok, true);
+  const payload = calls[0]!.messages[1]!.content;
+  assert.doesNotMatch(payload, /kill-switch|writeKillSwitch/, "an unchanged line must never reach the card writer");
+  assert.match(payload, /changedLines/);
+  assert.match(PLAIN_CARD_SYSTEM, /ONLY the lines the change adds/);
+});
+
+test("the author's description and the task are passed as scope", async () => {
+  const { chat, calls } = fake([plain]);
+  await writePlainCard({ ...input, roadmapItem: "loop-ramp-safety", prDescription: "Resets the streak on a failed land." }, { chat });
+  const payload = JSON.parse(calls[0]!.messages[1]!.content);
+  assert.equal(payload.taskScope.roadmapItem, "loop-ramp-safety");
+  assert.match(payload.taskScope.description, /Resets the streak/);
+});
+
+test("the model flagging an unrelated change makes the writer refuse with the exact sentence", async () => {
+  const { chat } = fake([JSON.stringify({ ...JSON.parse(plain), unrelatedToTask: "It also adds a way to run coding helpers on this computer." })]);
+  const out = await writePlainCard({ ...input, roadmapItem: "loop-ramp-safety" }, { chat });
+  assert.equal(out.ok, false);
+  if (out.ok) return;
+  assert.ok(out.outOfScope);
+  assert.ok(out.problems[0]!.startsWith(OUT_OF_SCOPE_SENTENCE));
+  const none = await writePlainCard({ ...input }, { chat: fake([JSON.stringify({ ...JSON.parse(plain), unrelatedToTask: "none" })]).chat });
+  assert.equal(none.ok, true, '"none" means nothing unrelated');
+});
+
+const newFile = (f: string) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n+x`;
+const edit = (f: string) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n+x`;
+
+test("a brand-new file unrelated to the task is caught even if the model misses it (the 566 case)", async () => {
+  const diff = [
+    edit("src/lib/rick-worker-orchestrator/income-manager-launcher.ts"),
+    edit("scripts/rick-loop-doctor.mts"),
+    newFile("src/lib/rick-worker-orchestrator/adapters/local-agent-adapter.ts"),
+  ].join("\n");
+  const scope = { roadmapItem: "loop-ramp-safety", goal: "Ramp safety", description: "A failed land resets the streak. More than 1 worker is blocked until the caps are enforced." };
+  assert.deepEqual(findUnrelatedNewFiles(diff, scope), ["src/lib/rick-worker-orchestrator/adapters/local-agent-adapter.ts"]);
+  const out = await writePlainCard({ ...input, roadmapItem: "loop-ramp-safety", goal: scope.goal, prDescription: scope.description, exactDiff: diff, changedFiles: [] }, { chat: fake([plain]).chat });
+  assert.equal(out.ok, false);
+  if (out.ok) return;
+  assert.match(out.problems[0]!, /This PR contains something unrelated to its task/);
+});
+
+test("legitimate new files are not flagged: tests, siblings and files named in the task", () => {
+  const scope = { roadmapItem: "income-experiment-tracker", goal: "Track experiments", description: "Adds the experiment tracker page." };
+  const diff = [
+    newFile("control-center/lib/income-experiment-core.js"),
+    newFile("control-center/test/income-experiment-tracker.test.js"),
+    newFile("scripts/rick-income-experiment-check.mts"),
+    newFile("scripts/rick-income-experiment-smoke.mjs"),
+    edit("package.json"),
+  ].join("\n");
+  assert.deepEqual(findUnrelatedNewFiles(diff, scope), []);
+  assert.deepEqual(findUnrelatedNewFiles(edit("a.ts"), scope), [], "edits are never flagged, only new files");
+});

@@ -16,6 +16,61 @@ import {
   type RiskColor,
 } from "../rick-discord-human-gate/plain-card";
 
+/**
+ * Only the lines this change ADDS or REMOVES, grouped by file. Unchanged context lines are left out on purpose:
+ * they mention things the change does not touch (PR 564's card claimed a stop-switch change because an unchanged
+ * import line named it). A line not shown here is unchanged.
+ */
+export function changedLinesOnly(diff: string): string {
+  const out: string[] = [];
+  for (const line of diff.split("\n")) {
+    const header = /^diff --git a\/.+? b\/(.+)$/.exec(line);
+    if (header) out.push(`FILE ${header[1]!.trim()}`);
+    else if (/^(\+\+\+|---) /.test(line)) continue;
+    else if (line.startsWith("+") || line.startsWith("-")) out.push(line);
+  }
+  return out.join("\n");
+}
+
+const NAME_STOP = new Set(["index", "test", "tests", "spec", "main", "util", "utils", "lib", "src", "scripts", "script", "control", "center", "rick", "type", "types", "page", "data", "core"]);
+const nameTokens = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !NAME_STOP.has(t));
+
+/**
+ * A deterministic backstop for the model's scope check: NEW files that share no word with the task (roadmap item,
+ * goal, description) or with any other file in the change. PR 566 carried a parked 309-line "local agent adapter"
+ * in a change about the worker ramp; nothing in the task or the other files named it.
+ */
+export function findUnrelatedNewFiles(diff: string, scope: { roadmapItem: string; goal: string; description: string }): string[] {
+  const added: string[] = [];
+  const all: string[] = [];
+  const blocks = diff.split(/^diff --git /m).slice(1);
+  for (const block of blocks) {
+    const file = (/ b\/(.+)$/.exec(block.split("\n")[0] || "") || [])[1]?.trim() || "";
+    if (!file) continue;
+    all.push(file);
+    if (/^new file mode/m.test(block)) added.push(file);
+  }
+  if (!added.length) return [];
+  const taskWords = new Set(nameTokens(`${scope.roadmapItem} ${scope.goal} ${scope.description}`));
+  const flagged: string[] = [];
+  for (const file of added) {
+    // Only the file's own name counts: the folder it sits in is shared with its neighbours and proves nothing.
+    const base = (f: string) => f.split("/").pop()!.replace(/\.[a-z]+$/i, "");
+    const mine = nameTokens(base(file));
+    const siblings = new Set(nameTokens(all.filter((f) => f !== file).map(base).join(" ")));
+    const related = mine.length === 0 || mine.some((t) => taskWords.has(t) || siblings.has(t));
+    if (!related) flagged.push(file);
+  }
+  return flagged;
+}
+
+/** The card writer's answer to "is anything in these changes unrelated to the task?" -> plain text, or null for none. */
+export function unrelatedFromAnswer(value: unknown): string | null {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!text || /^(none|null|no|n\/a|nothing|-)\.?$/i.test(text)) return null;
+  return text.slice(0, 300);
+}
+
 export const PLAIN_CARD_SYSTEM = [
   "You write the approval card for Michael, the owner of a small online business. He has NO programming background and decides whether to approve a change that Rick (his automation) built.",
   "Write in everyday words, as if explaining to a smart friend who has never seen code. Short sentences.",
@@ -33,11 +88,15 @@ export const PLAIN_CARD_SYSTEM = [
   `Use everyday replacements instead, for example: ${JARGON_REPLACEMENTS.map(([a, b]) => `${a} -> ${b}`).join("; ")}.`,
   "If shipsSwitchedOff is true, the change ships switched OFF: whatChanges or whatItDoes MUST say plainly that it ships switched off and nothing changes until Michael turns it on. Never promise something Michael will \"see\" or \"get\" unless the change is on right away. Use changeDescription (the author's own description) to judge what is on or off.",
   "Never lower the risk below floorRisk. If unsure between two colours, pick the higher one. Be honest: do not reassure when there is real risk.",
-  "Return JSON only with exactly these keys.",
+  "You are shown ONLY the lines the change adds (+) or removes (-), under a FILE heading. Lines that are not shown are unchanged and must NOT be described. Describe only what the + and - lines do. A file name or a topic that appears only in unchanged code is not part of this change.",
+  "- unrelatedToTask: compare the + and - lines with taskScope (the roadmap item and the author's description). If ANY changed line does something unrelated to that task (for example a new helper, a new kind of worker, or key handling in a change about something else), say what it is in one plain sentence. Otherwise null. Be strict: the author's description is not proof that an extra file belongs.",
+  "Return JSON only with exactly these keys (the fields above, plus unrelatedToTask).",
 ].join(" ");
 
 export type PlainCardInput = {
   stageId: string;
+  /** The roadmap item this change is supposed to be about. Falls back to stageId. */
+  roadmapItem?: string;
   goal: string;
   supervisorSummary: string;
   changedFiles: string[];
@@ -56,7 +115,9 @@ export type PlainCardChat = (args: {
 
 export type WrittenCard =
   | { ok: true; card: PlainCard; attempts: number }
-  | { ok: false; problems: string[]; attempts: number };
+  | { ok: false; problems: string[]; attempts: number; /** Set when the changes contain something unrelated to the task. */ outOfScope?: string };
+
+export const OUT_OF_SCOPE_SENTENCE = "This PR contains something unrelated to its task";
 
 function userPayload(input: PlainCardInput, shipsSwitchedOff: boolean, previous?: { json: string; problems: string[] }) {
   return JSON.stringify(
@@ -70,9 +131,11 @@ function userPayload(input: PlainCardInput, shipsSwitchedOff: boolean, previous?
       reviewerSummary: input.supervisorSummary.slice(0, 600),
       changeDescription: (input.prDescription || "").slice(0, 3000),
       shipsSwitchedOff,
+      taskScope: { roadmapItem: input.roadmapItem || input.stageId, goal: input.goal.slice(0, 300), description: (input.prDescription || "").slice(0, 1500) },
       // For your understanding only. Do NOT repeat names or paths from here.
       touchedAreas: input.changedFiles.slice(0, 40),
-      diffExcerpt: input.exactDiff.slice(0, 10_000),
+      // Added (+) and removed (-) lines only. Unchanged lines are never shown.
+      changedLines: changedLinesOnly(input.exactDiff).slice(0, 10_000),
       ...(previous ? { previousCard: previous.json, problems: previous.problems } : {}),
     },
     null,
@@ -96,6 +159,12 @@ export async function writePlainCard(
   if (!opts?.chat && openaiSecretStatus() === "ABSENT") {
     return { ok: false, problems: ["the Supervisor is unavailable (no key), so no card could be written"], attempts: 0 };
   }
+  const scope = { roadmapItem: input.roadmapItem || input.stageId, goal: input.goal, description: input.prDescription || "" };
+  const strays = findUnrelatedNewFiles(input.exactDiff, scope);
+  if (strays.length) {
+    const what = `new file${strays.length > 1 ? "s" : ""} that nothing in the task or the other changes mentions (${strays.slice(0, 3).join(", ")})`;
+    return { ok: false, problems: [`${OUT_OF_SCOPE_SENTENCE}: ${what}`], attempts: 0, outOfScope: what };
+  }
   const model = resolveOpenAIReviewModel();
   const shipsSwitchedOff = detectShipsSwitchedOff(input.exactDiff, input.prDescription);
   let previous: { json: string; problems: string[] } | undefined;
@@ -117,6 +186,10 @@ export async function writePlainCard(
       parsed = JSON.parse(res.content);
     } catch {
       parsed = null;
+    }
+    const unrelated = unrelatedFromAnswer((parsed as Record<string, unknown> | null)?.unrelatedToTask ?? (parsed as Record<string, unknown> | null)?.unrelated_to_task);
+    if (unrelated) {
+      return { ok: false, problems: [`${OUT_OF_SCOPE_SENTENCE}: ${unrelated}`], attempts: attempt, outOfScope: unrelated };
     }
     const checked = validatePlainCard(parsed, { floor: input.floor.risk, floorReasons: input.floor.reasons, writtenBy: "supervisor", model: res.model || model, shipsSwitchedOff });
     if (checked.ok) return { ok: true, card: checked.card, attempts: attempt };
