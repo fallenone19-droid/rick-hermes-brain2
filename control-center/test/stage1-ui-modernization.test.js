@@ -114,12 +114,14 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(agents.body, /COMPLETE/);
       assert.match(agents.body, /view=grid|view=teams|view=live/);
       assert.match(agents.body, /agent-card-art|\/art\//);
-      assert.match(agents.body, /cc-layout-inner/);
+      // Phase 2: Agents is on the shared Home shell (home.css + inner.css), not the old inner layout.
+      assert.match(agents.body, /inner-shell/);
+      assert.doesNotMatch(agents.body, /href="\/styles\.css"/);
 
       const tasks = await httpRequest(base, "GET", "/tasks", { headers });
       assert.equal(tasks.status, 200);
       assert.match(tasks.body, /Inbox|Planned|Active|Waiting|Complete/);
-      assert.match(tasks.body, /cc-layout-inner/);
+      assert.match(tasks.body, /inner-shell/);
 
       const system = await httpRequest(base, "GET", "/system", { headers });
       assert.equal(system.status, 200);

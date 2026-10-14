@@ -279,31 +279,47 @@ function attentionHtml() {
   }
 }
 
-/** Whole Home document. Loads only home.css. */
-export function renderHomeDocument({ csrf = "", flash = "", pathName = "/", env = process.env } = {}) {
-  const model = buildHomeModel(readHomeSources(env));
+/**
+ * The one shared document shell: left nav, top bar, Mission status, footer. Home and every migrated inner page
+ * use it, so they read the same data (buildHomeModel) and look the same. Home loads home.css + theme.css;
+ * inner pages also load inner.css (page content styles).
+ */
+export function renderShellDocument({
+  title,
+  body,
+  csrf = "",
+  flash = "",
+  pathName = "/",
+  env = process.env,
+  inner = false,
+  extraScripts = "",
+  refreshSeconds = 0,
+  model: givenModel = null,
+} = {}) {
+  const model = givenModel || buildHomeModel(readHomeSources(env));
   const t = model.theme;
-  const body = renderModernHome(null, { model, csrf });
   const online = model.rick.online;
   const walls = ["spend", "publish", "deploy"]
     .map((k) => `<span class="wall">${k.toUpperCase()} ${escapeHtml(String(SAFETY[k]))}</span>`)
     .join("");
   const footerSteps = t.footerSteps.map((s) => `<span>${escapeHtml(s)}</span>`).join("");
+  const refreshMeta = refreshSeconds > 0 ? `\n  <meta http-equiv="refresh" content="${Number(refreshSeconds)}"/>` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <meta name="theme-color" content="${escapeHtml(t.colors.bg)}"/>
-  <title>Command Center · ${escapeHtml(t.name)} ${escapeHtml(t.product)}</title>
+  <meta name="theme-color" content="${escapeHtml(t.colors.bg)}"/>${refreshMeta}
+  <title>${escapeHtml(title)} · ${escapeHtml(t.name)} ${escapeHtml(t.product)}</title>
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" href="/icons/icon.svg"/>
-  <link rel="stylesheet" href="/home.css"/>
+  <link rel="stylesheet" href="/home.css"/>${inner ? '\n  <link rel="stylesheet" href="/inner.css"/>' : ""}
   <link rel="stylesheet" href="/theme.css"/>
   <script src="/pwa-register.js" defer></script>
   <script src="/cc-reconnect.js" defer></script>
+  ${extraScripts}
 </head>
-<body class="home-shell">
+<body class="home-shell${inner ? " inner-shell" : ""}">
   <aside class="side" id="sidebar" aria-label="Primary">
     <a class="brand" href="/">${brandMarkSvg()}<span><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.product)}</small></span></a>
     <nav>${navHtml(pathName)}</nav>
@@ -323,15 +339,22 @@ export function renderHomeDocument({ csrf = "", flash = "", pathName = "/", env 
     </header>
     ${attentionHtml()}
     ${flash ? `<div class="flash" role="status">${escapeHtml(flash)}</div>` : ""}
-    <main class="content">${body}</main>
+    <main class="content${inner ? " inner" : ""}">${body}</main>
     <footer class="foot">
       <span>${escapeHtml(t.name)} ${escapeHtml(t.product)}${t.footer ? ` · ${escapeHtml(t.footer)}` : ""}</span>
       ${runtimeIdentityFooterHtml(escapeHtml)}
       <span class="steps">${footerSteps}</span>
     </footer>
   </div>
-  <script src="/nav-toggle.js" defer></script>
-  <script src="/home.js" defer></script>
+  <script src="/nav-toggle.js" defer></script>${inner ? "" : '\n  <script src="/home.js" defer></script>'}
 </body>
 </html>`;
+}
+
+/** Whole Home document. Loads only home.css and theme.css. */
+export function renderHomeDocument({ csrf = "", flash = "", pathName = "/", env = process.env } = {}) {
+  const model = buildHomeModel(readHomeSources(env));
+  const t = model.theme;
+  const body = renderModernHome(null, { model, csrf });
+  return renderShellDocument({ title: "Command Center", body, csrf, flash, pathName, env, model });
 }

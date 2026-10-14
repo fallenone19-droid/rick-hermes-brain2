@@ -13,6 +13,17 @@ import { listPermanentAgents } from "./multi-agent.js";
 import { listManagedTasks } from "./task-mgmt.js";
 import { buildSyncRepairView } from "./sync-components.js";
 import { runtimeIdentityFooterHtml } from "./runtime-identity.js";
+import { renderShellDocument } from "./modern-home.js";
+
+/**
+ * Pages already moved onto the shared Home shell (Phase 2). Everything else still uses the old shell below until
+ * its turn. Add a route here when its page is checked on the new shell.
+ */
+export const SHARED_SHELL_PAGES = ["/approvals", "/multi-ai", "/tasks", "/health", "/workers", "/logs", "/settings"];
+
+export function usesSharedShell(pathName) {
+  return SHARED_SHELL_PAGES.some((p) => pathName === p || pathName.startsWith(`${p}/`));
+}
 
 function missionStatusHtml() {
   let systemLabel = "UNKNOWN";
@@ -81,6 +92,9 @@ export function layout({
   refreshSeconds = 0,
   referenceOverlay = false,
 }) {
+  if (authed && usesSharedShell(pathName)) {
+    return renderShellDocument({ title, body, csrf, flash, pathName, refreshSeconds, inner: true });
+  }
   let chatStatus = "UNKNOWN";
   let modelLabel = RICK_CHAT_MODEL || "UNKNOWN";
   try {

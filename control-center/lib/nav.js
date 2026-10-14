@@ -74,15 +74,12 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
     id: "system",
     label: "System",
     items: [
-      { href: "/system", label: "Overview", icon: "system" },
+      // Phase 2: entries that pointed at a page already in Mission were removed (Overview = Dashboard,
+      // Runtime / Health = Lab Equipment, Settings, Rick Activity = Memory, Task Command = Workflows).
       { href: "/night-shift", label: "Night Shift", icon: "night" },
       { href: "/system/sync", label: "Sync & Repair", icon: "sync" },
       { href: "/logs", label: "Logs", icon: "logs" },
       { href: "/evidence", label: "Evidence", icon: "logs" },
-      { href: "/runtime-sync", label: "Runtime / Health", icon: "health" },
-      { href: "/settings", label: "Settings", icon: "settings" },
-      { href: "/activity", label: "Rick Activity", icon: "activity" },
-      { href: "/tasks/command", label: "Task Command", icon: "command" },
     ],
   },
 ]);

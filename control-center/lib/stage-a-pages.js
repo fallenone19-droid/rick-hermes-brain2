@@ -1268,7 +1268,7 @@ export function approvalsInboxPageHtml(opts = {}) {
     <h2>Pending approvals</h2>
     ${
       view.pendingApprovals?.length
-        ? `<div class="dash-grid" style="grid-template-columns:1fr">${pendingCards}</div>`
+        ? `<div class="dash-grid dash-grid-1">${pendingCards}</div>`
         : zeroPendingBanner
     }
   </section>
@@ -1277,14 +1277,14 @@ export function approvalsInboxPageHtml(opts = {}) {
       ? `<section class="dash-card" data-other-attention-section="1">
     <h2>Other human attention</h2>
     <p class="lede">Informational items that are not Approve/Deny decisions (for example PARKED_HUMAN scope cards).</p>
-    <div class="dash-grid" style="grid-template-columns:1fr">${otherCards}</div>
+    <div class="dash-grid dash-grid-1">${otherCards}</div>
   </section>`
       : ""
   }`;
   } else {
     const items = view.items;
     cardsHtml = items.length
-      ? `<div class="dash-grid" style="grid-template-columns:1fr">${items.map(renderApprovalCard).join("")}</div>`
+      ? `<div class="dash-grid dash-grid-1">${items.map(renderApprovalCard).join("")}</div>`
       : emptyState("No approvals in this filter.");
   }
 
@@ -1311,7 +1311,7 @@ export function approvalsInboxPageHtml(opts = {}) {
     <a href="/approvals?status=REJECTED" class="${statusU === "REJECTED" || statusU === "DENIED" ? "active" : ""}">Rejected</a>
     <a href="/approvals?status=CONSUMED" class="${statusU === "CONSUMED" ? "active" : ""}">Consumed</a>
   </nav>
-  <div class="kpi-strip" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+  <div class="kpi-strip kpi-strip-3">
     <article class="kpi-card">
       <div class="label">Pending approvals</div>
       <div class="n">${view.pendingCount}</div>
