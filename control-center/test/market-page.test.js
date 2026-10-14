@@ -65,7 +65,7 @@ describe("market page", () => {
       const page = await httpRequest(base, "GET", "/market", { headers: { cookie } });
       assert.equal(page.status, 200);
       assert.match(page.body, /Market/);
-      assert.match(page.body, /NO DATA/);
+      assert.match(page.body, /No data yet/);
       assert.doesNotMatch(page.body, /Fixture YouTube/);
     });
   });

@@ -85,11 +85,11 @@ describe("control-center Health fix buttons", () => {
         assert.match(health.body, new RegExp(`data-health-fix="${target}"`));
       }
       assert.match(health.body, /name="target" value="discord"/);
-      assert.match(health.body, /NOT_CURRENT/);
+      assert.match(health.body, /Not current|NOT_CURRENT/);
       assert.match(health.body, /name="target" value="workers"/);
-      assert.match(health.body, /WORKER_STALLED/);
-      assert.match(health.body, /No fix needed\. LISTENER_UP/);
-      assert.match(health.body, /No fix needed\. POLL_FRESH/);
+      assert.match(health.body, /Worker stalled|WORKER_STALLED/);
+      assert.match(health.body, /No fix needed\. (Running|LISTENER_UP)/);
+      assert.match(health.body, /No fix needed\. (Checked recently|POLL_FRESH)/);
       assert.match(health.body, /data-health-poll="1"/);
       assert.match(health.body, /FRESH /);
       assert.match(health.body, /data-health-loop-doctor="1"/);

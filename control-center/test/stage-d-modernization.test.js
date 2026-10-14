@@ -369,7 +369,7 @@ describe("control-center Stage D", () => {
       assert.equal(income.status, 200);
       assert.match(
         income.body,
-        /HUMAN CONFIGURATION REQUIRED|WAITING_FOR_HUMAN_CONFIGURATION|capability matrix/i,
+        /HUMAN CONFIGURATION REQUIRED|WAITING_FOR_HUMAN_CONFIGURATION|Needs you to set it up|Waiting for you to set it up|where each income source stands/i,
       );
       assert.match(income.body, /YOUTUBE|GOOGLE_CLIENT_ID/);
 

@@ -1,5 +1,6 @@
 import { escapeHtml } from "./html.js";
 import { renderAuthDocument, renderShellDocument } from "./modern-home.js";
+import { plainPageBody } from "./plain-english.js";
 
 /**
  * Every signed-in page uses the one shared shell (left nav, top bar, footer: lib/modern-home.js) and the one
@@ -21,7 +22,7 @@ export function layout({
       : pathName === "/chat"
         ? `<script src="/rick-chat-ux-lifecycle.js" defer></script>\n  <script src="/rick-chat-ux.js" defer></script>`
         : "";
-  return renderShellDocument({ title, body, csrf, flash, pathName, refreshSeconds, inner: true, extraScripts });
+  return renderShellDocument({ title, body: plainPageBody(pathName, body, title), csrf, flash, pathName, refreshSeconds, inner: true, extraScripts });
 }
 
 export function emptyState(text) {
