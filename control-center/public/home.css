@@ -453,6 +453,7 @@ h2 {
   border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 10%, var(--panel));
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .attention strong {
@@ -466,6 +467,7 @@ h2 {
 }
 
 .content {
+  min-width: 0;
   padding: 14px 18px 18px;
 }
 

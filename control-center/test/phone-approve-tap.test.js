@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("phone approve tap", () => {
   it("loads the menu from a file the content policy allows", () => {
-    const layout = fs.readFileSync(path.join(root, "lib/layout.js"), "utf8");
+    const layout = fs.readFileSync(path.join(root, "lib/modern-home.js"), "utf8");
     const script = fs.readFileSync(path.join(root, "public/nav-toggle.js"), "utf8");
     assert.match(layout, /src="\/nav-toggle.js"/);
     assert.doesNotMatch(layout, /getElementById\('nav-toggle'\)/);
@@ -16,9 +16,9 @@ describe("phone approve tap", () => {
     assert.match(script, /sidebar/);
   });
 
-  it("keeps Approve on the phone screen, above the footer art", () => {
-    const css = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
+  it("keeps the Approve button a full-size tap target on the phone screen", () => {
+    const css = fs.readFileSync(path.join(root, "public/inner.css"), "utf8");
     assert.match(css, /form\[action="\/approvals\/discord-gate"\] button/);
-    assert.match(css, /z-index: 60/);
+    assert.match(css, /min-height:\s*44px/);
   });
 });

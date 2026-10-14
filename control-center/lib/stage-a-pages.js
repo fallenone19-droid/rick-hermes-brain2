@@ -1550,9 +1550,7 @@ export function projectsHubPageHtml(opts = {}) {
         ${
           pct != null
             ? `<p class="card-line"><span>Progress</span><strong>${pct}%</strong></p>
-               <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.08);margin:0.35rem 0 0.55rem;overflow:hidden">
-                 <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#20E8F2,#39FF88)"></div>
-               </div>`
+               <progress class="bar" max="100" value="${pct}">${pct}%</progress>`
             : `<p class="note">Progress: NO DATA</p>`
         }
         <p class="note">Next: ${escapeHtml(String(next))}</p>

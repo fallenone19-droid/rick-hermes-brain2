@@ -10,6 +10,7 @@ import { loadDevelopmentSnapshot } from "./dev-state.js";
 import { brandMarkSvg, isNavActive, navIconSvg, partitionNavForComingSoon } from "./nav.js";
 import { runtimeIdentityFooterHtml } from "./runtime-identity.js";
 import { buildHomeModel, readHomeSources } from "./home-data.js";
+import { loadTheme } from "./theme.js";
 
 /** Unknown system state never counts as healthy. */
 export const UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY = false;
@@ -347,6 +348,33 @@ export function renderShellDocument({
     </footer>
   </div>
   <script src="/nav-toggle.js" defer></script>${inner ? "" : '\n  <script src="/home.js" defer></script>'}
+</body>
+</html>`;
+}
+
+/** Signed-out pages (sign in, setup): the same stylesheets and theme, a centred panel, no nav and no data reads. */
+export function renderAuthDocument({ title, body, flash = "" } = {}) {
+  const t = loadTheme();
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="theme-color" content="${escapeHtml(t.colors.bg)}"/>
+  <title>${escapeHtml(title)} · ${escapeHtml(t.name)} ${escapeHtml(t.product)}</title>
+  <link rel="manifest" href="/manifest.webmanifest"/>
+  <link rel="icon" href="/icons/icon.svg"/>
+  <link rel="stylesheet" href="/home.css"/>
+  <link rel="stylesheet" href="/inner.css"/>
+  <link rel="stylesheet" href="/theme.css"/>
+  <script src="/pwa-register.js" defer></script>
+</head>
+<body class="home-shell inner-shell auth-shell">
+  <main class="auth-card inner">
+    <p class="auth-brand">${brandMarkSvg()}<span><b>${escapeHtml(t.name)}</b> ${escapeHtml(t.product)}</span></p>
+    ${flash ? `<div class="flash" role="status">${escapeHtml(flash)}</div>` : ""}
+    ${body}
+  </main>
 </body>
 </html>`;
 }

@@ -1,6 +1,7 @@
 /* Control Center SW — cache shell only, never HTML / auth / APIs */
-const CACHE = "cc-shell-v1";
-const SHELL = ["/styles.css", "/manifest.webmanifest", "/icons/icon.svg", "/pwa-register.js"];
+// v2: the old /styles.css is gone. The stylesheets are not pre-cached, so a deploy is never served stale.
+const CACHE = "cc-shell-v2";
+const SHELL = ["/manifest.webmanifest", "/icons/icon.svg", "/pwa-register.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
