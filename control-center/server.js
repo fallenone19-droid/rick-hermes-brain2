@@ -251,6 +251,10 @@ import {
   setOpportunityDisposition,
 } from "./lib/opportunity-engine.js";
 import {
+  runWeeklyIncomeOpportunityScan,
+  approveWeeklyOpportunityExperiment,
+} from "./lib/income-opportunity-engine.js";
+import {
   projectIntakeWakeAndRequestDrain,
   armWakeConsumerAfterExclusiveListen,
   runWakeStartupRecovery,
@@ -2396,6 +2400,66 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         `Scan ${receipt.SCAN_ID}: new ${receipt.OPPORTUNITIES_NEW}, updated ${receipt.OPPORTUNITIES_UPDATED}, duplicates ${receipt.DUPLICATES_SUPPRESSED}${receipt.HEURISTIC_ONLY ? " (HEURISTIC_ONLY)" : ""}`,
+      );
+    } catch (e) {
+      opportunitiesPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/opportunities/weekly-scan" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const force = String(body.force || "") === "1";
+      const result = runWeeklyIncomeOpportunityScan({
+        force,
+        enabledOverride: force,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "INCOME_OPPORTUNITY_WEEKLY_SCAN",
+        target: result.weekId || "weekly",
+        detail: result.status || "OK",
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      opportunitiesPage(
+        req,
+        res,
+        result.status === "OK"
+          ? `Weekly scout ${result.weekId}: pool ${result.poolSize}, top-3 proposed (HEURISTIC).`
+          : `Weekly scout skipped: ${result.reason || result.status}`,
+      );
+    } catch (e) {
+      opportunitiesPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/opportunities/weekly-approve" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const oid = String(body.opportunity_id || "");
+    try {
+      const out = approveWeeklyOpportunityExperiment(oid, {
+        budgetUsd: body.budget_usd ? Number(body.budget_usd) : undefined,
+        checkOn: body.check_on || undefined,
+        scaleCriteria: body.scale_criteria || undefined,
+        killCriteria: body.kill_criteria || undefined,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "INCOME_OPPORTUNITY_WEEKLY_APPROVE",
+        target: oid,
+        detail: out.experiment.experimentId,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      opportunitiesPage(
+        req,
+        res,
+        `Approved ${oid} → experiment ${out.experiment.experimentId} (check ${out.checkOn}, budget $${out.budgetUsd}) — pool not auto-launched.`,
       );
     } catch (e) {
       opportunitiesPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));

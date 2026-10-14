@@ -93,7 +93,11 @@ export function createIncomeExperiment(input) {
   const startedOn = String(input.startedOn || input.started_on || "")
     .trim()
     .slice(0, 10);
-  const checkOn = computeCheckOn(startedOn, kind);
+  const checkOnRaw = input.checkOn || input.check_on;
+  const checkOn =
+    checkOnRaw && /^\d{4}-\d{2}-\d{2}$/.test(String(checkOnRaw).slice(0, 10))
+      ? String(checkOnRaw).slice(0, 10)
+      : computeCheckOn(startedOn, kind);
   const refUrl = input.refUrl || input.ref_url ? String(input.refUrl || input.ref_url).trim() : null;
   const experimentId = newId("iex");
   const now = new Date().toISOString();

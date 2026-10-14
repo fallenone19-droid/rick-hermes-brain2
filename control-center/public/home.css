@@ -874,6 +874,30 @@ h2 {
   fill: var(--accent);
 }
 
+.score-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.2fr) 1fr auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 0.35rem 0;
+  font-size: 12px;
+}
+
+.score-label {
+  color: var(--muted);
+}
+
+.score-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.score-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
 .bar-waiting .bar-fill {
   fill: var(--warn);
   opacity: 0.45;

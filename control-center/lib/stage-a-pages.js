@@ -92,6 +92,15 @@ import {
   LIVE_PUBLISH_EXECUTION,
   OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY,
 } from "./opportunity-engine.js";
+import {
+  getLatestWeeklyProposal,
+  listWeeklyScoutOpportunities,
+  isIncomeOpportunityWeeklyEnabled,
+  INCOME_OPPORTUNITY_OWNER_AGENT,
+  INCOME_OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION,
+  INCOME_OPPORTUNITY_LAUNCHES_WHOLE_POOL,
+} from "./income-opportunity-engine.js";
+import { dimensionsPanelHtml } from "./income-opportunity-ui.js";
 
 /** Friendly lifecycle button labels for ALLOWED_TRANSITIONS targets. */
 const TRANSITION_LABELS = {
@@ -1685,12 +1694,60 @@ export function opportunitiesPageHtml(opts = {}) {
   const registry = buildResearchSourceRegistry();
   const live = liveResearchStatus();
   const receipts = listScanReceipts(5);
+  const weeklyEnabled = isIncomeOpportunityWeeklyEnabled();
+  const weeklyProposal = getLatestWeeklyProposal();
+  const weeklyRows = listWeeklyScoutOpportunities();
 
   const filterLinks = OPPORTUNITY_FILTERS.map((f) => {
     const label = f.replace(/_/g, " ");
     const active = filter === f ? " badge ok" : " badge";
     return `<a class="${active.trim()}" href="/opportunities?filter=${encodeURIComponent(f)}">${escapeHtml(label)}</a>`;
   }).join(" ");
+
+  const weeklyRankedHtml = weeklyRows.length
+    ? weeklyRows
+        .map((r, idx) => {
+          const href = `/opportunities/${encodeURIComponent(r.id)}`;
+          const rank = idx + 1;
+          const dims = dimensionsPanelHtml(r.dimensions);
+          const approveForm =
+            r.proposed && !r.approved
+              ? `<form method="post" action="/opportunities/weekly-approve" class="form inline-form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="opportunity_id" value="${escapeHtml(r.id)}"/>
+      <label>Budget USD <input name="budget_usd" type="number" min="0" step="1" value="25"/></label>
+      <label>Check date <input name="check_on" type="date" value="${escapeHtml(r.suggestedCheckOn || "")}"/></label>
+      <button class="primary" type="submit">Approve as experiment (one item)</button>
+    </form>`
+              : r.approved
+                ? `<span class="badge ok">Experiment approved</span>`
+                : "";
+          return `<article class="item">
+        <p><strong>#${rank}</strong> <a href="${href}">${escapeHtml(r.title)}</a>
+          <span class="badge">composite ${escapeHtml(String(r.compositeScore))}</span>
+          <span class="badge">HEURISTIC</span>
+          ${r.proposed ? `<span class="badge warn">Top-3 proposal</span>` : ""}
+        </p>
+        <div class="score-dims">${dims}</div>
+        <p class="note">${escapeHtml(r.id)} · ${escapeHtml(INCOME_OPPORTUNITY_OWNER_AGENT)} · week ${escapeHtml(r.weekId || "—")}</p>
+        ${approveForm}
+      </article>`;
+        })
+        .join("")
+    : emptyState(
+        "No weekly scout pool yet. Run the weekly scan (requires INCOME_OPPORTUNITY_WEEKLY_ENABLED=1 or force from this page).",
+      );
+
+  const proposalHtml = weeklyProposal
+    ? `<div class="item"><strong>Proposal ${escapeHtml(weeklyProposal.proposalId)}</strong> · week ${escapeHtml(weeklyProposal.weekId)}
+      <p class="note">Status ${escapeHtml(weeklyProposal.status)} · owner ${escapeHtml(weeklyProposal.ownerAgent)} · ${escapeHtml(weeklyProposal.note || "")}</p>
+      <ol>${(weeklyProposal.titles || [])
+        .map(
+          (t, i) =>
+            `<li>${escapeHtml(t)} <span class="note">(score ${escapeHtml(String(weeklyProposal.compositeScores?.[i] ?? "—"))})</span></li>`,
+        )
+        .join("")}</ol></div>`
+    : emptyState("No weekly top-3 proposal recorded yet.");
 
   const listHtml = rows.length
     ? rows
@@ -1701,8 +1758,9 @@ export function opportunitiesPageHtml(opts = {}) {
           <span class="badge">${escapeHtml(r.disposition)}</span>
           <span class="badge">${escapeHtml(r.scoreBasis)}</span>
           <span class="badge">${escapeHtml(r.confidence)}</span>
+          ${r.weeklyScout ? `<span class="badge">${escapeHtml(INCOME_OPPORTUNITY_OWNER_AGENT)}</span>` : ""}
         </p>
-        <p class="note">${escapeHtml(r.id)} · lane ${escapeHtml(r.lane)} · stage ${escapeHtml(r.stage)} · next ${escapeHtml(r.nextAllowedAction)}${r.heuristic ? " · HEURISTIC" : ""}</p>
+        <p class="note">${escapeHtml(r.id)} · lane ${escapeHtml(r.lane)} · stage ${escapeHtml(r.stage)} · score ${r.score ?? "—"} · next ${escapeHtml(r.nextAllowedAction)}${r.heuristic ? " · HEURISTIC" : ""}</p>
         <p class="card-actions"><a href="${href}">Open detail</a></p>
       </article>`;
         })
@@ -1733,9 +1791,22 @@ export function opportunitiesPageHtml(opts = {}) {
   ${flash}
   <header class="page-hero">
     <h1>Opportunities</h1>
-    <p class="lede">Phase 9 Opportunity Engine · discovery does not grant spend/publish · live research ${escapeHtml(live)} · HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC=${HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC ? "YES" : "NO"} · LIVE_SPEND=${LIVE_SPEND_EXECUTION ? "YES" : "NO"} · LIVE_PUBLISH=${LIVE_PUBLISH_EXECUTION ? "YES" : "NO"} · discovery authority ${OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY ? "YES" : "NO"}</p>
+    <p class="lede">Phase 9 Opportunity Engine · weekly scout owner ${escapeHtml(INCOME_OPPORTUNITY_OWNER_AGENT)} · weekly scan ${weeklyEnabled ? "ENABLED" : "OFF (set INCOME_OPPORTUNITY_WEEKLY_ENABLED=1)"} · discovery does not grant spend/publish · launches whole pool ${INCOME_OPPORTUNITY_LAUNCHES_WHOLE_POOL ? "YES" : "NO"} · live research ${escapeHtml(live)} · HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC=${HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC ? "YES" : "NO"} · LIVE_SPEND=${LIVE_SPEND_EXECUTION ? "YES" : "NO"} · LIVE_PUBLISH=${LIVE_PUBLISH_EXECUTION ? "YES" : "NO"} · discovery authority ${OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY ? "YES" : "NO"}</p>
   </header>
   ${businessSubnav("/opportunities")}
+  <section class="dash-card">
+    <h2>Weekly scout (agent_scout)</h2>
+    <p class="note">Ranked heuristic pool · top 3 proposed to Michael each scan · approve one at a time to create an income experiment with budget and check date. INCOME_OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION=${INCOME_OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION ? "YES" : "NO"}.</p>
+    <form method="post" action="/opportunities/weekly-scan" class="form inline-form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label class="checkbox"><input type="checkbox" name="force" value="1"/> Force scan (ignore same-week guard)</label>
+      <button class="primary" type="submit">Run weekly scout scan</button>
+    </form>
+    <h3>This week&apos;s top-3 proposal</h3>
+    <div class="list">${proposalHtml}</div>
+    <h3>Ranked pool</h3>
+    <div class="list">${weeklyRankedHtml}</div>
+  </section>
   <section class="dash-card">
     <h2>Add Opportunity</h2>
     <p class="note">Saved for later analysis. Does not research, spend, publish, or start agents.</p>
