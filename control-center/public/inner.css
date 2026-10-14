@@ -1,0 +1,584 @@
+/*
+ * Command Center inner pages. Loaded after home.css and before /theme.css, so every colour is a theme variable
+ * (--bg --panel --panel2 --line --text --muted --accent --accent2 --warn --bad). No important-overrides, no inline styles
+ * (the page security policy blocks them). Page content only: the left nav, top bar and footer are home.css.
+ */
+.inner {
+  display: block;
+  max-width: 1500px;
+  width: 100%;
+}
+
+.inner h1 {
+  margin: 0 0 6px;
+  font: 700 22px/1.15 var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.inner h2 {
+  margin: 18px 0 8px;
+}
+
+.inner h3 {
+  margin: 12px 0 4px;
+  font: 600 12px/1.2 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inner p {
+  margin: 6px 0;
+}
+
+.inner .lede {
+  max-width: 110ch;
+  margin: 4px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inner .page-shell,
+.inner .page-hero {
+  display: block;
+}
+
+.inner .page-hero {
+  margin-bottom: 12px;
+}
+
+.inner code,
+.inner pre {
+  font: 12px/1.45 "Cascadia Mono", Consolas, monospace;
+  color: var(--accent2);
+}
+
+.inner pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+.inner .note,
+.inner small {
+  color: var(--muted);
+}
+
+.inner .note {
+  font-size: 12px;
+}
+
+/* panels */
+.inner .dash-card,
+.inner .card,
+.inner .panel-box {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel2) 92%, transparent), color-mix(in srgb, var(--panel) 94%, transparent));
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--accent2) 6%, transparent);
+}
+
+.inner .dash-card > h2:first-child,
+.inner .dash-card > h3:first-child {
+  margin-top: 0;
+}
+
+.inner .dash-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.inner .dash-grid > .dash-card {
+  margin: 0;
+}
+
+.inner .card-actions {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.inner .card-line {
+  margin: 4px 0;
+}
+
+.inner .dash-grid.dash-grid-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* numbers */
+.inner .kpi-strip {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.inner .kpi-strip.kpi-strip-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.inner .kpi-strip.kpi-strip-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.inner .kpi-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+
+.inner .kpi-card .label {
+  display: block;
+  font: 600 11px/1.2 var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inner .kpi-card .n {
+  display: block;
+  margin-top: 6px;
+  font: 700 26px/1.1 var(--display);
+  color: var(--text);
+}
+
+/* tabs */
+.inner .task-tabs,
+.inner .biz-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.inner .task-tabs a,
+.inner .biz-subnav a {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 600 12px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inner .task-tabs a:hover,
+.inner .biz-subnav a:hover {
+  border-color: var(--accent2);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.inner .task-tabs a.active,
+.inner .biz-subnav a.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+/* badges */
+.inner .badge,
+.inner .pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: 600 11px/1.5 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inner .badge.ok {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inner .badge.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.inner .badge.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+/* tables */
+.inner table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.inner th,
+.inner td {
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.inner th {
+  font: 600 11px/1.3 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inner table.kv th {
+  width: 34%;
+  max-width: 320px;
+}
+
+.inner .health-fix-table {
+  margin-top: 8px;
+}
+
+/* forms */
+.inner form {
+  margin: 8px 0;
+}
+
+.inner form.inline {
+  display: inline;
+  margin: 0;
+}
+
+.inner label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 14px 4px 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.inner input[type="text"],
+.inner input[type="search"],
+.inner input[type="password"],
+.inner input[type="number"],
+.inner input[type="date"],
+.inner input:not([type]),
+.inner select,
+.inner textarea {
+  min-width: 160px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text);
+  font: 13px var(--body);
+}
+
+.inner textarea {
+  width: 100%;
+  min-height: 90px;
+}
+
+.inner input:focus,
+.inner select:focus,
+.inner textarea:focus {
+  outline: 2px solid var(--accent2);
+  outline-offset: 1px;
+}
+
+.inner button,
+.inner .btn,
+.inner a.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel2) 80%, transparent);
+  color: var(--text);
+  font: 500 13px var(--body);
+  cursor: pointer;
+}
+
+.inner button:hover,
+.inner .btn:hover,
+.inner a.button:hover {
+  border-color: var(--accent2);
+  text-decoration: none;
+}
+
+.inner button.primary,
+.inner .btn.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inner button.danger,
+.inner .danger button,
+.inner .btn.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.inner button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.inner button.linkish {
+  border: 0;
+  background: none;
+  color: var(--accent2);
+  padding: 0;
+}
+
+/* lists */
+.inner ul.list {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inner ul.list > li,
+.inner .item {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+}
+
+.inner .id {
+  font: 12px "Cascadia Mono", Consolas, monospace;
+  color: var(--accent2);
+}
+
+.inner .empty {
+  padding: 10px 0;
+  color: var(--muted);
+}
+
+.inner details {
+  margin: 8px 0;
+}
+
+.inner summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inner .task-group {
+  margin: 0 0 12px;
+}
+
+.inner .group-title {
+  margin: 0 0 6px;
+  font: 600 13px var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent2);
+}
+
+.inner .workflow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.inner .banner,
+.inner .attention-v11 {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  color: var(--warn);
+}
+
+/* label + value lines (Health, agent cards) */
+.inner .card-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.inner .card-line > span {
+  min-width: 110px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.inner .card-line > strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.inner .kpi-card .unit {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.inner .view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.inner .chat-header,
+.inner .chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+
+/* agent cards */
+.inner .agent-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.inner .agent-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+}
+
+.inner .agent-card h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--accent2);
+}
+
+.inner .avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.inner .agent-art {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.inner .agent-card .role {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inner .meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+/* health */
+.inner .health-log {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.inner .health-fix td:last-child {
+  text-align: left;
+}
+
+/* approval cards (plain-English card) */
+.inner .plain-card {
+  margin: 8px 0;
+  padding: 6px 14px;
+  border-left: 4px solid var(--line);
+}
+
+.inner .plain-card h3 {
+  margin: 10px 0 2px;
+}
+
+.inner .plain-card p {
+  margin: 2px 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.inner .plain-card .plain-head {
+  margin: 4px 0 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.inner .plain-card.risk-green {
+  border-left-color: var(--accent);
+}
+
+.inner .plain-card.risk-amber {
+  border-left-color: var(--warn);
+}
+
+.inner .plain-card.risk-red {
+  border-left-color: var(--bad);
+}
+
+.inner .tech-details,
+.inner .plain-details {
+  margin-top: 10px;
+}
+
+.inner .ns-meta,
+.inner .ns-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inner .ns-note.bad {
+  color: var(--bad);
+}
+
+.inner .ns-note.warn {
+  color: var(--warn);
+}
+
+@media (max-width: 900px) {
+  .inner h1 {
+    font-size: 18px;
+  }
+
+  .inner .dash-grid,
+  .inner .kpi-strip,
+  .inner .kpi-strip.kpi-strip-3,
+  .inner .kpi-strip.kpi-strip-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .inner table.kv th {
+    width: 42%;
+  }
+
+  .inner input[type="text"],
+  .inner input[type="search"],
+  .inner select {
+    min-width: 0;
+    width: 100%;
+  }
+}

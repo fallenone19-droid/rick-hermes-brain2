@@ -501,7 +501,7 @@ export function multiAiPageHtml(opts = {}) {
     <a href="/multi-ai?view=teams" class="${view === "teams" ? "active" : ""}">Teams</a>
     <a href="/multi-ai?view=live" class="${view === "live" ? "active" : ""}">Live flow</a>
   </nav>
-  <div class="kpi-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+  <div class="kpi-strip kpi-strip-4">
     <article class="kpi-card"><div class="label">Specialists</div><div class="n">${agents.length}</div><p class="note">CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = ${agents.length === 32 ? "YES" : "NO"}</p></article>
     <article class="kpi-card"><div class="label">Readiness PASS</div><div class="n">${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</div></article>
     <article class="kpi-card"><div class="label">Working / idle</div><div class="n">${workingCount}<span class="unit"> / ${idleCount}</span></div></article>

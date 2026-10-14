@@ -1353,7 +1353,7 @@ function settingsPage(req, res, flash) {
          </article>`;
        })
        .join("")}</div>
-     <form method="post" action="/settings/signout-all" class="form" style="margin-top:1rem">
+     <form method="post" action="/settings/signout-all" class="form">
        <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
        <button class="danger" type="submit">Sign out all sessions</button>
      </form>
