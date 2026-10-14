@@ -2,6 +2,7 @@
  * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
 import { plainCardHtml } from "./plain-card-view.js";
+import { plainCode, plainText } from "./approval-words.js";
 import { escapeHtml } from "./html.js";
 import { emptyState, kvTable } from "./layout.js";
 import {
@@ -49,6 +50,7 @@ import {
 import {
   listHumanAttentionItems,
   listApprovalsBatchView,
+  isActualPendingApproval,
   EMPTY_PENDING_APPROVALS_LABEL,
   BATCH_APPROVALS_APPROVE_ALL_ENABLED,
 } from "./approvals-inbox.js";
@@ -1185,15 +1187,15 @@ export function approvalsInboxPageHtml(opts = {}) {
                    <button class="primary" type="submit">Approve (bound only)</button>
                  </form>`;
     } else if (i.malformed) {
-      actionHtml = `<span class="note">Malformed approval — not actionable</span>`;
+      actionHtml = `<span class="note">This record is broken, so it cannot be approved.</span>`;
     } else if (i.stale) {
-      actionHtml = `<span class="note">Stale / expired — not actionable (fail closed)</span>`;
+      actionHtml = `<span class="note">Out of date, so it cannot be approved. Rick makes a fresh one if the work still matters.</span>`;
     } else if (/APPROVED|DENIED|CONSUMED/i.test(String(i.status || ""))) {
-      actionHtml = `<span class="note">Already decided (${escapeHtml(i.status)}) — no further action</span>`;
+      actionHtml = `<span class="note">Already decided (${escapeHtml(plainCode(i.status))}). Nothing more to do.</span>`;
     } else if (i.actions?.approve) {
-      actionHtml = `<span class="note">Bound approval fields missing</span>`;
+      actionHtml = `<span class="note">Some details are missing, so it cannot be approved here.</span>`;
     } else {
-      actionHtml = `<span class="note">Non-actionable — review only</span>`;
+      actionHtml = `<span class="note">For your information. Nothing to approve.</span>`;
     }
     const status = String(i.status || "UNKNOWN").toUpperCase();
     const statusKind =
@@ -1215,77 +1217,78 @@ export function approvalsInboxPageHtml(opts = {}) {
     const pc = i.plainCard;
     const plainBlock = pc ? plainCardHtml(pc, escapeHtml, i.header) : "";
     return `<article class="dash-card" id="${escapeHtml(i.id)}" data-approval-state="${escapeHtml(stateLabel)}" data-actionable="${actionableBound || (i.actions?.approve && i.raw) ? "yes" : "no"}" data-attention-kind="${i.boundApproval || i.raw ? "approval" : "informational"}">
-        <h2>${i.header && !pc ? `${escapeHtml(i.header)} · ` : ""}WHAT NEEDS ME: ${escapeHtml(i.what || "unavailable")}</h2>
-        <p><span class="badge ${statusKind}">${escapeHtml(stateLabel)}</span>
-           <span class="badge ${urgencyKind === "bad" ? "bad" : urgencyKind === "warn" ? "warn" : ""}">${escapeHtml(i.urgency || "LOW")}</span>
-           ${i.stale ? `<span class="badge bad">STALE</span>` : ""}
-           ${i.actionable === false && !i.malformed && !i.stale && !/APPROVED|DENIED|CONSUMED/i.test(status) ? `<span class="badge">NON-ACTIONABLE</span>` : ""}</p>
+        <h2>${i.header ? `${escapeHtml(i.header)}${pc ? "" : ` · ${escapeHtml(plainText(i.what || ""))}`}` : escapeHtml(plainText(i.what || "Needs a look"))}</h2>
+        <p><span class="badge ${statusKind}">${escapeHtml(plainCode(stateLabel))}</span>
+           <span class="badge ${urgencyKind === "bad" ? "bad" : urgencyKind === "warn" ? "warn" : ""}">${escapeHtml(plainCode(i.urgency || "LOW"))}</span>
+           ${i.actionable === false && !i.malformed && !i.stale && !/APPROVED|DENIED|CONSUMED/i.test(status) ? `<span class="badge">Review only</span>` : ""}</p>
         ${plainBlock}
         ${i.plainCard ? '<details class="tech-details"><summary>Details (for the technically curious)</summary>' : ""}
         ${kvTable([
-          ["Approval ID / evidence", i.evidenceId || i.id || "unavailable"],
-          ["Type", i.actionType || "unavailable"],
-          ["Description", i.what || "unavailable"],
-          ["WHY", i.why || "unavailable"],
-          ["Requesting subsystem", i.requestedBy || "unavailable"],
-          ["Created", i.createdAt || "unavailable"],
+          ["Reference", i.evidenceId || i.id || "—"],
+          ["Kind", plainCode(i.actionType)],
+          ["What", plainText(i.what || "—")],
+          ["Why", plainText(i.why || "—")],
+          ["Asked by", plainText(i.requestedBy || "—")],
+          ["Created", i.createdAt || "—"],
           ["Decided", i.decidedAt || "—"],
           ["Decision", i.decision || "—"],
-          ["Target / resource", i.boundTarget || i.boundTo || "unavailable"],
-          ["Exact action authorized", i.whatRickWants || i.what || "unavailable"],
-          ["Current state", stateLabel],
-          ["Risk / gate", i.authorityClass || i.risk || "unavailable"],
-          ["Urgency", i.urgency || "unavailable"],
+          ["Applies to", plainText(i.boundTarget || i.boundTo || "—")],
+          ["Exactly what you approve", plainText(i.whatRickWants || i.what || "—")],
+          ["State", plainCode(stateLabel)],
+          ["Level", plainCode(i.authorityClass || i.risk)],
+          ["How soon", plainCode(i.urgency)],
           ["Project", i.project || "—"],
           ["Task", i.task || "—"],
-          ["Will happen", i.willHappen || "unavailable"],
-          ["Will NOT", i.willNotHappen || "unavailable"],
-          ["Spend?", yesNo(i.costsMoney)],
-          ["Publish?", yesNo(i.publishes)],
-          ["Security?", yesNo(i.changesSecurity)],
-          ["Stale?", yesNo(i.stale)],
-          ["Reversible", yesNo(i.reversible)],
-          ["Blocker", i.blocker || "—"],
-          ["PR head", i.prHead || i.boundApproval?.prHead || "—"],
-          ["Diff hash", i.diffHash || i.boundApproval?.diffHash || "—"],
-          ["Review ID", i.reviewId || i.boundApproval?.reviewId || "—"],
+          ["If you approve", plainText(i.willHappen || "—")],
+          ["Will not happen", plainText(i.willNotHappen || "—")],
+          ["Costs money?", yesNo(i.costsMoney)],
+          ["Publishes something?", yesNo(i.publishes)],
+          ["Changes security?", yesNo(i.changesSecurity)],
+          ["Out of date?", yesNo(i.stale)],
+          ["Can be undone?", yesNo(i.reversible)],
+          ["Blocked by", plainText(i.blocker || "—")],
+          ["Code version (technical)", i.prHead || i.boundApproval?.prHead || "—"],
+          ["Change fingerprint (technical)", i.diffHash || i.boundApproval?.diffHash || "—"],
+          ["Review reference (technical)", i.reviewId || i.boundApproval?.reviewId || "—"],
           ...(i.changedFiles && i.changedFiles.length ? [["Files touched", i.changedFiles.join(", ")]] : []),
         ])}
         ${i.plainCard ? "</details>" : ""}
-        <p class="card-actions"><a href="${escapeHtml(i.actions?.reviewDetails || "/approvals")}">Review details</a></p>
+        <p class="card-actions"><a href="${escapeHtml(i.actions?.reviewDetails || "/approvals")}">Full details</a></p>
         ${actionHtml}
       </article>`;
   }
 
   const isPendingView = view.isPendingView;
+  const history = opts.history === true;
+  const olderItems = (view.items || []).filter((i) => !isActualPendingApproval(i));
+  const HISTORY_SHOWN = 50;
   let cardsHtml = "";
-  if (isPendingView) {
+  if (isPendingView && !history) {
+    // Default: only what is waiting for Michael, plain cards first. Everything else is under History.
     const pendingCards = (view.pendingApprovals || []).map(renderApprovalCard).join("");
-    const otherCards = (view.otherAttention || []).map(renderApprovalCard).join("");
-    const zeroPendingBanner = emptyState(EMPTY_PENDING_APPROVALS_LABEL);
     cardsHtml = `
   <section class="dash-card" data-pending-approvals-section="1">
-    <h2>Pending approvals</h2>
+    <h2>Waiting for you</h2>
     ${
       view.pendingApprovals?.length
         ? `<div class="dash-grid dash-grid-1">${pendingCards}</div>`
-        : zeroPendingBanner
+        : emptyState("Nothing is waiting for you right now.")
     }
   </section>
-  ${
-    otherCards
-      ? `<section class="dash-card" data-other-attention-section="1">
-    <h2>Other human attention</h2>
-    <p class="lede">Informational items that are not Approve/Deny decisions (for example PARKED_HUMAN scope cards).</p>
-    <div class="dash-grid dash-grid-1">${otherCards}</div>
-  </section>`
-      : ""
-  }`;
+  ${olderItems.length ? `<p class="note" data-history-hint="1">${olderItems.length} older or finished item${olderItems.length === 1 ? " is" : "s are"} hidden. <a href="/approvals?view=history">Open History</a>.</p>` : ""}`;
+  } else if (isPendingView && history) {
+    const shown = olderItems.slice(0, HISTORY_SHOWN);
+    cardsHtml = `
+  <section class="dash-card" data-other-attention-section="1">
+    <h2>History</h2>
+    <p class="lede">Finished, out-of-date and for-your-information items. Nothing here needs a decision.${olderItems.length > HISTORY_SHOWN ? ` Showing the newest ${HISTORY_SHOWN} of ${olderItems.length}.` : ""}</p>
+    ${shown.length ? `<div class="dash-grid dash-grid-1">${shown.map(renderApprovalCard).join("")}</div>` : emptyState("Nothing in History yet.")}
+  </section>`;
   } else {
     const items = view.items;
     cardsHtml = items.length
       ? `<div class="dash-grid dash-grid-1">${items.map(renderApprovalCard).join("")}</div>`
-      : emptyState("No approvals in this filter.");
+      : emptyState("Nothing in this list.");
   }
 
   const items = view.items;
@@ -1303,39 +1306,36 @@ export function approvalsInboxPageHtml(opts = {}) {
   ${sourceBanner}
   <header class="page-hero">
     <h1>Approvals</h1>
-    <p class="lede">Batch Approvals View — one screen for pending human decisions. Each Approve/Deny is an explicit human action on an existing bounded pathway. GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = NO. Approval ≠ authority. Mass multi-item decisions are not available. Roadmap item #4 standing scopes are not started.</p>
+    <p class="lede">Changes Rick built that are waiting for your yes or no. Approving covers only the one change on the card; nothing else runs. Older and finished items are under History.</p>
   </header>
   <nav class="task-tabs" aria-label="Approval tabs">
-    <a href="/approvals" class="${!filter.status ? "active" : ""}">Pending</a>
+    <a href="/approvals" class="${!filter.status && !history ? "active" : ""}">Waiting for you</a>
     <a href="/approvals?status=APPROVED" class="${statusU === "APPROVED" ? "active" : ""}">Approved</a>
-    <a href="/approvals?status=REJECTED" class="${statusU === "REJECTED" || statusU === "DENIED" ? "active" : ""}">Rejected</a>
-    <a href="/approvals?status=CONSUMED" class="${statusU === "CONSUMED" ? "active" : ""}">Consumed</a>
+    <a href="/approvals?status=REJECTED" class="${statusU === "REJECTED" || statusU === "DENIED" ? "active" : ""}">Denied</a>
+    <a href="/approvals?status=CONSUMED" class="${statusU === "CONSUMED" ? "active" : ""}">Landed</a>
+    <a href="/approvals?view=history" class="${history ? "active" : ""}">History</a>
   </nav>
-  <div class="kpi-strip kpi-strip-3">
+  <div class="kpi-strip kpi-strip-2">
     <article class="kpi-card">
-      <div class="label">Pending approvals</div>
+      <div class="label">Waiting for you</div>
       <div class="n">${view.pendingCount}</div>
     </article>
     <article class="kpi-card">
-      <div class="label">Other attention</div>
-      <div class="n">${(view.otherAttention || []).length}</div>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Inbox total</div>
-      <div class="n">${items.length}</div>
+      <div class="label">In History</div>
+      <div class="n">${olderItems.length}</div>
     </article>
   </div>
-  <section class="dash-card">
-    <h2>Filter</h2>
+  <details class="dash-card">
+    <summary>Filter (optional)</summary>
     <form method="get" action="/approvals" class="form inline" data-approvals-filter="1">
       <label>Project <input name="project" value="${projectVal}" maxlength="80"/></label>
-      <label>Status <input name="status" value="${statusVal}" maxlength="40" placeholder="PENDING / APPROVED / DENIED"/></label>
-      <label>Authority class <input name="authority_class" value="${authVal}" maxlength="60"/></label>
-      <label>Action type <input name="action_type" value="${actionVal}" maxlength="60"/></label>
+      <label>State <input name="status" value="${statusVal}" maxlength="40" placeholder="for example APPROVED"/></label>
+      <label>Level <input name="authority_class" value="${authVal}" maxlength="60"/></label>
+      <label>Kind <input name="action_type" value="${actionVal}" maxlength="60"/></label>
       <button type="submit">Apply</button>
       <a class="btn" href="/approvals">Clear</a>
     </form>
-  </section>
+  </details>
   ${cardsHtml}
 </div>`;
 }

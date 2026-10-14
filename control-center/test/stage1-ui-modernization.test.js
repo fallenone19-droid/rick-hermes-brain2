@@ -111,7 +111,7 @@ describe("control-center UI modernization Stage 1", () => {
       const agents = await httpRequest(base, "GET", "/multi-ai", { headers });
       assert.equal(agents.status, 200);
       assert.match(agents.body, /Multi-AI Command Room|agent-grid|Agents/);
-      assert.match(agents.body, /COMPLETE/);
+      assert.doesNotMatch(agents.body, /Readiness|auth NONE|Finalization postmerge/i);
       assert.match(agents.body, /view=grid|view=teams|view=live/);
       assert.match(agents.body, /agent-card-art|\/art\//);
       // Phase 2: Agents is on the shared Home shell (home.css + inner.css), not the old inner layout.

@@ -108,9 +108,9 @@ describe("control-center Multi-Agent Slice A", () => {
         const headers = { cookie };
         const page = await httpRequest(base, "GET", "/multi-ai", { headers });
         assert.equal(page.status, 200);
-        assert.match(page.body, /COMPLETE — Finalization postmerge PASS/);
-        assert.match(page.body, /MULTI_AGENT_SYSTEM_COMPLETION_STARTED<\/th><td>YES/);
-        assert.match(page.body, /MULTI_AGENT_SYSTEM_COMPLETION<\/th><td>COMPLETE/);
+        assert.match(page.body, /<h1>Agents<\/h1>/);
+        assert.match(page.body, /Managers/);
+        assert.doesNotMatch(page.body, /Finalization postmerge|MULTI_AGENT_SYSTEM_COMPLETION|Readiness/i);
         assert.match(page.body, /Forge/);
         assert.doesNotMatch(page.body, /LOCKED \/ NOT STARTED/);
 

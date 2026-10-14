@@ -7,7 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordActivity } from "./activity.js";
 import { rickRoot } from "./env.js";
-import { agentArtImg } from "./art.js";
+import { agentArtImg, agentArtSrc } from "./art.js";
+import { readLedger } from "./worker-status.js";
+import { INCOME_MANAGER_AREAS } from "./income-manager-launcher.js";
 import lockedRosterSnapshot from "./locked-permanent-roster.snapshot.json" with { type: "json" };
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
@@ -327,54 +329,126 @@ export function multiAgentStatusSummary() {
   };
 }
 
+
+/** One plain line per specialist: what it does. */
+export const AGENT_ONE_LINERS = {
+  navigator: "Plans the work and breaks big goals into small tasks.",
+  dispatcher: "Decides who does what, and in what order.",
+  finisher: "Packages finished work and hands it over.",
+  operations: "Keeps Rick's internal housekeeping running so the others can focus.",
+  archivist: "Files important notes and results in Rick's memory vault.",
+  librarian: "Keeps technical know-how and documents easy to find.",
+  contextor: "Gathers the right background before an agent starts a task.",
+  toolmaster: "Picks the right tool for each job.",
+  toolsmith: "Builds or connects a new tool when one is missing.",
+  modelsmith: "Chooses which AI model fits each job.",
+  quartermaster: "Watches computing power and costs so work stays affordable.",
+  scout: "Researches markets and ideas worth trying.",
+  analyst: "Studies the numbers and explains what they mean.",
+  prospector: "Hunts for new ways to make money.",
+  performance: "Measures what is working and what to improve.",
+  forge: "Builds software and apps.",
+  inspector: "Tests work and checks quality before it ships.",
+  diagnostician: "Finds out why something broke.",
+  sentry: "Watches Rick's health and raises the alarm early.",
+  sentinel: "Guards Rick against security problems.",
+  guardian: "Protects accounts, keys and the safety rules.",
+  auditor: "Checks that work and rules were followed.",
+  author: "Writes books and long-form content.",
+  scriptwriter: "Writes video scripts.",
+  publisher: "Gets finished work ready to publish. Never publishes without you.",
+  artist: "Makes artwork and images.",
+  director: "Plans and directs video projects.",
+  editor: "Edits and polishes writing and video.",
+  producer: "Pulls media projects together from start to finish.",
+  strategist: "Plans money strategy and budgets.",
+  marketer: "Plans how products reach customers (Etsy, print-on-demand, digital).",
+  automation: "Builds automations, websites and small software services.",
+};
+
+const humanizeItem = (v) => {
+  const w = String(v || "").replace(/[-_]+/g, " ").trim();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : "";
+};
+
+/**
+ * What each specialist is doing right now, from the task ledger (the same source Home uses).
+ * { scout: { running: "Income opportunity pool" | null, queued: 1, next: "..." | null } }
+ */
+export function agentWorkNow(agents, opts = {}) {
+  const out = {};
+  let tasks = opts.tasks;
+  if (!Array.isArray(tasks)) {
+    try {
+      tasks = readLedger(opts.env || process.env).tasks || [];
+    } catch {
+      tasks = [];
+    }
+  }
+  const keyOf = new Map();
+  for (const a of agents) {
+    const id = String(a.SPECIALIST_ID || "").toLowerCase();
+    keyOf.set(id, id);
+    keyOf.set(String(a.DURABLE_AGENT_ID || "").toLowerCase(), id);
+  }
+  for (const a of agents) out[String(a.SPECIALIST_ID).toLowerCase()] = { running: null, queued: 0, next: null };
+  for (const t of tasks) {
+    const id = keyOf.get(String(t.assigned_permanent_ai_id || "").toLowerCase());
+    if (!id) continue;
+    if (t.state === "RUNNING" && !out[id].running) out[id].running = humanizeItem(t.roadmap_item) || t.title || "a task";
+    else if (t.state === "READY") {
+      out[id].queued += 1;
+      if (!out[id].next) out[id].next = humanizeItem(t.roadmap_item);
+    }
+  }
+  return out;
+}
+
+/** Art with a theme-coloured placeholder behind it, so a missing picture is never blank space. */
+export function agentAvatarHtml(a) {
+  const art = agentArtSrc(a.SPECIALIST_ID, a.ROLE);
+  const initial = escapeHtml(String(a.DISPLAY_NAME || a.SPECIALIST_ID || "?").trim().charAt(0).toUpperCase() || "?");
+  return `<span class="agent-avatar" aria-hidden="true"><span class="agent-ph">${initial}</span><img class="agent-pic" src="${escapeHtml(art)}" alt="" width="72" height="72" decoding="async"/></span>`;
+}
+
 export function multiAiPageHtml(opts = {}) {
   const status = multiAgentStatusSummary();
   const agents = listPermanentAgents();
   const runs = listCollaborationRuns().slice(-12).reverse();
   const view = String(opts.view || "grid").toLowerCase();
 
-  function agentCard(a) {
-    const act = agentRecentActivity(a.SPECIALIST_ID);
-    const current = act.queues.find((q) =>
-      ["queued", "working", "waiting", "blocked"].includes(q.status),
-    );
-    const state = current
-      ? current.status.toUpperCase()
-      : a.DURABLE_STATE || "REGISTERED";
-    const health = a.HEALTH_STATUS || "UNKNOWN";
-    const healthKind =
-      health === "HEALTHY" || health === "READY"
-        ? "ok"
-        : health === "ERROR" || health === "UNAVAILABLE"
-          ? "bad"
-          : health === "UNKNOWN"
-            ? "warn"
-            : "neutral";
-    const stateKind =
-      state === "WORKING" || state === "QUEUED"
-        ? "ok"
-        : state === "BLOCKED" || state === "WAITING"
-          ? "warn"
-          : "neutral";
-    return `<article class="agent-card agent-card-art">
+  const work = agentWorkNow(agents);
+  const managerAreaOf = Object.fromEntries(INCOME_MANAGER_AREAS.map((m) => [m.specialistId, m.label]));
+
+  function agentCard(a, { manager = false } = {}) {
+    const id = String(a.SPECIALIST_ID || "").toLowerCase();
+    const w = work[id] || { running: null, queued: 0, next: null };
+    const doing = w.running
+      ? `Working on: ${w.running}`
+      : w.queued
+        ? `Waiting to start: ${w.next || "a task"}${w.queued > 1 ? ` (+${w.queued - 1} more)` : ""}`
+        : "Nothing right now";
+    const stateKind = w.running ? "ok" : w.queued ? "warn" : "neutral";
+    const stateWord = w.running ? "Working" : w.queued ? "Queued" : "Free";
+    const healthy = /HEALTHY|READY/i.test(String(a.HEALTH_STATUS || ""));
+    return `<article class="agent-card agent-card-art${manager ? " agent-manager" : ""}" data-agent="${escapeHtml(id)}">
       <div class="avatar-row">
-        ${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 72, height: 72, className: "agent-art card-bot" })}
+        ${agentAvatarHtml(a)}
         <div>
           <h3><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></h3>
-          <p class="role">${escapeHtml(a.ROLE)}</p>
+          <p class="role">${escapeHtml(manager && managerAreaOf[id] ? `Manager of ${managerAreaOf[id]}` : a.ROLE)}</p>
         </div>
       </div>
-      <div class="meta-row">
-        <span class="badge ${stateKind}">${escapeHtml(state)}</span>
-        <span class="badge ${healthKind}">${escapeHtml(health)}</span>
-        <span class="badge">auth NONE</span>
-      </div>
-      <p class="card-line"><span>Queue</span><strong>${escapeHtml(String(act.queues.length || a.QUEUE_DEPTH || 0))}</strong></p>
-      <p class="note">${escapeHtml(current ? current.summary : "Idle — no fabricated activity")}</p>
+      <p class="agent-does">${escapeHtml(AGENT_ONE_LINERS[id] || a.ROLE || "")}</p>
+      <p class="agent-now"><span class="badge ${stateKind}">${stateWord}</span> ${escapeHtml(doing)}</p>${healthy ? "" : `\n      <p class="note">Not reporting healthy right now.</p>`}
     </article>`;
   }
 
-  const cards = agents.map(agentCard).join("");
+  const managerIds = INCOME_MANAGER_AREAS.map((m) => m.specialistId);
+  const managerAgents = managerIds.map((id) => agents.find((x) => String(x.SPECIALIST_ID).toLowerCase() === id)).filter(Boolean);
+  const otherAgents = agents.filter((x) => !managerIds.includes(String(x.SPECIALIST_ID).toLowerCase()));
+  const cards = otherAgents.map((x) => agentCard(x)).join("");
+  const managerCards = managerAgents.map((x) => agentCard(x, { manager: true })).join("");
 
   const teams = [
     {
@@ -459,8 +533,8 @@ export function multiAiPageHtml(opts = {}) {
 
   const liveFlow =
     runs.length > 0
-      ? `<div class="dash-card"><h2>Live flow</h2>
-         <p class="note">Real collaboration runs only — no fabricated chains.</p>
+      ? `<div class="dash-card"><h2>Working together</h2>
+         <p class="note">Jobs that more than one agent is working on.</p>
          <table class="data"><thead><tr><th>Run</th><th>Chain</th><th>Status</th><th>Owner</th><th>Step</th></tr></thead>
          <tbody>${runs
            .map(
@@ -468,80 +542,41 @@ export function multiAiPageHtml(opts = {}) {
                `<tr><td><a href="/multi-ai/runs/${encodeURIComponent(r.RUN_ID)}"><code>${escapeHtml(r.RUN_ID)}</code></a></td><td>${escapeHtml(r.CHAIN_TYPE)}</td><td>${escapeHtml(r.STATUS)}</td><td>${escapeHtml(r.CURRENT_OWNER)}</td><td>${escapeHtml(r.CURRENT_STEP)}</td></tr>`,
            )
            .join("")}</tbody></table></div>`
-      : `<div class="dash-card"><h2>Live flow</h2><p class="empty-state">NO ACTIVE COLLABORATION FLOW · agents available / idle</p></div>`;
+      : `<div class="dash-card"><h2>Working together</h2><p class="empty">No agents are handing work to each other right now.</p></div>`;
 
-  const workingCount = agents.filter((a) => {
-    const act = agentRecentActivity(a.SPECIALIST_ID);
-    return act.queues.some((q) =>
-      ["queued", "working", "waiting", "blocked"].includes(q.status),
-    );
+  const workingNow = agents.filter((x) => work[String(x.SPECIALIST_ID).toLowerCase()]?.running).length;
+  const queuedNow = agents.filter((x) => {
+    const w = work[String(x.SPECIALIST_ID).toLowerCase()];
+    return w && !w.running && w.queued;
   }).length;
-  const idleCount = Math.max(0, agents.length - workingCount);
 
   const mainBody =
     view === "teams"
-      ? teamsHtml || `<p class="empty-state">NO DATA</p>`
+      ? teamsHtml || `<p class="empty">No team information is available.</p>`
       : view === "live"
         ? liveFlow
-        : `<section class="dash-card"><h2>Permanent specialists</h2><div class="agent-grid">${cards}</div></section>`;
+        : `${managerCards ? `<section class="dash-card" data-managers="1"><h2>Managers</h2><p class="lede">One manager for each way Rick can make money. They plan the work; Rick launches it.</p><div class="agent-grid">${managerCards}</div></section>` : ""}
+  <section class="dash-card"><h2>The rest of the team</h2><div class="agent-grid">${cards}</div></section>`;
 
   return `<div class="page-shell">
-  <header class="page-hero chat-header">
-    <div>
-      <h1>Multi-AI Command Room</h1>
-      <p class="lede">Multi-AI / Multi-Agent · ${agents.length} permanent specialists · Role ≠ authority</p>
-    </div>
-    <div class="chat-meta">
-      <span class="badge ok">COMPLETE — Finalization postmerge PASS</span>
-      <span class="badge">Readiness ${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}/${agents.length}</span>
-    </div>
+  <header class="page-hero">
+    <h1>Agents</h1>
+    <p class="lede">Rick's team of ${agents.length} specialists. Each has one job. None of them can spend money or publish anything on their own.</p>
   </header>
   <nav class="view-tabs" aria-label="Agent views">
-    <a href="/multi-ai?view=grid" class="${view === "grid" ? "active" : ""}">Grid</a>
-    <a href="/multi-ai?view=teams" class="${view === "teams" ? "active" : ""}">Teams</a>
-    <a href="/multi-ai?view=live" class="${view === "live" ? "active" : ""}">Live flow</a>
+    <a href="/multi-ai?view=grid" class="${view === "grid" ? "active" : ""}">Everyone</a>
+    <a href="/multi-ai?view=teams" class="${view === "teams" ? "active" : ""}">By team</a>
+    <a href="/multi-ai?view=live" class="${view === "live" ? "active" : ""}">Working together</a>
   </nav>
-  <div class="kpi-strip kpi-strip-4">
-    <article class="kpi-card"><div class="label">Specialists</div><div class="n">${agents.length}</div><p class="note">CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = ${agents.length === 32 ? "YES" : "NO"}</p></article>
-    <article class="kpi-card"><div class="label">Readiness PASS</div><div class="n">${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</div></article>
-    <article class="kpi-card"><div class="label">Working / idle</div><div class="n">${workingCount}<span class="unit"> / ${idleCount}</span></div></article>
-    <article class="kpi-card"><div class="label">Collab runs</div><div class="n">${status.COLLABORATION_RUNS}</div><p class="note">active ${status.ACTIVE_RUNS} · polling OFF</p></article>
+  <div class="kpi-strip kpi-strip-3">
+    <article class="kpi-card"><div class="label">On the team</div><div class="n">${agents.length}</div></article>
+    <article class="kpi-card"><div class="label">Working now</div><div class="n">${workingNow}</div></article>
+    <article class="kpi-card"><div class="label">Waiting to start</div><div class="n">${queuedNow}</div></article>
   </div>
   ${mainBody}
   <section class="dash-card">
-    <h2>Stage status</h2>
-    <table class="kv"><tbody>
-      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_STARTED</th><td>YES</td></tr>
-      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION</th><td>COMPLETE</td></tr>
-      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE</th><td>${escapeHtml(status.MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE)}</td></tr>
-      <tr><th>FINALIZATION_POSTMERGE</th><td>${escapeHtml(status.MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE || "PASS")}</td></tr>
-      <tr><th>SLICE_A</th><td>COMPLETE</td></tr>
-      <tr><th>SLICE_B</th><td>PASS</td></tr>
-      <tr><th>FINALIZATION</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_FINALIZATION)}</td></tr>
-      <tr><th>SLICE</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_ID)}</td></tr>
-      <tr><th>CANONICAL_AGENT_REGISTRY_COUNT</th><td>1</td></tr>
-      <tr><th>MULTI_AI_RUNTIME_DUPLICATED</th><td>NO</td></tr>
-      <tr><th>PERMANENT_AGENT_COUNT</th><td>${agents.length}</td></tr>
-      <tr><th>CONTROL_CENTER_ALL_32_AGENTS_VISIBLE</th><td>${agents.length === 32 ? "YES" : "NO"}</td></tr>
-      <tr><th>Agent readiness PASS</th><td>${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</td></tr>
-      <tr><th>Archivist index entries</th><td>${escapeHtml(String(status.ARCHIVIST_INDEX_ENTRIES ?? 0))}</td></tr>
-      <tr><th>Toolsmith gaps recorded</th><td>${escapeHtml(String(status.TOOLSMITH_GAPS ?? 0))}</td></tr>
-      <tr><th>Collaboration runs</th><td>${status.COLLABORATION_RUNS} (active ${status.ACTIVE_RUNS})</td></tr>
-      <tr><th>HOURLY_UNATTENDED_POLLING</th><td>OFF</td></tr>
-      <tr><th>BOG / Decision D</th><td>CLOSED / NOT_AUTHORIZED</td></tr>
-    </tbody></table>
-    <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store · vault/archivist index · toolsmith gaps.</p>
-  </section>
-  <section class="dash-card">
-    <h2>Collaboration runs</h2>
-    <table class="data">
-      <thead><tr><th>Run</th><th>Chain</th><th>Status</th><th>Owner</th><th>Step</th><th>Tenant</th><th>Receipts</th></tr></thead>
-      <tbody>${runRows}</tbody>
-    </table>
-  </section>
-  <section class="dash-card">
     <h2>Rick</h2>
-    <p>Executive Manager / Orchestrator. Specialists escalate here. No spend / publish / Decision D / BOG open from this page.</p>
+    <p>Rick is the manager of the whole team. Specialists hand their work back to Rick. Spending money and publishing always need your approval.</p>
   </section>
 </div>`;
 }
@@ -564,7 +599,6 @@ export function multiAiAgentDetailHtml(id) {
       <td>${escapeHtml(r.fromAgent)} → ${escapeHtml(r.toAgent)}</td>
       <td>${escapeHtml(r.action)}</td>
       <td>${escapeHtml(r.status)}</td>
-      <td>${escapeHtml(r.tenantId)}</td>
     </tr>`,
     )
     .join("");
@@ -579,39 +613,43 @@ export function multiAiAgentDetailHtml(id) {
     </tr>`,
     )
     .join("");
+  const sid = String(a.SPECIALIST_ID || "").toLowerCase();
+  const w = agentWorkNow([a])[sid] || { running: null, queued: 0, next: null };
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>${escapeHtml(a.DISPLAY_NAME)}</h1>
-    <p class="lede">${escapeHtml(a.ROLE)}</p>
+    <p class="lede">${escapeHtml(AGENT_ONE_LINERS[sid] || a.ROLE || "")}</p>
   </header>
   <section class="dash-card">
     <table class="kv"><tbody>
-      <tr><th>DURABLE_AGENT_ID</th><td><code>${escapeHtml(a.DURABLE_AGENT_ID)}</code></td></tr>
-      <tr><th>Status</th><td>${escapeHtml(current ? current.status : a.DURABLE_STATE || "REGISTERED")}</td></tr>
-      <tr><th>Current assignment</th><td>${escapeHtml(current ? current.summary : "(idle — no fabricated work)")}</td></tr>
-      <tr><th>Health</th><td>${escapeHtml(a.HEALTH_STATUS || "HEALTHY")}</td></tr>
-      <tr><th>Queue</th><td>${escapeHtml(a.DURABLE_QUEUE || "")} (items ${act.queues.length})</td></tr>
-      <tr><th>Memory namespace</th><td><code>${escapeHtml(a.DURABLE_MEMORY_NAMESPACE || "")}</code></td></tr>
-      <tr><th>Default authority</th><td>NONE</td></tr>
-      <tr><th>Workers</th><td>${act.workers.length} bounded · resume-before-spawn</td></tr>
-      <tr><th>Owned capabilities</th><td>${escapeHtml((a.OWNED_CAPABILITIES || []).join(", ") || "(see capability inventory)")}</td></tr>
-      <tr><th>Recent collaboration runs</th><td>${act.runs.length}</td></tr>
+      <tr><th>Job</th><td>${escapeHtml(a.ROLE || "—")}</td></tr>
+      <tr><th>Right now</th><td>${escapeHtml(w.running ? `Working on: ${w.running}` : w.queued ? `Waiting to start: ${w.next || "a task"}` : "Nothing right now")}</td></tr>
+      <tr><th>Waiting in line</th><td>${w.queued}</td></tr>
+      <tr><th>Health</th><td>${escapeHtml(/HEALTHY|READY/i.test(String(a.HEALTH_STATUS || "")) ? "Healthy" : "Not reporting healthy")}</td></tr>
+      <tr><th>Can spend or publish?</th><td>No. Needs your approval.</td></tr>
     </tbody></table>
   </section>
+  <details class="dash-card">
+    <summary>Technical details</summary>
+    <table class="kv"><tbody>
+      <tr><th>Default authority</th><td>NONE</td></tr>
+      <tr><th>Durable agent id</th><td><code>${escapeHtml(a.DURABLE_AGENT_ID)}</code></td></tr>
+      <tr><th>Status</th><td>${escapeHtml(current ? current.status : a.DURABLE_STATE || "REGISTERED")}</td></tr>
+      <tr><th>Current assignment</th><td>${escapeHtml(current ? current.summary : "(idle)")}</td></tr>
+      <tr><th>Queue</th><td>${escapeHtml(a.DURABLE_QUEUE || "")} (items ${act.queues.length})</td></tr>
+      <tr><th>Memory namespace</th><td><code>${escapeHtml(a.DURABLE_MEMORY_NAMESPACE || "")}</code></td></tr>
+      <tr><th>Workers</th><td>${act.workers.length}</td></tr>
+      <tr><th>Owned capabilities</th><td>${escapeHtml((a.OWNED_CAPABILITIES || []).join(", ") || "—")}</td></tr>
+      <tr><th>Recent collaboration runs</th><td>${act.runs.length}</td></tr>
+    </tbody></table>
+  </details>
   <section class="dash-card">
-    <h2>Recent handoffs / receipts</h2>
+    <h2>Recent handoffs</h2>
     <table class="data">
-      <thead><tr><th>Receipt</th><th>From→To</th><th>Action</th><th>Status</th><th>Tenant</th></tr></thead>
-      <tbody>${handoffRows || `<tr><td colspan="5">No receipts yet.</td></tr>`}</tbody>
+      <thead><tr><th>Receipt</th><th>From → To</th><th>Action</th><th>Status</th></tr></thead>
+      <tbody>${handoffRows || `<tr><td colspan="4">No handoffs yet.</td></tr>`}</tbody>
     </table>
-  </section>
-  <section class="dash-card">
-    <h2>Workers</h2>
-    <table class="data">
-      <thead><tr><th>Worker</th><th>Task</th><th>Status</th><th>Tenant</th><th>Receipt</th></tr></thead>
-      <tbody>${workerRows || `<tr><td colspan="5">No workers.</td></tr>`}</tbody>
-    </table>
-    <p class="card-actions"><a href="/multi-ai">Back to Multi-AI</a></p>
+    <p class="card-actions"><a href="/multi-ai">Back to Agents</a></p>
   </section>
 </div>`;
 }

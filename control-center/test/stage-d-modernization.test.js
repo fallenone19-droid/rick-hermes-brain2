@@ -407,7 +407,7 @@ describe("control-center Stage D", () => {
 
       assert.match(
         (await httpRequest(base, "GET", "/multi-ai", { headers })).body,
-        /MULTI_AGENT_SYSTEM_COMPLETION_STARTED<\/th><td>YES|MULTI_AGENT_SYSTEM_COMPLETION_STARTED = YES/,
+        /<h1>Agents<\/h1>[\s\S]*Rick&#39;s team of 32 specialists|<h1>Agents<\/h1>[\s\S]*Rick's team of 32 specialists/,
       );
     });
   });

@@ -91,12 +91,12 @@ describe("control-center multi-agent finalization", () => {
           headers: { cookie },
         });
         assert.equal(page.status, 200);
-        assert.match(page.body, /COMPLETE/);
-        assert.match(page.body, /Finalization|COMPLETE/i);
+        // Plain English only (Phase 2): no readiness counters, auth badges or stage jargon.
+        assert.match(page.body, /Rick&#39;s team of 32 specialists|Rick's team of 32 specialists/);
         assert.match(page.body, /Navigator/);
         assert.match(page.body, /Archivist/);
         assert.match(page.body, /Toolsmith/);
-        assert.match(page.body, /CONTROL_CENTER_ALL_32_AGENTS_VISIBLE/);
+        assert.doesNotMatch(page.body, /Readiness|auth NONE|FINALIZATION|Role ≠ authority|fabricated|CONTROL_CENTER_ALL_32_AGENTS_VISIBLE/i);
       }, { rickRoot });
     });
   });

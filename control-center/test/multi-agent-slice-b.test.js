@@ -137,10 +137,9 @@ describe("control-center Multi-Agent Slice B", () => {
         seedRun(rickRoot);
         const { cookie } = await login(base);
         const headers = { cookie };
-        const page = await httpRequest(base, "GET", "/multi-ai", { headers });
+        const page = await httpRequest(base, "GET", "/multi-ai?view=live", { headers });
         assert.equal(page.status, 200);
-        assert.match(page.body, /Slice B|COMPLETE|IN_PROGRESS/);
-        assert.match(page.body, /Collaboration runs/);
+        assert.match(page.body, /Working together/);
         assert.match(page.body, /run_test_software/);
 
         const detail = await httpRequest(

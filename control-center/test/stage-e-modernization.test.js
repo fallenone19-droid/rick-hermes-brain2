@@ -153,8 +153,10 @@ describe("control-center Stage E wiring", () => {
 
       const approvals = await httpRequest(base, "GET", "/approvals", { headers });
       assert.equal(approvals.status, 200);
-      assert.match(approvals.body, /WHAT NEEDS ME/);
-      assert.match(approvals.body, /Spend\?|Publish\?|Security\?/);
+      assert.match(approvals.body, /Waiting for you/);
+      const history = await httpRequest(base, "GET", "/approvals?view=history", { headers });
+      assert.equal(history.status, 200);
+      assert.match(history.body, /Costs money\?|Publishes something\?|Changes security\?|Nothing in History yet/);
 
       const csrf = extractCsrf(reports.body);
       const snap = await httpRequest(base, "POST", "/reports/snapshot", {
