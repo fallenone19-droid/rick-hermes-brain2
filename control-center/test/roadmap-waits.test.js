@@ -37,3 +37,20 @@ test("Roadmaps 2 and 3 are listed as locked, in the page and in ROADMAP.md, and 
   assert.match(html, /data-roadmap-section="locked"/);
   assert.match(html, /Roadmap 3/);
 });
+
+test("every number on the Roadmap page and in ROADMAP.md is used exactly once, even when tasks change state", async () => {
+  const { buildRoadmapList, roadmapMarkdown } = await import("../lib/roadmap-order.js");
+  const { renderRoadmapListBody } = await import("../lib/roadmap-list.js");
+  const mk = (i, state, priority) => ({ task_id: `rt_${i}`, roadmap_item: `item-${i}`, title: `Item ${i}`, state, priority });
+  const tasks = [mk(1, "READY", 10), mk(2, "BLOCKED_DEPENDENCY", 11), mk(3, "READY", 12), mk(4, "WAITING_HUMAN_FOREGROUND", 13), mk(5, "RUNNING", 14), mk(6, "BLOCKED_DEPENDENCY", 5), mk(7, "READY", 6), mk(8, "ESCALATED", 99)];
+  const list = buildRoadmapList({ tasks, jobs: [], gates: [], inbox: [] });
+  const nums = list.rows.map((r) => r.n);
+  assert.deepEqual(nums, nums.map((_, i) => i + 1));
+  const md = roadmapMarkdown(list);
+  const mdNums = [...md.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+  assert.equal(new Set(mdNums).size, mdNums.length);
+  const html = renderRoadmapListBody({ list, csrf: "x" });
+  const htmlNums = [...html.matchAll(/class="rm-n">(\d+)</g)].map((m) => Number(m[1]));
+  assert.equal(new Set(htmlNums).size, htmlNums.length);
+  assert.match(html, /refer to an item by its name/);
+});

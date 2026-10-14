@@ -63,7 +63,7 @@ export function renderRoadmapListBody({ list, csrf = "", flash = "" } = {}) {
     .join("")}</ul></details>`;
   return `<div data-roadmap-view="2">
     <h1>Roadmap</h1>
-    <p class="lede">Everything Rick will do, in order. Same live ledger as Home.</p>
+    <p class="lede">Everything Rick will do, in order. Same live ledger as Home. The numbers show the order right now and move as work finishes, so refer to an item by its name.</p>
     ${flash ? `<p class="note" role="status">${escapeHtml(flash)}</p>` : ""}
     <details class="rm-add" ${list.pending.length ? "" : ""}><summary>Add to roadmap</summary>
       <form method="post" action="/roadmap/add" class="rm-form">
