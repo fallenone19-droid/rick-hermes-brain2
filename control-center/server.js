@@ -141,6 +141,7 @@ import {
   buildRuntimeSyncStatusView,
   renderRuntimeSyncStatusSection,
 } from "./lib/runtime-sync-status.js";
+import { warmPcStats } from "./lib/pc-stats.js";
 import { renderHomeDocument } from "./lib/modern-home.js";
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
@@ -3314,6 +3315,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  warmPcStats();
   console.log(`Rick Control Center Stage 1 http://${HOST}:${PORT}`);
   // Item #8: arm wake consumer ONLY after exclusive listen ownership.
   // Ready (drain/claim) stays false until runWakeStartupRecovery finishes

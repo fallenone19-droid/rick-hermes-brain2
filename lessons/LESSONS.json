@@ -340,6 +340,19 @@
       "rule": "Stage NAMED files only (git add path/to/file). Never `git add -A`, `git add .` or `git add <folder>` in this repo. Run `git diff --stat origin/main...HEAD` before opening a PR and check every file belongs to the task.",
       "worker_prompt": true,
       "source": "PR 566, 2026-10-14"
+    },
+    {
+      "id": "L-027",
+      "title": "PC restart left the loop down for 6 hours (until Michael signed in)",
+      "area": "install",
+      "signature": "Loop uptime|missed .* five-minute checks|no doctor pass",
+      "root_cause": "On 2026-10-14 the PC restarted at about 05:00Z (1 AM local) and Windows came back at 05:03Z, but WSL and every Rick scheduled task (RickPermanentWatchdog, RickSentinel, RickGatesRefPoll, ...) run as falle with logon type Interactive, so they only run while Michael is signed in. Nothing ran until he signed in at 11:13Z. Result: 75 empty 5-minute slots, uptime 72%, while Health still said Healthy.",
+      "fix": "Health and Mission status now count uptime: under 95% over 24h is not Healthy ('Had gaps today') and says how many checks were missed.",
+      "fixed_in": "loop-uptime-memory",
+      "fixed_at": "2026-10-14T13:45:00Z",
+      "rule": "A reboot while nobody is signed in stops the whole loop. Real fix needs Michael: set the tasks to run whether the user is logged on or not (needs his Windows password) or turn on auto sign-in. Until then, never report Healthy when uptime is under 95%.",
+      "worker_prompt": false,
+      "source": "Michael's uptime question, 2026-10-14"
     }
   ]
 }

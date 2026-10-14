@@ -5,7 +5,7 @@
  * RICK_CC_PC_PROBE=0 turns the Windows query off (tests).
  */
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 
 const REFRESH_MS = 60_000;
 const HISTORY = 30;
@@ -14,6 +14,8 @@ const QUERY =
   '$o=Get-CimInstance Win32_OperatingSystem; "$($o.TotalVisibleMemorySize) $($o.FreePhysicalMemory)"';
 
 let last = null;
+let lastError = null;
+let lastOkAt = 0;
 let lastStartedAt = 0;
 let running = false;
 const samples = [];
@@ -37,32 +39,76 @@ function probeEnabled(env) {
   return env.RICK_CC_PC_PROBE !== "0" && existsSync(POWERSHELL);
 }
 
-function refresh(env) {
-  if (running || !probeEnabled(env)) return;
-  running = true;
-  lastStartedAt = Date.now();
+/**
+ * Windows programs are started through a WSL "interop" socket that belongs to the terminal session the server was
+ * started from. When that terminal closes (or the server is restarted by hand from one), the server keeps a dead
+ * socket path and every memory reading fails. Try the server's own socket first, then any other live one.
+ */
+export function interopSockets(env, dir = "/run/WSL") {
+  const own = env.WSL_INTEROP ? [env.WSL_INTEROP] : [];
+  let others = [];
+  try {
+    others = readdirSync(dir)
+      .filter((n) => /_interop$/.test(n))
+      .map((n) => `${dir}/${n}`)
+      .map((p) => ({ p, t: statSync(p).mtimeMs }))
+      .sort((a, b) => b.t - a.t)
+      .map((x) => x.p);
+  } catch {
+    others = [];
+  }
+  return [...new Set([...own.filter((p) => existsSync(p)), ...others])].slice(0, 4);
+}
+
+function tryProbe(env, sockets, i, done) {
   const child = execFile(
     POWERSHELL,
     ["-NoProfile", "-NonInteractive", "-Command", QUERY],
-    { timeout: 8000, windowsHide: true },
+    { timeout: 8000, windowsHide: true, env: { ...process.env, ...(sockets[i] ? { WSL_INTEROP: sockets[i] } : {}) } },
     (err, stdout) => {
-      running = false;
       const mem = err ? null : parseWindowsMemory(stdout);
-      if (!mem) return;
-      last = { ...mem, at: new Date().toISOString() };
-      samples.push(mem.usedPct);
-      if (samples.length > HISTORY) samples.shift();
+      if (mem) return done(mem, null);
+      const reason = err ? String(err.code || err.message || "failed").slice(0, 80) : "unreadable answer";
+      if (i + 1 < sockets.length) return tryProbe(env, sockets, i + 1, done);
+      return done(null, reason);
     },
   );
   child.unref?.();
 }
 
+function refresh(env) {
+  if (running || !probeEnabled(env)) return;
+  running = true;
+  lastStartedAt = Date.now();
+  const sockets = interopSockets(env);
+  tryProbe(env, sockets.length ? sockets : [null], 0, (mem, reason) => {
+    running = false;
+    if (!mem) {
+      lastError = reason;
+      return;
+    }
+    lastError = null;
+    lastOkAt = Date.now();
+    last = { ...mem, at: new Date().toISOString() };
+    samples.push(mem.usedPct);
+    if (samples.length > HISTORY) samples.shift();
+  });
+}
+
+/** Start the first reading when the server starts, so the first page already has one. */
+export function warmPcStats(env = process.env) {
+  refresh(env);
+}
+
 /** Last known PC stats. Starts a refresh in the background when due. */
 export function readPcStats(env = process.env) {
   if (Date.now() - lastStartedAt > REFRESH_MS) refresh(env);
+  // A reading older than 10 minutes is not shown as current: an old number is worse than "—".
+  const fresh = last && Date.now() - lastOkAt < 10 * 60_000 ? last : null;
   return {
-    memory: last,
+    memory: fresh,
     memoryHistory: samples.slice(),
     gpu: null,
+    error: fresh ? null : lastError,
   };
 }

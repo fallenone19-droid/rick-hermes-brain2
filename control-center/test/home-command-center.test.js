@@ -273,3 +273,38 @@ test("launch next task uses the pass script's own lock: a held lock is refused, 
   const started = await launchNextTask({ env });
   assert.equal(started.ok, true);
 });
+
+test("uptime below 95% is not Healthy, even with a fresh last pass (the 10-14 reboot gap)", () => {
+  // 24h of passes with a 6-hour hole in the middle: the PC was restarted and nobody signed in.
+  const passes = [];
+  const start = Date.parse("2026-10-11T20:00:00Z"); // NOW is 2026-10-12T20:00Z
+  for (let i = 0; i < 288; i++) {
+    const t = start + i * 300_000;
+    const hour = (t - start) / 3_600_000;
+    if (hour >= 8 && hour < 14) continue;
+    passes.push(new Date(t).toISOString());
+  }
+  const m = buildHomeModel(sources({ passes, humanAttention: false }), NOW);
+  assert.ok(m.status.uptimePct < 95, `uptime ${m.status.uptimePct}`);
+  assert.notEqual(m.health.label, "Healthy");
+  assert.equal(m.health.label, "Had gaps today");
+  assert.equal(m.health.kind, "warn");
+  assert.notEqual(m.status.label, "All systems operational");
+  assert.match(m.status.detail, /missed \d+ of \d+ five-minute checks/);
+  assert.ok(m.health.pct < 100);
+  assert.ok(m.health.problems.some((p) => /Loop ran at least 95%/.test(p)));
+
+  // full coverage stays Healthy
+  const full = [];
+  for (let i = 0; i < 288; i++) full.push(new Date(start + i * 300_000).toISOString());
+  const ok = buildHomeModel(sources({ passes: full, humanAttention: false }), NOW);
+  assert.equal(ok.health.label, "Healthy");
+  assert.equal(ok.status.label, "All systems operational");
+});
+
+test("memory tile says why there is no reading instead of a vague 'No PC reading yet'", () => {
+  const failed = buildHomeModel(sources({ pc: { memory: null, memoryHistory: [], gpu: null, error: "ENOENT" } }), NOW);
+  assert.match(failed.kpis.find((k) => k.id === "memory").sub, /PC reading failed \(ENOENT\)/);
+  const waiting = buildHomeModel(sources({ pc: { memory: null, memoryHistory: [], gpu: null } }), NOW);
+  assert.doesNotMatch(waiting.kpis.find((k) => k.id === "memory").sub, /No PC reading yet/);
+});
