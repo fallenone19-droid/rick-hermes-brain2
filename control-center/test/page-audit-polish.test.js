@@ -76,7 +76,7 @@ describe("command center page audit polish", () => {
       assert.match(market.body, /biz-subnav/);
       assert.match(market.body, /href="\/market"/);
       assert.match(market.body, /class="data"/);
-      assert.match(market.body, /NO DATA/);
+      assert.match(market.body, /No data yet/);
 
       const income = await httpRequest(base, "GET", "/income", { headers });
       assert.match(income.body, /href="\/market"/);

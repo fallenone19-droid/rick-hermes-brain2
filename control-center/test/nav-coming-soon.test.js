@@ -76,7 +76,7 @@ describe("control-center nav Coming soon", () => {
         headers: { cookie },
       });
       assert.equal(budget.status, 200);
-      assert.match(budget.body, /NO DATA/);
+      assert.match(budget.body, /No data yet/);
     });
   });
 });

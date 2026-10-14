@@ -3,6 +3,7 @@
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
+import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -646,7 +647,7 @@ function facWorkersPage(req, res) {
   const rows = jobs
     .map(
       (job) =>
-        `<tr><td>${escapeHtml(plainName(job.roadmap_item))}</td><td>${escapeHtml(job.state === "RUNNING" ? "Running" : "Stopped")}</td><td>${escapeHtml(job.error || "—")}</td></tr>`,
+        `<tr><td>${escapeHtml(plainName(job.roadmap_item))}</td><td>${escapeHtml(job.state === "RUNNING" ? "Running" : "Stopped")}</td><td>${escapeHtml(plainWorkerNote(job.error))}</td></tr>`,
     )
     .join("");
   page(
