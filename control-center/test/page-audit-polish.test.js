@@ -14,7 +14,7 @@ import { BUSINESS_SUBNAV } from "../lib/nav.js";
 import { withTestServer, httpRequest, login } from "./helpers.js";
 
 const css = fs.readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/styles.css"),
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/inner.css"),
   "utf8",
 );
 
@@ -55,8 +55,8 @@ describe("command center page audit polish", () => {
   });
 
   it("styles data tables and definition lists used by nav pages", () => {
-    assert.match(css, /table\.data, table\.table/);
-    assert.match(css, /\.main dl/);
+    assert.match(css, /\.inner table\.data,\s*\.inner table\.table/);
+    assert.match(css, /\.inner dl\s*\{/);
   });
 
   it("serves filled nav pages instead of an empty team or bare market", async () => {

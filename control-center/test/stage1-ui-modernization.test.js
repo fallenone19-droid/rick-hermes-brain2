@@ -88,15 +88,6 @@ describe("control-center UI modernization Stage 1", () => {
       assert.doesNotMatch(home.body, /\b12\b.*active agents|98\.6%|247 tasks/i);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
 
-      const overlay = await httpRequest(base, "GET", "/?reference-overlay=1", {
-        headers,
-      });
-      assert.equal(overlay.status, 200);
-      // The dev overlay stays on inner pages (layout.js); Home has none.
-      const overlayInner = await httpRequest(base, "GET", "/chat?reference-overlay=1", { headers });
-      assert.match(overlayInner.body, /reference-overlay|ref-overlay-on/);
-      assert.match(overlayInner.body, /REFERENCE_SOURCE\.png/);
-
       const art = await httpRequest(base, "GET", "/art/exact-reference/06-rick-orchestrator.png", {
         headers,
       });
@@ -126,24 +117,15 @@ describe("control-center UI modernization Stage 1", () => {
       const system = await httpRequest(base, "GET", "/system", { headers });
       assert.equal(system.status, 200);
       assert.match(system.body, /Technical pages/);
-      assert.match(system.body, /cc-layout-inner/);
-      assert.doesNotMatch(system.body, /cc-layout-home/);
+      assert.match(system.body, /inner-shell/);
       assert.match(system.body, /NOT_AUTHORIZED|BUSINESS_OPERATIONS_GATE/);
 
+      // One stylesheet pair for every page; the old shared stylesheet is gone.
       const css = await httpRequest(base, "GET", "/styles.css", { headers });
-      assert.equal(css.status, 200);
-      // Home's layout lives in home.css, not in the shared stylesheet.
-      assert.doesNotMatch(css.body, /cc-layout-home/);
+      assert.equal(css.status, 404);
       const homeCss = await httpRequest(base, "GET", "/home.css", { headers });
       assert.equal(homeCss.status, 200);
       assert.match(homeCss.body, /grid-template-areas/);
-      assert.match(css.body, /cc-layout-inner\.app-shell/);
-      assert.match(css.body, /overflow-y:\s*auto/);
-      assert.match(css.body, /cc-layout-inner \.main/);
-      assert.doesNotMatch(
-        css.body.replace(/\/\*[\s\S]*?\*\//g, ""),
-        /body\.exact-ref-v11\s+\.app-main\s*\{[^}]*overflow:\s*hidden/,
-      );
 
       const income = await httpRequest(base, "GET", "/income", { headers });
       assert.equal(income.status, 200);

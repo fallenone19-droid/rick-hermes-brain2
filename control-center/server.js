@@ -292,10 +292,6 @@ function staticFile(urlPath) {
 
 function page(req, res, title, body, flash = "") {
   const u = new URL(req.url, "http://local");
-  const referenceOverlay =
-    process.env.NODE_ENV !== "production" &&
-    (u.searchParams.get("reference-overlay") === "1" ||
-      u.searchParams.get("reference_overlay") === "1");
   send(
     res,
     200,
@@ -306,7 +302,6 @@ function page(req, res, title, body, flash = "") {
       authed: isBrowserAuthed(req),
       flash,
       pathName: u.pathname,
-      referenceOverlay,
     }),
   );
 }
@@ -835,7 +830,7 @@ function inboxPage(req, res, flash) {
      ${taskListHtml(tasks)}
      ${
        tasks.length
-         ? `<form method="post" action="/inbox/queue" class="form" style="margin-top:1rem">
+         ? `<form method="post" action="/inbox/queue" class="form mt">
               <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
               <label>Queue task
                 <select name="task_id">${tasks.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} — ${escapeHtml(t.title)}</option>`).join("")}</select>

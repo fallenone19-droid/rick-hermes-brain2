@@ -152,7 +152,7 @@ export function evidenceListPageHtml(opts = {}) {
     </article>
   </div>
 
-  <article class="dash-card" style="margin-top:1rem">
+  <article class="dash-card mt">
     <h2>Filters</h2>
     <p class="note" data-ui-class="DESCRIPTIVE_UI">Exact-field filters only. No unbounded free-text. No FTS. Page size default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE}.</p>
     <form method="get" action="/evidence" class="filter-form">
@@ -177,7 +177,7 @@ export function evidenceListPageHtml(opts = {}) {
     </form>
   </article>
 
-  <section style="margin-top:1rem">
+  <section class="mt">
     <h2>Results <span class="note">(${escapeHtml(String(items.length))} / page ${escapeHtml(String(listResult.pageSize))})</span></h2>
     <div class="list">${rows}</div>
     ${nextLink}

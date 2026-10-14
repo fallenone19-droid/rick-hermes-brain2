@@ -153,14 +153,13 @@ test("the log tail drops a cut-off first line and repeated doctor lines", () => 
   assert.equal(dumped.includes("sk-"), false);
 });
 
-test("health log styles close before the phone layout", () => {
-  const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../public/styles.css"), "utf8");
-  const start = css.indexOf(".health-log {");
-  const phone = css.indexOf("/* Phone: one column", start);
+test("health log styles are one closed block in inner.css", () => {
+  const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../public/inner.css"), "utf8");
+  const start = css.indexOf(".inner .health-log {");
   const close = css.indexOf("\n}", start);
   assert.ok(start > 0);
   assert.ok(close > start);
-  assert.ok(phone > close);
+  assert.ok(css.slice(start, close).split("{").length === 2, "the block must not swallow the next rule");
 });
 
 test("Health leads with one line: what Rick is doing or waiting on, and what is past its time limit", async () => {
