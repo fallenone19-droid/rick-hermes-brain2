@@ -63,3 +63,20 @@ test("a note is logged once", () => {
   if (step.kind !== "note") return;
   assert.equal(postLandSyncStep(req, now, { [step.alertKey]: true }, merge).kind, "none");
 });
+
+test("a failed install shows the exact error lines and the log path, not only the exit code", () => {
+  const req = {
+    request_id: "paas_9",
+    pr_number: 560,
+    status: "FAIL",
+    drain_detail: "CANONICAL_SYNC_FAILED exit=1",
+    drain_error: "INSTRUCTION_SCRIPT_NOT_INSTALLED=rick-income-experiment-check.mts | ERROR: BLOCKED - INSTRUCTION_SCRIPT_NOT_INSTALLED",
+    drain_log: "C:\\hermes\\drain-logs\\drain-1.out.txt",
+  };
+  const step = postLandSyncStep(req, now, {});
+  assert.equal(step.kind, "alert");
+  if (step.kind !== "alert") return;
+  assert.match(step.message, /CANONICAL_SYNC_FAILED exit=1/);
+  assert.match(step.message, /Exact error: INSTRUCTION_SCRIPT_NOT_INSTALLED=rick-income-experiment-check\.mts/);
+  assert.match(step.message, /Log: C:\\hermes\\drain-logs\\drain-1\.out\.txt/);
+});

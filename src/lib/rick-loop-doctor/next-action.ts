@@ -109,7 +109,12 @@ export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: Gat
     if (opts.knownWaitReason && READY_STATES.includes(t.state)) continue;
     check("task", t.task_id, t.roadmap_item, t.state, t.updated_at, TASK_RULES);
   }
+  const doneItems = new Set(opts.tasks.filter((t) => t.state === "DONE").map((t) => t.roadmap_item));
+  const gatedItems = new Set(opts.gates.filter((g) => ["PENDING", "APPROVED", "CONSUMED", "DENIED"].includes(String(g.status))).map((g) => String(g.roadmap_item || "")));
   for (const j of opts.jobs) {
+    // A finished job whose task is DONE, or whose pull request already has a gate, was handled. Its "publish the
+    // gate" step is over; it must not be reported as past its time limit (app-update-check-proof, 10-14).
+    if (j.state === "SUCCEEDED" && (doneItems.has(j.roadmap_item) || gatedItems.has(j.roadmap_item))) continue;
     // A finished or failed job older than a day was handled or replaced long ago. Only live jobs can be overdue.
     if (!["QUEUED", "LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"].includes(j.state) && (minutesSince(j.updated_at || j.started_at, opts.now) ?? 0) > 24 * 60) continue;
     check("job", j.id, j.roadmap_item, j.state, j.updated_at || j.started_at, JOB_RULES);

@@ -16,6 +16,10 @@ export type PostLandRequest = {
   status?: string;
   drain_started_at?: string;
   drain_detail?: string;
+  /** The exact error lines the sync printed (INSTRUCTION_SCRIPT_NOT_INSTALLED=..., ERROR: BLOCKED - ...). */
+  drain_error?: string;
+  /** Full output of the sync: drain-logs\\drain-<stamp>.out.txt */
+  drain_log?: string;
 };
 
 export type PostLandStep =
@@ -60,6 +64,13 @@ export function postLandSyncStep(
     kind: "alert",
     requestId: id,
     alertKey,
-    message: `${pr} landed, but the PC did not install it (${failed}).`,
+    message: `${pr} landed, but the PC did not install it (${failed}).${exactErrorText(req)}`,
   };
+}
+
+/** " Exact error: ... Log: <path>" when the drain kept them, so a failure is never just "exit=1". */
+export function exactErrorText(req: PostLandRequest): string {
+  const err = (req.drain_error || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const log = (req.drain_log || "").trim();
+  return `${err ? ` Exact error: ${err}` : ""}${log ? ` Log: ${log}` : ""}`;
 }
