@@ -687,6 +687,11 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (!gate?.gate_id) {
       const kind = result.submit?.next?.kind || "NO_GATE";
       if (kind === "REQUEST_CHANGES_REPAIR") throw new Error("SUPERVISOR_REJECT");
+      // Something in the changes is unrelated to the task: the Supervisor escalates. A real verdict, never retried.
+      if (kind === "ESCALATE_OUT_OF_SCOPE") {
+        const what = (result.submit?.next as { what?: string } | undefined)?.what || "an unrelated change";
+        throw new Error(`SUPERVISOR_BLOCKED: ESCALATE: This PR contains something unrelated to its task: ${what}`);
+      }
       // Approved, but no plain-English card Michael could understand. No card, no gate.
       if (kind === "PLAIN_CARD_FAILED") {
         const problems = (result.submit?.next as { problems?: string[] } | undefined)?.problems || [];
