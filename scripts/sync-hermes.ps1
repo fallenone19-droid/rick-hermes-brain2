@@ -834,6 +834,18 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-version-verify.ps1",
     "rick-controller-wake-once.ps1"
   )
+  # The install list also comes from the commit being installed: every script named in
+  # scripts\RICK_INSTRUCTION_SCRIPTS.txt is copied too, so a new entry there can never be "listed but not
+  # installed" (560 added rick-income-experiment-check.mts to that file only, and the install was BLOCKED).
+  $instructionListForPack = Join-Path $SourceRoot "scripts\RICK_INSTRUCTION_SCRIPTS.txt"
+  if (Test-Path -LiteralPath $instructionListForPack) {
+    foreach ($packLine in @(Get-Content -LiteralPath $instructionListForPack)) {
+      $packExtra = ([string]$packLine).Trim()
+      if ($packExtra -and -not $packExtra.StartsWith("#") -and $packExtra -match '^[A-Za-z0-9][A-Za-z0-9._-]*$' -and $hermesPollPack -notcontains $packExtra) {
+        $hermesPollPack += $packExtra
+      }
+    }
+  }
   # Always refresh from the canonical source. A file already sitting in the
   # Desktop runtime or Hermes scripts must not keep an older status report.
   Write-Host "    HERMES_POLL_PACK_REFRESH_FROM_SOURCE=YES"
