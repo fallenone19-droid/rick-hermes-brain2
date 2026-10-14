@@ -892,6 +892,7 @@ function approvalsPage(req, res, flash) {
     approvalsInboxPageHtml({
       csrf: getCsrf(req),
       flash,
+      history: u.searchParams.get("view") === "history",
       filter: {
         project: u.searchParams.get("project") || undefined,
         status: u.searchParams.get("status") || undefined,

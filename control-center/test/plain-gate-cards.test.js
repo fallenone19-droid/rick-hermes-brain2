@@ -109,7 +109,7 @@ test("Command Center: plain card first, a colour badge, and the technical table 
     assert.match(html, /<details class="tech-details"><summary>Details/);
     const plainAt = html.indexOf('class="plain-card');
     const detailsAt = html.indexOf('<details class="tech-details">');
-    const tableAt = html.indexOf("Approval ID / evidence");
+    const tableAt = html.indexOf("<th>Reference</th>");
     assert.ok(plainAt > 0 && plainAt < detailsAt && detailsAt < tableAt, "plain card, then the fold, then the table");
     assert.match(html, /Files touched/);
     assert.match(html, /<\/details>/);

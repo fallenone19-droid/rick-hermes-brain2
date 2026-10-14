@@ -129,9 +129,15 @@ describe("Batch Approvals View — A1–A18", () => {
     assert.ok(view.otherAttention.length >= 1);
     assert.ok(view.otherAttention.every((i) => i.status === "PARKED_HUMAN" || !i.actionable));
     const html = approvalsInboxPageHtml({ csrf: "test", filter: {} });
-    assert.match(html, /No pending human approvals/);
-    assert.match(html, /Other human attention/);
-    assert.match(html, /PARKED_HUMAN|ORIGIN_TOKEN_SCOPE/);
+    assert.match(html, /Nothing is waiting for you right now/);
+    // Old and informational items are hidden by default; History shows them, in plain English.
+    assert.doesNotMatch(html, /data-other-attention-section/);
+    assert.match(html, /data-history-hint="1"/);
+    const history = approvalsInboxPageHtml({ csrf: "test", filter: {}, history: true });
+    assert.match(history, /data-other-attention-section="1"/);
+    assert.match(history, /<h2>History<\/h2>/);
+    const visible = history.replace(/<[^>]*>/g, " ");
+    assert.doesNotMatch(visible, /GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION|CREDENTIAL_PERMISSION|ORIGIN_TOKEN_SCOPE/, "raw codes must not be shown");
     assert.doesNotMatch(html, /\bPASS\b/);
     assert.match(html, /data-pending-count="0"/);
   });
@@ -141,7 +147,7 @@ describe("Batch Approvals View — A1–A18", () => {
       csrf: "t",
       filter: { status: "PENDING", project: "__none__" },
     });
-    assert.match(html, /No pending human approvals/);
+    assert.match(html, /Nothing is waiting for you|Nothing in this list/);
     assert.doesNotMatch(html, /\bPASS\b/);
   });
 
@@ -163,7 +169,8 @@ describe("Batch Approvals View — A1–A18", () => {
     assert.match(html, /name="expected_action_type"/);
     assert.match(html, /name="expected_resource_target"/);
     assert.match(html, /name="diff_hash"/);
-    assert.match(html, /Batch Approvals View/);
+    assert.match(html, /data-batch-approvals-view="1"/);
+    assert.match(html, /Waiting for you/);
   });
 
   it("A3. multiple pending approvals appear on one screen", () => {
@@ -348,7 +355,7 @@ describe("Batch Approvals View — A1–A18", () => {
     const html = approvalsInboxPageHtml({ csrf: "c", filter: {} });
     // Inject via rendering the item path — use helper on page by putting in DB impossible;
     // assert static copy path exists in renderer
-    assert.match(PAGES_JS, /Malformed approval — not actionable/);
+    assert.match(PAGES_JS, /This record is broken, so it cannot be approved/);
     void html;
   });
 
