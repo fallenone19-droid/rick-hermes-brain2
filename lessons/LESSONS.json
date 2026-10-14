@@ -366,6 +366,19 @@
       "rule": "Before choosing RED, check what the PR actually changes: wording, labels, layout or internal behaviour is GREEN (AMBER if it changes how Rick runs); a page that only SHOWS accounts, money or settings is not RED. RED is only for a change that can itself spend money, publish or list something, send something to customers, change an account, login or key, or alter what the public sees. When approving, read the card's on/off claim against the added lines: `!== \"0\"` or 'enabled by default' means ON.",
       "worker_prompt": false,
       "source": "Michael's question on PR 573; checker note on PR 575"
+    },
+    {
+      "id": "L-029",
+      "title": "Roadmap entries written with an out-of-date copy of the tool were silently changed",
+      "area": "roadmap",
+      "signature": "Picked up Michael's roadmap item: .* waits for .* → #|now waits for",
+      "root_cause": "On 2026-10-14 I wrote four 'make this task wait' entries using the roadmap tool from a work folder that did not yet contain the wait field (PR 576). That older tool silently dropped the field, so the doctor created four ordinary new tasks instead of changing the real ones. Nothing warned me: the entries were accepted. The only sign was the doctor's log line saying 'Picked up ... → #41' (a new task) instead of 'now waits for'. No worker started, because the day's launch limit was used up.",
+      "fix": "The four mistaken tasks were marked DONE with the reason SUPERSEDED (kept, not deleted) and the waits were redone with the installed code; the doctor then logged 'now waits for' for each.",
+      "fixed_in": "manual cleanup 2026-10-14",
+      "fixed_at": "2026-10-14T22:40:00Z",
+      "rule": "Always run inbox and roadmap tools from the INSTALLED tree (the scheduled doctor's checkout of main), never from an older work folder, and before writing check that the tool has the field you are using. After writing, read the doctor's next log line: an amend or wait must say 'now waits for'; a line ending '→ #N' means a new task was created and must be undone. A silently dropped field is a failure, not a success.",
+      "worker_prompt": false,
+      "source": "Claude Code, 2026-10-14"
     }
   ]
 }
