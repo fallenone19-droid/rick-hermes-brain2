@@ -71,6 +71,8 @@ export function renderRoadmapListBody({ list, csrf = "", flash = "" } = {}) {
         <label>Description<textarea name="description" rows="3" maxlength="${DESC_MAX}"></textarea></label>
         <label>Position<select name="position"><option value="top">Top</option><option value="after">After item…</option><option value="bottom" selected>Bottom</option></select></label>
         <label>After item<select name="after_item"><option value="">—</option>${options}</select></label>
+        <label>Wait for (optional)<input name="depends_on" maxlength="400" placeholder="item names, separated by commas"/></label>
+        <p class="note">If you name items here, the new item stays blocked until every one of them is done.</p>
         <button type="submit">Add to roadmap</button>
       </form>
     </details>

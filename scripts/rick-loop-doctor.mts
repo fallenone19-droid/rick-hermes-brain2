@@ -340,6 +340,10 @@ async function pickUpRoadmapInbox(state: DoctorState, now: Date) {
       now,
       loadTasks: async () => (await loadTaskLedger()).tasks as unknown as InboxTask[],
       createTask: async (opts) => (await createRoadmapTask(opts)) as unknown as InboxTask,
+      setDependencies: async (taskId, dependsOn) => {
+        const t = (await loadTaskLedger()).tasks.find((x) => x.task_id === taskId);
+        if (t) await placeTask(taskId, { priority: Number(t.priority), dependsOn, block: true });
+      },
     });
     if (Object.keys(result.patches).length) order.updateInboxEntries(result.patches, process.env);
     for (const line of result.lines) say(line);

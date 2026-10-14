@@ -106,7 +106,7 @@ function clean(value, max) {
  * Append one entry. The UI never writes the ledger. Every entry is stamped added_by: michael with a time.
  * @returns {{ok: true, entry: object} | {ok: false, error: string}}
  */
-export function addInboxEntry({ title, description, position, afterItem } = {}, env = process.env, now = new Date()) {
+export function addInboxEntry({ title, description, position, afterItem, dependsOn, amends } = {}, env = process.env, now = new Date()) {
   const t = clean(title, TITLE_MAX).replace(/\s+/g, " ");
   const d = clean(description, DESC_MAX);
   if (!t) return { ok: false, error: "A title is required." };
@@ -114,6 +114,13 @@ export function addInboxEntry({ title, description, position, afterItem } = {}, 
   const mode = ["top", "after", "bottom"].includes(position) ? position : "bottom";
   const after = clean(afterItem, 120);
   if (mode === "after" && !after) return { ok: false, error: "Pick the item to go after." };
+  const waits = (Array.isArray(dependsOn) ? dependsOn : String(dependsOn ?? "").split(","))
+    .map((x) => clean(x, 160))
+    .filter(Boolean)
+    .slice(0, 12);
+  const amend = clean(amends, 160);
+  if (amend && !waits.length) return { ok: false, error: "Say which items it should wait for." };
+  if (SECRET.test(waits.join(" ")) || SECRET.test(amend)) return { ok: false, error: "That text looks like a secret. Remove it and try again." };
   const entry = {
     id: `ri_${randomBytes(6).toString("hex")}`,
     title: t,
@@ -124,6 +131,8 @@ export function addInboxEntry({ title, description, position, afterItem } = {}, 
     status: "new",
     picked_up_at: null,
     task_id: null,
+    ...(waits.length ? { depends_on: waits } : {}),
+    ...(amend ? { amends: amend } : {}),
   };
   withInboxLock(env, () => writeInbox([...readInbox(env), entry], env));
   return { ok: true, entry };
@@ -210,6 +219,7 @@ export function buildRoadmapList(src) {
 /* ---------- ROADMAP.md ---------- */
 
 export function positionText(entry) {
+  if (entry.amends) return `makes ${entry.amends} wait for ${(entry.depends_on || []).join(", ")}`;
   const p = entry.position || {};
   if (p.mode === "top") return "at the top";
   if (p.mode === "after") return `after ${p.after_item}`;
@@ -226,7 +236,7 @@ export function roadmapMarkdown(list) {
     "",
   ];
   if (!list.pending.length) out.push("_Nothing new._");
-  for (const e of list.pending) out.push(`- **${e.title}** (${positionText(e)}, added ${e.added_at})${e.description ? ` — ${e.description.replace(/\s+/g, " ")}` : ""}`);
+  for (const e of list.pending) out.push(`- **${e.title}** (${positionText(e)}${!e.amends && e.depends_on?.length ? `, waits for ${e.depends_on.join(", ")}` : ""}, added ${e.added_at})${e.description ? ` — ${e.description.replace(/\s+/g, " ")}` : ""}`);
   out.push("", "## In order (what Rick does, top to bottom)", "");
   if (!list.rows.length) out.push("_Nothing queued._");
   let last = "";
