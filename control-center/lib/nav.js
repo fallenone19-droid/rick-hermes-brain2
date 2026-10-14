@@ -14,6 +14,7 @@ import { listMoneyGoals } from "./money-goals.js";
 import { listOpportunities } from "./opportunity-engine.js";
 import { loadMarketReport } from "./market-page.js";
 import { buildMoneyLedger } from "./money-ledger.js";
+import { listIncomeExperiments } from "./income-experiment-tracker.js";
 
 /** @typedef {{ href: string, label: string, locked?: boolean, note?: string, icon?: string }} NavItem */
 /** @typedef {{ id: string, label: string, items: NavItem[] }} NavGroup */
@@ -60,6 +61,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
     label: "Business",
     items: [
       { href: "/income", label: "Income", icon: "income" },
+      { href: "/income-experiments", label: "Experiments", icon: "reports" },
       { href: "/market", label: "Market", icon: "reports" },
       { href: "/reports", label: "Reports", icon: "reports" },
       { href: "/money-goals", label: "Money Goals", icon: "goals" },
@@ -88,6 +90,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
 /** Business pages linked from each other. Order matches the Business nav group. */
 export const BUSINESS_SUBNAV = [
   ["/income", "Income"],
+  ["/income-experiments", "Experiments"],
   ["/market", "Market"],
   ["/reports", "Reports"],
   ["/money-goals", "Money Goals"],
@@ -188,6 +191,15 @@ export function navPageReadiness(href) {
         const goals = listMoneyGoals();
         if (!goals.length) return { kind: "NO_DATA", reason: "NO DATA" };
         return { kind: "READY" };
+      }
+      case "/income-experiments": {
+        try {
+          const exps = listIncomeExperiments();
+          if (!exps.length) return { kind: "NO_DATA", reason: "NO DATA" };
+          return { kind: "READY" };
+        } catch {
+          return { kind: "NO_DATA", reason: "NO DATA" };
+        }
       }
       case "/budget": {
         const ledger = buildMoneyLedger();

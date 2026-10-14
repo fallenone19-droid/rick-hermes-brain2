@@ -738,7 +738,7 @@ export function incomePageHtml(opts = {}) {
             ])
           : ""
     }
-    <p class="card-actions"><a href="/reports?period=THIS_MONTH">This Month report</a> · <a href="/export?kind=reconciliation&format=json">Export reconciliation</a></p>
+    <p class="card-actions"><a href="/reports?period=THIS_MONTH">This Month report</a> · <a href="/export?kind=reconciliation&format=json">Export reconciliation</a> · <a href="/income-experiments">Income experiments</a></p>
   </div>
   <section class="dash-card">
     <h2>Money ledger</h2>

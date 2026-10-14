@@ -145,6 +145,11 @@ import { renderHomeDocument } from "./lib/modern-home.js";
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
+import { incomeExperimentsPageHtml } from "./lib/income-experiments-page.js";
+import {
+  createIncomeExperiment,
+  recordIncomeExperimentDecision,
+} from "./lib/income-experiment-tracker.js";
 import {
   chatWithRickPageHtml,
   tasksHubPageHtml,
@@ -557,6 +562,15 @@ function moneyGoalsPage(req, res, flash) {
     res,
     "Money Goals",
     moneyGoalsPageHtml({ csrf: getCsrf(req), flash }),
+  );
+}
+
+function incomeExperimentsPage(req, res, flash) {
+  page(
+    req,
+    res,
+    "Income experiments",
+    incomeExperimentsPageHtml({ csrf: getCsrf(req), flash }),
   );
 }
 
@@ -2588,6 +2602,73 @@ const server = http.createServer(async (req, res) => {
       incomePage(req, res, `Added MANUAL entry ${entry.entry_id}`);
     } catch (e) {
       incomePage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/income-experiments" && method === "GET") {
+    return incomeExperimentsPage(req, res);
+  }
+  if (p === "/income-experiments" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const exp = createIncomeExperiment({
+        title: body.title,
+        kind: body.kind,
+        avenue: body.avenue,
+        startedOn: body.started_on,
+        refUrl: body.ref_url || null,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "INCOME_EXPERIMENT_CREATE",
+        target: exp.experimentId,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      incomeExperimentsPage(req, res, `Tracking ${exp.title} — check ${exp.checkOn}`);
+    } catch (e) {
+      incomeExperimentsPage(
+        req,
+        res,
+        sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+      );
+    }
+    return;
+  }
+  if (p === "/income-experiments/decide" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const { experiment, skillWrite } = recordIncomeExperimentDecision(
+        body.experiment_id,
+        body.decision,
+        body.notes || "",
+      );
+      writeAudit({
+        actor: "michael",
+        action: "INCOME_EXPERIMENT_DECIDE",
+        target: experiment.experimentId,
+        detail: experiment.decision,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const note = skillWrite.wrote
+        ? ` · skill note updated`
+        : ` · skill note not written (vault path missing?)`;
+      incomeExperimentsPage(
+        req,
+        res,
+        `${experiment.decision}: ${experiment.title}${note}`,
+      );
+    } catch (e) {
+      incomeExperimentsPage(
+        req,
+        res,
+        sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+      );
     }
     return;
   }
