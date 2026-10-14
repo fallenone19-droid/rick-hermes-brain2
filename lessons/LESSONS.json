@@ -353,6 +353,19 @@
       "rule": "A reboot while nobody is signed in stops the whole loop. Real fix needs Michael: set the tasks to run whether the user is logged on or not (needs his Windows password) or turn on auto sign-in. Until then, never report Healthy when uptime is under 95%.",
       "worker_prompt": false,
       "source": "Michael's uptime question, 2026-10-14"
+    },
+    {
+      "id": "L-028",
+      "title": "Card said 'switched off' for a change that is on, and rated a wording-only change RED",
+      "area": "cards",
+      "signature": "switched off until you turn it on|ships switched off|risk.*RED|rated RED",
+      "root_cause": "Two card errors on 2026-10-14. (1) PR 573's card said part of it was switched off until Michael turns it on. It is ON by default; the off switch is RICK_CC_HOME_SNAPSHOT=0 and only tests set it. The code that decides 'ships switched OFF' treated the added line `let enabled = false;` (a module's starting state variable) as an off switch, and then FORCED the writer to say so. (2) PR 575 only rewrote the wording of page text, yet the card was RED, because the writer reasoned that the pages 'show sensitive information about business accounts'. A page merely showing something is not a change to it.",
+      "fix": "detectShipsSwitchedOff no longer counts a lowercase `enabled = false` assignment (only `enabled: false`, `*_ENABLED=0`, `ENABLED=false` and the author's own words). A RED card must now name a real money, publishing/listing, account/key or public effect in its business effect, or it is sent back to the writer to pick AMBER or GREEN. The writer's instructions say to check what the changed lines DO before choosing RED, and to never state an on/off direction the added lines do not prove.",
+      "fixed_in": "loop-card-red-evidence",
+      "fixed_at": "2026-10-14T22:00:00Z",
+      "rule": "Before choosing RED, check what the PR actually changes: wording, labels, layout or internal behaviour is GREEN (AMBER if it changes how Rick runs); a page that only SHOWS accounts, money or settings is not RED. RED is only for a change that can itself spend money, publish or list something, send something to customers, change an account, login or key, or alter what the public sees. When approving, read the card's on/off claim against the added lines: `!== \"0\"` or 'enabled by default' means ON.",
+      "worker_prompt": false,
+      "source": "Michael's question on PR 573; checker note on PR 575"
     }
   ]
 }

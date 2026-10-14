@@ -129,3 +129,35 @@ test("words about 'switched off' in notes or data do not make a live change look
   assert.equal(detectShipsSwitchedOff(codeDiff), true);
   assert.equal(detectShipsSwitchedOff("", "Ships switched OFF by default."), true);
 });
+
+test("a starting value like `let enabled = false` is not an off switch (PR 573 was switched ON)", async () => {
+  const { detectShipsSwitchedOff } = await import("./plain-card");
+  const diff = (line: string) => `diff --git a/control-center/lib/home-snapshot.js b/control-center/lib/home-snapshot.js\n--- a/x\n+++ b/x\n+${line}\n`;
+  for (const line of ["let enabled = false;", "var enabled = 0;", "  if (process.env.RICK_CC_HOME_SNAPSHOT !== \"0\") enableHeavySnapshot();", "enabled = true;"]) {
+    assert.equal(detectShipsSwitchedOff(diff(line)), false, line);
+  }
+  for (const line of ["  enabled: false,", "const NIGHT_SHIFT_ENABLED = false;", "RICK_X_ENABLED=0"]) {
+    assert.equal(detectShipsSwitchedOff(diff(line)), true, line);
+  }
+});
+
+test("RED has to be earned: a wording-only change cannot be RED unless the card names a real effect", () => {
+  const wording = {
+    ...good,
+    risk: "RED",
+    businessEffect: "Updates all Command Center pages to show plain English messages instead of machine codes, improving clarity for managing your business.",
+  };
+  const refused = validatePlainCard(wording, { floor: "GREEN" });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) assert.match(refused.problems.join(" "), /says RED, but its business effect names no money/);
+
+  const real = { ...good, risk: "RED", businessEffect: "Lists 3 coloring books on Amazon under your account at $6.99 each." };
+  assert.equal(validatePlainCard(real, { floor: "GREEN" }).ok, true);
+
+  // The files already put it at RED: the writer is not asked to justify it again.
+  const floored = { ...good, risk: "RED", businessEffect: "Changes how the login key is stored on this PC for every service." };
+  assert.equal(validatePlainCard(floored, { floor: "RED" }).ok, true);
+
+  // AMBER and GREEN are never questioned.
+  assert.equal(validatePlainCard({ ...good, risk: "AMBER" }, { floor: "GREEN" }).ok, true);
+});
