@@ -132,6 +132,7 @@ export async function withTestServer(fn, opts = {}) {
       HOST: "127.0.0.1",
       CONTROL_CENTER_DATA_DIR: dataDir,
       RICK_ROOT: rickRoot,
+      RICK_CC_HOME_SNAPSHOT: "0", // tests write fixture files and read the page at once; snapshot behaviour has its own tests
       ...(opts.serverEnv || {}),
     },
     stdio: ["ignore", "pipe", "pipe"],

@@ -26,22 +26,25 @@ const PRESERVE_NAMES = new Set([
 
 const PRESERVE_SUFFIXES = [".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log"];
 
-/** Representative modern Control Center markers (not only "Chat with Rick"). */
+/**
+ * Representative modern Control Center markers (not only "Chat with Rick"). Nav entries are matched by page address,
+ * never by label: labels are renamed for readability and must not make a good payload look old.
+ */
 const MODERN_MARKERS = [
-  { id: "chat", file: "lib/nav.js", needle: 'href: "/chat", label: "Rick"' },
-  { id: "tasks", file: "lib/nav.js", needle: 'href: "/tasks", label: "Tasks"' },
-  { id: "income", file: "lib/nav.js", needle: 'href: "/income", label: "Income"' },
-  { id: "money_goals", file: "lib/nav.js", needle: 'href: "/money-goals", label: "Money Goals"' },
-  { id: "reports", file: "lib/nav.js", needle: 'href: "/reports", label: "Reports"' },
-  { id: "approvals", file: "lib/nav.js", needle: 'href: "/approvals", label: "Approvals"' },
-  { id: "projects", file: "lib/nav.js", needle: 'href: "/projects", label: "Projects"' },
-  { id: "activity", file: "lib/nav.js", needle: 'href: "/activity", label: "Rick Activity"' },
-  { id: "system", file: "lib/nav.js", needle: 'href: "/system", label: "Overview"' },
-  { id: "sync", file: "lib/nav.js", needle: 'href: "/system/sync", label: "Sync & Repair"' },
+  { id: "chat", file: "lib/nav.js", needle: 'href: "/chat"' },
+  { id: "tasks", file: "lib/nav.js", needle: 'href: "/tasks"' },
+  { id: "income", file: "lib/nav.js", needle: 'href: "/income"' },
+  { id: "money_goals", file: "lib/nav.js", needle: 'href: "/money-goals"' },
+  { id: "reports", file: "lib/nav.js", needle: 'href: "/reports"' },
+  { id: "approvals", file: "lib/nav.js", needle: 'href: "/approvals"' },
+  { id: "projects", file: "lib/nav.js", needle: 'href: "/projects"' },
+  { id: "activity", file: "lib/nav.js", needle: 'href: "/activity"' },
+  { id: "system", file: "lib/nav.js", needle: 'href: "/system"' },
+  { id: "sync", file: "lib/nav.js", needle: 'href: "/system/sync"' },
   { id: "multi_ai", file: "lib/nav.js", needle: 'href: "/multi-ai"' },
-  { id: "roadmap", file: "lib/nav.js", needle: 'href: "/roadmap", label: "Roadmap"' },
-  { id: "controller", file: "lib/nav.js", needle: 'href: "/controller", label: "Controller"' },
-  { id: "workers", file: "lib/nav.js", needle: 'href: "/workers", label: "Workers"' },
+  { id: "roadmap", file: "lib/nav.js", needle: 'href: "/roadmap"' },
+  { id: "controller", file: "lib/nav.js", needle: 'href: "/controller"' },
+  { id: "workers", file: "lib/nav.js", needle: 'href: "/workers"' },
   { id: "modern_home", file: "lib/modern-home.js", needle: "renderModernHome" },
   { id: "server_entry", file: "server.js", needle: "rick-control-center" },
 ];
@@ -332,6 +335,26 @@ function validateModernControlCenterPayload(payloadRoot) {
     hasLib,
     hasPublic,
   };
+}
+
+/** Plain text for a failed payload check: which marker or file is missing. Never an object. */
+function describePayloadFailure(payload) {
+  if (!payload) return "No details.";
+  const parts = [];
+  if (payload.code) parts.push(String(payload.code));
+  const modern = payload.modern;
+  if (modern && typeof modern === "object") {
+    const missing = (modern.markers || []).filter((m) => !m.present).map((m) => `${m.id} (${m.file})`);
+    if (missing.length) parts.push(`missing markers: ${missing.join(", ")}`);
+    const absent = ["server.js", "lib/", "public/"].filter((_, i) => ![modern.hasServer, modern.hasLib, modern.hasPublic][i]);
+    if (absent.length) parts.push(`missing: ${absent.join(", ")}`);
+  }
+  for (const key of ["details", "safety", "exclusions"]) {
+    const v = payload[key];
+    if (v == null) continue;
+    parts.push(typeof v === "string" ? v : JSON.stringify(v).slice(0, 600));
+  }
+  return parts.join("; ") || "No details.";
 }
 
 function validatePayloadExclusions(payloadRoot) {
@@ -805,6 +828,7 @@ module.exports = {
   readPackagedManifest,
   readDeployedManifest,
   validateModernControlCenterPayload,
+  describePayloadFailure,
   validatePayloadExclusions,
   planRuntimeUpdate,
   planActiveBackendUpdateSafety,

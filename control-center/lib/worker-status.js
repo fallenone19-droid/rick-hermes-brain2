@@ -2,6 +2,7 @@
  * Live Cursor worker for Home, Health, and chat.
  * Same snapshot everywhere. No secrets.
  */
+import { heavySnapshotEnabled, readHeavySnapshot } from "./home-snapshot.js";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { durableRoots } from "./hermes-durable-state.js";
@@ -200,7 +201,13 @@ function scoreLedger(tasks, jobs) {
 }
 
 /** Tasks, jobs, and gates of the live ledger (the one with the newest work). */
-export function readLedger(env = process.env) {
+export function readLedger(env = process.env, { fresh = false } = {}) {
+  // In the running server pages read the last background snapshot instead of walking the Windows drive on a render.
+  // Anything that ACTS on the ledger passes { fresh: true } and reads the files as they are now.
+  if (heavySnapshotEnabled() && !fresh) {
+    const snap = readHeavySnapshot(env);
+    return { tasks: snap.tasks, jobs: snap.jobs, gates: snap.gates };
+  }
   let best = null;
   let bestScore = -1;
   for (const cand of workerLedgerCandidates(env)) {

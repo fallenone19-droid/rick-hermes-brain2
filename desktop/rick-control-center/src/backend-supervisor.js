@@ -37,6 +37,17 @@ function initialSupervisorState() {
   };
 }
 
+/** Details are shown to a person: always text, never "[object Object]". */
+function detailsText(d) {
+  if (d == null || d === "") return null;
+  if (typeof d === "string") return d;
+  try {
+    return JSON.stringify(d).slice(0, 1200);
+  } catch {
+    return String(d);
+  }
+}
+
 function transition(state, event) {
   const next = { ...state };
   switch (event.type) {
@@ -65,7 +76,7 @@ function transition(state, event) {
       next.state = "ERROR";
       next.errorCode = event.code || "WSL_UNAVAILABLE";
       next.userMessage = event.userMessage || "WSL is unavailable.";
-      next.technicalDetails = event.details || null;
+      next.technicalDetails = detailsText(event.details);
       break;
     case "RUNTIME_OK":
       next.state = "ENSURING_NODE";
@@ -96,7 +107,7 @@ function transition(state, event) {
       next.userMessage =
         event.userMessage ||
         "Control Center runtime update failed. Rick will not launch a partially updated backend.";
-      next.technicalDetails = event.details || null;
+      next.technicalDetails = detailsText(event.details);
       break;
     case "BACKEND_SPAWNED":
       next.state = "WAITING_HEALTH";
@@ -110,7 +121,7 @@ function transition(state, event) {
       next.state = "ERROR";
       next.errorCode = "HEALTH_TIMEOUT";
       next.userMessage = "Control Center did not become healthy in time.";
-      next.technicalDetails = event.details || null;
+      next.technicalDetails = detailsText(event.details);
       break;
     case "SQLITE_LOCK": {
       const cls = classifySqliteError(event.message);

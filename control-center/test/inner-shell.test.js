@@ -15,7 +15,12 @@ describe("Command Center Phase 2: one shell and one stylesheet pair for every pa
   it("every signed-in page loads home.css + inner.css + theme.css, never styles.css, and shares Home's Mission status", async () => {
     await withTestServer(async ({ base }) => {
       const { cookie } = await login(base);
-      const home = await httpRequest(base, "GET", "/", { headers: { cookie } });
+      // The server reads its slow sources in the background; the very first page can come before the first snapshot.
+      let home = await httpRequest(base, "GET", "/", { headers: { cookie } });
+      for (let i = 0; i < 40 && /Partly known/.test(home.body); i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        home = await httpRequest(base, "GET", "/", { headers: { cookie } });
+      }
       const status = (html) => (html.match(/<section class="status"[\s\S]*?<\/section>/) || [""])[0].replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/[0-9.]+%?|—/g, "N"); // live numbers move between two requests; the labels and the verdict must match
       for (const p of PAGES.filter((x) => x !== "/")) {
         const page = await httpRequest(base, "GET", p, { headers: { cookie } });

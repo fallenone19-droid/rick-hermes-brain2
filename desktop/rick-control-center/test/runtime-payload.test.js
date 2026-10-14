@@ -514,3 +514,26 @@ describe("WSL deploy script + supervisor", () => {
     assert.equal("SECRET_TOKEN" in d, false);
   });
 });
+
+it("nav labels can be renamed without making a good payload fail validation", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const root = path.resolve(__dirname, "../../../control-center");
+  const { validateModernControlCenterPayload } = require("../src/runtime-payload");
+  const r = validateModernControlCenterPayload(root);
+  assert.deepEqual(r.markers.filter((m) => !m.present).map((m) => m.id), []);
+  assert.equal(r.ok, true);
+  assert.ok(fs.existsSync(path.join(root, "lib/nav.js")));
+});
+
+it("a failed validation is described in words, never as an object", () => {
+  const { describePayloadFailure } = require("../src/runtime-payload");
+  const text = describePayloadFailure({
+    code: "MODERN_PAYLOAD_INVALID",
+    modern: { markers: [{ id: "system", file: "lib/nav.js", present: false }, { id: "chat", file: "lib/nav.js", present: true }], hasServer: true, hasLib: true, hasPublic: false },
+  });
+  assert.match(text, /MODERN_PAYLOAD_INVALID/);
+  assert.match(text, /missing markers: system \(lib\/nav\.js\)/);
+  assert.match(text, /public\//);
+  assert.doesNotMatch(text, /\[object Object\]/);
+});

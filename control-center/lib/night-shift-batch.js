@@ -127,8 +127,8 @@ export function buildNightShiftReport(src, now, cfg) {
   };
 }
 
-export function loadNightShiftInputs(env = process.env) {
-  const ledger = readLedger(env);
+export function loadNightShiftInputs(env = process.env, { fresh = false } = {}) {
+  const ledger = readLedger(env, { fresh });
   return { gates: ledger.gates || [], jobs: ledger.jobs || [], tasks: ledger.tasks || [], lessons: readLessons(env) };
 }
 
@@ -145,8 +145,8 @@ export function readLessons(env = process.env) {
   }
 }
 
-export function currentNightShiftReport(env = process.env, now = new Date()) {
-  return buildNightShiftReport(loadNightShiftInputs(env), now, readNightShiftConfig(env));
+export function currentNightShiftReport(env = process.env, now = new Date(), opts = {}) {
+  return buildNightShiftReport(loadNightShiftInputs(env, opts), now, readNightShiftConfig(env));
 }
 
 /**
@@ -155,7 +155,7 @@ export function currentNightShiftReport(env = process.env, now = new Date()) {
  * approval goes through the same single-gate approval as a tap on that one item.
  */
 export function approveNightShiftBulk({ env = process.env, now = new Date(), actor = "michael", decide = decideDiscordGate } = {}) {
-  const report = currentNightShiftReport(env, now);
+  const report = currentNightShiftReport(env, now, { fresh: true }); // acting: never from the page snapshot
   const results = [];
   for (const gateId of report.bulkIds) {
     const r = decide({ gateId, decision: "APPROVE", actor, env });
