@@ -30,6 +30,9 @@ export type PlainCard = {
   model: string | null;
 };
 
+/** Words that make a RED business effect real. */
+const RED_EFFECT = /\$\s?\d|\b(money|pay(s|ing|ment|ments)?|charge[sd]?|price[sd]?|sell(s|ing)?|sales?|refund|publish(es|ed|ing)?|list(s|ed|ing)?|post(s|ed|ing)?|upload(s|ed|ing)?|account|accounts|log ?in|logins|password|keys?|credentials?|customers?|buyers?|subscribers?|emails?|public(ly)?|spend(s|ing)?|bill(s|ed|ing)?|invoice[sd]?)\b/i;
+
 const RANK: Record<RiskColor, number> = { GREEN: 0, AMBER: 1, RED: 2 };
 
 export function maxRisk(a: RiskColor, b: RiskColor): RiskColor {
@@ -180,7 +183,10 @@ function pick(raw: Record<string, unknown>, snake: string, camel: string): unkno
 export function detectShipsSwitchedOff(diff: string, description?: string): boolean {
   const phrase = /(ships?|shipped|stays?|is|are|comes?|default(s|ed)?( to)?)\s+(switched\s+|turned\s+)?off\b|switched off|off by default|disabled by default|nothing changes until you turn it on/i;
   if (description && phrase.test(description)) return true;
-  const flag = /(\benabled\b\s*[:=]\s*(false|0)\b|_ENABLED\s*[:=]\s*["']?(0|false|off)\b|\bENABLED\s*=\s*["']?(0|false)\b)/i;
+  // A lower-case `enabled = false` is usually a variable's starting state (`let enabled = false;` before something
+  // turns it on), not a switch Michael can flip. It wrongly made PR 573 (switched ON) say it was switched off.
+  // Only a settings-style value counts: `enabled: false`, `SOMETHING_ENABLED=0`, `ENABLED=false`.
+  const flag = /(\benabled\b\s*:\s*(false|0)\b|_ENABLED\s*[:=]\s*["']?(0|false|off)\b|\bENABLED\s*=\s*["']?(0|false)\b)/;
   // Only real settings in code count. Words about "switched off" inside notes, data or tests (a lessons file,
   // a test fixture) describe something else and used to make a live change look switched off.
   for (const [file, lines] of addedLinesByFile(diff)) {
@@ -225,6 +231,12 @@ export function validatePlainCard(
   if (risk === "RED" && effectRaw.length < 15) problems.push("a RED card must state the exact business effect");
   if (effectRaw.length > 400) problems.push('"business effect" is too long');
   const business_effect = effectRaw.length >= 15 ? effectRaw : null;
+  // The writer may raise a colour, but RED must be earned: unless the files already put it at RED, the business
+  // effect has to name something that really is money, publishing or listing, an account, login or key, a message
+  // to customers, or what the public sees. A page that merely SHOWS such things is not RED.
+  if (risk === "RED" && opts.floor !== "RED" && !RED_EFFECT.test(effectRaw)) {
+    problems.push("the card says RED, but its business effect names no money, publishing or listing, account, login or key, customer message or public change. If this only changes wording, layout or internal behaviour, choose GREEN (AMBER if it changes how Rick runs)");
+  }
   let risk_reason = String(card.risk_reason || "");
   if (isRiskColor(riskRaw) && RANK[opts.floor] > RANK[riskRaw] && opts.floorReasons?.length) {
     risk_reason = `${opts.floorReasons.join("; ")}.`;
