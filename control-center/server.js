@@ -1388,7 +1388,28 @@ const server = http.createServer(async (req, res) => {
   const staticPath = staticFile(p);
   if (staticPath && method === "GET") {
     const ext = path.extname(staticPath);
-    send(res, 200, readFileSync(staticPath), { "Content-Type": MIME[ext] || "application/octet-stream" });
+    // no-cache: the browser re-checks every file on each load, so an old copy of a style, script or sw.js never sticks.
+    send(res, 200, readFileSync(staticPath), {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": "no-cache",
+      ...(p === "/sw.js" ? { "Service-Worker-Allowed": "/" } : {}),
+    });
+    return;
+  }
+
+  // Self-service fix for a stuck browser: tells the browser to forget everything it saved for this site (old service
+  // workers, caches, storage). Needs no sign in, changes nothing on the server, keeps the sign-in cookie.
+  if (p === "/reset-site" && method === "GET") {
+    send(
+      res,
+      200,
+      layout({
+        title: "Reset this browser",
+        body: `<h1>Browser reset</h1><p>This browser has been told to forget the saved copy of this site (old service workers, cached files). Nothing on Rick changed.</p><p><a href="/">Open the Command Center</a></p>`,
+        authed: false,
+      }),
+      { "Clear-Site-Data": '"cache", "storage"', "Cache-Control": "no-store" },
+    );
     return;
   }
 

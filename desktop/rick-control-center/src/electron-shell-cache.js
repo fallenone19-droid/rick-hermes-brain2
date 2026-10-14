@@ -70,6 +70,9 @@ function assertPlanIsNarrow(plan) {
   return true;
 }
 
+/** Longest the window waits for the old-cache clear before loading the page anyway. */
+const CLEAR_TIMEOUT_MS = 5000;
+
 /**
  * Clear Electron session shell cache for the Control Center origin only.
  * @param {Electron.Session} ses
@@ -120,9 +123,25 @@ async function clearControlCenterShellCache(ses, opts = {}) {
 async function loadControlCenterAfterShellCacheClear(win, ses, opts = {}) {
   const session = ses || win?.webContents?.session;
   const url = opts.url || walls.CONTROL_CENTER_ORIGIN;
-  const clearResult = await clearControlCenterShellCache(session, opts);
+  // The clear must never be able to hold the window up: if the browser engine is slow or the clear fails, say so
+  // and load the page anyway (the server also replaces an old service worker on its own).
+  const limitMs = opts.clearTimeoutMs ?? CLEAR_TIMEOUT_MS;
+  let clearResult;
+  let timer;
+  try {
+    clearResult = await Promise.race([
+      clearControlCenterShellCache(session, opts),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("SHELL_CACHE_CLEAR_TIMEOUT")), limitMs);
+      }),
+    ]);
+  } catch (err) {
+    clearResult = { ok: false, error: String((err && err.message) || err), plan: buildShellCacheClearPlan(opts), calls: [] };
+  } finally {
+    clearTimeout(timer);
+  }
   await win.loadURL(url);
-  return { ...clearResult, navigatedTo: url, clearedBeforeNavigation: true };
+  return { ...clearResult, navigatedTo: url, clearedBeforeNavigation: Boolean(clearResult.ok) };
 }
 
 module.exports = {
