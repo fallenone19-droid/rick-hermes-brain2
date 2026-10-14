@@ -181,6 +181,26 @@ function latestUrgent(src, now) {
   return now.getTime() - ms(newest.at) <= URGENT_FRESH_MS ? newest : null;
 }
 
+/** Below this share of 5-minute slots with a doctor pass, the loop is not "Healthy" however fresh the last pass is. */
+export const UPTIME_HEALTHY_PCT = 95;
+
+/**
+ * Uptime = share of 5-minute slots with at least one doctor pass, over the span the log covers (at most 24h).
+ * Extra manual passes never push it past 100%. A PC that was off or signed out leaves empty slots.
+ */
+export function loopUptime(src, now) {
+  const nowMs = now.getTime();
+  const passes24 = src.passes.filter((iso) => nowMs - ms(iso) <= DAY && ms(iso) <= nowMs);
+  const slots = new Set(passes24.map((iso) => Math.floor(ms(iso) / PASS_MS)));
+  const firstSlot = slots.size ? Math.min(...slots) : null;
+  const lastFullSlot = Math.floor(nowMs / PASS_MS) - 1;
+  const expectedPasses = firstSlot == null ? 0 : Math.max(1, lastFullSlot - firstSlot + 1);
+  const coveredSlots = Math.min([...slots].filter((n) => n <= lastFullSlot).length, expectedPasses);
+  const windowHours = Math.max(1, Math.round((expectedPasses * PASS_MS) / HOUR));
+  const uptimePct = firstSlot == null ? null : Math.min(100, Math.round((coveredSlots / expectedPasses) * 1000) / 10);
+  return { uptimePct, coveredSlots, expectedPasses, windowHours };
+}
+
 function healthChecks(src, now) {
   const hb = src.heartbeat;
   const hbAt = ms(hb?.written_at);
@@ -188,6 +208,7 @@ function healthChecks(src, now) {
   const haveLog = Boolean(hb) || Boolean(src.doctorLog?.length);
   const urgent = haveLog ? latestUrgent(src, now) : null;
   const stalled = stallState(src, now);
+  const up = loopUptime(src, now);
   const checks = [
     { name: "Heartbeat fresh", ok: hb ? fresh : null },
     { name: "Last doctor pass", ok: hb ? hb.result === "PASS" : null },
@@ -198,6 +219,7 @@ function healthChecks(src, now) {
     { name: "No urgent alert", ok: haveLog ? !urgent : null },
     { name: "No human attention flag", ok: src.humanAttention == null ? null : !src.humanAttention },
     { name: "Loop making progress", ok: stalled == null ? null : !stalled },
+    { name: `Loop ran at least ${UPTIME_HEALTHY_PCT}% of the last 24h`, ok: up.uptimePct == null ? null : up.uptimePct >= UPTIME_HEALTHY_PCT },
   ];
   const known = checks.filter((c) => c.ok != null);
   const failed = known.filter((c) => !c.ok);
@@ -211,6 +233,9 @@ function healthChecks(src, now) {
     } else if (failed.length === 1 && failed[0].name === "Loop making progress") {
       label = "Stalled";
       kind = "warn";
+    } else if (failed.length === 1 && failed[0].name.startsWith("Loop ran at least")) {
+      label = "Had gaps today";
+      kind = "warn";
     } else {
       label = "Needs attention";
       kind = "bad";
@@ -222,7 +247,11 @@ function healthChecks(src, now) {
     label,
     kind,
     problems: failed.map((c) => c.name),
-    urgentText: urgent ? urgent.text.replace(/^Phone urgent:\s*/, "") : null,
+    urgentText: urgent
+      ? urgent.text.replace(/^Phone urgent:\s*/, "")
+      : up.uptimePct != null && up.uptimePct < UPTIME_HEALTHY_PCT
+        ? `The loop missed ${up.expectedPasses - up.coveredSlots} of ${up.expectedPasses} five-minute checks in the last ${up.windowHours} hours (${up.uptimePct}% ran).`
+        : null,
     heartbeatAt: hb?.written_at || null,
     heartbeatFresh: hb ? fresh : null,
   };
@@ -292,18 +321,7 @@ export function buildHomeModel(src, now = new Date()) {
   const workingAgentIds = new Set(running.map((t) => agentKey(t.assigned_permanent_ai_id)).filter(Boolean));
   const health = healthChecks(src, now);
 
-  // Uptime = share of 5-minute slots with at least one doctor pass, over the
-  // span the log covers (at most 24h). Extra manual passes never push it past 100%.
-  const passes24 = src.passes.filter((iso) => nowMs - ms(iso) <= DAY && ms(iso) <= nowMs);
-  const slots = new Set(passes24.map((iso) => Math.floor(ms(iso) / PASS_MS)));
-  const firstSlot = slots.size ? Math.min(...slots) : null;
-  const lastFullSlot = Math.floor(nowMs / PASS_MS) - 1;
-  const expectedPasses = firstSlot == null ? 0 : Math.max(1, lastFullSlot - firstSlot + 1);
-  const coveredSlots = Math.min([...slots].filter((n) => n <= lastFullSlot).length, expectedPasses);
-  const windowHours = Math.max(1, Math.round((expectedPasses * PASS_MS) / HOUR));
-  const uptimePct = firstSlot == null
-    ? null
-    : Math.min(100, Math.round((coveredSlots / expectedPasses) * 1000) / 10);
+  const { uptimePct, coveredSlots, expectedPasses, windowHours } = loopUptime(src, now);
 
   const mem = src.pc?.memory || null;
 
@@ -344,7 +362,7 @@ export function buildHomeModel(src, now = new Date()) {
       id: "memory",
       label: "Memory usage",
       value: mem ? `${mem.usedPct}%` : "—",
-      sub: mem ? `${mem.usedGb} / ${mem.totalGb} GB` : "No PC reading yet",
+      sub: mem ? `${mem.usedGb} / ${mem.totalGb} GB` : src.pc?.error ? `PC reading failed (${src.pc.error})` : "Reading the PC memory…",
       spark: src.pc?.memoryHistory?.length > 1 ? src.pc.memoryHistory : null,
       sparkNote: "PC memory, recent readings",
     },
