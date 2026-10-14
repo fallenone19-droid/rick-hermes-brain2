@@ -141,8 +141,8 @@ describe("persistent Rick data + browser PWA untouched", () => {
   it("does not modify control-center public/sw.js (browser PWA unchanged)", () => {
     assert.equal(fs.existsSync(SW_PATH), true);
     const body = fs.readFileSync(SW_PATH, "utf8");
-    assert.match(body, /const CACHE = "cc-shell-v1"/);
-    assert.match(body, /\/styles\.css/);
+    assert.match(body, /const CACHE = `cc-static-\$\{VERSION\}`/);
+    assert.match(body, /NETWORK_TIMEOUT_MS/);
     // Desktop fix must not rewrite the shared PWA worker.
     const mainSrc = fs.readFileSync(
       path.join(__dirname, "..", "src", "main.js"),
@@ -152,7 +152,7 @@ describe("persistent Rick data + browser PWA untouched", () => {
       path.join(__dirname, "..", "src", "electron-shell-cache.js"),
       "utf8",
     );
-    assert.equal(mainSrc.includes("cc-shell-v1"), false);
+    assert.equal(mainSrc.includes("cc-static-"), false);
     assert.equal(shellSrc.includes("writeFileSync"), false);
     assert.equal(shellSrc.includes("public/sw.js"), false);
   });
@@ -169,5 +169,24 @@ describe("persistent Rick data + browser PWA untouched", () => {
       /mainWindow\.loadURL\(\s*walls\.CONTROL_CENTER_ORIGIN\s*\)/.test(mainSrc),
       false,
     );
+  });
+
+  it("a stuck clear cannot hold the window up: it gives up after the time limit and still loads the page", async () => {
+    const win = { loaded: null, loadURL: async function (u) { this.loaded = u; } };
+    const stuckSession = { clearData: () => new Promise(() => {}) };
+    const t0 = Date.now();
+    const r = await loadControlCenterAfterShellCacheClear(win, stuckSession, { clearTimeoutMs: 50 });
+    assert.ok(Date.now() - t0 < 2000);
+    assert.equal(win.loaded, walls.CONTROL_CENTER_ORIGIN);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /SHELL_CACHE_CLEAR_TIMEOUT/);
+    assert.equal(r.clearedBeforeNavigation, false);
+  });
+
+  it("a failing clear is reported and the page still loads", async () => {
+    const win = { loaded: null, loadURL: async function (u) { this.loaded = u; } };
+    const r = await loadControlCenterAfterShellCacheClear(win, { clearData: async () => { throw new Error("boom"); } });
+    assert.equal(win.loaded, walls.CONTROL_CENTER_ORIGIN);
+    assert.match(r.error, /boom/);
   });
 });
