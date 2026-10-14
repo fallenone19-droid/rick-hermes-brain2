@@ -78,7 +78,10 @@ export function homePayload(env = process.env) {
   };
 }
 
-const APPROVAL_LIST_STATUSES = new Set(["PENDING", "APPROVED", "CONSUMED", "STALE"]);
+const APPROVAL_HISTORY_STATUSES = new Set(["PENDING", "APPROVED", "CONSUMED", "STALE"]);
+// By default the phone list shows only live approvals (waiting for Michael). Everything else is History.
+const APPROVAL_LIVE_STATUSES = new Set(["PENDING"]);
+const RISK_DOT = { GREEN: "🟢", AMBER: "🟡", RED: "🔴" };
 
 function plainRoadmapItem(value) {
   const words = String(value || "work").replace(/-/g, " ").trim();
@@ -106,21 +109,22 @@ function gateReplacesEarlier(gate, allGates) {
   });
 }
 
-export function approvalCards(env = process.env) {
+export function approvalCards(env = process.env, opts = {}) {
+  const listed = opts.history ? APPROVAL_HISTORY_STATUSES : APPROVAL_LIVE_STATUSES;
   const records = listDiscordGateRecords(env);
   const allGates = records.map((row) => row.gate);
   const cards = [];
   for (const gate of allGates) {
     const status = String(gate.status || "").toUpperCase();
-    if (!APPROVAL_LIST_STATUSES.has(status) || !isProductionMergeGate(gate)) continue;
+    if (!listed.has(status) || !isProductionMergeGate(gate)) continue;
     const item = discordGateToAttentionItem(gate);
     const plain = item.plainCard;
     const technical = `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim();
     cards.push({
       gateId: gate.gate_id,
       // The phone app shows title and body as they are, so they lead with the plain card.
-      // The colour appears once, in the body's Risk line (and in `risk`), not in the title as well.
-      title: item.header,
+      // A colour dot (not the colour word) leads the title; the word appears once, in the body's Risk line.
+      title: plain ? `${RISK_DOT[plain.risk] || ""} ${item.header}`.trim() : item.header,
       body: plain ? `${plainCardText(plain)}\n\nDetails\n${item.technicalWhat}. ${technical}` : technical,
       risk: plain ? plain.risk : null,
       plain: plain ? { whatItDoes: plain.what_it_does, whyItMatters: plain.why_it_matters, riskReason: plain.risk_reason, whatChanges: plain.what_changes, whatCouldGoWrong: plain.what_could_go_wrong, howToUndo: plain.how_to_undo, businessEffect: plain.business_effect || null } : null,
@@ -257,7 +261,8 @@ export async function handleAppApi(req, res, ctx) {
     return true;
   }
   if (p === "/api/app/v1/approvals" && method === "GET") {
-    json(res, 200, { version: APP_API_VERSION, approvals: approvalCards(env) });
+    const history = new URL(req.url || "/", "http://local").searchParams.get("history") === "1";
+    json(res, 200, { version: APP_API_VERSION, history, approvals: approvalCards(env, { history }) });
     return true;
   }
   const decision = p.match(/^\/api\/app\/v1\/approvals\/(dhg_[a-f0-9]+)$/);
