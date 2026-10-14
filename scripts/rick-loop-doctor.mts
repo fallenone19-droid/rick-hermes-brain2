@@ -25,7 +25,7 @@ import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../s
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
-import { assessLoop, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
+import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
@@ -729,6 +729,45 @@ async function runTmpGuard(env: Record<string, string>, now: Date) {
   }
 }
 
+/** When the Cursor credits renew: RICK_CURSOR_RENEWS_ON, or "renewsOn" in CURSOR_CREDITS.json in the Hermes folder. */
+function cursorRenewalDate(): string | null {
+  const fromEnv = parseRenewalDate(process.env.RICK_CURSOR_RENEWS_ON);
+  if (fromEnv) return fromEnv;
+  try {
+    return parseRenewalDate(JSON.parse(readFileSync(path.join(hermes, "CURSOR_CREDITS.json"), "utf8").replace(/^\uFEFF/, "")).renewsOn);
+  } catch {
+    return null;
+  }
+}
+
+/** The facts the next-action report and the 60-minute idle alert both judge by. */
+function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): LoopContext {
+  const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
+  return {
+    nightShiftNow: facts.quiet,
+    cursorOutOfCredits: cursorOutOfCredits(jobList as never),
+    cursorRenewsOn: cursorRenewalDate(),
+    launchesToday: facts.launchesToday,
+    dailyLaunchCap: DOCTOR_DAILY_LAUNCH_CAP,
+    waitingGates: gatesWaitingOnMichael(rows).length,
+    waitingGateCap: DOCTOR_WAITING_GATE_CAP,
+    areaClash: Boolean(facts.nextReadyItem && launchBlockedByArea(running, facts.nextReadyItem)),
+    launchProblem: state.launchProblem,
+  };
+}
+
+/** A calm, known reason the loop is idle (credits, daily limit, approvals, night shift), or "" when nothing explains it. */
+async function knownIdleCause(state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): Promise<string> {
+  try {
+    const itemOf = new Map((await loadTaskLedger()).tasks.map((t) => [t.task_id, t.roadmap_item]));
+    const jobList = await listWorkerJobs();
+    const jobs: JobRow[] = jobList.map((j) => ({ id: j.worker_job_id, roadmap_item: itemOf.get(j.task_id) || j.task_id, state: j.state }));
+    return whyNotStarting(buildLoopContext(jobs, jobList, state, rows, facts));
+  } catch {
+    return "";
+  }
+}
+
 /**
  * One line for Health ("Rick is doing X / waiting on Y because Z"), anything past its time limit, and the
  * self-check: READY work, nothing running, 30+ minutes without progress. Reads and explains; it changes nothing.
@@ -741,17 +780,7 @@ async function runNextActionReport(env: Record<string, string>, state: DoctorSta
     const tasks: TaskRow[] = ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state, updated_at: t.updated_at, blocked_reason: t.blocked_reason, depends_on: t.depends_on, priority: t.priority }));
     const jobs: JobRow[] = jobList.map((j) => ({ id: j.worker_job_id, roadmap_item: itemOf.get(j.task_id) || j.task_id, state: j.state, updated_at: j.updated_at || null, started_at: j.started_at || null }));
     const gates: GateInfo[] = rows.map((g) => ({ gate_id: g.gate_id, status: g.status, roadmap_item: g.roadmap_item, pr_number: g.pr_number, created_at: g.created_at, stale_at: g.stale_at }));
-    const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
-    const ctx: LoopContext = {
-      quietHoursNow: facts.quiet,
-      workersOff: false,
-      launchesToday: facts.launchesToday,
-      dailyLaunchCap: DOCTOR_DAILY_LAUNCH_CAP,
-      waitingGates: gatesWaitingOnMichael(rows).length,
-      waitingGateCap: DOCTOR_WAITING_GATE_CAP,
-      areaClash: Boolean(facts.nextReadyItem && launchBlockedByArea(running, facts.nextReadyItem)),
-      launchProblem: state.launchProblem,
-    };
+    const ctx = buildLoopContext(jobs, jobList, state, rows, facts);
     const a = assessLoop({ tasks, jobs, gates, now, lastProgressAt: state.lastProgressAt, ctx });
     const file = path.join(logDir, "next-action.json");
     let memo: { headline?: string; idleKey?: string; alertedKey?: string; overdueKey?: string } = {};
@@ -1732,6 +1761,12 @@ async function doctorPass() {
       }
     } else if (action.kind === "alert_idle") {
       state.idleAlertOpen = true;
+      // A known, calm cause (Cursor out of credits, daily limit, approvals waiting, night shift) is logged, not phoned.
+      const calm = await knownIdleCause(state, rows as GateRow[], { launchesToday, quiet: nightModeNow(nsCfg, now), nextReadyItem: nextReady?.roadmap_item || null });
+      if (calm) {
+        say(`No progress for 60 minutes, and that is expected: ${calm}.`);
+        continue;
+      }
       const why = state.launchProblem ? ` The last launch failed: ${state.launchProblem}.` : "";
       await phone(env, "Rick alert", `Rick alert: no worker is running and no approval is waiting. The loop has made no progress for 60 minutes.${why}`, "urgent");
     }

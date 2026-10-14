@@ -54,8 +54,12 @@ export type JobRow = { id: string; roadmap_item: string; state: string; updated_
 export type GateInfo = { gate_id?: string; status?: string; roadmap_item?: string | null; pr_number?: number | null; created_at?: string | null; stale_at?: string | null };
 
 export type LoopContext = {
-  quietHoursNow: boolean;
-  workersOff: boolean;
+  /** Night shift is ON and the quiet hours are running: only work that cannot clash with what is open may start. */
+  nightShiftNow: boolean;
+  /** Cursor refused the last launch because the account is out of credits. */
+  cursorOutOfCredits: boolean;
+  /** When the credits renew, as a calendar date (YYYY-MM-DD), if Michael has said. */
+  cursorRenewsOn: string | null;
   launchesToday: number;
   dailyLaunchCap: number;
   waitingGates: number;
@@ -106,14 +110,34 @@ export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: Gat
   return out.sort((a, b) => b.minutes / (b.limitMinutes || 1) - a.minutes / (a.limitMinutes || 1));
 }
 
+const OUT_OF_CREDITS = /hard limit|out of credits|spend limit|usage limit|quota|insufficient (funds|credits)/i;
+
+/**
+ * Cursor is out of credits when the most recent Cursor launch failed with a credit or spending-limit refusal
+ * (the failure records PR 541 keeps). A later launch that started clears it.
+ */
+export function cursorOutOfCredits(jobs: Array<{ worker_adapter?: string | null; state?: string | null; created_at?: string | null; failure_metadata?: unknown }>): boolean {
+  const cursor = jobs.filter((j) => j.worker_adapter === "cursor-cloud" && j.created_at).sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
+  const last = cursor[0];
+  if (!last || !["FAILED_RETRYABLE", "FAILED_TERMINAL"].includes(String(last.state))) return false;
+  const meta = (last.failure_metadata || {}) as { error_message?: unknown; error_type?: unknown; reason?: unknown };
+  return OUT_OF_CREDITS.test(`${meta.error_message ?? ""} ${meta.error_type ?? ""} ${meta.reason ?? ""}`);
+}
+
+/** The renewal date, if one was written down: a YYYY-MM-DD string, otherwise null. */
+export function parseRenewalDate(raw: unknown): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw ?? "").trim());
+  return m && Number.isFinite(Date.parse(m[1])) ? m[1] : null;
+}
+
 /** Why READY work is not starting, in the order the doctor's own checks apply. Empty string when nothing explains it. */
 export function whyNotStarting(ctx: LoopContext): string {
-  if (ctx.workersOff) return "worker launches are switched off until the Cursor credits renew";
+  if (ctx.cursorOutOfCredits) return `Cursor is out of credits ${ctx.cursorRenewsOn ? `until ${ctx.cursorRenewsOn}` : "until the credits renew"}`;
   if (ctx.launchProblem) return `the last worker launch failed: ${ctx.launchProblem}`;
   if (ctx.launchesToday >= ctx.dailyLaunchCap) return `today's launch limit (${ctx.dailyLaunchCap}) is used up`;
   if (ctx.waitingGates >= ctx.waitingGateCap) return `${ctx.waitingGates} approvals are already waiting on Michael (limit ${ctx.waitingGateCap})`;
   if (ctx.areaClash) return "the next task touches the same area as one that is running";
-  if (ctx.quietHoursNow) return "it is quiet hours";
+  if (ctx.nightShiftNow) return "night shift is on and every ready task clashes with work that is already open";
   return "";
 }
 
