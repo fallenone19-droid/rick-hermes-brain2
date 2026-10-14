@@ -26,7 +26,7 @@ const clean = () => {
     /* the doctor sweeps it later */
   }
 };
-const child = spawn(cmd[0], cmd.slice(1), { stdio: "inherit", env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root } });
+const child = spawn(cmd[0], cmd.slice(1), { stdio: "inherit", env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root, RICK_TEST_RUN: "1" } });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => child.kill(sig));
 child.on("error", (e) => {
   console.error(`with-test-tmp: could not start ${cmd[0]}: ${e.message}`);

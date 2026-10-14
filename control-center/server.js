@@ -3,6 +3,7 @@
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
+import { assertNotLivePort } from "./lib/live-port-guard.js";
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -261,6 +262,7 @@ import {
   runWakeStartupRecovery,
 } from "./lib/wake-intents.js";
 
+assertNotLivePort(); // before anything touches a database or a port
 loadEnvFile();
 runMigrations();
 reconcileStaleRunningChatRequests();
