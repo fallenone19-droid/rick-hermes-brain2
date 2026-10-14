@@ -8,7 +8,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { listPermanentAgents } from "./multi-agent.js";
 import { agentArtFamily } from "./art.js";
-import { readLedger, readWorkerStatus } from "./worker-status.js";
+import { buildWorkerStatus, readLedger } from "./worker-status.js";
+import { heavySnapshotEnabled, readHeavySnapshot } from "./home-snapshot.js";
 import { readStatusEvents } from "./home-glance.js";
 import { readKillSwitch } from "./kill-switch.js";
 import { readPcStats } from "./pc-stats.js";
@@ -74,10 +75,39 @@ export function parseLogLines(text, limit = 400) {
   return out.slice(-limit);
 }
 
-export function readHomeSources(env = process.env) {
+/**
+ * The slow part: many file reads on the Windows drive (the task ledger, the gate records, the doctor logs). On a cold
+ * drive after a restart this can take many seconds. It never runs on a page render in the server: the server runs it in
+ * a worker thread (lib/home-snapshot.js) and pages read the last result. The ledger is read once and shared.
+ */
+export function readHeavySources(env = process.env, now = new Date()) {
   const home = hermesHome(env);
   const mirror = path.join(home, "rick-linux-mirror");
   const ledger = readLedger(env);
+  return {
+    tasks: ledger.tasks,
+    jobs: ledger.jobs,
+    gates: ledger.gates,
+    worker:
+      !ledger.tasks.length && !ledger.jobs.length
+        ? { active: null, queued: [] }
+        : buildWorkerStatus(ledger.tasks, ledger.jobs, ledger.gates, now),
+    heartbeat: readJsonFile(path.join(mirror, "HEARTBEAT.json")),
+    passes: parseLogLines(readText(path.join(mirror, "PROGRESS.txt")), 2000)
+      .filter((l) => l.text.startsWith("doctor pass"))
+      .map((l) => l.at),
+    doctorLog: parseLogLines(readText(path.join(mirror, "loop-doctor-log.txt")), 200),
+    statusEvents: readStatusEvents(env, 20),
+    sentinel: readJsonFile(path.join(home, "rick-sentinel-state.json")),
+  };
+}
+
+/**
+ * Everything Home and the inner pages show. Tests and scripts read it directly. The running server calls
+ * enableHeavySnapshot() once at start, after which the slow part comes from the last background snapshot and a page
+ * render never waits on a file read, the PC memory reading or any Windows call.
+ */
+export function readHomeSources(env = process.env) {
   let agents = [];
   try {
     agents = listPermanentAgents();
@@ -93,17 +123,7 @@ export function readHomeSources(env = process.env) {
   return {
     theme: loadTheme(env),
     agents,
-    tasks: ledger.tasks,
-    jobs: ledger.jobs,
-    gates: ledger.gates,
-    worker: readWorkerStatus(env),
-    heartbeat: readJsonFile(path.join(mirror, "HEARTBEAT.json")),
-    passes: parseLogLines(readText(path.join(mirror, "PROGRESS.txt")), 2000)
-      .filter((l) => l.text.startsWith("doctor pass"))
-      .map((l) => l.at),
-    doctorLog: parseLogLines(readText(path.join(mirror, "loop-doctor-log.txt")), 200),
-    statusEvents: readStatusEvents(env, 20),
-    sentinel: readJsonFile(path.join(home, "rick-sentinel-state.json")),
+    ...(heavySnapshotEnabled() ? readHeavySnapshot(env) : readHeavySources(env)),
     humanAttention: readHumanAttention(),
     killSwitch: readKillSwitch(env),
     pc: readPcStats(env),

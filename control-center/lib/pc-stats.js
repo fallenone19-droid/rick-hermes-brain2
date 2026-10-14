@@ -3,12 +3,17 @@
  * memory comes from Windows (one CIM query, cached, never blocks a page).
  * No GPU probe exists; GPU stays null and shows as "—".
  * RICK_CC_PC_PROBE=0 turns the Windows query off (tests).
+ * Nothing here runs on a page render: the render only reads the last answer from memory. Every Windows call has a
+ * short time limit (PROBE_TIMEOUT_MS per socket, PROBE_TOTAL_MS overall); after that the page shows "—".
  */
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
+import { access } from "node:fs/promises";
 
 const REFRESH_MS = 60_000;
 const HISTORY = 30;
+const PROBE_TIMEOUT_MS = 2000;
+const PROBE_TOTAL_MS = 6000;
 const POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
 const QUERY =
   '$o=Get-CimInstance Win32_OperatingSystem; "$($o.TotalVisibleMemorySize) $($o.FreePhysicalMemory)"';
@@ -36,7 +41,7 @@ export function parseWindowsMemory(stdout) {
 }
 
 function probeEnabled(env) {
-  return env.RICK_CC_PC_PROBE !== "0" && existsSync(POWERSHELL);
+  return env.RICK_CC_PC_PROBE !== "0";
 }
 
 /**
@@ -64,7 +69,7 @@ function tryProbe(env, sockets, i, done) {
   const child = execFile(
     POWERSHELL,
     ["-NoProfile", "-NonInteractive", "-Command", QUERY],
-    { timeout: 8000, windowsHide: true, env: { ...process.env, ...(sockets[i] ? { WSL_INTEROP: sockets[i] } : {}) } },
+    { timeout: PROBE_TIMEOUT_MS, killSignal: "SIGKILL", windowsHide: true, env: { ...process.env, ...(sockets[i] ? { WSL_INTEROP: sockets[i] } : {}) } },
     (err, stdout) => {
       const mem = err ? null : parseWindowsMemory(stdout);
       if (mem) return done(mem, null);
@@ -80,8 +85,11 @@ function refresh(env) {
   if (running || !probeEnabled(env)) return;
   running = true;
   lastStartedAt = Date.now();
-  const sockets = interopSockets(env);
-  tryProbe(env, sockets.length ? sockets : [null], 0, (mem, reason) => {
+  let finished = false;
+  const finish = (mem, reason) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(deadline);
     running = false;
     if (!mem) {
       lastError = reason;
@@ -92,7 +100,18 @@ function refresh(env) {
     last = { ...mem, at: new Date().toISOString() };
     samples.push(mem.usedPct);
     if (samples.length > HISTORY) samples.shift();
-  });
+  };
+  // Hard stop for the whole reading, whatever the Windows side does.
+  const deadline = setTimeout(() => finish(null, "timed out"), PROBE_TOTAL_MS);
+  deadline.unref?.();
+  // The existence check is async too: a stalled Windows drive must not block the server.
+  access(POWERSHELL).then(
+    () => {
+      const sockets = interopSockets(env);
+      tryProbe(env, sockets.length ? sockets : [null], 0, finish);
+    },
+    () => finish(null, "powershell not found"),
+  );
 }
 
 /** Start the first reading when the server starts, so the first page already has one. */

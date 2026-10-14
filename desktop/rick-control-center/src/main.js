@@ -40,6 +40,7 @@ const {
   resolveControlCenterPayloadSource,
   DEPLOYED_MANIFEST_NAME,
   MANIFEST_NAME,
+  describePayloadFailure,
 } = require("./runtime-payload");
 const fs = require("node:fs");
 const {
@@ -642,7 +643,7 @@ async function boot() {
       type: "PAYLOAD_FAIL",
       code: payload.code,
       userMessage: payload.userMessage,
-      details: payload.details || payload.modern || payload.safety,
+      details: describePayloadFailure(payload),
     });
     sendSplash({
       phase: "Error",
