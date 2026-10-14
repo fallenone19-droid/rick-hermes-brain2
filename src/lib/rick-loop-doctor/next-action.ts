@@ -54,8 +54,12 @@ export type JobRow = { id: string; roadmap_item: string; state: string; updated_
 export type GateInfo = { gate_id?: string; status?: string; roadmap_item?: string | null; pr_number?: number | null; created_at?: string | null; stale_at?: string | null };
 
 export type LoopContext = {
-  quietHoursNow: boolean;
-  workersOff: boolean;
+  /** Night shift is ON and the quiet hours are running: only work that cannot clash with what is open may start. */
+  nightShiftNow: boolean;
+  /** Cursor refused the last launch because the account is out of credits. */
+  cursorOutOfCredits: boolean;
+  /** When the credits renew, as a calendar date (YYYY-MM-DD), if Michael has said. */
+  cursorRenewsOn: string | null;
   launchesToday: number;
   dailyLaunchCap: number;
   waitingGates: number;
@@ -88,7 +92,7 @@ const minutesSince = (iso: string | null | undefined, now: Date): number | null 
 const READY_STATES = ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"];
 
 /** Past-the-limit items, worst first. A state with no rule is itself reported, so nothing is ownerless. */
-export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: GateInfo[]; now: Date }): Overdue[] {
+export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: GateInfo[]; now: Date; knownWaitReason?: string }): Overdue[] {
   const out: Overdue[] = [];
   const check = (kind: Overdue["kind"], id: string, item: string, state: string, since: string | null | undefined, rules: Record<string, StateRule>) => {
     const rule = rules[state];
@@ -100,20 +104,52 @@ export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: Gat
     const age = minutesSince(since, opts.now);
     if (age != null && age > rule.limitMinutes) out.push({ kind, id, item, state, minutes: age, limitMinutes: rule.limitMinutes, owner: rule.owner, next: rule.next });
   };
-  for (const t of opts.tasks) check("task", t.task_id, t.roadmap_item, t.state, t.updated_at, TASK_RULES);
-  for (const j of opts.jobs) check("job", j.id, j.roadmap_item, j.state, j.updated_at || j.started_at, JOB_RULES);
-  for (const g of opts.gates) check("gate", String(g.gate_id || ""), String(g.roadmap_item || `pr-${g.pr_number}`), String(g.status || ""), g.stale_at && g.status === "STALE" ? g.stale_at : g.created_at, GATE_RULES);
+  for (const t of opts.tasks) {
+    // Ready work that waits for a known, calm reason (credits, daily limit, night shift) is not "overdue".
+    if (opts.knownWaitReason && READY_STATES.includes(t.state)) continue;
+    check("task", t.task_id, t.roadmap_item, t.state, t.updated_at, TASK_RULES);
+  }
+  for (const j of opts.jobs) {
+    // A finished or failed job older than a day was handled or replaced long ago. Only live jobs can be overdue.
+    if (!["QUEUED", "LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"].includes(j.state) && (minutesSince(j.updated_at || j.started_at, opts.now) ?? 0) > 24 * 60) continue;
+    check("job", j.id, j.roadmap_item, j.state, j.updated_at || j.started_at, JOB_RULES);
+  }
+  for (const g of opts.gates) {
+    // A gate that went stale more than a day ago belongs to work that was replaced long ago. It is history, not a task.
+    if (g.status === "STALE" && (minutesSince(g.stale_at || g.created_at, opts.now) ?? 0) > 24 * 60) continue;
+    check("gate", String(g.gate_id || ""), String(g.roadmap_item || `pr-${g.pr_number}`), String(g.status || ""), g.stale_at && g.status === "STALE" ? g.stale_at : g.created_at, GATE_RULES);
+  }
   return out.sort((a, b) => b.minutes / (b.limitMinutes || 1) - a.minutes / (a.limitMinutes || 1));
+}
+
+const OUT_OF_CREDITS = /hard limit|out of credits|spend limit|usage limit|quota|insufficient (funds|credits)/i;
+
+/**
+ * Cursor is out of credits when the most recent Cursor launch failed with a credit or spending-limit refusal
+ * (the failure records PR 541 keeps). A later launch that started clears it.
+ */
+export function cursorOutOfCredits(jobs: Array<{ worker_adapter?: string | null; state?: string | null; created_at?: string | null; failure_metadata?: unknown }>): boolean {
+  const cursor = jobs.filter((j) => j.worker_adapter === "cursor-cloud" && j.created_at).sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
+  const last = cursor[0];
+  if (!last || !["FAILED_RETRYABLE", "FAILED_TERMINAL"].includes(String(last.state))) return false;
+  const meta = (last.failure_metadata || {}) as { error_message?: unknown; error_type?: unknown; reason?: unknown };
+  return OUT_OF_CREDITS.test(`${meta.error_message ?? ""} ${meta.error_type ?? ""} ${meta.reason ?? ""}`);
+}
+
+/** The renewal date, if one was written down: a YYYY-MM-DD string, otherwise null. */
+export function parseRenewalDate(raw: unknown): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw ?? "").trim());
+  return m && Number.isFinite(Date.parse(m[1])) ? m[1] : null;
 }
 
 /** Why READY work is not starting, in the order the doctor's own checks apply. Empty string when nothing explains it. */
 export function whyNotStarting(ctx: LoopContext): string {
-  if (ctx.workersOff) return "worker launches are switched off until the Cursor credits renew";
+  if (ctx.cursorOutOfCredits) return `Cursor is out of credits ${ctx.cursorRenewsOn ? `until ${ctx.cursorRenewsOn}` : "until the credits renew"}`;
   if (ctx.launchProblem) return `the last worker launch failed: ${ctx.launchProblem}`;
   if (ctx.launchesToday >= ctx.dailyLaunchCap) return `today's launch limit (${ctx.dailyLaunchCap}) is used up`;
   if (ctx.waitingGates >= ctx.waitingGateCap) return `${ctx.waitingGates} approvals are already waiting on Michael (limit ${ctx.waitingGateCap})`;
   if (ctx.areaClash) return "the next task touches the same area as one that is running";
-  if (ctx.quietHoursNow) return "it is quiet hours";
+  if (ctx.nightShiftNow) return "night shift is on and every ready task clashes with work that is already open";
   return "";
 }
 
@@ -132,7 +168,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export function assessLoop(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: GateInfo[]; now: Date; lastProgressAt: string | null; ctx: LoopContext }): LoopAssessment {
   const { tasks, jobs, gates, now, ctx } = opts;
-  const overdue = findOverdue({ tasks, jobs, gates, now });
+  const overdue = findOverdue({ tasks, jobs, gates, now, knownWaitReason: whyNotStarting(ctx) });
   const idle = checkIdle({ tasks, jobs, lastProgressAt: opts.lastProgressAt, now, ctx });
   const base = { overdue, idle, at: now.toISOString() };
   const running = jobs.filter((j) => j.state === "RUNNING" || j.state === "LAUNCHING" || j.state === "QUEUED");
