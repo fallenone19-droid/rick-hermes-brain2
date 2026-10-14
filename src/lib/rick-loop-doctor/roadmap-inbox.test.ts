@@ -163,3 +163,94 @@ test("with the real ledger code: created task carries added_by and the re-run do
   assert.equal(tasks[0].inbox_id, e.id);
   assert.equal(tasks[0].state, "READY");
 });
+
+/** Ledger fake that keeps waits, like createRoadmapTask and placeTask do. */
+function waitingLedger(initial: InboxTask[]) {
+  const tasks = [...initial];
+  return {
+    tasks,
+    loadTasks: async () => tasks.map((t) => ({ ...t, depends_on: [...(t.depends_on ?? [])] })),
+    createTask: async (o: { roadmap_item: string; title: string; priority: number; idempotency_key: string; depends_on?: string[] }) => {
+      const t: InboxTask = {
+        task_id: `rt_${o.roadmap_item}`,
+        roadmap_item: o.roadmap_item,
+        title: o.title,
+        state: o.depends_on?.length ? "BLOCKED_DEPENDENCY" : "READY",
+        priority: o.priority,
+        idempotency_key: o.idempotency_key,
+        depends_on: o.depends_on ?? [],
+      };
+      tasks.push(t);
+      return t;
+    },
+    setDependencies: async (taskId: string, dependsOn: string[]) => {
+      const t = tasks.find((x) => x.task_id === taskId)!;
+      t.depends_on = dependsOn;
+      t.state = "BLOCKED_DEPENDENCY";
+    },
+  };
+}
+
+test("a new item with 'wait for' is created blocked, waiting on the right task ids", async () => {
+  const l = waitingLedger(base());
+  const e = entry({ id: "ri_w1", title: "Needs a and b", depends_on: ["a", "rt_b"] });
+  const r = await pickUpInbox({ entries: [e], now: NOW, ...l });
+  assert.equal(r.pickedUp, 1);
+  const made = l.tasks.find((t) => t.roadmap_item.startsWith("michael-needs-a-and-b"))!;
+  assert.equal(made.state, "BLOCKED_DEPENDENCY");
+  assert.deepEqual(made.depends_on, ["rt_a", "rt_b"]);
+});
+
+test("waiting on something that is not on the roadmap is rejected with the name", async () => {
+  const l = waitingLedger(base());
+  const r = await pickUpInbox({ entries: [entry({ id: "ri_w2", depends_on: ["ghost"] })], now: NOW, ...l });
+  assert.equal(r.rejected, 1);
+  assert.match(r.patches.ri_w2.rejected_reason!, /"ghost" is not on the roadmap/);
+  assert.equal(l.tasks.length, base().length);
+});
+
+test("an amend puts waits on an existing task and creates nothing", async () => {
+  const l = waitingLedger(base());
+  const before = l.tasks.length;
+  const e = entry({ id: "ri_am", title: "Pilot waits for the service", amends: "c", depends_on: ["a"] });
+  const r = await pickUpInbox({ entries: [e], now: NOW, ...l });
+  assert.equal(r.pickedUp, 1);
+  assert.equal(l.tasks.length, before);
+  const c = l.tasks.find((t) => t.roadmap_item === "c")!;
+  assert.equal(c.state, "BLOCKED_DEPENDENCY");
+  assert.deepEqual(c.depends_on, ["rt_a"]);
+  assert.deepEqual(r.patches.ri_am, { status: "picked_up", picked_up_at: NOW.toISOString(), task_id: "rt_c" });
+  assert.match(r.lines[0], /"c" now waits for 1 item/);
+});
+
+test("an amend is refused for a finished, running or self-waiting task, and for an unknown name", async () => {
+  const mk = (id: string, amends: string, dep: string) => entry({ id, title: `T ${id}`, amends, depends_on: [dep] });
+  const l = waitingLedger(base());
+  l.tasks.find((t) => t.roadmap_item === "b")!.depends_on = ["rt_c"]; // b already waits for c
+  const r = await pickUpInbox({
+    entries: [mk("ri_d", "old", "a"), mk("ri_r", "run", "a"), mk("ri_u", "nope", "a"), mk("ri_cy", "c", "b"), mk("ri_x", "c", "ghost")],
+    now: NOW,
+    ...l,
+  });
+  assert.equal(r.pickedUp, 0);
+  assert.match(r.patches.ri_d.rejected_reason!, /already done/);
+  assert.match(r.patches.ri_r.rejected_reason!, /already started/);
+  assert.match(r.patches.ri_u.rejected_reason!, /not on the roadmap/);
+  assert.match(r.patches.ri_cy.rejected_reason!, /wait for each other/);
+  assert.match(r.patches.ri_x.rejected_reason!, /"ghost" is not on the roadmap/);
+});
+
+test("an amend with a pass that cannot set waits is left for later, not lost", async () => {
+  const l = fakeLedger(base());
+  const r = await pickUpInbox({ entries: [entry({ id: "ri_n", amends: "a", depends_on: ["b"] })], now: NOW, ...l });
+  assert.equal(r.pickedUp, 0);
+  assert.deepEqual(r.patches, {});
+});
+
+test("entry validation for waits", () => {
+  assert.equal(entryProblem(entry({ depends_on: ["a"] })), null);
+  assert.match(entryProblem(entry({ depends_on: [""] }))!, /Wait for/);
+  assert.match(entryProblem(entry({ depends_on: new Array(13).fill("x") }))!, /Wait for/);
+  assert.match(entryProblem(entry({ amends: "a" }))!, /at least one item/);
+  assert.equal(entryProblem(entry({ amends: "a", depends_on: ["b"] })), null);
+});

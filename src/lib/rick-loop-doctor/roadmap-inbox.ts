@@ -20,6 +20,13 @@ export type InboxEntry = {
   task_id?: string | null;
   rejected_at?: string | null;
   rejected_reason?: string | null;
+  /**
+   * Items that must be DONE first (roadmap item names, task ids or exact titles). The new task stays blocked until
+   * they are. With `amends`, the same list is put on a task that already exists instead of creating a new one.
+   */
+  depends_on?: string[];
+  /** Roadmap item name or task id of an existing, not-yet-started task whose dependencies to set. Creates nothing. */
+  amends?: string;
 };
 
 export type InboxTask = {
@@ -36,6 +43,7 @@ export type InboxPatch = Partial<InboxEntry>;
 
 const TITLE_MAX = 200;
 const DESC_MAX = 2000;
+const MAX_DEPENDS = 12;
 const SECRET = /API_KEY|TOKEN|SECRET|PASSWORD|sk-|Bearer |BEGIN (?:RSA |OPENSSH )?PRIVATE/i;
 const WAITING = new Set(["ESCALATED", "PARKED_AWAITING_HUMAN"]);
 const RUNNING = new Set(["RUNNING", "APPROVED_PENDING_RESUME"]);
@@ -54,6 +62,16 @@ export function entryProblem(e: InboxEntry): string | null {
   if (String(e.description ?? "").length > DESC_MAX) return "Description is too long.";
   if (SECRET.test(title) || SECRET.test(String(e.description ?? ""))) return "Text looks like a secret.";
   if (e.added_by !== "michael") return "Entry was not added by michael.";
+  const deps = e.depends_on;
+  if (deps !== undefined && deps !== null) {
+    if (!Array.isArray(deps) || deps.length > MAX_DEPENDS || deps.some((d) => typeof d !== "string" || !d.trim() || d.length > 160)) {
+      return `"Wait for" must be a list of at most ${MAX_DEPENDS} item names.`;
+    }
+  }
+  if (e.amends !== undefined && e.amends !== null) {
+    if (typeof e.amends !== "string" || !e.amends.trim()) return "Amends names no item.";
+    if (!Array.isArray(deps) || !deps.length) return "An amend needs at least one item to wait for.";
+  }
   const mode = e.position?.mode ?? "bottom";
   if (!["top", "after", "bottom"].includes(mode)) return `Unknown position "${mode}".`;
   if (mode === "after" && !String(e.position?.after_item ?? "").trim()) return "Position is After but no item was named.";
@@ -62,6 +80,30 @@ export function entryProblem(e: InboxEntry): string | null {
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const open = (tasks: InboxTask[]) => tasks.filter((t) => t.state !== "DONE");
+
+const findTask = (tasks: InboxTask[], key: string) => tasks.find((t) => t.roadmap_item === key || t.task_id === key || t.title === key) || null;
+
+/** Turns the names Michael gave into task ids. Fails on a name that is not on the roadmap, or that would wait on itself. */
+export function resolveDependencies(keys: string[] | undefined | null, tasks: InboxTask[], selfTaskId?: string): { ok: true; ids: string[] } | { ok: false; reason: string } {
+  const ids: string[] = [];
+  for (const raw of keys ?? []) {
+    const key = String(raw).trim();
+    const dep = findTask(tasks, key);
+    if (!dep) return { ok: false, reason: `"${key}" is not on the roadmap, so it cannot be waited for.` };
+    if (selfTaskId && (dep.task_id === selfTaskId || reaches(tasks, dep.task_id, selfTaskId))) return { ok: false, reason: `"${key}" already waits for this item, so they would wait for each other forever.` };
+    if (!ids.includes(dep.task_id)) ids.push(dep.task_id);
+  }
+  return { ok: true, ids };
+}
+
+/** Does `from` (through its own waits) end up waiting for `target`? */
+function reaches(tasks: InboxTask[], from: string, target: string, seen = new Set<string>()): boolean {
+  if (seen.has(from)) return false;
+  seen.add(from);
+  const t = tasks.find((x) => x.task_id === from);
+  for (const d of t?.depends_on ?? []) if (d === target || reaches(tasks, d, target, seen)) return true;
+  return false;
+}
 
 /** Priority that puts the new task where Michael asked. Lower runs first. */
 export function planPriority(entry: InboxEntry, tasks: InboxTask[]): { ok: true; priority: number } | { ok: false; reason: string } {
@@ -121,7 +163,10 @@ export type InboxDeps = {
     added_by: string;
     added_at: string;
     inbox_id: string;
+    depends_on?: string[];
   }) => Promise<InboxTask>;
+  /** Puts a wait on a task that already exists (and blocks it). Not needed unless an entry amends. */
+  setDependencies?: (taskId: string, dependsOn: string[]) => Promise<void>;
   now: Date;
 };
 
@@ -149,6 +194,26 @@ export async function pickUpInbox(deps: InboxDeps): Promise<InboxResult> {
         continue;
       }
       const tasks = await deps.loadTasks();
+      if (entry.amends) {
+        const target = findTask(tasks, String(entry.amends).trim());
+        const reject = (reason: string) => {
+          out.patches[id] = { status: "rejected", rejected_at: stamp, rejected_reason: reason };
+          out.rejected += 1;
+          out.lines.push(`Rejected Michael's roadmap item "${String(entry.title ?? "").slice(0, 60)}": ${reason}`);
+        };
+        if (!target) { reject(`"${entry.amends}" is not on the roadmap.`); continue; }
+        if (target.state === "DONE") { reject(`"${entry.amends}" is already done.`); continue; }
+        if (target.state === "RUNNING" || target.state === "APPROVED_PENDING_RESUME") { reject(`"${entry.amends}" has already started, so it cannot be made to wait.`); continue; }
+        if (target.state === "ESCALATED" || target.state === "WAITING_HUMAN_FOREGROUND") { reject(`"${entry.amends}" is waiting on a person, so it is left alone.`); continue; }
+        if (!deps.setDependencies) { out.lines.push(`Could not take Michael's roadmap item ${id} yet: this pass cannot set waits.`); continue; }
+        const resolved = resolveDependencies(entry.depends_on, tasks, target.task_id);
+        if (!resolved.ok) { reject(resolved.reason); continue; }
+        await deps.setDependencies(target.task_id, resolved.ids);
+        out.patches[id] = { status: "picked_up", picked_up_at: stamp, task_id: target.task_id };
+        out.pickedUp += 1;
+        out.lines.push(`Picked up Michael's roadmap item: ${String(entry.title).trim().slice(0, 80)} → "${target.roadmap_item}" now waits for ${resolved.ids.length} item${resolved.ids.length === 1 ? "" : "s"}`);
+        continue;
+      }
       const key = `inbox:${id}`;
       let task = tasks.find((t) => t.idempotency_key === key) || null;
       if (!task) {
@@ -157,6 +222,13 @@ export async function pickUpInbox(deps: InboxDeps): Promise<InboxResult> {
           out.patches[id] = { status: "rejected", rejected_at: stamp, rejected_reason: plan.reason };
           out.rejected += 1;
           out.lines.push(`Rejected Michael's roadmap item "${String(entry.title).slice(0, 60)}": ${plan.reason}`);
+          continue;
+        }
+        const waits = resolveDependencies(entry.depends_on, tasks);
+        if (!waits.ok) {
+          out.patches[id] = { status: "rejected", rejected_at: stamp, rejected_reason: waits.reason };
+          out.rejected += 1;
+          out.lines.push(`Rejected Michael's roadmap item "${String(entry.title).slice(0, 60)}": ${waits.reason}`);
           continue;
         }
         const title = String(entry.title).trim().replace(/\s+/g, " ");
@@ -169,6 +241,7 @@ export async function pickUpInbox(deps: InboxDeps): Promise<InboxResult> {
           added_by: "michael",
           added_at: String(entry.added_at || stamp),
           inbox_id: id,
+          ...(waits.ids.length ? { depends_on: waits.ids } : {}),
         });
       }
       const position = listPosition(await deps.loadTasks(), task.task_id);

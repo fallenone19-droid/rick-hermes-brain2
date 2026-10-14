@@ -2106,6 +2106,7 @@ const server = http.createServer(async (req, res) => {
       description: body.description,
       position: body.position,
       afterItem: body.after_item,
+      dependsOn: body.depends_on,
     });
     writeAudit({
       actor: "michael",
