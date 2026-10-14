@@ -17,6 +17,13 @@ export const TITLE_MAX = 200;
 export const DESC_MAX = 2000;
 const DONE_SHOWN_IN_MD = 15;
 
+/** Roadmaps Michael has written down but locked. They are never in the inbox or the queue until he unlocks them. */
+export const LOCKED_ROADMAPS = [
+  { name: "Roadmap 2: Commercial and enterprise expansion", file: "01 Human/RICK_ROADMAP_2_ENTERPRISE_EXPANSION_LOCK.md", rule: "Starts only after Roadmap 1 (Rick Core) is complete." },
+  { name: "Roadmap 3: Future (hardware fund, 192 GB machine)", file: "01 Human/RICK_ROADMAP_3_FUTURE.md", rule: "Starts only after Roadmaps 1 and 2 are complete." },
+];
+export const LOCK_NOTE = "Locked unless Michael explicitly says otherwise. Nothing from them is added to the queue.";
+
 const RUNNING = new Set(["RUNNING", "APPROVED_PENDING_RESUME"]);
 const NEXT = new Set(["READY", "FAILED_RETRYABLE"]);
 
@@ -253,6 +260,8 @@ export function roadmapMarkdown(list) {
     out.push("", "## Not accepted (from Michael)", "");
     for (const e of list.rejected) out.push(`- **${e.title}** — ${e.rejected_reason || "rejected"}`);
   }
+  out.push("", "## Locked for later", "", LOCK_NOTE, "");
+  for (const r of LOCKED_ROADMAPS) out.push(`- **${r.name}**: ${r.rule} (\`${r.file}\`)`);
   out.push("", `## Done (${list.done.length}, newest first, last ${DONE_SHOWN_IN_MD})`, "");
   for (const d of list.done.slice(0, DONE_SHOWN_IN_MD)) out.push(`- ${d.title}${d.item ? ` (\`${d.item}\`)` : ""}`);
   return `${out.join("\n")}\n`;

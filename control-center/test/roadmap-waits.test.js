@@ -22,3 +22,18 @@ test("an entry can name items it must wait for, and an amend names the item to h
   assert.match(md, /makes income-clipping wait for income-editor-core/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("Roadmaps 2 and 3 are listed as locked, in the page and in ROADMAP.md, and are never queue rows", async () => {
+  const { LOCKED_ROADMAPS, buildRoadmapList, roadmapMarkdown } = await import("../lib/roadmap-order.js");
+  const { renderRoadmapListBody } = await import("../lib/roadmap-list.js");
+  assert.equal(LOCKED_ROADMAPS.length, 2);
+  const list = buildRoadmapList({ tasks: [], jobs: [], gates: [], inbox: [] });
+  const md = roadmapMarkdown(list);
+  assert.match(md, /## Locked for later/);
+  assert.match(md, /Roadmap 2: Commercial and enterprise expansion/);
+  assert.match(md, /Roadmap 3: Future \(hardware fund, 192 GB machine\)/);
+  assert.equal(list.rows.length, 0);
+  const html = renderRoadmapListBody({ list, csrf: "x" });
+  assert.match(html, /data-roadmap-section="locked"/);
+  assert.match(html, /Roadmap 3/);
+});

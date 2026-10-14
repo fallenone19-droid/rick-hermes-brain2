@@ -3,7 +3,7 @@
  */
 import { escapeHtml } from "./html.js";
 import { readLedger } from "./worker-status.js";
-import { GROUPS, TITLE_MAX, DESC_MAX, buildRoadmapList, positionText, readInbox } from "./roadmap-order.js";
+import { GROUPS, LOCKED_ROADMAPS, LOCK_NOTE, TITLE_MAX, DESC_MAX, buildRoadmapList, positionText, readInbox } from "./roadmap-order.js";
 
 export * from "./roadmap-order.js";
 
@@ -57,6 +57,7 @@ export function renderRoadmapListBody({ list, csrf = "", flash = "" } = {}) {
         .join("")}</ul></section>`
     : "";
   const options = list.rows.map((r) => `<option value="${escapeHtml(r.item || r.id)}">${r.n}. ${escapeHtml(r.title.slice(0, 80))}</option>`).join("");
+  const locked = `<section class="rm-group" data-roadmap-section="locked"><h2>Locked for later</h2><p class="note">${escapeHtml(LOCK_NOTE)}</p><ul class="rm-list">${LOCKED_ROADMAPS.map((r) => `<li class="rm-row"><div class="rm-main"><strong>${escapeHtml(r.name)}</strong><p>${escapeHtml(r.rule)}</p></div></li>`).join("")}</ul></section>`;
   const done = `<details class="rm-done" data-roadmap-section="done"><summary>Done (${list.done.length})</summary><ul class="rm-list">${list.done
     .map((d) => `<li class="rm-row rm-doneRow"><div class="rm-main"><strong>${escapeHtml(d.title)}</strong><p>${escapeHtml(d.item)}</p></div></li>`)
     .join("")}</ul></details>`;
@@ -79,6 +80,7 @@ export function renderRoadmapListBody({ list, csrf = "", flash = "" } = {}) {
     ${pending}
     ${rejected}
     ${sections}
+    ${locked}
     ${done}
   </div>`;
 }
