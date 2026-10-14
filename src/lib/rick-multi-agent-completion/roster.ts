@@ -1,7 +1,15 @@
 /**
  * Locked permanent specialist roster — Slice A.
  * Extends Stage-1 team; does not replace Multi-AI runtime.
+ * Income-area managers are specialists here (no second registry).
  */
+
+const INCOME_MANAGER_POLICY = {
+  LAUNCHES_WORKERS_DIRECTLY: false as const,
+  WORKER_REQUEST_VIA: "Rick" as const,
+  PREFERRED_MODEL_PROVIDER: "ollama-cloud" as const,
+  PREFERRED_MODEL_ID: "glm-5.3" as const,
+};
 export type PermanentSpecialistId =
   | "navigator"
   | "dispatcher"
@@ -65,6 +73,15 @@ export type PermanentSpecialistDef = {
   ESCALATION_TO_RICK: true;
   /** Stage-1 role bridge when applicable */
   STAGE1_ALIAS?: "planner" | "research" | "developer" | "writer" | "visual" | "video" | "qa";
+  /** When set, this specialist is the sole manager for that income area (Goals.md). */
+  INCOME_AREA_MANAGER_FOR?: string;
+  /** Managers use ollama-cloud glm-5.3; never launch workers directly. */
+  MANAGER_POLICY?: {
+    LAUNCHES_WORKERS_DIRECTLY: false;
+    WORKER_REQUEST_VIA: "Rick";
+    PREFERRED_MODEL_PROVIDER: "ollama-cloud";
+    PREFERRED_MODEL_ID: "glm-5.3";
+  };
 };
 
 export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
@@ -89,7 +106,7 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     PREFERRED_MODELS: ["planning"],
     PREFERRED_TOOLS: ["command_projects", "opp_status"],
     WORKER_SPAWN_POLICY: "BOUNDED_RESUME_BEFORE_SPAWN",
-    WORKER_LIMITS: { maxConcurrent: 2 },
+    WORKER_LIMITS: { maxConcurrent: 1 },
     RESUME_BEFORE_SPAWN: true,
     DUPLICATE_PREVENTION: true,
     ESCALATION_TO_RICK: true,
@@ -135,9 +152,16 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_operations",
     SPECIALIST_ID: "operations",
     DISPLAY_NAME: "Operations",
-    ROLE: "Internal Operations",
+    ROLE: "Personal Assistant / Email",
     DOMAIN: "management",
-    RESPONSIBILITIES: ["internal ops", "runtime hygiene", "CC ops surfaces"],
+    RESPONSIBILITIES: [
+      "personal assistant and email hygiene",
+      "internal ops",
+      "runtime hygiene",
+      "CC ops surfaces",
+    ],
+    INCOME_AREA_MANAGER_FOR: "Personal Assistant / Email",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_operations",
     QUEUE_ID: "queue_operations",
@@ -290,9 +314,16 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_scout",
     SPECIALIST_ID: "scout",
     DISPLAY_NAME: "Scout",
-    ROLE: "Research",
+    ROLE: "Market Research Manager",
     DOMAIN: "research_opportunity",
-    RESPONSIBILITIES: ["research runs", "evidence gather", "Eyes/Brave honesty"],
+    RESPONSIBILITIES: [
+      "market research roadmap",
+      "research runs",
+      "evidence gather",
+      "Eyes/Brave honesty",
+    ],
+    INCOME_AREA_MANAGER_FOR: "Market Research",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_scout",
     QUEUE_ID: "queue_scout",
@@ -363,9 +394,16 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_forge",
     SPECIALIST_ID: "forge",
     DISPLAY_NAME: "Forge",
-    ROLE: "Software Engineering",
+    ROLE: "Apps and Games Manager",
     DOMAIN: "software_qa_security",
-    RESPONSIBILITIES: ["implement", "repair", "deterministic validation"],
+    RESPONSIBILITIES: [
+      "apps and games engineering plans",
+      "implement",
+      "repair",
+      "deterministic validation",
+    ],
+    INCOME_AREA_MANAGER_FOR: "Apps and Games",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_forge",
     QUEUE_ID: "queue_forge",
@@ -476,12 +514,15 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_auditor",
     SPECIALIST_ID: "auditor",
     DISPLAY_NAME: "Auditor",
-    ROLE: "Receipts & Provenance",
+    ROLE: "Quality and Compliance",
     DOMAIN: "software_qa_security",
     RESPONSIBILITIES: [
+      "quality and compliance checks",
       "NO ACTION CLAIM WITHOUT RECEIPT",
       "REQUESTED/ATTEMPTED/VERIFIED/FAILED/UNKNOWN",
     ],
+    INCOME_AREA_MANAGER_FOR: "Quality and Compliance",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_auditor",
     QUEUE_ID: "queue_auditor",
@@ -497,9 +538,11 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_author",
     SPECIALIST_ID: "author",
     DISPLAY_NAME: "Author",
-    ROLE: "Book & Long-Form Writing",
+    ROLE: "Books / KDP Manager",
     DOMAIN: "books_writing",
-    RESPONSIBILITIES: ["long-form draft", "story craft", "no live publish"],
+    RESPONSIBILITIES: ["long-form draft", "story craft", "KDP prep", "no live publish"],
+    INCOME_AREA_MANAGER_FOR: "Books / KDP",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_author",
     QUEUE_ID: "queue_author",
@@ -571,9 +614,11 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_director",
     SPECIALIST_ID: "director",
     DISPLAY_NAME: "Director",
-    ROLE: "Video Creation",
+    ROLE: "Video Manager",
     DOMAIN: "visual_media",
     RESPONSIBILITIES: ["storyboard", "shot list", "direct production"],
+    INCOME_AREA_MANAGER_FOR: "Video",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_director",
     QUEUE_ID: "queue_director",
@@ -626,9 +671,16 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_strategist",
     SPECIALIST_ID: "strategist",
     DISPLAY_NAME: "Strategist",
-    ROLE: "Business Strategy",
+    ROLE: "Finance Manager",
     DOMAIN: "business_marketing",
-    RESPONSIBILITIES: ["strategy briefs", "goal-fit without spend authority"],
+    RESPONSIBILITIES: [
+      "ledger and stock research",
+      "never trades",
+      "strategy briefs",
+      "goal-fit without spend authority",
+    ],
+    INCOME_AREA_MANAGER_FOR: "Finance",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_strategist",
     QUEUE_ID: "queue_strategist",
@@ -644,9 +696,11 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_marketer",
     SPECIALIST_ID: "marketer",
     DISPLAY_NAME: "Marketer",
-    ROLE: "Marketing",
+    ROLE: "Etsy / POD / Digital Products",
     DOMAIN: "business_marketing",
-    RESPONSIBILITIES: ["marketing plans", "no live ads spend"],
+    RESPONSIBILITIES: ["Etsy/POD/digital product plans", "marketing plans", "no live ads spend"],
+    INCOME_AREA_MANAGER_FOR: "Etsy / POD / Digital Products",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_marketer",
     QUEUE_ID: "queue_marketer",
@@ -662,9 +716,15 @@ export const LOCKED_PERMANENT_ROSTER: PermanentSpecialistDef[] = [
     DURABLE_AGENT_ID: "agent_automation",
     SPECIALIST_ID: "automation",
     DISPLAY_NAME: "Automation",
-    ROLE: "Workflow Automation",
+    ROLE: "SaaS and Websites",
     DOMAIN: "business_marketing",
-    RESPONSIBILITIES: ["workflow automation", "policy-gated", "no NS restart"],
+    RESPONSIBILITIES: [
+      "SaaS and website workflow automation",
+      "policy-gated",
+      "no NS restart",
+    ],
+    INCOME_AREA_MANAGER_FOR: "SaaS and Websites",
+    MANAGER_POLICY: INCOME_MANAGER_POLICY,
     DEFAULT_AUTHORITY: "NONE",
     MEMORY_NAMESPACE: "ns_automation",
     QUEUE_ID: "queue_automation",

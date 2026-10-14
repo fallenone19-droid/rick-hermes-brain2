@@ -49,6 +49,11 @@ import {
 } from "./provider-chain";
 import { appendWorkerRunLog } from "./run-log";
 import { closeJobsForLandedGates } from "./landed-job-close";
+import {
+  effectiveWorkerConcurrencyLimit,
+  readLauncherConcurrencyStateSync,
+} from "./income-manager-launcher";
+import { LAUNCHER_CONCURRENCY_ABSOLUTE_MAX } from "@/lib/rick-multi-agent-completion/income-manager-wiring";
 import type { RoadmapTask, WorkerJobState } from "./types";
 
 export type SchedulerTickOutcome = {
@@ -147,15 +152,17 @@ export function ensureDefaultAdapters(opts?: {
 export const WORKER_STALL_MS = 90 * 60 * 1000;
 
 /**
- * One worker at a time until Michael changes this number. In a small setup,
- * parallel workers cost more in conflicts and rebases than they save.
+ * Absolute ceiling for Rick launcher concurrency (raised only via clean-land streak).
  */
-export const RICK_MAX_ACTIVE_WORKERS = 1;
+export const RICK_MAX_ACTIVE_WORKERS = LAUNCHER_CONCURRENCY_ABSOLUTE_MAX;
 
-/** Callers may ask for fewer workers, never more than RICK_MAX_ACTIVE_WORKERS. */
+/** Callers may ask for fewer workers, never more than the durable launcher limit. */
 export function effectiveMaxActiveWorkers(requested?: number): number {
-  const asked = Number.isFinite(requested) ? Math.floor(requested as number) : RICK_MAX_ACTIVE_WORKERS;
-  return Math.min(RICK_MAX_ACTIVE_WORKERS, Math.max(1, asked));
+  const cap = effectiveWorkerConcurrencyLimit(readLauncherConcurrencyStateSync());
+  const asked = Number.isFinite(requested)
+    ? Math.floor(requested as number)
+    : cap;
+  return Math.min(cap, Math.max(1, asked));
 }
 
 export function jobIsStalled(

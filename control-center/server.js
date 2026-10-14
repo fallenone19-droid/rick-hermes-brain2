@@ -66,6 +66,13 @@ import { readRebootRecoveryStatus } from "./lib/reboot-recovery.js";
 import { runHealthFix } from "./lib/health-fix.js";
 import { readHealthOps, renderHealthOpsHtml } from "./lib/health-ops-status.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
+import {
+  readLauncherConcurrencyState,
+  effectiveWorkerConcurrencyLimit,
+  CLEAN_LANDS_TO_RAISE,
+  LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
+} from "./lib/income-manager-launcher.js";
+import { renderPermanentAiTeamPageHtml } from "./lib/permanent-ai-team-page.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { addInboxEntry, readRoadmapList, renderRoadmapListBody, syncRoadmapMd } from "./lib/roadmap-list.js";
 import { taskProjectChoices } from "./lib/projects-view.js";
@@ -632,7 +639,7 @@ function facWorkersPage(req, res) {
     `<h1>Workers</h1>
      <p class="lede">Who is working, from the reconciler.</p>
      ${renderWorkerStatusHtml(readWorkerStatus())}
-     <table class="table"><thead><tr><th>Work</th><th>Status</th><th>Note</th></tr></thead>
+     <table class="data"><thead><tr><th>Work</th><th>Status</th><th>Note</th></tr></thead>
      <tbody>${rows || `<tr><td colspan="3">${emptyState("No running or failed workers in the snapshot.")}</td></tr>`}</tbody></table>
      ${detailsBlock(
        "Details",
@@ -642,51 +649,8 @@ function facWorkersPage(req, res) {
 }
 
 function facPermanentAiTeamPage(req, res) {
-  page(
-    req,
-    res,
-    "Team",
-    `<h1>Team</h1>
-     <p class="lede">The old specialist roster is archived. Current work is the worker on Live Operations.</p>
-     ${renderLoopSummaryHtml()}`,
-  );
-  return;
   const fac = loadFacSnapshot();
-  const orch = fac.permanent_ai_team.orchestrator;
-  const rows = (fac.permanent_ai_team.agents || [])
-    .map(
-      (a) =>
-        `<tr><td>${escapeHtml(a.DURABLE_AGENT_ID || a.id || "")}</td><td>${escapeHtml(a.DISPLAY_NAME || a.name || "")}</td><td>${escapeHtml(a.ROLE || a.role || "")}</td><td>${escapeHtml(a.HEALTH_STATUS || a.health || "—")}</td><td>${escapeHtml(a.DURABLE_STATE || a.state || "—")}</td></tr>`,
-    )
-    .join("");
-  const rosterSource =
-    fac.permanent_ai_team.source === "FILE"
-      ? "Loaded from the canonical registry file."
-      : "Canonical locked roster. The registry file is not written yet. Same specialists as Agents.";
-  page(
-    req,
-    res,
-    "Permanent AI Team",
-    `<div class="page-shell">
-     <header class="page-hero">
-       <h1>Permanent AI Team</h1>
-       <p class="lede">Logical specialists. ORCHESTRATOR_AI advises; scheduler owns durable truth.</p>
-     </header>
-     ${kvTable([
-       ["Count", String(fac.permanent_ai_team.count)],
-       ["Roster source", rosterSource],
-       ["Orchestrator AI", orch?.DURABLE_AGENT_ID || orch?.id || "—"],
-       ["Orchestrator role", orch?.ROLE || orch?.LOGICAL_ROLE || "—"],
-       ["Not durable scheduler", "YES"],
-     ])}
-     <section class="dash-card">
-       <h2>Specialists</h2>
-       <table class="data"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Health</th><th>State</th></tr></thead>
-       <tbody>${rows || `<tr><td colspan="5">${emptyState("Registry unavailable.")}</td></tr>`}</tbody></table>
-     </section>
-     <p class="note"><a href="/multi-ai">Agents</a> remains available.</p>
-     </div>`,
-  );
+  page(req, res, "Permanent AI Team", renderPermanentAiTeamPageHtml(fac));
 }
 
 function facEventStreamPage(req, res) {
@@ -711,6 +675,8 @@ function facHealthPage(req, res, flash = "") {
   const reboot = readRebootRecoveryStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
   const loop = readCursorLoopStatus();
+  const launcher = readLauncherConcurrencyState();
+  const workerLimit = effectiveWorkerConcurrencyLimit(launcher);
   const port = process.env.PORT || "8788";
   page(
     req,
@@ -760,6 +726,13 @@ function facHealthPage(req, res, flash = "") {
          loop.launchesToday + " / " + loop.dailyLaunchCap,
        ],
        ["Cursor spend cap", "$" + loop.spendCapUsd],
+       ["Rick worker concurrency", String(workerLimit)],
+       [
+         "Clean-land streak",
+         launcher.clean_land_streak + " / " + CLEAN_LANDS_TO_RAISE + " (max " + LAUNCHER_CONCURRENCY_ABSOLUTE_MAX + ")",
+       ],
+       ["Daily launch cap (launcher)", String(launcher.daily_launch_cap)],
+       ["Spend cap (launcher)", "$" + launcher.spend_cap_usd],
        ["Cursor one worker", loop.oneWorker ? "YES" : "NO"],
        ["Stop after failures", String(loop.stopAfterFailures)],
        ["Cursor key", loop.keyPresent],

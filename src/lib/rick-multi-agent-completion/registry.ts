@@ -62,6 +62,8 @@ export type RegistryAgentRecord = {
   ESCALATION_TO_RICK: true;
   DEFAULT_AUTHORITY: "NONE";
   IDENTITY_HASH: string;
+  INCOME_AREA_MANAGER_FOR?: string;
+  MANAGER_POLICY?: PermanentSpecialistDef["MANAGER_POLICY"];
 };
 
 export type CanonicalAgentRegistry = {
@@ -125,8 +127,12 @@ export function buildRegistryAgent(
     DURABLE_STATE: "REGISTERED",
     DURABLE_MEMORY_NAMESPACE: def.MEMORY_NAMESPACE,
     TENANT_CONTEXT_BINDING: "REQUIRED_WHEN_PRESENT",
-    PREFERRED_MODELS: def.PREFERRED_MODELS,
-    PREFERRED_PROVIDERS: ["ollama-cloud", "openai-compatible"],
+    PREFERRED_MODELS: def.MANAGER_POLICY
+      ? [def.MANAGER_POLICY.PREFERRED_MODEL_ID, ...def.PREFERRED_MODELS]
+      : def.PREFERRED_MODELS,
+    PREFERRED_PROVIDERS: def.MANAGER_POLICY
+      ? [def.MANAGER_POLICY.PREFERRED_MODEL_PROVIDER, "openai-compatible"]
+      : ["ollama-cloud", "openai-compatible"],
     PREFERRED_TOOLS: def.PREFERRED_TOOLS,
     COLLABORATION_RULES: [
       "task-correlated handoffs only",
@@ -143,6 +149,12 @@ export function buildRegistryAgent(
     ESCALATION_TO_RICK: true,
     DEFAULT_AUTHORITY: "NONE",
     IDENTITY_HASH: identityHash(def),
+    ...(def.INCOME_AREA_MANAGER_FOR
+      ? {
+          INCOME_AREA_MANAGER_FOR: def.INCOME_AREA_MANAGER_FOR,
+          MANAGER_POLICY: def.MANAGER_POLICY,
+        }
+      : {}),
   };
 }
 
