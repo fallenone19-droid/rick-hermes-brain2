@@ -247,7 +247,7 @@ export async function pickUpInbox(deps: InboxDeps): Promise<InboxResult> {
       const position = listPosition(await deps.loadTasks(), task.task_id);
       out.patches[id] = { status: "picked_up", picked_up_at: stamp, task_id: task.task_id };
       out.pickedUp += 1;
-      out.lines.push(`Picked up Michael's roadmap item: ${String(entry.title).trim().slice(0, 80)} → #${position ?? "?"}`);
+      out.lines.push(`Picked up Michael's roadmap item: ${String(entry.title).trim().slice(0, 80)} → #${position ?? "?"} right now (numbers move as work finishes)`);
     } catch (error) {
       // Leave the entry as it is; the next pass tries again. One bad entry never stops the pass.
       const message = error instanceof Error ? error.message : String(error);

@@ -66,7 +66,7 @@ test("pickup keeps who and when, marks the entry, and logs the position", async 
   assert.equal(created!.title, "Check the nightly backup. Read the log");
   assert.deepEqual(r.patches[e.id!], { status: "picked_up", picked_up_at: NOW.toISOString(), task_id: created!.task_id });
   // Roadmap list: running first, then Next in priority order, so a=2, NEW=3.
-  assert.equal(r.lines[0], "Picked up Michael's roadmap item: Check the nightly backup → #3");
+  assert.equal(r.lines[0], "Picked up Michael's roadmap item: Check the nightly backup → #3 right now (numbers move as work finishes)");
 });
 
 test("picking up twice is impossible", async () => {
