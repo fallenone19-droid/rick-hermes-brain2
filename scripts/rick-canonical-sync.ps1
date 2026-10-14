@@ -433,6 +433,7 @@ $archivePaths = @(
   "scripts/set-cc-password.mjs",
   "scripts/RICK_INSTRUCTION_SCRIPTS.txt",
   "scripts/rick-market-report.mts",
+  "scripts/rick-income-experiment-check.mts",
   "scripts/rick-land-cursor-loop.mts",
   "scripts/rick-loop-doctor.ps1",
   "scripts/rick-loop-doctor.mts",
