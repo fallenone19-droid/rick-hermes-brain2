@@ -696,5 +696,31 @@ export const migrations = [
       }
     },
   },
+  {
+    version: 11,
+    name: "011_income_experiments",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS income_experiments (
+          experiment_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          avenue TEXT NOT NULL,
+          ref_url TEXT,
+          started_on TEXT NOT NULL,
+          check_on TEXT NOT NULL,
+          status TEXT NOT NULL,
+          decision TEXT,
+          decision_notes TEXT,
+          decided_at TEXT,
+          metrics_json TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_income_experiments_status_check
+          ON income_experiments (status, check_on);
+      `);
+    },
+  },
 
 ];

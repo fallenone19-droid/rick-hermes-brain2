@@ -13,6 +13,16 @@ description: Passive and passive-income improvement loop — scorecards, experim
 - One experiment at a time  
 - Prefer cheap experiments (title/thumb/hook) before expensive ones  
 
+## Income experiments
+
+Track every product, video, and listing in Control Center **Experiments** (`/income-experiments`).
+
+- Listings and products: check in **14 days**
+- Videos: check in **7 days**
+- On the check date: **scale**, **improve**, or **kill** — decision is stored and appended to that avenue's vault skill note (`07 Knowledge/Skills/*-experiments.md`)
+
+CLI due list: `npx tsx scripts/rick-income-experiment-check.mts`
+
 ## Money ledger
 
 Read-only ledger: `control-center/lib/money-ledger.js`.

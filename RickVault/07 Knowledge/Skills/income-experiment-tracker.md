@@ -1,0 +1,66 @@
+---
+title: Income experiment tracker
+type: knowledge
+project: income
+status: live
+updated: 2026-10-14
+authority: read-only
+owner: Michael
+confidence: high
+tags:
+  - experiments
+  - income
+source: 01 Human/Goals.md
+roadmap_item: income-experiment-tracker
+task_id: rt_891ba1d96af3
+live_vault_rel: 07 Knowledge/Skills/income-experiment-tracker.md
+---
+
+# Income experiment tracker
+
+`01 Human/Goals.md` asks Rick to treat every product, video, and listing as an experiment with a check date. On that date the decision is **scale**, **improve**, or **kill**, recorded in Control Center and appended to the matching avenue skill note.
+
+## Check windows
+
+| Kind | Days until check |
+| --- | --- |
+| listing | 14 |
+| product | 14 |
+| video | 7 |
+
+## Control Center
+
+- Page: `/income-experiments` (`control-center/lib/income-experiments-page.js`)
+- Storage: `income_experiments` table (schema migration 11)
+- Core rules: `control-center/lib/income-experiment-core.js`
+
+## Avenue skill notes
+
+Decisions append under `## Experiment decisions` in:
+
+| Avenue | Vault file |
+| --- | --- |
+| etsy / listing | `etsy-experiments.md` |
+| youtube / tiktok / video | `video-experiments.md` |
+| kdp / books / product | `kdp-experiments.md` |
+| other | `income-experiments-other.md` |
+
+Override vault root with `RICK_VAULT` (same as Market page).
+
+## CLI
+
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+npx tsx scripts/rick-income-experiment-check.mts
+```
+
+## Tests
+
+```bash
+node --test control-center/test/income-experiment-tracker.test.js
+npm run smoke:income-experiment-tracker
+```
+
+## Walls
+
+No publish, no spend, no invented metrics. Early decisions before check date are rejected unless a test passes `allowEarly`.

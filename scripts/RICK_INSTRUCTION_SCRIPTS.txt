@@ -11,6 +11,7 @@ set-cursor-key.ps1
 set-youtube-key.ps1
 set-etsy-key.ps1
 rick-market-report.mts
+rick-income-experiment-check.mts
 rick-close-landed-jobs.mts
 rick-reconcile-workers.mts
 rick-land-cursor-loop.mts
