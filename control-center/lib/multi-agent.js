@@ -8,6 +8,7 @@ import path from "node:path";
 import { recordActivity } from "./activity.js";
 import { rickRoot } from "./env.js";
 import { agentArtImg } from "./art.js";
+import lockedRosterSnapshot from "./locked-permanent-roster.snapshot.json" with { type: "json" };
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 export const MULTI_AGENT_SYSTEM_COMPLETION = "COMPLETE";
@@ -25,40 +26,6 @@ export const CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY = false;
 export const MULTI_AGENT_MUTATION_AUTH = "PASS";
 export const MULTI_AGENT_MUTATION_CSRF = "PASS";
 export const CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = true;
-const LOCKED_ROSTER = [
-  ["navigator", "Navigator", "ORCHESTRATOR_AI", "management"],
-  ["dispatcher", "Dispatcher", "Workload & Scheduling", "management"],
-  ["finisher", "Finisher", "Delivery & Packaging", "management"],
-  ["operations", "Operations", "Internal Operations", "management"],
-  ["archivist", "Archivist", "Obsidian Vault & Long-Term Memory", "memory"],
-  ["librarian", "Librarian", "Technical Knowledge & Documentation", "memory"],
-  ["contextor", "Contextor", "Context Assembly", "memory"],
-  ["toolmaster", "Toolmaster", "Tool Selection & Capability Routing", "tools"],
-  ["toolsmith", "Toolsmith", "Tool Building & Integration", "tools"],
-  ["modelsmith", "Modelsmith", "AI Model Selection", "tools"],
-  ["quartermaster", "Quartermaster", "Compute & Resource", "tools"],
-  ["scout", "Scout", "Research", "research"],
-  ["analyst", "Analyst", "Analysis", "research"],
-  ["prospector", "Prospector", "Opportunity Discovery", "research"],
-  ["performance", "Performance", "Analytics & Learning", "research"],
-  ["forge", "Forge", "Software Engineering", "software"],
-  ["inspector", "Inspector", "QA & Verification", "software"],
-  ["diagnostician", "Diagnostician", "Troubleshooting", "software"],
-  ["sentry", "Sentry", "Reliability & Health", "software"],
-  ["sentinel", "Sentinel", "Security", "software"],
-  ["guardian", "Guardian", "Authority & Policy", "software"],
-  ["auditor", "Auditor", "Receipts & Provenance", "software"],
-  ["author", "Author", "Book & Long-Form Writing", "books"],
-  ["scriptwriter", "Scriptwriter", "Video/Media Scripts", "books"],
-  ["publisher", "Publisher", "Publishing Preparation", "books"],
-  ["artist", "Artist", "Image & Visual Assets", "media"],
-  ["director", "Director", "Video Creation", "media"],
-  ["editor", "Editor", "Video Editing", "media"],
-  ["producer", "Producer", "Multimedia Production Coordinator", "media"],
-  ["strategist", "Strategist", "Business Strategy", "business"],
-  ["marketer", "Marketer", "Marketing", "business"],
-  ["automation", "Automation", "Workflow Automation", "business"],
-];
 
 function registryPath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-multi-agent-registry.json");
@@ -99,21 +66,12 @@ function escapeHtml(s) {
 }
 
 function buildLockedRosterAgents() {
-  return LOCKED_ROSTER.map(([id, name, role, domain]) => ({
-    DURABLE_AGENT_ID: `agent_${id}`,
-    DISPLAY_NAME: name,
-    ROLE: role,
-    SPECIALIST_ID: id,
-    DOMAIN: domain,
-    DURABLE_QUEUE: `queue_${id}`,
-    QUEUE_DEPTH: 0,
-    DURABLE_STATE: "REGISTERED",
-    DURABLE_MEMORY_NAMESPACE: `ns_${id}`,
-    DEFAULT_AUTHORITY: "NONE",
-    HEALTH_STATUS: "HEALTHY",
-    OWNED_CAPABILITIES: [],
-    PREFERRED_MODELS: [],
-    PREFERRED_TOOLS: [],
+  return (lockedRosterSnapshot.agents || []).map((a) => ({
+    ...a,
+    QUEUE_DEPTH: a.QUEUE_DEPTH ?? 0,
+    DURABLE_STATE: a.DURABLE_STATE || "REGISTERED",
+    HEALTH_STATUS: a.HEALTH_STATUS || "HEALTHY",
+    OWNED_CAPABILITIES: a.OWNED_CAPABILITIES || [],
     WORKERS: [],
   }));
 }

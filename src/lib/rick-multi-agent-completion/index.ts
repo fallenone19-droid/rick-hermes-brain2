@@ -5,6 +5,7 @@
  */
 export * from "./walls";
 export * from "./roster";
+export * from "./income-manager-wiring";
 export * from "./capabilities";
 export * from "./registry";
 export * from "./authority";

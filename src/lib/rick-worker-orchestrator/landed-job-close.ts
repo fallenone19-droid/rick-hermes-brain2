@@ -9,6 +9,7 @@ import path from "node:path";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { listWorkerJobs } from "./worker-job-store";
 import { ingestWorkerObservation } from "./result-ingest";
+import { recordCleanLand } from "./income-manager-launcher";
 
 const ACTIVE = new Set(["QUEUED", "LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"]);
 
@@ -107,6 +108,9 @@ export async function closeJobsForLandedGates(gates?: LandedGateRef[]): Promise<
       observe: landedObserve(job, gate),
     });
     if (result.ok) closed.push(job.worker_job_id);
+  }
+  if (closed.length > 0) {
+    await recordCleanLand();
   }
   return closed;
 }

@@ -1,0 +1,711 @@
+{
+  "version": 1,
+  "PERMANENT_AGENT_COUNT": 32,
+  "agents": [
+    {
+      "DURABLE_AGENT_ID": "agent_navigator",
+      "DISPLAY_NAME": "Navigator",
+      "ROLE": "ORCHESTRATOR_AI",
+      "SPECIALIST_ID": "navigator",
+      "DOMAIN": "management",
+      "DURABLE_QUEUE": "queue_navigator",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_navigator",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "planning"
+      ],
+      "PREFERRED_TOOLS": [
+        "command_projects",
+        "opp_status"
+      ],
+      "LOGICAL_ROLE": "ORCHESTRATOR_AI"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_dispatcher",
+      "DISPLAY_NAME": "Dispatcher",
+      "ROLE": "Workload & Scheduling",
+      "SPECIALIST_ID": "dispatcher",
+      "DOMAIN": "management",
+      "DURABLE_QUEUE": "queue_dispatcher",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_dispatcher",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "routing"
+      ],
+      "PREFERRED_TOOLS": [
+        "workers_status"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_finisher",
+      "DISPLAY_NAME": "Finisher",
+      "ROLE": "Delivery & Packaging",
+      "SPECIALIST_ID": "finisher",
+      "DOMAIN": "management",
+      "DURABLE_QUEUE": "queue_finisher",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_finisher",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "craft"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_operations",
+      "DISPLAY_NAME": "Operations",
+      "ROLE": "Personal Assistant / Email",
+      "SPECIALIST_ID": "operations",
+      "DOMAIN": "management",
+      "DURABLE_QUEUE": "queue_operations",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_operations",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "ops"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Personal Assistant / Email",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_archivist",
+      "DISPLAY_NAME": "Archivist",
+      "ROLE": "Obsidian Vault & Long-Term Memory",
+      "SPECIALIST_ID": "archivist",
+      "DOMAIN": "memory",
+      "DURABLE_QUEUE": "queue_archivist",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_archivist",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "memory"
+      ],
+      "PREFERRED_TOOLS": [
+        "memory_status"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_librarian",
+      "DISPLAY_NAME": "Librarian",
+      "ROLE": "Technical Knowledge & Documentation",
+      "SPECIALIST_ID": "librarian",
+      "DOMAIN": "memory",
+      "DURABLE_QUEUE": "queue_librarian",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_librarian",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "docs"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_contextor",
+      "DISPLAY_NAME": "Contextor",
+      "ROLE": "Context Assembly",
+      "SPECIALIST_ID": "contextor",
+      "DOMAIN": "memory",
+      "DURABLE_QUEUE": "queue_contextor",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_contextor",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "context"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_toolmaster",
+      "DISPLAY_NAME": "Toolmaster",
+      "ROLE": "Tool Selection & Capability Routing",
+      "SPECIALIST_ID": "toolmaster",
+      "DOMAIN": "tools_models_compute",
+      "DURABLE_QUEUE": "queue_toolmaster",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_toolmaster",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "routing"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_toolsmith",
+      "DISPLAY_NAME": "Toolsmith",
+      "ROLE": "Tool Building & Integration",
+      "SPECIALIST_ID": "toolsmith",
+      "DOMAIN": "tools_models_compute",
+      "DURABLE_QUEUE": "queue_toolsmith",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_toolsmith",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "coding"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_modelsmith",
+      "DISPLAY_NAME": "Modelsmith",
+      "ROLE": "AI Model Selection",
+      "SPECIALIST_ID": "modelsmith",
+      "DOMAIN": "tools_models_compute",
+      "DURABLE_QUEUE": "queue_modelsmith",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_modelsmith",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "routing"
+      ],
+      "PREFERRED_TOOLS": [
+        "model_route"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_quartermaster",
+      "DISPLAY_NAME": "Quartermaster",
+      "ROLE": "Compute & Resource",
+      "SPECIALIST_ID": "quartermaster",
+      "DOMAIN": "tools_models_compute",
+      "DURABLE_QUEUE": "queue_quartermaster",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_quartermaster",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "ops"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_scout",
+      "DISPLAY_NAME": "Scout",
+      "ROLE": "Market Research Manager",
+      "SPECIALIST_ID": "scout",
+      "DOMAIN": "research_opportunity",
+      "DURABLE_QUEUE": "queue_scout",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_scout",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "research"
+      ],
+      "PREFERRED_TOOLS": [
+        "research_start",
+        "opp_scan"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Market Research",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_analyst",
+      "DISPLAY_NAME": "Analyst",
+      "ROLE": "Analysis",
+      "SPECIALIST_ID": "analyst",
+      "DOMAIN": "research_opportunity",
+      "DURABLE_QUEUE": "queue_analyst",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_analyst",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "analysis"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_prospector",
+      "DISPLAY_NAME": "Prospector",
+      "ROLE": "Opportunity Discovery",
+      "SPECIALIST_ID": "prospector",
+      "DOMAIN": "research_opportunity",
+      "DURABLE_QUEUE": "queue_prospector",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_prospector",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "research"
+      ],
+      "PREFERRED_TOOLS": [
+        "opp_start",
+        "opp_rank"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_performance",
+      "DISPLAY_NAME": "Performance",
+      "ROLE": "Analytics & Learning",
+      "SPECIALIST_ID": "performance",
+      "DOMAIN": "research_opportunity",
+      "DURABLE_QUEUE": "queue_performance",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_performance",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "analysis"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_forge",
+      "DISPLAY_NAME": "Forge",
+      "ROLE": "Apps and Games Manager",
+      "SPECIALIST_ID": "forge",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_forge",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_forge",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "coding"
+      ],
+      "PREFERRED_TOOLS": [
+        "code_start"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Apps and Games",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_inspector",
+      "DISPLAY_NAME": "Inspector",
+      "ROLE": "QA & Verification",
+      "SPECIALIST_ID": "inspector",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_inspector",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_inspector",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "verify"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_diagnostician",
+      "DISPLAY_NAME": "Diagnostician",
+      "ROLE": "Troubleshooting",
+      "SPECIALIST_ID": "diagnostician",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_diagnostician",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_diagnostician",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "debug"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_sentry",
+      "DISPLAY_NAME": "Sentry",
+      "ROLE": "Reliability & Health",
+      "SPECIALIST_ID": "sentry",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_sentry",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_sentry",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "ops"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_sentinel",
+      "DISPLAY_NAME": "Sentinel",
+      "ROLE": "Security",
+      "SPECIALIST_ID": "sentinel",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_sentinel",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_sentinel",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "security"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_guardian",
+      "DISPLAY_NAME": "Guardian",
+      "ROLE": "Authority & Policy",
+      "SPECIALIST_ID": "guardian",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_guardian",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_guardian",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "policy"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_auditor",
+      "DISPLAY_NAME": "Auditor",
+      "ROLE": "Quality and Compliance",
+      "SPECIALIST_ID": "auditor",
+      "DOMAIN": "software_qa_security",
+      "DURABLE_QUEUE": "queue_auditor",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_auditor",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "audit"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Quality and Compliance",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_author",
+      "DISPLAY_NAME": "Author",
+      "ROLE": "Books / KDP Manager",
+      "SPECIALIST_ID": "author",
+      "DOMAIN": "books_writing",
+      "DURABLE_QUEUE": "queue_author",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_author",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "writing"
+      ],
+      "PREFERRED_TOOLS": [
+        "book_discover"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Books / KDP",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_scriptwriter",
+      "DISPLAY_NAME": "Scriptwriter",
+      "ROLE": "Video/Media Scripts",
+      "SPECIALIST_ID": "scriptwriter",
+      "DOMAIN": "books_writing",
+      "DURABLE_QUEUE": "queue_scriptwriter",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_scriptwriter",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "writing"
+      ],
+      "PREFERRED_TOOLS": [
+        "video_discover"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_publisher",
+      "DISPLAY_NAME": "Publisher",
+      "ROLE": "Publishing Preparation",
+      "SPECIALIST_ID": "publisher",
+      "DOMAIN": "books_writing",
+      "DURABLE_QUEUE": "queue_publisher",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_publisher",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "craft"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_artist",
+      "DISPLAY_NAME": "Artist",
+      "ROLE": "Image & Visual Assets",
+      "SPECIALIST_ID": "artist",
+      "DOMAIN": "visual_media",
+      "DURABLE_QUEUE": "queue_artist",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_artist",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "visual"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_director",
+      "DISPLAY_NAME": "Director",
+      "ROLE": "Video Manager",
+      "SPECIALIST_ID": "director",
+      "DOMAIN": "visual_media",
+      "DURABLE_QUEUE": "queue_director",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_director",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "video"
+      ],
+      "PREFERRED_TOOLS": [
+        "video_discover"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Video",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_editor",
+      "DISPLAY_NAME": "Editor",
+      "ROLE": "Video Editing",
+      "SPECIALIST_ID": "editor",
+      "DOMAIN": "visual_media",
+      "DURABLE_QUEUE": "queue_editor",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_editor",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "video"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_producer",
+      "DISPLAY_NAME": "Producer",
+      "ROLE": "Multimedia Production Coordinator",
+      "SPECIALIST_ID": "producer",
+      "DOMAIN": "visual_media",
+      "DURABLE_QUEUE": "queue_producer",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_producer",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "ops"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST"
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_strategist",
+      "DISPLAY_NAME": "Strategist",
+      "ROLE": "Finance Manager",
+      "SPECIALIST_ID": "strategist",
+      "DOMAIN": "business_marketing",
+      "DURABLE_QUEUE": "queue_strategist",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_strategist",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "strategy"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Finance",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_marketer",
+      "DISPLAY_NAME": "Marketer",
+      "ROLE": "Etsy / POD / Digital Products",
+      "SPECIALIST_ID": "marketer",
+      "DOMAIN": "business_marketing",
+      "DURABLE_QUEUE": "queue_marketer",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_marketer",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "marketing"
+      ],
+      "PREFERRED_TOOLS": [
+        "etsy_start"
+      ],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "Etsy / POD / Digital Products",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    },
+    {
+      "DURABLE_AGENT_ID": "agent_automation",
+      "DISPLAY_NAME": "Automation",
+      "ROLE": "SaaS and Websites",
+      "SPECIALIST_ID": "automation",
+      "DOMAIN": "business_marketing",
+      "DURABLE_QUEUE": "queue_automation",
+      "QUEUE_DEPTH": 0,
+      "DURABLE_STATE": "REGISTERED",
+      "DURABLE_MEMORY_NAMESPACE": "ns_automation",
+      "DEFAULT_AUTHORITY": "NONE",
+      "HEALTH_STATUS": "HEALTHY",
+      "OWNED_CAPABILITIES": [],
+      "PREFERRED_MODELS": [
+        "glm-5.3",
+        "ops"
+      ],
+      "PREFERRED_TOOLS": [],
+      "LOGICAL_ROLE": "SPECIALIST",
+      "INCOME_AREA_MANAGER_FOR": "SaaS and Websites",
+      "MANAGER_POLICY": {
+        "LAUNCHES_WORKERS_DIRECTLY": false,
+        "WORKER_REQUEST_VIA": "Rick",
+        "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
+        "PREFERRED_MODEL_ID": "glm-5.3"
+      }
+    }
+  ]
+}

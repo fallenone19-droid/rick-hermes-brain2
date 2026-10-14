@@ -20,8 +20,9 @@ export function buildPermanentAiTeam(): PermanentAiIdentity[] {
       role: isOrch ? "ORCHESTRATOR_AI" : r.ROLE,
       logical_role: isOrch ? "ORCHESTRATOR_AI" : "SPECIALIST",
       capabilities: [...r.RESPONSIBILITIES, ...r.PREFERRED_TOOLS],
-      preferred_worker: "cursor-cloud",
-      preferred_model: r.PREFERRED_MODELS[0] || null,
+      preferred_worker: r.MANAGER_POLICY ? "ollama-cloud" : "cursor-cloud",
+      preferred_model:
+        r.MANAGER_POLICY?.PREFERRED_MODEL_ID || r.PREFERRED_MODELS[0] || null,
       availability: "idle",
       current_assignment: null,
       state: "READY",
