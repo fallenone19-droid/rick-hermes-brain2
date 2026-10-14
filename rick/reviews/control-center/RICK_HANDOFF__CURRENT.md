@@ -1,20 +1,22 @@
 # Rick handoff
 
 CURRENT_STAGE: WAITING_HUMAN
-ROADMAP_ITEM: income-manager-wiring
-PR: (open on branch cursor/rick-income-manager-wiring-5945)
+ROADMAP_ITEM: income-opportunity-engine
+TASK_ID: rt_36f19ea0bf68
+PR: (open on branch cursor/rick-income-opportunity-engine-c96b)
 MERGE_AUTHORIZED: NO
 
 ## Current status
 
-Permanent AI Team registry reconciled: Rick is durable orchestrator; `agent_navigator` stays advisory ORCHESTRATOR_AI. Nine income-area managers map to existing specialists (scout, author, marketer, director, forge, automation, strategist, operations, auditor). `/permanent-ai-team` shows manager status, queue depth, and last result. Health shows worker concurrency limit, clean-land streak, and daily/spend caps.
+Weekly income opportunity engine owned by **agent_scout**: heuristic scoring (8 dimensions), ranked pool on `/opportunities`, top-3 proposal per scan, per-item approve → income experiment (budget, check date, scale/kill). **Ships switched OFF** until `INCOME_OPPORTUNITY_WEEKLY_ENABLED=1` or force from CC/CLI. Whole pool is not auto-launched.
 
 ## Exact bind
 
-- Branch: `cursor/rick-income-manager-wiring-5945`
-- Canonical roster: `src/lib/rick-multi-agent-completion/roster.ts`
-- CC snapshot: `control-center/lib/locked-permanent-roster.snapshot.json` (regenerate with `scripts/export-locked-roster-snapshot.mts`)
+- Branch: `cursor/rick-income-opportunity-engine-c96b`
+- Core: `control-center/lib/income-opportunity-engine-core.js`, `control-center/lib/income-opportunity-engine.js`
+- CLI: `scripts/rick-income-opportunity-weekly.mts`
+- Smoke: `npm run smoke:income-opportunity-engine`
 
 ## Next exact action
 
-Michael: review PR; after merge run Windows sync as usual.
+Michael: review PR; enable weekly scan when ready (`INCOME_OPPORTUNITY_WEEKLY_ENABLED=1`); after merge run Windows sync.

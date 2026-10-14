@@ -182,6 +182,7 @@
     "audit:learning-system-phase-a": "npx tsx scripts/rick-learning-system-phase-a-audit.ts",
     "smoke:real-market-data": "tsx scripts/rick-real-market-data-smoke.mts",
     "smoke:income-experiment-tracker": "node scripts/rick-income-experiment-smoke.mjs && node --test control-center/test/income-experiment-tracker.test.js",
+    "smoke:income-opportunity-engine": "node scripts/rick-income-opportunity-weekly-smoke.mjs && node --test control-center/test/income-opportunity-engine.test.js",
     "market:report": "tsx scripts/rick-market-report.mts",
     "smoke:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-smoke.ts",
     "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts",

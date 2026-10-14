@@ -278,6 +278,7 @@ export function listOpportunities(filter = "ALL") {
     const scores = p.scoresByCandidate?.[top?.candidateId];
     const displayTitle =
       (p.intake && p.intake.title) || p.seedQuestion;
+    const weeklyComposite = p.weeklyScout?.compositeScore ?? null;
     return {
       id: p.id,
       title: displayTitle,
@@ -286,7 +287,9 @@ export function listOpportunities(filter = "ALL") {
       researchStatus: p.researchStatus || "IDEA_ONLY",
       disposition: disposition(p),
       confidence: (scores?.confidence || "low").toUpperCase(),
-      score: top?.longTermScore ?? null,
+      score: top?.longTermScore ?? weeklyComposite ?? null,
+      ownerAgent: p.ownerAgent || null,
+      weeklyScout: Boolean(p.weeklyScout),
       scoreBasis: top?.scoreBasis || scores?.basis || "HEURISTIC",
       rankingBand: top?.rankingBand || "IDEA_ONLY",
       evidenceCount: (p.evidence || []).length,
@@ -297,6 +300,12 @@ export function listOpportunities(filter = "ALL") {
       hasIntake: Boolean(p.intake),
       intakePriority: p.intake?.priority || null,
     };
+  });
+  rows.sort((a, b) => {
+    const sa = a.score ?? -1;
+    const sb = b.score ?? -1;
+    if (sb !== sa) return sb - sa;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   });
   if (!filter || filter === "ALL") return rows;
   const f = String(filter).toUpperCase();
