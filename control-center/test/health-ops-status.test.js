@@ -162,3 +162,22 @@ test("health log styles close before the phone layout", () => {
   assert.ok(close > start);
   assert.ok(phone > close);
 });
+
+test("Health leads with one line: what Rick is doing or waiting on, and what is past its time limit", async () => {
+  const { renderHealthOpsHtml } = await import("../lib/health-ops-status.js");
+  const html = renderHealthOpsHtml(
+    {
+      nextAction: {
+        headline: "Rick is waiting on Michael because 1 approval is waiting: loop-x.",
+        overdue: [{ item: "slow <b>task</b>", state: "READY", minutes: 50, limitMinutes: 30, owner: "rick", next: "start a worker on it" }],
+      },
+      lessons: { label: "24 lessons known; 0 came back after their fix", repeats: [] },
+    },
+    "csrf",
+  );
+  assert.match(html, /data-health-next-action="1"><strong>Rick is waiting on Michael because 1 approval is waiting: loop-x\./);
+  assert.match(html, /data-health-overdue="1"/);
+  assert.match(html, /slow &lt;b&gt;task&lt;\/b&gt; has been READY for 50 min \(limit 30\)/);
+  assert.match(html, /data-health-lessons="1">24 lessons known/);
+  assert.ok(html.indexOf("What Rick is doing") < html.indexOf("Fixes"), "the one line comes first");
+});

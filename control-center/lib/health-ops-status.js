@@ -28,6 +28,24 @@ function readJson(file) {
   }
 }
 
+/** Written by the loop doctor each pass: the one line "Rick is doing X / waiting on Y because Z", plus anything past its time limit. */
+export function readNextAction(env = process.env) {
+  const parsed = readJson(path.join(hermesHome(env), "rick-loop-doctor", "next-action.json"));
+  const a = parsed && parsed.assessment;
+  if (!a || typeof a.headline !== "string") return { headline: "Rick has not reported yet.", overdue: [], unexplainedIdle: false };
+  const overdue = Array.isArray(a.overdue)
+    ? a.overdue.slice(0, 8).map((o) => ({
+        item: String(o.item || "").slice(0, 80),
+        state: String(o.state || "").slice(0, 40),
+        minutes: Number(o.minutes) || 0,
+        limitMinutes: Number(o.limitMinutes) || 0,
+        owner: String(o.owner || "").slice(0, 20),
+        next: String(o.next || "").slice(0, 120),
+      }))
+    : [];
+  return { headline: a.headline.slice(0, 300), overdue, unexplainedIdle: Boolean(a.idle && a.idle.idle && !a.idle.explained), at: String(a.at || "") };
+}
+
 /** Written by the loop doctor each pass: how many lessons exist and which failures came back after their fix. */
 export function readLessonsStatus(env = process.env) {
   const parsed = readJson(path.join(hermesHome(env), "rick-loop-doctor", "lessons-status.json"));
@@ -129,6 +147,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     },
     loopDoctor: readLoopDoctorStatus(env),
     lessons: readLessonsStatus(env),
+    nextAction: readNextAction(env),
     logTail: readLogTail(env),
   };
 }
@@ -166,11 +185,18 @@ export function renderHealthOpsHtml(ops, csrf) {
   const poll = ops.gatePoll || {};
   const doctor = ops.loopDoctor || {};
   const lessons = ops.lessons || {};
+  const next = ops.nextAction || {};
   const tail = (ops.logTail && ops.logTail.lines) || [];
   const tailText = tail.length
     ? tail.map((line) => `${line.source}  ${line.text}`).join("\n")
     : "No log yet.";
-  return `<h2>Fixes</h2>
+  const overdueRows = (next.overdue || [])
+    .map((o) => `<li>${escapeHtml(o.item)} has been ${escapeHtml(o.state)} for ${o.minutes} min (limit ${o.limitMinutes}). Next: ${escapeHtml(o.next)} (${escapeHtml(o.owner)}).</li>`)
+    .join("");
+  return `<h2>What Rick is doing</h2>
+    <p data-health-next-action="1"><strong>${escapeHtml(next.headline || "Rick has not reported yet.")}</strong></p>
+    ${overdueRows ? `<p class="note">Past their time limit:</p><ul data-health-overdue="1">${overdueRows}</ul>` : ""}
+    <h2>Fixes</h2>
     <p class="note">Each Fix button runs one local script. It does not merge and does not approve.</p>
     <table class="kv health-fix-table">
       <tbody>${rows}</tbody>
