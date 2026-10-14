@@ -72,7 +72,18 @@ export function readLauncherConcurrencyState(env = process.env) {
   }
 }
 
-export function effectiveWorkerConcurrencyLimit(state) {
+// Mirror of src/lib/rick-worker-orchestrator/income-manager-launcher.ts (a test keeps them equal).
+export const DAILY_LAUNCH_CAP_ENFORCED = true;
+export const MONTHLY_SPEND_CAP_ENFORCED = false;
+
+export function concurrencyBlockedReason(enforced = { daily: DAILY_LAUNCH_CAP_ENFORCED, monthlySpend: MONTHLY_SPEND_CAP_ENFORCED }) {
+  if (!enforced.daily) return "the daily launch cap is not enforced yet";
+  if (!enforced.monthlySpend) return "the monthly spend cap is not enforced yet";
+  return null;
+}
+
+export function effectiveWorkerConcurrencyLimit(state, enforced) {
+  if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;
   return Math.min(
     LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,

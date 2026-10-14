@@ -8,6 +8,7 @@ import {
   INCOME_MANAGER_AREAS,
   readLauncherConcurrencyState,
   effectiveWorkerConcurrencyLimit,
+  concurrencyBlockedReason,
   CLEAN_LANDS_TO_RAISE,
   LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
 } from "./income-manager-launcher.js";
@@ -81,6 +82,7 @@ export function renderPermanentAiTeamPageHtml(fac) {
       ["Cursor workers", "BUILD_ONLY"],
       ["Worker concurrency limit", String(limit)],
       ["Clean-land streak", `${launcher.clean_land_streak} / ${CLEAN_LANDS_TO_RAISE} to raise (max ${LAUNCHER_CONCURRENCY_ABSOLUTE_MAX})`],
+      ["More than 1 worker", concurrencyBlockedReason() ? `blocked: ${concurrencyBlockedReason()}` : "allowed (both caps enforced)"],
       ["Daily launch cap", String(launcher.daily_launch_cap)],
       ["Spend cap (USD)", String(launcher.spend_cap_usd)],
       ["Roster source", rosterSource],

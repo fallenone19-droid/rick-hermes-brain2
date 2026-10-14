@@ -50,9 +50,29 @@ export function defaultLauncherState(now = new Date()): LauncherConcurrencyState
   };
 }
 
+/**
+ * More than one worker at a time is allowed only when BOTH caps are really enforced in code.
+ * - Daily launch cap: the doctor refuses to launch past it (decide.ts), so this is true.
+ * - Monthly spend cap: nothing refuses a launch when spend reaches the cap yet (the $20 figure is display only),
+ *   so this stays false until a PR adds that check AND flips this flag. Do not flip it without that check.
+ * control-center/lib/income-manager-launcher.js mirrors these two flags; a test keeps them equal.
+ */
+export const DAILY_LAUNCH_CAP_ENFORCED = true;
+export const MONTHLY_SPEND_CAP_ENFORCED = false;
+
+export function concurrencyBlockedReason(
+  enforced: { daily: boolean; monthlySpend: boolean } = { daily: DAILY_LAUNCH_CAP_ENFORCED, monthlySpend: MONTHLY_SPEND_CAP_ENFORCED },
+): string | null {
+  if (!enforced.daily) return "the daily launch cap is not enforced yet";
+  if (!enforced.monthlySpend) return "the monthly spend cap is not enforced yet";
+  return null;
+}
+
 export function effectiveWorkerConcurrencyLimit(
   state: LauncherConcurrencyState,
+  enforced?: { daily: boolean; monthlySpend: boolean },
 ): number {
+  if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;
   return Math.min(
     LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
@@ -113,6 +133,22 @@ export function applyCleanLand(
     clean_land_streak: streak,
     updated_at: now.toISOString(),
   };
+}
+
+/** Any failed land (a gate that would not land, or a landed PR the PC would not install) restarts the count at 0. */
+export function applyFailedLand(
+  state: LauncherConcurrencyState,
+  now = new Date(),
+): LauncherConcurrencyState {
+  return { ...state, clean_land_streak: 0, updated_at: now.toISOString() };
+}
+
+export async function recordFailedLand(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<LauncherConcurrencyState> {
+  const next = applyFailedLand(readLauncherConcurrencyStateSync(env));
+  await writeLauncherConcurrencyState(next, env);
+  return next;
 }
 
 export async function recordCleanLand(
