@@ -270,6 +270,7 @@ Labels: `[RESEARCH]` from public sources; `[RESULT]` from our own results (none 
 |---|---|---|---|
 | 2026-10-14 | Claude Code | First version, written as the gold-standard example; research at $0 beyond the subscription (no paid data); self-reviewed against the template's checklist: front block real and under 90 days; facts sourced and dated; no invented numbers (estimates labelled with method); cheapest route first; no unsafe step (no outreach, no accounts, nothing posted); Experiments log empty; rules labelled `[RESEARCH]`; plain English | Roadmap #29, Michael's plan answers 2026-10-14 |
 | 2026-10-14 | Claude Code | Sold under Runelock Labs (not incorporated, never an LLC); service area Southern Indiana + Louisville + remote; priority customers contractors, flooring, repair, service, manufacturers, local retailers; barbers and salons removed as examples; open item "local prices" now means Southern Indiana/Louisville; added Runelock outreach rules and hand-offs to websites.md, #17, #18. No prices or research findings changed. | REVIEW.md 19:22 and 19:26 (Michael) |
+| 2026-10-15 | Claude Code (folding worker PR 583) | Checked the 583 research note against this one. Its method for finding outdated-site prospects, price ladder, audit outline and competition table were merged into `websites.md` (2A-1, 2B-2, template 12, 8D), because they are about websites; nothing in it was new for this note. | One source of truth for skill notes (`README.md`). |
 
 ---
 
