@@ -21,7 +21,8 @@ import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/l
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
-import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
@@ -1463,6 +1464,26 @@ async function doctorPass() {
   for (const task of supersedeLedger.tasks) {
     if ((SUPERSEDED_PHONE_ITEMS as readonly string[]).includes(task.roadmap_item) && task.state !== "DONE" && task.state !== "RUNNING") {
       await markSuperseded(task.task_id);
+    }
+  }
+  // A parked task (its PR was held for Michael) is done once that PR has landed, so what waited on it can start.
+  {
+    const ledger = await loadTaskLedger();
+    const toClose = tasksToCloseAfterLanding(ledger.tasks, gates() as Array<{ pr_number?: number | null; status?: string | null }>);
+    if (toClose.length) {
+      const stamp = new Date().toISOString();
+      for (const item of toClose) {
+        const task = ledger.tasks.find((t) => t.task_id === item.task_id);
+        if (!task) continue;
+        task.state = "DONE";
+        task.finished_at = stamp;
+        task.updated_at = stamp;
+        task.active_worker_job_id = null;
+        task.last_error = null;
+        say(`Marked ${item.roadmap_item} done because its held pull request ${item.pr} landed.`);
+      }
+      ledger.updated_at = stamp;
+      await saveTaskLedger(ledger);
     }
   }
   const closed = await closeJobsForLandedGates();
