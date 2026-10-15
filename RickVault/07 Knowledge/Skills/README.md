@@ -1,0 +1,29 @@
+---
+title: Skill notes — one source of truth
+type: knowledge
+status: APPROVED rule (proposed by Claude Code 2026-10-15, lands with PR "Skill notes: one source of truth")
+---
+
+# Skill notes: one source of truth
+
+**The repo copy of this folder is the source of truth.** Cloud workers can only read the repo, so the playbooks live here. The copy on Michael's PC (`RickVault/07 Knowledge/Skills/` in OneDrive) is a mirror for reading in Obsidian; edit the repo file through a pull request, then copy it down. Two versions of the same note must never drift apart.
+
+## The gold-standard playbooks (follow these)
+| File | What it is |
+|---|---|
+| `_SKILL-NOTE-TEMPLATE.md` | The 12-section template every area note follows, plus the review checklist. |
+| `research-method.md` | How to research: sources, dates, confidence labels, teardowns. |
+| `platform-policy.md` | Platform rules per platform, dated (starter). |
+| `local-business.md` | Local-business services (the reference note). |
+| `websites.md` | Websites for local businesses (reference build: runelocklabs.com). |
+| `etsy-digital.md` | Etsy digital products; section 2C holds the worker niche ranking. |
+
+Other files here are older stubs or **task notes** (`income-*.md`, `*-experiments.md`, `market-analysis.md`, `money-ledger.md`, `real-market-data.md`, `local-business-websites.md`). Task notes describe one tool or run; they are not playbooks.
+
+## Rules for workers (and for Claude Code)
+1. **Before you write about an area**, read `_SKILL-NOTE-TEMPLATE.md` and `research-method.md`, then check whether `<area>.md` already exists in this folder.
+2. **If it exists, merge into it.** Put your findings in the matching numbered section (2 playbook, 3 tools and cost, 4 platform rules, 5 and 6 checklists, 8 teardowns, 10 rules, 11 open questions). Keep what is already there. Add a row to its Update log (date, who, what changed, why). Label new material with its confidence and source/date as the template requires.
+3. **If it does not exist, create `<area>.md` from the template** (all 12 sections; say "no data yet" where true). Do not create `<area>-research.md`, `<area>-notes.md` or any parallel file for the same area.
+4. **Never overwrite a gold-standard note** with a shorter or different version. A disagreement goes in the note as a dated, labelled entry (see how `etsy-digital.md` section 2C sits beside 2A).
+5. **Task notes are fine** for a tool or a run (for example a builder's README), but any lasting finding (a rule, a number, a platform fact) belongs in the area note too, and the task note links to it.
+6. Real results go in section 9 only. Research is never written there.
