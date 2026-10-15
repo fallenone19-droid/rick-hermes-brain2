@@ -56,6 +56,7 @@
     "smoke:cyber-stage5": "npx tsx scripts/rick-cybersecurity-stage5-smoke.ts",
     "audit:cyber-stage5": "npx tsx scripts/rick-cybersecurity-stage5-audit.ts",
     "security:regression": "npx tsx scripts/rick-security-regression.ts",
+    "smoke:security-abuse": "npx tsx scripts/rick-security-abuse-smoke.mts",
     "smoke:brave-stage1": "npx tsx scripts/rick-brave-stage1-smoke.ts",
     "audit:brave-stage1": "npx tsx scripts/rick-brave-stage1-audit.ts",
     "test:brave-live": "npx tsx scripts/rick-brave-live-acceptance.ts",

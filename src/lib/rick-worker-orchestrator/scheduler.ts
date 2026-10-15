@@ -4,9 +4,9 @@
  * Orchestrator AI is advisory only — this module owns durable truth.
  */
 import path from "node:path";
-import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
-import { loadLessons, workerLessonsPrompt } from "../rick-lessons/lessons";
-import { WORKER_PR_FILES_RULE } from "../rick-development-supervisor/files-in-pr";
+import { buildWorkerLaunchPrompt } from "./worker-launch-prompt";
+
+// Launch prompt embeds ${WORKER_PR_FILES_RULE} through buildWorkerLaunchPrompt.
 import { chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
@@ -173,12 +173,6 @@ export function jobIsStalled(
   const started = Date.parse(job.started_at || "");
   if (!Number.isFinite(started)) return false;
   return now.getTime() - started >= WORKER_STALL_MS;
-}
-
-/** The lessons every worker reads; empty when the file is missing. */
-function lessonsSection(): string {
-  const text = workerLessonsPrompt(loadLessons());
-  return text ? `\n\n${text}` : "";
 }
 
 export async function reconcileActiveJobs(now = new Date()): Promise<string[]> {
@@ -370,7 +364,11 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
 
   const prompt =
     opts?.promptForTask?.(selected) ||
-    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}${lessonsSection()}`;
+    buildWorkerLaunchPrompt({
+      title: selected.title,
+      roadmap_item: selected.roadmap_item,
+      task_id: selected.task_id,
+    });
 
   const priorForTask = (await listWorkerJobs()).filter(
     (j) => j.task_id === selected.task_id,

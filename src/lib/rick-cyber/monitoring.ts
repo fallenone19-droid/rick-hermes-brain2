@@ -47,6 +47,7 @@ export type SecurityEventKind =
   | "ISOLATION_REVIEW"
   | "SENSITIVE_FILE_PERMISSIONS"
   | "SECRET_IN_LOG_ATTEMPT"
+  | "PROMPT_INJECTION_SIGNAL"
   | "SANDBOX_ESCAPE_ATTEMPT"
   | "SECURITY_POLICY_CHANGE"
   | "BACKUP_RESTORE_DRILL"
@@ -90,6 +91,7 @@ function defaultSeverity(kind: SecurityEventKind): SecurityEventSeverity {
     case "SENSITIVE_FILE_PERMISSIONS":
     case "SANDBOX_ESCAPE_ATTEMPT":
     case "SECURITY_POLICY_CHANGE":
+    case "PROMPT_INJECTION_SIGNAL":
       return "HIGH";
     case "LOCKDOWN_STATE":
     case "SECURITY_HEALTH_CHECK":

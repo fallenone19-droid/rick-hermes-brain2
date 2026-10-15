@@ -38,5 +38,6 @@ assert.equal(workerMay("merge"), false);
 assert.equal(workerMay("publish"), false);
 assert.equal(workerMay("spend"), false);
 assert.equal(workerMay("send"), false);
+assert.equal(workerMay("contact"), false);
 
 console.log("RICK_SECURITY_ABUSE_SMOKE=PASS");
