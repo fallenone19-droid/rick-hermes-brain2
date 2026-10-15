@@ -20,7 +20,7 @@ export const NIGHT_SHIFT_DEFAULTS = Object.freeze({
   /** How many gates may wait for Michael overnight before Rick stops starting new work. */
   waitingGateCap: 12,
   /** Cursor launches per day. Michael may raise it. */
-  dailyLaunchCap: 3,
+  dailyLaunchCap: 10,
 });
 
 

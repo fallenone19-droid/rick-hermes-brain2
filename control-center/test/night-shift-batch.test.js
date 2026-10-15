@@ -72,7 +72,7 @@ test("the switch is OFF by default, junk falls back to OFF, and the settings rou
   assert.equal(normalizeNightShiftConfig({ enabled: "yes" }).enabled, false);
   assert.equal(normalizeNightShiftConfig({ timezone: "Not/AZone", enabled: true }).enabled, false);
   assert.equal(normalizeNightShiftConfig({ report_hour: 99 }).reportHour, 8);
-  assert.equal(normalizeNightShiftConfig({ daily_launch_cap: 0 }).dailyLaunchCap, 3);
+  assert.equal(normalizeNightShiftConfig({ daily_launch_cap: 0 }).dailyLaunchCap, 10);
   const dir = madeDir("ns-cfg-");
   const env = { RICK_NIGHT_SHIFT_FILE: path.join(dir, "ns.json") };
   assert.equal(readNightShiftConfig(env).enabled, false);
@@ -145,7 +145,7 @@ test("the report lists the night's items with their cards, colours, failures, la
   assert.deepEqual(r.earlier.map((i) => i.gateId), ["dhg_000000000000000f"]);
   assert.equal(r.earlier[0].inBulk, false);
   assert.deepEqual(r.failures, [{ roadmapItem: "income-x", count: 1, reason: "Cursor is out of credits.", at: undefined }].map((f) => ({ ...f, at: "2026-10-14T04:30:00Z" })));
-  assert.deepEqual(r.launches, { count: 1, failedLaunches: 1, cap: 3 });
+  assert.deepEqual(r.launches, { count: 1, failedLaunches: 1, cap: 10 });
   assert.deepEqual(r.skipped, [{ roadmapItem: "stuck-thing", reason: "failed twice" }]);
 });
 
