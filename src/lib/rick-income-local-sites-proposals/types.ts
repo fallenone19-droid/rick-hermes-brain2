@@ -7,6 +7,8 @@ export type SetupPricingTier = {
   id: "starter" | "standard" | "premium";
   label: string;
   setupUsd: number;
+  /** websites.md 2B founding price (first 3 clients); Michael decides who gets it. */
+  foundingSetupUsd?: number;
   summary: string;
   includes: string[];
 };
@@ -15,6 +17,9 @@ export type CarePricingTier = {
   id: "monitor" | "care" | "plus";
   label: string;
   monthlyUsd: number;
+  /** websites.md 2B founding care price, charged for `foundingMonths` months. */
+  foundingMonthlyUsd?: number;
+  foundingMonths?: number;
   summary: string;
   permittedUpdates: string;
   monitoring: string;
