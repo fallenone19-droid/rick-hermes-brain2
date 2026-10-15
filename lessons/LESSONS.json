@@ -379,6 +379,19 @@
       "rule": "Always run inbox and roadmap tools from the INSTALLED tree (the scheduled doctor's checkout of main), never from an older work folder, and before writing check that the tool has the field you are using. After writing, read the doctor's next log line: an amend or wait must say 'now waits for'; a line ending '→ #N' means a new task was created and must be undone. A silently dropped field is a failure, not a success.",
       "worker_prompt": false,
       "source": "Claude Code, 2026-10-14"
+    },
+    {
+      "id": "L-030",
+      "title": "A worker's own README and feature files were escalated as unrelated",
+      "area": "gates",
+      "signature": "nothing in the task or the other changes mentions",
+      "root_cause": "The Supervisor's deterministic scope check flags a NEW file when its name shares no whole word with the roadmap item, goal or PR description. A Cursor worker that builds a feature adds its own README and src/lib/<feature>/ files, and the task text is one short sentence, so the check escalated correct PRs as 'unrelated new files' three times (584 local site demos, 591 proposals, 592 activity books; also 593). Each time Michael had to be asked and the false block cost a re-gate. The check also could not tell a feature's own files from a stray file like the parked adapter in 566.",
+      "fix": "Workers must now end every PR description with a 'Files in this PR' table (path -> why), and the scope check trusts a new file when it is listed there AND a folder on its path is named after the task. Files the table does not list, or that sit in a folder with nothing to do with the task, are still flagged, and the table's own words no longer count as task words (so a listed stray file cannot vouch for itself). (loop-pr-files-table)",
+      "fixed_in": "loop-pr-files-table",
+      "fixed_at": "2026-10-15T14:00:00Z",
+      "rule": "End your pull request description with a '## Files in this PR' section: a table with one row per file you add or change (path in backticks, one plain sentence saying why it is part of the task). A whole new folder can be one row ending in '/'. A new file that is missing from the table, or is in a folder unrelated to the task, is escalated as unrelated. Stage NAMED files only (L-026).",
+      "worker_prompt": true,
+      "source": "PRs 584, 591, 592, 593; Claude Code, 2026-10-15"
     }
   ]
 }

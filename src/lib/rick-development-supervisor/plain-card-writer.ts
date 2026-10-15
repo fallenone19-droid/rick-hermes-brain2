@@ -5,6 +5,7 @@
  * gate is not published (Michael is never asked to approve something he cannot understand).
  */
 import { openaiChatCompletion, openaiSecretStatus, resolveOpenAIReviewModel } from "../rick-dev-review/openai-client";
+import { inScopeByFilesTable, withoutFilesTable } from "./files-in-pr";
 import {
   classifyRiskFloor,
   detectShipsSwitchedOff,
@@ -51,14 +52,19 @@ export function findUnrelatedNewFiles(diff: string, scope: { roadmapItem: string
     if (/^new file mode/m.test(block)) added.push(file);
   }
   if (!added.length) return [];
-  const taskWords = new Set(nameTokens(`${scope.roadmapItem} ${scope.goal} ${scope.description}`));
+  // The files table is evidence for the folder rule below, not task words: its file names must not vouch for themselves.
+  const taskWords = new Set(nameTokens(`${scope.roadmapItem} ${scope.goal} ${withoutFilesTable(scope.description)}`));
   const flagged: string[] = [];
   for (const file of added) {
     // Only the file's own name counts: the folder it sits in is shared with its neighbours and proves nothing.
     const base = (f: string) => f.split("/").pop()!.replace(/\.[a-z]+$/i, "");
     const mine = nameTokens(base(file));
     const siblings = new Set(nameTokens(all.filter((f) => f !== file).map(base).join(" ")));
-    const related = mine.length === 0 || mine.some((t) => taskWords.has(t) || siblings.has(t));
+    const related =
+      mine.length === 0 ||
+      mine.some((t) => taskWords.has(t) || siblings.has(t)) ||
+      // Listed in the description's "Files in this PR" table and under a folder named after the task (PRs 584, 591, 592).
+      inScopeByFilesTable(file, scope.description, `${scope.roadmapItem} ${scope.goal}`);
     if (!related) flagged.push(file);
   }
   return flagged;
@@ -91,7 +97,7 @@ export const PLAIN_CARD_SYSTEM = [
   "Never state whether something is on or off unless the + lines prove it. A line like `!== \"0\"` or \"enabled by default\" means the feature is ON; a starting value such as `let enabled = false` is not a switch.",
   "Never lower the risk below floorRisk. If unsure between two colours, pick the higher one. Be honest: do not reassure when there is real risk.",
   "You are shown ONLY the lines the change adds (+) or removes (-), under a FILE heading. Lines that are not shown are unchanged and must NOT be described. Describe only what the + and - lines do. A file name or a topic that appears only in unchanged code is not part of this change.",
-  "- unrelatedToTask: compare the + and - lines with taskScope (the roadmap item and the author's description). If ANY changed line does something unrelated to that task (for example a new helper, a new kind of worker, or key handling in a change about something else), say what it is in one plain sentence. Otherwise null. Be strict: the author's description is not proof that an extra file belongs.",
+  "- unrelatedToTask: compare the + and - lines with taskScope (the roadmap item and the author's description). If ANY changed line does something unrelated to that task (for example a new helper, a new kind of worker, or key handling in a change about something else), say what it is in one plain sentence. Otherwise null. Be strict: the author's description is not proof that an extra file belongs. But a feature's own new files (its README, its code and tests) listed in the description's \"Files in this PR\" table and sitting in a folder named after the task ARE the task; only flag something that does a different job.",
   "Return JSON only with exactly these keys (the fields above, plus unrelatedToTask).",
 ].join(" ");
 
