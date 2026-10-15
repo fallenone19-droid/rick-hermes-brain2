@@ -10,10 +10,18 @@ if (-not (Test-Path $encFile)) { throw "The signing password file is missing: $e
 
 $tmp = Join-Path $env:TEMP ("rick-sign-" + [guid]::NewGuid().ToString('N') + ".txt")
 try {
-  $secure = ConvertTo-SecureString ((Get-Content $encFile -Raw).Trim())
-  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-  try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+  $bytes = [IO.File]::ReadAllBytes($encFile)
+  if ($bytes.Length -gt 4 -and $bytes[0] -eq 1 -and $bytes[1] -eq 0 -and $bytes[2] -eq 0 -and $bytes[3] -eq 0) {
+    # A raw Windows DPAPI blob (how store-pass.dpapi is stored). Only this Windows account can open it.
+    Add-Type -AssemblyName System.Security
+    $plain = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)).Trim()
+  } else {
+    # The text form made by ConvertFrom-SecureString.
+    $secure = ConvertTo-SecureString ([Text.Encoding]::ASCII.GetString($bytes).Trim())
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+  }
   New-Item -ItemType File -Path $tmp -Force | Out-Null
   & icacls $tmp /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
   [IO.File]::WriteAllText($tmp, $plain)
