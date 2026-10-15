@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
+const git = (cwd: string, ...args: string[]) =>
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+
+/** A real origin + clone, and a fake tsx that records the tree it was started in and whether the files are there. */
+function fixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), "wd-tree-"));
+  const origin = path.join(root, "origin.git");
+  const repo = path.join(root, "repo");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(root, "clone", "-q", origin, repo);
+  mkdirSync(path.join(repo, "control-center", "lib"), { recursive: true });
+  writeFileSync(path.join(repo, "control-center", "lib", "roadmap-order.js"), "export const x = 1;\n");
+  writeFileSync(path.join(repo, "tsconfig.json"), "{}\n");
+  writeFileSync(path.join(repo, ".gitignore"), "node_modules\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  git(repo, "push", "-q", "origin", "HEAD:main");
+  git(repo, "fetch", "-q", "origin");
+  const bin = path.join(repo, "node_modules", ".bin");
+  mkdirSync(bin, { recursive: true });
+  const seen = path.join(root, "seen.txt");
+  writeFileSync(
+    path.join(bin, "tsx"),
+    `#!/bin/bash\necho "$RICK_REPO_ROOT $(test -f "$RICK_REPO_ROOT/control-center/lib/roadmap-order.js" && echo HAS_FILE || echo NO_FILE)" >> "${seen}"\n${process.env.FAKE_DOCTOR_EXTRA || ""}\n`,
+  );
+  chmodSync(path.join(bin, "tsx"), 0o755);
+  const env = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    RICK_LOOP_DOCTOR_REPO: repo,
+    RICK_WATCHDOG_LOCK: path.join(root, "lock", "wd.lock"),
+    HERMES_HOME: path.join(root, "hermes"),
+    RICK_SCHEDULED_TREE: path.join(root, "scheduled"),
+    RICK_PASS_FETCH_TIMEOUT_SEC: "10",
+    RICK_PASS_WORKTREE_TIMEOUT_SEC: "20",
+    RICK_PASS_DOCTOR_TIMEOUT_SEC: "20",
+  } as unknown as NodeJS.ProcessEnv;
+  return { root, repo, env, seen, link: env.RICK_SCHEDULED_TREE as string };
+}
+
+function pass(env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
+  return new Promise((resolve) => {
+    const child = spawn("bash", [PASS], { env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout?.on("data", (d) => (out += d));
+    child.stderr?.on("data", (d) => (out += d));
+    child.on("close", (code) => resolve({ code, out }));
+  });
+}
+
+test("each pass builds its own folder, the stable name is a link to it, and the doctor starts in a complete tree", async () => {
+  const f = fixture();
+  const a = await pass(f.env);
+  assert.equal(a.code, 0, a.out);
+  assert.ok(lstatSync(f.link).isSymbolicLink(), "the stable name is a link");
+  const first = readlinkSync(f.link);
+  assert.match(readFileSync(f.seen, "utf8"), new RegExp(`${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} HAS_FILE`));
+  const b = await pass(f.env);
+  assert.equal(b.code, 0, b.out);
+  const second = readlinkSync(f.link);
+  assert.notEqual(second, first, "a new pass uses a new folder");
+  assert.ok(existsSync(path.join(first, "control-center", "lib", "roadmap-order.js")), "the earlier pass's folder is not deleted under it");
+  assert.ok(existsSync(path.join(second, "control-center", "lib", "roadmap-order.js")));
+});
+
+test("old pass folders are removed, the current one and the linked one are kept", async () => {
+  const f = fixture();
+  await pass(f.env);
+  const old = readlinkSync(f.link);
+  const longAgo = new Date(Date.now() - 3 * 3600_000);
+  utimesSync(old, longAgo, longAgo);
+  await pass(f.env);
+  await pass(f.env);
+  const left = readdirSync(f.root).filter((n) => n.startsWith("scheduled.pass-"));
+  assert.ok(!left.includes(path.basename(old)), `old folder removed: ${left.join(",")}`);
+  assert.ok(existsSync(readlinkSync(f.link)), "the linked folder is kept");
+});
+
+test("a leftover fixed-name folder from the old scheme is replaced by the link", async () => {
+  const f = fixture();
+  mkdirSync(f.link, { recursive: true });
+  writeFileSync(path.join(f.link, "stale.txt"), "x");
+  const r = await pass(f.env);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(lstatSync(f.link).isSymbolicLink());
+});
+
+test("a run for any repo other than the real one never uses the live tree's name", async () => {
+  const f = fixture();
+  const env = { ...f.env } as Record<string, string | undefined>;
+  delete env.RICK_SCHEDULED_TREE;
+  const r = await pass(env as NodeJS.ProcessEnv);
+  assert.equal(r.code, 0, r.out);
+  const m = r.out.match(/DOCTOR_TREE=origin\/main (\S+)/);
+  assert.ok(m, r.out);
+  assert.ok(m![1].startsWith("/tmp/rick-loop-scheduled-other-"), m![1]);
+  assert.ok(!m![1].startsWith("/tmp/rick-loop-scheduled.pass-"));
+  spawnSync("git", ["-C", f.repo, "worktree", "remove", "--force", m![1]]);
+  spawnSync("rm", ["-f", m![1].replace(/\.pass-.*$/, "")]);
+});
+
+test("a doctor left running by an earlier pass is stopped; a person's --gate-pr run and look-alike text are left alone", async () => {
+  const f = fixture();
+  const script = path.join(f.root, "rick-loop-doctor.mts");
+  const stay = (...extra: string[]) => spawn("node", ["-e", "setTimeout(()=>{},300000)", script, ...extra], { stdio: "ignore" });
+  const orphan = stay();
+  const gateRun = stay("--gate-pr", "1");
+  const lookAlike = spawn("bash", ["-c", `sleep 300 # ${script}`], { stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 2500));
+  const r = await pass({ ...f.env, RICK_PASS_ORPHAN_DOCTOR_SEC: "1" } as NodeJS.ProcessEnv);
+  await new Promise((res) => setTimeout(res, 500));
+  const alive = (p: { pid?: number }) => spawnSync("kill", ["-0", String(p.pid)]).status === 0;
+  const results = { orphan: alive(orphan), gateRun: alive(gateRun), lookAlike: alive(lookAlike) };
+  for (const p of [orphan, gateRun, lookAlike]) p.kill();
+  assert.deepEqual(results, { orphan: false, gateRun: true, lookAlike: true });
+  const log = readFileSync(path.join(f.root, "hermes", "rick-loop-doctor", "LOG.txt"), "utf8");
+  assert.match(log, /Stopped a loop doctor left over from an earlier pass/);
+  assert.equal(r.code, 0, r.out);
+});
