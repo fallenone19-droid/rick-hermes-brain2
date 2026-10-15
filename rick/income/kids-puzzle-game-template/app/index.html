@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="robots" content="noindex, nofollow"/>
+  <meta name="description" content="Offline kids puzzle template — match, slide, memory, shape sort."/>
+  <title data-bind="appTitle">Kids Puzzle Template</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="theme-vars.css"/>
+</head>
+<body>
+  <p class="dev-banner" role="status">Template preview — not published. No data leaves this device.</p>
+  <div id="app" class="app-shell">
+    <header class="top-bar">
+      <button type="button" class="icon-btn" id="btn-home" aria-label="Home" hidden>⌂</button>
+      <div class="titles">
+        <h1 class="app-title" data-bind="appTitle">Kids Puzzle Template</h1>
+        <p class="tagline" data-bind="tagline"></p>
+      </div>
+      <button type="button" class="icon-btn" id="btn-parents" aria-label="Parents">⚙</button>
+    </header>
+    <main id="screen-root" class="screen-root" tabindex="-1"></main>
+  </div>
+  <dialog id="parent-gate-dialog" class="modal">
+    <form method="dialog" class="modal-card" id="parent-gate-form">
+      <h2>Parents only</h2>
+      <p class="muted">Answer to continue. Kids should ask a grown-up.</p>
+      <label class="field">
+        <span id="parent-gate-prompt"></span>
+        <input type="number" inputmode="numeric" id="parent-gate-answer" autocomplete="off" required/>
+      </label>
+      <div class="row">
+        <button type="submit" class="btn btn-primary">Continue</button>
+        <button type="button" class="btn btn-ghost" id="parent-gate-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="parents-dialog" class="modal">
+    <div class="modal-card">
+      <h2>Parent area</h2>
+      <ul class="parent-list">
+        <li>Monetization: <strong id="parent-monetization"></strong></li>
+        <li>Ads: <strong id="parent-ads">Off</strong></li>
+        <li>Data collection: <strong id="parent-data">Off</strong></li>
+      </ul>
+      <p class="muted small">Store publish and dev-account spend require Michael approval.</p>
+      <button type="button" class="btn btn-primary" id="parents-close">Done</button>
+    </div>
+  </dialog>
+  <script src="js/compliance.js"></script>
+  <script src="js/parent-gate.js"></script>
+  <script src="js/monetization.js"></script>
+  <script src="js/games/match.js"></script>
+  <script src="js/games/slide.js"></script>
+  <script src="js/games/memory.js"></script>
+  <script src="js/games/shape-sort.js"></script>
+  <script src="js/theme-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
