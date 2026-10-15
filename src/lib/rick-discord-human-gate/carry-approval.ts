@@ -24,7 +24,12 @@ export type CarryGate = {
   consumed_at?: string | null;
   pr_number?: number | null;
   created_at?: string | null;
+  /** The card's risk colour on that gate. A carried approval never covers a higher colour. */
+  risk_color?: string | null;
 };
+
+const RISK_RANK: Record<string, number> = { GREEN: 1, AMBER: 2, RED: 3 };
+const riskRank = (value: string | null | undefined): number => RISK_RANK[String(value || "").toUpperCase()] || 0;
 
 export type CarryDecision =
   | {
@@ -34,7 +39,7 @@ export type CarryDecision =
       bound_diff_sha256: string;
       bound_base_sha: string;
     }
-  | { carry: false; reason: "DIFF_CHANGED" | "PATCH_ID_CHANGED" | "NOT_MICHAEL" | "NOT_BASE_MOVE" };
+  | { carry: false; reason: "DIFF_CHANGED" | "PATCH_ID_CHANGED" | "NOT_MICHAEL" | "NOT_BASE_MOVE" | "RISK_RAISED" };
 
 export function mergeAuthorizedByMichael(gate: {
   status?: string | null;
@@ -56,6 +61,8 @@ export function carryApprovalAfterBaseMove(opts: {
   nextPatchId?: string | null;
   /** Patch-id of the approved change when the old gate has none stored. */
   previousPatchId?: string | null;
+  /** The new gate's risk colour. A higher colour than the approved one needs a fresh approval. */
+  nextRisk?: string | null;
 }): CarryDecision {
   const previous = opts.previous;
   if (!previous) return { carry: false, reason: "NOT_MICHAEL" };
@@ -71,6 +78,10 @@ export function carryApprovalAfterBaseMove(opts: {
   } else {
     const oldDiff = (previous.bound_diff_sha256 || "").toLowerCase();
     if (!oldDiff || oldDiff !== nextDiff) return { carry: false, reason: "DIFF_CHANGED" };
+  }
+  // Same change, but the card now reads riskier than what Michael approved: he approves again.
+  if (riskRank(opts.nextRisk) > riskRank(previous.risk_color) && riskRank(previous.risk_color) > 0) {
+    return { carry: false, reason: "RISK_RAISED" };
   }
   const oldBase = (previous.bound_base_sha || "").toLowerCase();
   const nextBase = opts.nextBaseSha.toLowerCase();

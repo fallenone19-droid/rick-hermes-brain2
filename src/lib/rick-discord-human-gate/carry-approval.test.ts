@@ -84,3 +84,23 @@ test("a different patch-id after a rebase needs a new approval", () => {
   });
   assert.deepEqual(decision, { carry: false, reason: "PATCH_ID_CHANGED" });
 });
+
+test("a carried approval does not cover a higher risk colour, but does cover the same or a lower one", () => {
+  const previous = {
+    gate_id: "dhg_old",
+    status: "STALE",
+    approved_by: "michael",
+    stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN",
+    bound_diff_sha256: sameDiff,
+    bound_base_sha: oldBase,
+    bound_patch_id: "p".repeat(40),
+    risk_color: "GREEN",
+  };
+  const base = { previous, nextDiffSha256: sameDiff, nextBaseSha: newBase, nextPatchId: "p".repeat(40) };
+  assert.equal(carryApprovalAfterBaseMove({ ...base, nextRisk: "GREEN" }).carry, true);
+  assert.equal(carryApprovalAfterBaseMove({ ...base, nextRisk: null }).carry, true, "no colour on the new card: unchanged");
+  const raised = carryApprovalAfterBaseMove({ ...base, nextRisk: "AMBER" });
+  assert.deepEqual(raised, { carry: false, reason: "RISK_RAISED" });
+  assert.equal(carryApprovalAfterBaseMove({ ...base, previous: { ...previous, risk_color: "RED" }, nextRisk: "GREEN" }).carry, true, "lower is fine");
+  assert.equal(carryApprovalAfterBaseMove({ ...base, nextPatchId: "q".repeat(40), nextRisk: "GREEN" }).carry, false, "a changed patch still needs approval");
+});
