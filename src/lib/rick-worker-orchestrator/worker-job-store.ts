@@ -87,6 +87,15 @@ export async function updateWorkerJob(
   const cur = await loadWorkerJob(id);
   if (!cur) throw new Error(`WORKER_JOB_NOT_FOUND:${id}`);
   const next = { ...cur, ...patch, worker_job_id: cur.worker_job_id };
+  // The model chosen at launch must survive the end of the job: the finishing patches replace result_metadata, and the
+  // ledger used to lose which model did the work (so a usage report could not say).
+  if (patch.result_metadata !== undefined && cur.result_metadata?.cursor_model) {
+    next.result_metadata = {
+      cursor_model: cur.result_metadata.cursor_model,
+      cursor_model_reason: cur.result_metadata.cursor_model_reason,
+      ...(patch.result_metadata || {}),
+    };
+  }
   if (
     patch.state &&
     ["SUCCEEDED", "FAILED_RETRYABLE", "FAILED_TERMINAL", "CANCELLED"].includes(

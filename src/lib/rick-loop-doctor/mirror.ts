@@ -39,6 +39,9 @@ export type MirrorJob = {
   provider_run_id: string | null;
   attempt: number;
   error: string | null;
+  created_at?: string | null;
+  adapter?: string | null;
+  model?: string | null;
 };
 
 export type MirrorTask = {

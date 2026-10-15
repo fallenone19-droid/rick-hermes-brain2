@@ -15,6 +15,7 @@ import {
 } from "./poll-status.js";
 import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
 import { readPhoneStatus } from "./app-reports.js";
+import { readUsageByProvider } from "./usage-by-provider.js";
 
 export const WORKER_FIX_STALL_MS = 2 * 60 * 60 * 1000;
 
@@ -150,6 +151,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     lessons: readLessonsStatus(env),
     nextAction: readNextAction(env),
     phone: readPhoneStatus(env, now),
+    usage: readUsageByProvider(env, now),
     logTail: readLogTail(env),
   };
 }
@@ -188,6 +190,8 @@ export function renderHealthOpsHtml(ops, csrf) {
   const doctor = ops.loopDoctor || {};
   const lessons = ops.lessons || {};
   const next = ops.nextAction || {};
+  const usage = ops.usage || {};
+  const usageRows = (usage.lines || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
   const phone = ops.phone || {};
   const phoneRows = (phone.recent || [])
     .map((r) => `<li>${escapeHtml(String(r.receivedAt || "").slice(0, 16).replace("T", " "))} · ${escapeHtml(r.summary || "")} (screen ${escapeHtml(r.screen || "?")}, build ${escapeHtml(r.appVersion || "?")})</li>`)
@@ -217,6 +221,10 @@ export function renderHealthOpsHtml(ops, csrf) {
     <p data-health-lessons="1">${escapeHtml(lessons.label || "No lessons check yet")}${
       (lessons.repeats || []).length ? ` · repeat failures: ${(lessons.repeats || []).map((r) => escapeHtml(`${r.id} ${r.title}`)).join("; ")}` : ""
     }</p>
+    <h2>Usage by provider today</h2>
+    <p data-health-usage="1">${escapeHtml(usage.label || "Usage by provider today: no data yet.")}</p>
+    ${usageRows ? `<ul data-health-usage-rows="1">${usageRows}</ul>` : ""}
+    <p class="note">Rick records which provider and model ran each launch and where it is billed. It does not read the Cursor usage page, so cost is not shown here; check the Cursor dashboard (cloud agents / on-demand) for dollars.</p>
     <h2>Phone app</h2>
     <p data-health-phone="1">${escapeHtml(phone.label || "The phone has not checked in yet.")}${
       phone.appVersion ? ` App build ${escapeHtml(phone.appVersion)}.` : ""
