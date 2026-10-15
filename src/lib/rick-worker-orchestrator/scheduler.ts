@@ -6,6 +6,7 @@
 import path from "node:path";
 import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
 import { loadLessons, workerLessonsPrompt } from "../rick-lessons/lessons";
+import { WORKER_PR_FILES_RULE } from "../rick-development-supervisor/files-in-pr";
 import { chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
@@ -369,7 +370,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
 
   const prompt =
     opts?.promptForTask?.(selected) ||
-    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}\n${workerProtectedPrompt()}${lessonsSection()}`;
+    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}${lessonsSection()}`;
 
   const priorForTask = (await listWorkerJobs()).filter(
     (j) => j.task_id === selected.task_id,
