@@ -44,4 +44,4 @@ Output is written under a temp directory (smoke) or a path you pass to `runKidsP
 
 ## Walls
 
-`liveList`, `etsyPublish`, `tptUpload`, and `retailerWrites` stay **DISABLED**. Trademark check is automated watch-terms only — not legal clearance.
+`liveList`, `etsyPublish`, `tptUpload`, and `retailerWrites` stay **DISABLED**. Trademark check uses bundled USPTO/Etsy/Amazon lists in `src/lib/rick-trademark-check/` (title+subtitle in pipeline; full title/tags/niche via `npm run check:trademark`) — not legal clearance. Live USPTO TESS ships **OFF**.
