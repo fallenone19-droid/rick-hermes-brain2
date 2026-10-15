@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" role="img" aria-label="Neutral geometric art preview A">
+  <rect width="400" height="500" fill="#f5f2eb"/>
+  <circle cx="200" cy="220" r="120" fill="none" stroke="#1a1a1a" stroke-width="6"/>
+  <line x1="80" y1="380" x2="320" y2="380" stroke="#1a1a1a" stroke-width="4"/>
+</svg>

@@ -1,0 +1,35 @@
+{
+  "roadmap_item": "income-etsy-draft-3",
+  "task_id": "rt_083682d32def",
+  "batch": "001",
+  "publish_status": "DRAFT_DO_NOT_PUBLISH",
+  "samples": [
+    {
+      "id": "undated-weekly-planner-a4",
+      "draft": "drafts/sample-01-undated-weekly-planner.md",
+      "format": "pdf-printable"
+    },
+    {
+      "id": "neutral-geometric-wall-art-3pack",
+      "draft": "drafts/sample-02-neutral-geometric-wall-art.md",
+      "format": "png-pdf-printable",
+      "preview_assets": [
+        "previews/geometric-a.svg",
+        "previews/geometric-b.svg",
+        "previews/geometric-c.svg"
+      ]
+    },
+    {
+      "id": "freelance-income-expense-log",
+      "draft": "drafts/sample-03-freelance-income-expense-log.md",
+      "format": "spreadsheet"
+    }
+  ],
+  "gates": {
+    "trademark_check": "documented_per_sample",
+    "assets": "original_or_shop_owned_only",
+    "supervisor_buyer_review": "drafts/supervisor-buyer-review-batch-001.md",
+    "etsy_ai_disclosure": "draft_copy_in_each_sample",
+    "misleading_claims": "none_in_fixture_copy"
+  }
+}
