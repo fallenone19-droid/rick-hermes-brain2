@@ -2,7 +2,7 @@
 
 CURRENT_STAGE: WAITING_SUPERVISOR
 ROADMAP_ITEM: rick-sec-least-privilege
-PR: (pending push)
+PR: 603
 BRANCH: cursor/rick-rick-sec-least-privilege-68c8
 BASE: origin/main
 
