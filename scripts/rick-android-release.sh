@@ -46,9 +46,9 @@ echo "3/5 Checking the signature"
 APKSIGNER="$SDK/build-tools/34.0.0/apksigner"
 "$APKSIGNER" verify --print-certs "$APK" | grep -E "certificate SHA-256 digest|Verified" || { echo "ERROR: signature check failed"; exit 5; }
 KEYTOOL="$JAVA_HOME/bin/keytool"
-KEY_SHA="$("$KEYTOOL" -list -keystore "$KEYSTORE" -alias rick -storepass:file "$RICK_ANDROID_KEYSTORE_PASS_FILE" 2>/dev/null | grep -i "SHA-256" | head -1 | sed 's/.*: *//' | tr -d ':' | tr 'A-F' 'a-f')"
-APK_SHA="$("$APKSIGNER" verify --print-certs "$APK" | grep -i "certificate SHA-256 digest" | head -1 | sed 's/.*: *//' | tr -d ':' | tr 'A-F' 'a-f')"
-if [ -n "$KEY_SHA" ] && [ "$KEY_SHA" != "$APK_SHA" ]; then echo "ERROR: the app is not signed with Rick's release key."; exit 6; fi
+KEY_SHA="$("$KEYTOOL" -list -keystore "$KEYSTORE" -alias rick -storepass:file "$RICK_ANDROID_KEYSTORE_PASS_FILE" 2>/dev/null | grep -i "SHA-256" | head -1 | sed 's/^[^:]*: *//' | tr -d ': ' | tr 'A-F' 'a-f')"
+APK_SHA="$("$APKSIGNER" verify --print-certs "$APK" | grep -i "certificate SHA-256 digest" | head -1 | sed 's/^[^:]*: *//' | tr -d ': ' | tr 'A-F' 'a-f')"
+if [ -z "$KEY_SHA" ] || [ -z "$APK_SHA" ] || [ "$KEY_SHA" != "$APK_SHA" ]; then echo "ERROR: the app is not signed with Rick's release key."; exit 6; fi
 
 echo "4/5 Putting it where the phone looks"
 cp "$APK" "$TARGET.part" && mv "$TARGET.part" "$TARGET"
