@@ -129,3 +129,6 @@ android/rick/**/store-pass.txt
 .hermes/development/post-approve-auto-sync/
 .hermes/development/stale-base-reconciliation-receipts/
 .hermes/development/supervisor/reviews/
+
+# Local-site income demos — real prospect research (confidential)
+rick/income/local-sites-demos/research/prospects.private.json

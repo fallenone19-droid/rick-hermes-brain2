@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-sites-demos",
+  "taskId": "rt_e8db2e0c3469",
+  "updatedAt": "2026-10-15",
+  "prospects": [
+    {
+      "prospectId": "fixture-hvac-01",
+      "displayName": "Preview HVAC — Prospect A",
+      "trade": "Heating & cooling",
+      "demoSlug": "preview-hvac-a",
+      "heroHeadline": "Comfort you can count on, every season",
+      "tagline": "Licensed replacement-site concept focused on fast scheduling, clear pricing, and mobile-first service pages.",
+      "cityRegion": "Example metro area",
+      "phoneDisplay": "(555) 010-2001",
+      "services": [
+        {
+          "title": "AC repair & tune-ups",
+          "blurb": "Same-week diagnostics with upfront estimates before work begins."
+        },
+        {
+          "title": "Furnace install",
+          "blurb": "Energy-efficient options with financing callouts and warranty summaries."
+        },
+        {
+          "title": "Indoor air quality",
+          "blurb": "Filters, purifiers, and duct checks explained in plain language."
+        }
+      ],
+      "brand": {
+        "primary": "#0b4f6c",
+        "accent": "#f4a261",
+        "surface": "#f8fafc",
+        "text": "#0f172a"
+      }
+    },
+    {
+      "prospectId": "fixture-bakery-02",
+      "displayName": "Preview Bakery — Prospect B",
+      "trade": "Neighborhood bakery",
+      "demoSlug": "preview-bakery-b",
+      "heroHeadline": "Oven-fresh mornings, made right here",
+      "tagline": "Replacement layout highlighting daily specials, catering, and easy pickup ordering.",
+      "cityRegion": "Example river district",
+      "phoneDisplay": "(555) 010-2002",
+      "services": [
+        {
+          "title": "Daily pastries",
+          "blurb": "Rotating case with allergens called out clearly on every card."
+        },
+        {
+          "title": "Celebration cakes",
+          "blurb": "Gallery-friendly SKUs with lead-time and sizing upfront."
+        },
+        {
+          "title": "Cafe seating",
+          "blurb": "Hours, Wi‑Fi, and seasonal drinks without cluttering the menu."
+        }
+      ],
+      "brand": {
+        "primary": "#7c2d12",
+        "accent": "#fbbf24",
+        "surface": "#fff7ed",
+        "text": "#292524"
+      }
+    },
+    {
+      "prospectId": "fixture-dental-03",
+      "displayName": "Preview Dental — Prospect C",
+      "trade": "Family dentistry",
+      "demoSlug": "preview-dental-c",
+      "heroHeadline": "Gentle care for every smile in the family",
+      "tagline": "Clean clinical aesthetic with insurance FAQs, new-patient flow, and emergency guidance.",
+      "cityRegion": "Example suburbs",
+      "phoneDisplay": "(555) 010-2003",
+      "services": [
+        {
+          "title": "Preventive visits",
+          "blurb": "Hygiene, exams, and kid-friendly first-visit messaging."
+        },
+        {
+          "title": "Cosmetic options",
+          "blurb": "Whitening and aligners with realistic expectations, not hype."
+        },
+        {
+          "title": "Same-day emergencies",
+          "blurb": "Prominent phone CTA and triage steps above the fold on mobile."
+        }
+      ],
+      "brand": {
+        "primary": "#0369a1",
+        "accent": "#5eead4",
+        "surface": "#f0f9ff",
+        "text": "#0c4a6e"
+      }
+    }
+  ]
+}
