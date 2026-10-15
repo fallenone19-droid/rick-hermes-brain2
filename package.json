@@ -186,6 +186,8 @@
     "smoke:income-opportunity-engine": "node scripts/rick-income-opportunity-weekly-smoke.mjs && node --test control-center/test/income-opportunity-engine.test.js",
     "build:local-sites-demos": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-build-demos.mts",
     "smoke:income-local-sites-demos": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-demos-smoke.mts",
+    "build:local-sites-proposals": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-build-proposals.mts",
+    "smoke:income-local-sites-proposals": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-proposals-smoke.mts",
     "market:report": "tsx scripts/rick-market-report.mts",
     "smoke:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-smoke.ts",
     "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts",

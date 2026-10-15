@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-sites-proposals",
+  "batchId": "batch-001",
+  "status": "draft_for_michael_approval",
+  "sendPolicy": "michael_sends_manually_only",
+  "targets": [
+    {
+      "prospectId": "fixture-hvac-01",
+      "recipientName": "[Owner name — fill before send]",
+      "recipientEmail": "owner-hvac-placeholder@example.invalid",
+      "siteObservation": "the homepage still reads like a 2016 template and the phone number is hard to tap on a phone",
+      "recommendedSetupTierId": "standard",
+      "recommendedCareTierId": "care"
+    },
+    {
+      "prospectId": "fixture-bakery-02",
+      "recipientName": "[Owner name — fill before send]",
+      "recipientEmail": "owner-bakery-placeholder@example.invalid",
+      "siteObservation": "daily specials and catering are buried below the fold on mobile",
+      "recommendedSetupTierId": "starter",
+      "recommendedCareTierId": "monitor"
+    },
+    {
+      "prospectId": "fixture-dental-03",
+      "recipientName": "[Owner name — fill before send]",
+      "recipientEmail": "owner-dental-placeholder@example.invalid",
+      "siteObservation": "new-patient and emergency calls compete for the same small header link",
+      "recommendedSetupTierId": "premium",
+      "recommendedCareTierId": "plus"
+    }
+  ]
+}

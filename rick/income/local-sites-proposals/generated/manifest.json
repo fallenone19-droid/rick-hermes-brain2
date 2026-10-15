@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-sites-proposals",
+  "builtAt": "2026-10-15T12:36:25.292Z",
+  "batchId": "batch-001",
+  "outputDir": "rick/income/local-sites-proposals/generated",
+  "files": [
+    "pricing-test.json",
+    "proposals/fixture-hvac-01.md",
+    "proposals/fixture-bakery-02.md",
+    "proposals/fixture-dental-03.md",
+    "batch-001.json",
+    "batch-001-approval.md"
+  ],
+  "sendPolicy": "rick_never_sends"
+}
