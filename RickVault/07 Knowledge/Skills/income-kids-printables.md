@@ -42,6 +42,10 @@ npm run smoke:income-kids-printables
 
 Output is written under a temp directory (smoke) or a path you pass to `runKidsPrintablesPipeline({ outputRoot })`.
 
+## Quality gate (PR: product PDF quality)
+
+The pack PDF and cover preview are rendered from the real page SVGs (shared renderer `src/lib/rick-pdf-render`). A pack must have at least 12 pages (5+ worksheets, 4+ activities). The draft FAILS, and the pipeline refuses to gate it, if a PDF is malformed, any page is label-only, the page count is below the bar, or the PDF does not match the manifest. Pages are real worksheets now (count and write, letter tracing, number matching, a seeded maze with start and finish, connect-the-dots shapes, spot the pair). Content is still plain line work: whether it beats top sellers is the buyer-quality bar in `income-sale-ready-quality`.
+
 ## Walls
 
 `liveList`, `etsyPublish`, `tptUpload`, and `retailerWrites` stay **DISABLED**. Trademark check uses bundled USPTO/Etsy/Amazon lists in `src/lib/rick-trademark-check/` (title+subtitle in pipeline; full title/tags/niche via `npm run check:trademark`) — not legal clearance. Live USPTO TESS ships **OFF**.

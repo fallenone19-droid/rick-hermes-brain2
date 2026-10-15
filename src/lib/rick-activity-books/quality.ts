@@ -1,0 +1,54 @@
+/**
+ * Draft quality gate for activity books. A draft that fails cannot be gated for Michael.
+ * Fails on: malformed PDFs, label-only pages, too few pages (KDP minimum), duplicate pages,
+ * a missing answer for any puzzle, or a blocked trademark screen.
+ */
+import { pdfQualityChecks } from "../rick-pdf-render";
+import {
+  KDP_MIN_INTERIOR_PAGES,
+  type ActivityBookDraft,
+  type ActivityQualityCheck,
+} from "./contracts";
+
+export function runActivityQualityCheck(opts: {
+  draft: Omit<ActivityBookDraft, "quality">;
+  interiorPdf: Buffer;
+  coverPdf: Buffer;
+  now?: Date;
+}): ActivityQualityCheck {
+  const { draft } = opts;
+  const checks: ActivityQualityCheck["checks"] = [];
+  const push = (id: string, pass: boolean, detail: string) => checks.push({ id, pass, detail });
+
+  push("trademark_not_blocked", draft.trademark.status !== "BLOCKED", `trademark=${draft.trademark.status}`);
+
+  checks.push(
+    ...pdfQualityChecks("interior", opts.interiorPdf, {
+      minPages: KDP_MIN_INTERIOR_PAGES,
+      expectPages: draft.pageCount,
+    }),
+    ...pdfQualityChecks("cover", opts.coverPdf, { minPages: 1, expectPages: 1 }),
+  );
+
+  const puzzles = draft.pages.filter((p) => !p.isAnswerKey);
+  const answers = draft.pages.filter((p) => p.isAnswerKey);
+  push("has_puzzles", puzzles.length >= 1, `puzzles=${puzzles.length}`);
+  push(
+    "every_puzzle_has_answer",
+    puzzles.length === answers.length && puzzles.every((p, i) => answers[i]?.puzzleKind === p.puzzleKind),
+    `puzzles=${puzzles.length} answers=${answers.length}`,
+  );
+  const unique = new Set(puzzles.map((p) => p.contentSha256)).size;
+  push("puzzle_pages_distinct", unique === puzzles.length, `distinct=${unique} of ${puzzles.length}`);
+  push(
+    "publish_disabled",
+    draft.safety.livePublish === "DISABLED" && draft.safety.liveUpload === "DISABLED",
+    "KDP live actions disabled",
+  );
+
+  return {
+    status: checks.every((c) => c.pass) ? "PASS" : "FAIL",
+    checks,
+    checkedAt: (opts.now || new Date()).toISOString(),
+  };
+}

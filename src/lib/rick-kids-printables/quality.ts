@@ -1,6 +1,7 @@
 /**
  * Draft quality gate — trademark, page counts, safety posture.
  */
+import { pdfQualityChecks } from "../rick-pdf-render";
 import type {
   KidsPrintableDraft,
   QualityCheck,
@@ -14,6 +15,8 @@ export function runQualityCheck(opts: {
   minWorksheetPages: number;
   minActivityPages: number;
   minTotalPages: number;
+  printablePdf: Buffer;
+  coverPreviewPdf: Buffer;
   now?: Date;
 }): QualityCheck {
   const checks: QualityCheck["checks"] = [];
@@ -40,6 +43,14 @@ export function runQualityCheck(opts: {
     "total_page_count",
     opts.draft.pages.length >= opts.minTotalPages,
     `total=${opts.draft.pages.length} min=${opts.minTotalPages}`,
+  );
+  // Rendered files, not just the manifest: malformed PDFs, label-only pages and short packs all fail.
+  checks.push(
+    ...pdfQualityChecks("pack", opts.printablePdf, {
+      minPages: opts.minTotalPages,
+      expectPages: opts.draft.pages.length,
+    }),
+    ...pdfQualityChecks("cover", opts.coverPreviewPdf, { minPages: 1, expectPages: 1 }),
   );
   push(
     "pipeline1_present",

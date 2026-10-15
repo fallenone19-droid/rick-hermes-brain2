@@ -14,7 +14,9 @@ import {
 import { buildKdpAiDisclosure } from "./disclosure";
 import { buildActivityBookDraftReviewBatch, newActivityGateId } from "./batch-gate";
 import { buildCoverPdf, buildInteriorPdf } from "./pdf";
-import { buildDraftPages, interiorPageLabels } from "./puzzle-pages";
+import { buildDraftPages } from "./puzzle-pages";
+import { coverSvg } from "./front-matter";
+import { runActivityQualityCheck } from "./quality";
 import { writeDraftPackage, writePipelineRun } from "./persistence";
 import { runTrademarkScreen } from "./trademark";
 
@@ -45,8 +47,20 @@ export function buildSingleDraft(opts: {
 } {
   const draftId = newDraftId(opts.spec.theme);
   const gateId = newActivityGateId();
-  const { pages: builtPages, puzzleKinds } = buildDraftPages(opts.spec, draftId);
-  const pageSvgs = builtPages.map((p) => ({ relPath: p.relPath, content: p.svg }));
+  const interior = buildDraftPages(opts.spec, draftId);
+  const { pages: builtPages, puzzleKinds } = interior;
+  const pageSvgs = [
+    ...interior.frontMatter.map((f) => ({ relPath: f.relPath, content: f.svg })),
+    ...builtPages.map((p) => ({ relPath: p.relPath, content: p.svg })),
+  ];
+  const cover = coverSvg({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    theme: opts.spec.theme,
+    puzzleKinds,
+    puzzleCount: interior.puzzleCount,
+  });
+  pageSvgs.push({ relPath: "pages/cover.svg", content: cover });
   const assets = builtPages.map((p) => p.asset);
   const answerKeyPageCount = assets.filter((a) => a.isAnswerKey).length;
   const trademark = runTrademarkScreen({
@@ -57,7 +71,9 @@ export function buildSingleDraft(opts: {
   const aiDisclosure = buildKdpAiDisclosure({ now: opts.now });
   const interiorPdfRelPath = "interior.pdf";
   const coverPdfRelPath = "cover.pdf";
-  const draft: ActivityBookDraft = {
+  const interiorPdf = buildInteriorPdf(interior.interiorSvgs, opts.spec.title);
+  const coverPdf = buildCoverPdf(cover, opts.spec.title);
+  const partial: Omit<ActivityBookDraft, "quality"> = {
     schemaVersion: 1,
     draftId,
     theme: opts.spec.theme,
@@ -65,7 +81,9 @@ export function buildSingleDraft(opts: {
     title: opts.spec.title,
     subtitle: opts.spec.subtitle ?? null,
     puzzleKinds,
-    pageCount: assets.length,
+    pageCount: interior.interiorSvgs.length,
+    frontMatterPageCount: interior.frontMatter.length,
+    puzzleCount: interior.puzzleCount,
     pages: assets,
     interiorPdfRelPath,
     coverPdfRelPath,
@@ -76,8 +94,8 @@ export function buildSingleDraft(opts: {
     gateId,
     createdAt: (opts.now || new Date()).toISOString(),
   };
-  const interiorPdf = buildInteriorPdf(interiorPageLabels(builtPages));
-  const coverPdf = buildCoverPdf(opts.spec.title, opts.spec.subtitle);
+  const quality = runActivityQualityCheck({ draft: partial, interiorPdf, coverPdf, now: opts.now });
+  const draft: ActivityBookDraft = { ...partial, quality };
   return { draft, interiorPdf, coverPdf, pageSvgs };
 }
 
@@ -99,6 +117,11 @@ export function runActivityBookPipeline(
   const drafts: ActivityBookDraft[] = [];
   for (const spec of slice) {
     const built = buildSingleDraft({ spec, now });
+    if (built.draft.quality.status !== "PASS") {
+      throw new Error(
+        `Quality check FAIL for draft ${built.draft.draftId}: ${JSON.stringify(built.draft.quality.checks.filter((c) => !c.pass))}`,
+      );
+    }
     drafts.push(built.draft);
     writeDraftPackage(opts.outputRoot, built.draft, {
       interiorPdf: built.interiorPdf,
