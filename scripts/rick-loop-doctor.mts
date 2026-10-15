@@ -35,7 +35,7 @@ import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type 
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
-import { nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
+import { effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
@@ -784,14 +784,16 @@ function cursorRenewalDate(): string | null {
 /** The facts the next-action report and the 60-minute idle alert both judge by. */
 function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): LoopContext {
   const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
+  // The same caps the planner uses (night-shift settings when the switch is on), so the report never names a stale built-in number.
+  const caps = effectiveCaps(readNightShiftConfig(process.env), new Date());
   return {
     nightShiftNow: facts.quiet,
     cursorOutOfCredits: cursorOutOfCredits(jobList as never),
     cursorRenewsOn: cursorRenewalDate(),
     launchesToday: facts.launchesToday,
-    dailyLaunchCap: DOCTOR_DAILY_LAUNCH_CAP,
+    dailyLaunchCap: caps.dailyLaunch,
     waitingGates: gatesWaitingOnMichael(rows).length,
-    waitingGateCap: DOCTOR_WAITING_GATE_CAP,
+    waitingGateCap: caps.waitingGate,
     areaClash: Boolean(facts.nextReadyItem && launchBlockedByArea(running, facts.nextReadyItem)),
     launchProblem: state.launchProblem,
   };

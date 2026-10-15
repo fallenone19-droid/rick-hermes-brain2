@@ -36,6 +36,12 @@ export function nightShiftCaps(cfg: NightShiftConfig, now: Date): { dailyLaunch:
   };
 }
 
+/** The caps in force now, as numbers: the settings when the switch is on, otherwise the built-in constants. The reports use this so they never name a stale built-in limit. */
+export function effectiveCaps(cfg: NightShiftConfig, now: Date): { dailyLaunch: number; waitingGate: number } {
+  const caps = nightShiftCaps(cfg, now);
+  return { dailyLaunch: caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP, waitingGate: caps?.waitingGate ?? DOCTOR_WAITING_GATE_CAP };
+}
+
 /**
  * A task may start only if it cannot clash with work already open. A task whose files are not listed is treated
  * as touching everything, so it waits until nothing else is open.
