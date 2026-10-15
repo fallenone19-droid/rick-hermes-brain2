@@ -5,6 +5,7 @@ import type {
   ResearchRun,
   ResearchSource,
 } from "@/lib/rick-research/types";
+import { formatExternalContentForPrompt } from "@/lib/rick-security/external-content";
 import {
   sourcesForMode,
   getSource,
@@ -163,18 +164,22 @@ function sourceMap(sources: ResearchSource[]): Map<string, ResearchSource> {
 }
 
 function evidenceToDocs(evidence: ResearchEvidence[]): CollectedDoc[] {
-  return evidence.map((e) => ({
-    sourceId:
-      typeof e.metadata?.searchProviderSourceId === "string"
-        ? e.metadata.searchProviderSourceId
-        : "brave_search",
-    title: e.title?.trim() || e.sourceName || "Search result",
-    url: e.url,
-    text: e.excerpt ?? e.rawEvidence ?? "",
-    collectedAt: e.retrievedAt,
-    dataKind: e.dataKind,
-    ok: true,
-  }));
+  return evidence.map((e) => {
+    const source = e.url?.trim() || e.sourceName || "research";
+    const raw = e.excerpt ?? e.rawEvidence ?? "";
+    return {
+      sourceId:
+        typeof e.metadata?.searchProviderSourceId === "string"
+          ? e.metadata.searchProviderSourceId
+          : "brave_search",
+      title: e.title?.trim() || e.sourceName || "Search result",
+      url: e.url,
+      text: raw ? formatExternalContentForPrompt(source, raw) : "",
+      collectedAt: e.retrievedAt,
+      dataKind: e.dataKind,
+      ok: true,
+    };
+  });
 }
 
 function buildEvidenceFromDocs(
