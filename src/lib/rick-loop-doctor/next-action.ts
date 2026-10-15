@@ -97,11 +97,16 @@ const READY_STATES = ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"];
  * 2026-10-15: the old gate stayed STALE for 24 hours and was reported as overdue every pass after it had landed).
  */
 export function staleGateIsReplaced(gate: GateInfo, gates: GateInfo[]): boolean {
-  if (gate.status !== "STALE" || gate.pr_number == null) return false;
+  if (gate.status !== "STALE") return false;
+  const item = String(gate.roadmap_item || "");
+  if (gate.pr_number == null && !item) return false;
   const made = Date.parse(String(gate.created_at || ""));
   return gates.some((other) => {
     if (other === gate || other.gate_id === gate.gate_id) return false;
-    if (Number(other.pr_number) !== Number(gate.pr_number)) return false;
+    // Same pull request, or the same roadmap item redone on a new pull request (580 was redone as 581).
+    const samePr = gate.pr_number != null && Number(other.pr_number) === Number(gate.pr_number);
+    const sameItem = item !== "" && String(other.roadmap_item || "") === item;
+    if (!samePr && !sameItem) return false;
     if (!["PENDING", "APPROVED", "CONSUMED"].includes(String(other.status))) return false;
     const when = Date.parse(String(other.created_at || ""));
     return !Number.isFinite(made) || !Number.isFinite(when) || when >= made;

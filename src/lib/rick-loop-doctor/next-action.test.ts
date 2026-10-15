@@ -142,7 +142,10 @@ test("a stale gate that was re-gated and landed is history, not overdue (loop-ra
   // alone, or next to a gate for a different PR, it is still overdue
   assert.equal(staleGateIsReplaced(stale, [stale]), false);
   assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale] }).map((x) => x.id), ["dhg_old"]);
-  assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale, { ...landed, pr_number: 567 }] }).map((x) => x.id), ["dhg_old"]);
+  assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale, { ...landed, pr_number: 567, roadmap_item: "something-else" }] }).map((x) => x.id), ["dhg_old"]);
+  // the same roadmap item redone on a new pull request (580 redone as 581) also replaces it
+  assert.equal(staleGateIsReplaced({ ...stale, pr_number: 580 }, [{ ...stale, pr_number: 580 }, { ...landed, pr_number: 581 }]), true);
+  assert.equal(staleGateIsReplaced({ ...stale, pr_number: 580 }, [{ ...stale, pr_number: 580 }, { ...landed, pr_number: 581, roadmap_item: "other" }]), false);
   // a newer gate that is itself stale or denied does not hide it
   assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "STALE" }]), false);
   assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "DENIED" }]), false);
