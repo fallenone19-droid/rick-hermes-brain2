@@ -3,7 +3,7 @@ import test from "node:test";
 import { nightLaunchFilter, nightModeNow, nightShiftCaps, type NightShiftConfig } from "./night-shift";
 import { DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, approvedGatesAwaitingLand, planDoctorPass } from "./decide";
 
-const on: NightShiftConfig = { enabled: true, quietStartHour: 22, reportHour: 8, timezone: "America/New_York", waitingGateCap: 12, dailyLaunchCap: 6 };
+const on: NightShiftConfig = { enabled: true, quietStartHour: 22, reportHour: 8, timezone: "America/New_York", waitingGateCap: 12, dailyLaunchCap: 20 };
 const off: NightShiftConfig = { ...on, enabled: false };
 const NIGHT = new Date("2026-10-14T06:00:00Z"); // 02:00 local
 const DAY = new Date("2026-10-14T18:00:00Z"); // 14:00 local
@@ -17,8 +17,8 @@ test("switched off: nothing changes, day or night", () => {
 test("switched on: more gates may wait only during the quiet hours; the launch limit follows the settings", () => {
   assert.equal(nightModeNow(on, NIGHT), true);
   assert.equal(nightModeNow(on, DAY), false);
-  assert.deepEqual(nightShiftCaps(on, NIGHT), { dailyLaunch: 6, waitingGate: 12 });
-  assert.deepEqual(nightShiftCaps(on, DAY), { dailyLaunch: 6, waitingGate: DOCTOR_WAITING_GATE_CAP });
+  assert.deepEqual(nightShiftCaps(on, NIGHT), { dailyLaunch: 20, waitingGate: 12 });
+  assert.deepEqual(nightShiftCaps(on, DAY), { dailyLaunch: 20, waitingGate: DOCTOR_WAITING_GATE_CAP });
 });
 
 function plan(waiting: number, launches: number, caps?: { dailyLaunch: number; waitingGate: number }) {
@@ -39,9 +39,9 @@ test("the doctor keeps launching overnight past 3 waiting gates, but only while 
   assert.ok(!plan(DOCTOR_WAITING_GATE_CAP, 0).includes("launch_next"), "built-in cap of 3 waiting gates");
   assert.ok(plan(DOCTOR_WAITING_GATE_CAP, 0, nightShiftCaps(on, NIGHT)).includes("launch_next"));
   assert.ok(!plan(12, 0, nightShiftCaps(on, NIGHT)).includes("launch_next"), "stops at the night cap");
-  assert.ok(!plan(0, DOCTOR_DAILY_LAUNCH_CAP).includes("launch_next"), "3 launches a day by default");
+  assert.ok(!plan(0, DOCTOR_DAILY_LAUNCH_CAP).includes("launch_next"), "10 launches a day by default");
   assert.ok(plan(0, DOCTOR_DAILY_LAUNCH_CAP, nightShiftCaps(on, NIGHT)).includes("launch_next"), "raised by the settings");
-  assert.ok(!plan(0, 6, nightShiftCaps(on, NIGHT)).includes("launch_next"));
+  assert.ok(!plan(0, on.dailyLaunchCap, nightShiftCaps(on, NIGHT)).includes("launch_next"), "stops at the configured daily cap");
 });
 
 test("overnight a task starts only if its files cannot clash with work that is running or waiting", () => {

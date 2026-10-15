@@ -82,7 +82,7 @@ export function invariantHolds(opts: { workerRunning: boolean; gateWaiting: bool
   return opts.workerRunning || opts.gateWaiting || opts.queueEmpty;
 }
 export const DOCTOR_WAITING_GATE_CAP = 3;
-export const DOCTOR_DAILY_LAUNCH_CAP = 3;
+export const DOCTOR_DAILY_LAUNCH_CAP = 10;
 
 export type DoctorJob = {
   id: string;

@@ -65,7 +65,7 @@ const stoppedRoadmap = await getTask(roadmap.task_id);
 assert.equal(stoppedRoadmap?.state, "ESCALATED");
 assert.notEqual(stopped.roadmap_item, "cc-roadmap-view");
 
-for (let i = 0; i < 6; i += 1) {
+for (let i = 0; i < LAND_LOOP_DAILY_LAUNCH_CAP + 3; i += 1) {
   await createWorkerJob({
     task_id: jobs[0].task_id,
     roadmap_item: "cc-nav-coming-soon",

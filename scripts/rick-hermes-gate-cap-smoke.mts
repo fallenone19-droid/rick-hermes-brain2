@@ -50,9 +50,9 @@ const { LAND_LOOP_DAILY_LAUNCH_CAP } = await import(
   "../src/lib/rick-worker-orchestrator/land-cursor-loop.ts"
 );
 const status = await import("../control-center/lib/cursor-loop-status.js");
-assert.equal(DOCTOR_DAILY_LAUNCH_CAP, 3);
-assert.equal(LAND_LOOP_DAILY_LAUNCH_CAP, 3);
-assert.equal(status.LAND_LOOP_DAILY_LAUNCH_CAP, 3);
+assert.equal(DOCTOR_DAILY_LAUNCH_CAP, 10);
+assert.equal(LAND_LOOP_DAILY_LAUNCH_CAP, 10);
+assert.equal(status.LAND_LOOP_DAILY_LAUNCH_CAP, 10);
 
 await fs.unlink(repoFile);
 await fs.rm(hermes, { recursive: true, force: true });
