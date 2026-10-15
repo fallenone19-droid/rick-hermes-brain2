@@ -17,6 +17,7 @@ status: APPROVED rule (proposed by Claude Code 2026-10-15, lands with PR "Skill 
 | `local-business.md` | Local-business services (the reference note). |
 | `websites.md` | Websites for local businesses (reference build: runelocklabs.com). |
 | `etsy-digital.md` | Etsy digital products; section 2C holds the worker niche ranking. |
+| `asset-library.md` | Licensed or self-made assets only; `proof/asset-library.json` records. |
 | `video-editing.md` | Short/long video production and publishing (YouTube, Shorts, TikTok). |
 | `amazon-kdp.md` | KDP activity/puzzle books (shared PDF pipeline with Etsy printables). |
 | `digital-products.md` | Non-Etsy digital SKUs (templates, workflows, Gumroad-class). |

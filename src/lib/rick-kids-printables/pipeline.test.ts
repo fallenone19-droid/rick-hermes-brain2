@@ -71,6 +71,11 @@ test("pipeline creates 3 drafts and one gate batch", () => {
     assert.ok(
       existsSync(path.join(dir, "drafts", d.draftId, "tpt/listing-draft.json")),
     );
+    assert.ok(
+      existsSync(
+        path.join(dir, "drafts", d.draftId, "proof", "asset-library.json"),
+      ),
+    );
     assert.equal(d.trademark.status, "PASS");
     assert.equal(d.quality.status, "PASS");
     assert.ok(d.pages.some((p) => p.pipeline === "worksheet"));
@@ -121,7 +126,7 @@ test("quality gate fails when a question page prints the answer words, or a page
   const pack = readFileSync(path.join(root, "printable-pack.pdf"));
   const cover = readFileSync(path.join(root, "cover-preview.pdf"));
   const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
-  const base = { draft: partial, trademark: d.trademark, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover };
+  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover };
   assert.equal(runQualityCheck({ ...base, pageSvgs: svgs }).status, "PASS");
   // The old bug: the number word printed under the box.
   const counting = d.pages.find((p) => p.kind === "counting")!;

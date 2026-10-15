@@ -2,6 +2,7 @@
  * Draft quality gate — trademark, page counts, safety posture.
  */
 import { pdfQualityChecks } from "../rick-pdf-render";
+import type { AssetLibraryValidation } from "@/lib/rick-asset-library";
 import type {
   KidsPrintableDraft,
   QualityCheck,
@@ -12,6 +13,7 @@ import type {
 export function runQualityCheck(opts: {
   draft: Omit<KidsPrintableDraft, "quality">;
   trademark: TrademarkCheck;
+  assetLibraryValidation: AssetLibraryValidation;
   minWorksheetPages: number;
   minActivityPages: number;
   minTotalPages: number;
@@ -29,6 +31,13 @@ export function runQualityCheck(opts: {
     "trademark_not_blocked",
     opts.trademark.status !== "BLOCKED",
     `trademark=${opts.trademark.status}`,
+  );
+  push(
+    "asset_library_valid",
+    opts.assetLibraryValidation.ok,
+    opts.assetLibraryValidation.ok
+      ? "asset library records self-made procedural pages"
+      : (opts.assetLibraryValidation.issues[0]?.message ?? "asset library invalid"),
   );
   push(
     "worksheet_page_count",
