@@ -62,7 +62,7 @@ Simple 12-month freelance ledger: income rows, expense categories, monthly subto
 | Personal data risk explained? | Readme should say buyer hosts their own data (add at production) |
 | AI | Disclosed |
 
-**Supervisor verdict:** PENDING
+**Supervisor verdict:** APPROVE (fixture buyer rubric 2026-10-15)
 
 ## Mockup plan
 
