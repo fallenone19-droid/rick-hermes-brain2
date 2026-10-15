@@ -418,6 +418,19 @@
       "rule": "Before writing a skill note, read RickVault/07 Knowledge/Skills/README.md, _SKILL-NOTE-TEMPLATE.md and research-method.md. If <area>.md exists, merge into its matching sections and add an Update-log row; never create a second note for the same area or overwrite a playbook.",
       "worker_prompt": true,
       "source": "PRs 583, 584, 592, 605; Claude Code, 2026-10-15"
+    },
+    {
+      "id": "L-033",
+      "title": "Running the watchdog tests deleted the live doctor tree, so the doctor failed mid-pass with 'Cannot find module'",
+      "area": "scripts",
+      "signature": "Cannot find module '/tmp/rick-loop-scheduled|ROADMAP.md was not updated: Cannot find module",
+      "root_cause": "rick-watchdog-pass.sh removed and rebuilt the fixed folder /tmp/rick-loop-scheduled at the start of every pass. The watchdog tests run the real script with a fake git that always says origin/main exists, so any test run on the PC (by Claude Code or Cursor) did rm -rf on the live folder and could not rebuild it. A doctor running at that moment then lost files one import at a time (roadmap-order.js, remote-revalidate): 2026-10-13 23:02Z and 2026-10-15 17:40Z. Reproduced on 2026-10-15 by running watchdog-timeouts.test.ts: the live folder vanished. It was never a half-copied checkout (L-023 only added a restore for that).",
+      "fix": "Each pass now builds its own new folder (/tmp/rick-loop-scheduled.pass-<time>-<pid>), checks every tracked file is present, then points the stable name at it with one atomic rename; a pass never deletes a folder an earlier doctor may still use (old ones go after 30 minutes). Any run for a repo other than the real one (the tests) gets its own folder name and cannot touch the live one. A doctor left over from an earlier pass is stopped by PID before the next starts, and the log says if the working copy loses files during a pass. (loop-scheduled-tree-atomic)",
+      "fixed_in": "loop-scheduled-tree-atomic",
+      "fixed_at": "2026-10-15T18:10:00Z",
+      "rule": "Never delete or rewrite a folder a running process may be using: build a new one and switch a link to it. A test must never touch a live path: give the code under test its own location (an environment setting or a name derived from the test's repo) and test that the live name is untouched. Never match processes by the text of their command line (pgrep -f / pkill -f); check the program and its argument.",
+      "worker_prompt": false,
+      "source": "Doctor log 2026-10-13T23:02Z and 2026-10-15T17:40Z; Claude Code, 2026-10-15"
     }
   ]
 }
