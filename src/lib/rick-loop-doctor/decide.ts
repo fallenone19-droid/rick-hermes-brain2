@@ -94,11 +94,14 @@ export type DoctorJob = {
   runStatus: string;
   prNumber: number | null;
   prAlreadyGated: boolean;
+  /** The Supervisor already gave a verdict on this pull request that needs Michael (not approved, do not retry). */
+  prBlocked?: boolean;
 };
 
 export type DoctorAction =
   | { kind: "publish_gate"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
   | { kind: "close_done"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
+  | { kind: "hold_for_michael"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
   | { kind: "fail_job"; jobId: string; taskId: string; roadmapItem: string; reason: string; retry: boolean; runEnded: boolean }
   | { kind: "launch_next" }
   | { kind: "plan_tasks" }
@@ -257,13 +260,19 @@ export function runAlreadyEnded(runStatus: string): boolean {
   return ["FINISHED", "ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(runStatus.toUpperCase());
 }
 
-export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { wait: true } {
+export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { hold: true } | { wait: true } {
   const status = job.runStatus.toUpperCase();
   const age = ageMs(job.startedAt, now);
-  if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
-  if (status === "FINISHED" && job.prNumber && !job.prAlreadyGated) return { publish: true };
-  if (status === "FINISHED" && job.prNumber && job.prAlreadyGated) return { close: true };
+  // A run that FINISHED with a pull request has produced its result. Collect it however old the job is; never
+  // fail and retry finished work (that burns a daily launch). Only a run still going, or one that produced no
+  // pull request, can fail for age or for nothing to show.
+  if (status === "FINISHED" && job.prNumber) {
+    if (job.prAlreadyGated) return { close: true };
+    if (job.prBlocked) return { hold: true };
+    return { publish: true };
+  }
   if (status === "FINISHED") return { fail: true, reason: "FINISHED_NO_PR" };
+  if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
   if (["ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
     return { fail: true, reason: status };
   }
@@ -309,6 +318,16 @@ export function planDoctorPass(opts: {
     if ("publish" in what) {
       actions.push({
         kind: "publish_gate",
+        jobId: job.id,
+        taskId: job.taskId,
+        roadmapItem: job.roadmapItem,
+        prNumber: job.prNumber!,
+      });
+      continue;
+    }
+    if ("hold" in what) {
+      actions.push({
+        kind: "hold_for_michael",
         jobId: job.id,
         taskId: job.taskId,
         roadmapItem: job.roadmapItem,

@@ -1440,6 +1440,7 @@ async function doctorPass() {
       runStatus: status,
       prNumber,
       prAlreadyGated: prNumber != null && prGated(prNumber, rows),
+      prBlocked: prNumber != null && Boolean(state.infraAlerted[`supervisor-blocked:${prNumber}`]),
     });
   }
 
@@ -1696,6 +1697,33 @@ async function doctorPass() {
       say(`Closed ${action.roadmapItem} because pull request ${action.prNumber} already has a gate.`);
       state.lastProgressAt = now.toISOString();
       state.idleAlertOpen = false;
+    } else if (action.kind === "hold_for_michael") {
+      // The agent finished and opened the pull request, but the Supervisor did not approve it. The work is done,
+      // so do not fail or retry it (a retry would burn a daily launch). Settle the job and park the task for Michael.
+      const held = jobs.find((j) => j.worker_job_id === action.jobId);
+      await ingestWorkerObservation({
+        worker_job_id: action.jobId,
+        observe: {
+          ok: true,
+          worker_agent_id: held?.worker_agent_id || null,
+          provider_run_id: held?.provider_run_id || null,
+          provider_status: "FINISHED",
+          terminal: true,
+          succeeded: false,
+          error_type: "SUPERVISOR_BLOCKED",
+          error_message: `Pull request ${action.prNumber} is waiting for Michael's decision`,
+          metadata: { source: "loop_doctor", pr_number: action.prNumber, held_for_michael: true },
+        },
+      });
+      try {
+        await transitionTask(action.taskId, "ESCALATED", {
+          last_error: `Pull request ${action.prNumber} finished but the Supervisor did not approve it; Michael decides.`,
+          active_worker_job_id: null,
+        });
+      } catch {
+        /* already escalated or illegal; the job is settled */
+      }
+      say(`${action.roadmapItem} finished with pull request ${action.prNumber}; the Supervisor did not approve it, so it waits for Michael and is not retried.`);
     } else if (action.kind === "fail_job") {
       const job = jobs.find((j) => j.worker_job_id === action.jobId);
       // A run that already ended has nothing to stop. The provider refuses the stop, so close the job anyway.
