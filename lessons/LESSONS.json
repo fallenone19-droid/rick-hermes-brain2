@@ -392,6 +392,19 @@
       "rule": "End your pull request description with a '## Files in this PR' section: a table with one row per file you add or change (path in backticks, one plain sentence saying why it is part of the task). A whole new folder can be one row ending in '/'. A new file that is missing from the table, or is in a folder unrelated to the task, is escalated as unrelated. Stage NAMED files only (L-026).",
       "worker_prompt": true,
       "source": "PRs 584, 591, 592, 593; Claude Code, 2026-10-15"
+    },
+    {
+      "id": "L-031",
+      "title": "Every worker pull request edited the same shared files, so each landing conflicted with the rest",
+      "area": "gates",
+      "signature": "REBASE_CONFLICT|Repeat of a known problem L-002",
+      "root_cause": "Income worker pull requests each added their npm scripts to package.json and each updated rick/reviews/control-center/RICK_HANDOFF__CURRENT.md (AGENTS.md told every Cursor run to keep that handoff). When one landed (591 on 2026-10-15), the others (592, 593, 597) conflicted at the same lines and their gates went stale with a rebase conflict, which then needed a hand merge.",
+      "fix": "The doctor and the merge queue now merge a package.json conflict by themselves when the pull request only added or changed npm scripts and main did not change the same ones (both sides' scripts are kept); the existing handoff-conflict stub stays. Worker prompts and AGENTS.md now tell workers not to edit the handoff file and to add each script as its own single line. (loop-no-shared-file-conflicts)",
+      "fixed_in": "loop-no-shared-file-conflicts",
+      "fixed_at": "2026-10-15T17:20:00Z",
+      "rule": "In a worker pull request do NOT edit rick/reviews/control-center/RICK_HANDOFF__CURRENT.md. Add each new npm script as one line in the scripts block of package.json and change nothing else in that file. If a rebase still conflicts in package.json (for example the same script name with a different command), resolve it by hand keeping both sides' scripts.",
+      "worker_prompt": true,
+      "source": "PRs 592, 593, 597; Claude Code, 2026-10-15"
     }
   ]
 }

@@ -10,6 +10,7 @@ import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/l
 import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
+import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
 import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
@@ -617,7 +618,15 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
         }
       }
       for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
-        const conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
+        let conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
+        // Every worker adds npm scripts to package.json, so landings conflict there. Keep both sides' scripts.
+        if (conflicts.includes("package.json")) {
+          const addedScripts = resolvePackageJsonConflict(wt);
+          if (addedScripts) {
+            say(`Merged the npm scripts in package.json for pull request ${pr} (kept main's and this change's${addedScripts.length ? `; added ${addedScripts.join(", ")}` : ""}).`);
+            conflicts = conflicts.filter((file) => file !== "package.json");
+          }
+        }
         const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
         if (conflicts.length && !handoffOnly) {
           git(["rebase", "--abort"], wt);

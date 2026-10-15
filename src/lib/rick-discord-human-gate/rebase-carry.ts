@@ -12,6 +12,7 @@
 import { spawnSync } from "../external-call";
 import path from "node:path";
 import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
+import { resolvePackageJsonConflict } from "@/lib/rick-loop-doctor/package-scripts-merge";
 import { createDurableHumanGate, markGateStale } from "./gate-store";
 import { stablePatchId } from "./patch-id";
 import { recomputeCompleteDiffSha256 } from "./remote-revalidate";
@@ -57,7 +58,13 @@ export async function rebasePrBranchAndCarry(opts: {
   const add = git(repoDir, ["worktree", "add", "--detach", wt, oldHead]);
   if (add.code !== 0) return { kind: "FAILED", reason: `WORKTREE_ADD_FAILED ${add.out.slice(0, 200)}` };
   try {
-    const rebase = git(wt, ["rebase", main]);
+    let rebase = git(wt, ["rebase", main]);
+    // A conflict that is only package.json (two pull requests both added npm scripts) is merged, not re-gated.
+    for (let step = 0; step < 20 && rebase.code !== 0; step++) {
+      const stuck = git(wt, ["diff", "--name-only", "--diff-filter=U"]).out.split("\n").filter(Boolean);
+      if (stuck.length !== 1 || stuck[0] !== "package.json" || !resolvePackageJsonConflict(wt)) break;
+      rebase = git(wt, ["-c", "core.editor=true", "rebase", "--continue"]);
+    }
     if (rebase.code !== 0) {
       const unmerged = git(wt, ["diff", "--name-only", "--diff-filter=U"]).out.split("\n").filter(Boolean);
       const reason = classifyRebaseFailure({ unmergedPaths: unmerged, output: rebase.out });
