@@ -20,7 +20,7 @@ Local SMB website refresh and care — research, prospecting, and delivery under
 
 | File | Purpose |
 | --- | --- |
-| `07 Knowledge/Skills/local-business-websites.md` | Playbook, milestones, offer ladder, prospect log template |
+| `07 Knowledge/Skills/websites.md` | Playbook (section 2A-1 finds outdated-site prospects, 7A the built scripts); `local-business-websites.md` is a pointer to it |
 | `07 Knowledge/Skills/local-business-do-not-contact.csv` | Do-not-contact registry (append-only) |
 
 Live vault: `C:\Users\falle\OneDrive\Desktop\RickVault` (`RICK_VAULT_PATH`).

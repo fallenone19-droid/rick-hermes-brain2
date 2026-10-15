@@ -71,6 +71,25 @@ Each step ends "done = ...". Everything is a draft until Michael approves. **Con
 ### 2A. Who to target first (fit score, Rick drafts, Michael decides)
 Priority: contractors (HVAC, plumbing, electrical, roofing), flooring retailers, repair businesses, other service providers, manufacturers, local retailers. Fit signals Rick can see from public pages: no website or a link that fails, a site not usable on a phone, no contact form or click-to-call, no service-area text, a stale year in the footer, a weak Google Business Profile, a high-value job (one lead worth $200+), an owner easy to reach. Skip chains, franchises (corporate controls the site), anyone with a reputation problem we'd be asked to hide, and barber shops/salons (not a priority). The 43 hardware and sponsorship organizations already contacted are never pitched for websites either (they are on the do-not-contact list).
 
+### 2A-1. Finding outdated-site prospects by hand (merged from worker research, PR 583, 2026-10-15)
+`[RESEARCH]`, heuristic: the worker could not read `01 Human/Goals.md` and logged no real prospects. Use it as a method, not as evidence. Sell under Runelock Labs (section 1); nothing here is sent without Michael.
+
+- **Narrow first:** one town and one trade per prospecting sprint (less travel, more reusable copy). Starter trades to rotate one at a time: HVAC, dental, independent auto repair, small estate-law, landscaping, local catering. Good fit: 3-20 people, the owner still answers the phone, a Google Business Profile exists, the site looks 5+ years old or is only a Facebook page, not a franchise with a corporate web lock.
+- **Human-paced and terms-safe:** Google Maps in a normal browser (search "{trade} near {town}", open each public website; stay slow, you are qualifying, not harvesting), chamber-of-commerce or BBB member pages, and Michael's own neighbourhood. No bulk scraping of Maps, Yelp or social graphs. A listing with an empty "website" field is noted as "profile only" (a later micro-site upsell).
+- **Look at each site once, mobile and desktop**, and score how outdated it is. Record no personal data beyond what the site already shows publicly.
+
+| Score | What you saw |
+|---|---|
+| 5 | Dead link, plain-HTTP only, or an obvious 2010-era template |
+| 4 | Broken on a phone, no clear call to action, copyright year 2019 or older |
+| 3 | Dated but works; a small refresh could win |
+| 2 | Decent; only copy or search tune-up |
+| 1 | Recently redesigned; skip |
+
+Also note: HTTPS yes/no, contact form yes/no, loads in under 5 seconds on mobile data (a rough judgement), linked from the business profile.
+
+**Prospect log columns:** `id` (a neutral PROSPECT-001 until Michael approves naming a business), `trade`, `area`, `public_url`, `outdated_1_5`, `https`, `mobile_ok`, `next_step`, `outreach_status`. **Status ladder:** `not_contacted`, then `draft_ready`, then `michael_approved`, then `sent_by_michael`, then `replied`, `declined` or `do_not_contact`. Before any draft, search `local-business-do-not-contact.csv` (append-only) for the name, phone and domain; if listed, stop. Reasons to add: the owner asked, wrong number, a competitor, a personal connection, a legal or professional limit, or Michael says stop.
+
 ### 2B. Packages and prices (a PROPOSAL; every number `[ESTIMATE]` until real clients answer)
 Method: price at or just above the low-middle of local asking prices in 4A (we have no portfolio of client work yet, so not at the top), keep a clear step to a bigger package, and keep margin over our cost (section 3).
 
@@ -102,6 +121,9 @@ Added at Michael's request (REVIEW.md 19:48) for `runelock-quote-drafter` (#19).
 **How the floors were set (our reasoning, `[ESTIMATE]`):** each floor sits at or just under the lowest local price that includes the same scope, so Runelock is never the cheapest-by-accident but never loses a job for a few dollars. The new-site floor of $600 matches the $599 five-page offer two local shops list and, at the 4-hour Michael-time estimate in 2B, is about $150 an hour for Michael before Rick's tiny cost. Below a floor Rick must not quote; it asks Michael. Founding-client prices (2B) are allowed to sit between the floor and the standard price, never below the floor. Michael's own rules (his floor, his discount, what he won't do) override this table.
 
 **Rules for a quote Rick drafts:** scope in plain words (pages, features, what is NOT included); a recommended price plus the low/high range with sources and the date; a timeline estimate (local shops say 1 to 3 weeks for small sites; sources differ and some promise 48 hours, so use ranges, not promises); monthly options; payment terms (50% deposit, 50% at launch); questions that must be answered first; and the line "This is a draft for Michael's approval, not an offer." Rick never sends it.
+
+### 2B-2. Earlier worker price ladder (PR 583; `[ESTIMATE]`, unsourced, lower confidence than 2B and 2B-1)
+Kept so the numbers are not lost. Where it differs from 2B-1, 2B-1 wins. Audit $99-149 (a 10-point score and 3 prioritised fixes, nothing built); quick win $299-499 one time (a single page or home-page rebuild); care plans $99-149 a month (monitoring, updates, 30 minutes of edits), $199-249 (adds a monthly content change and an uptime report) and $449-549 (adds local-search housekeeping, with any profile post drafted for Michael to publish). Its market references (small-business subscription sites $34-300 a month; WordPress care plans from about $95) had no source or date recorded, so they are `[UNVERIFIED]`.
 
 ### 2C. Choosing the stack and host (cheapest and safest first)
 | Option | What the sources say | Use for client sites? |
@@ -226,6 +248,14 @@ A draft that fails is fixed or dropped, never launched.
 9. **Knowledge-pack skeleton** for the AI assistant (feeds #18): services; service area; how a project works; price ranges clearly marked as estimates; hours and contact; FAQ; "what we don't do"; the line "I'll have the owner follow up" for anything unknown. Read-only; approved by the owner before it goes live.
 10. **Repo change rule:** the Runelock site repo pushes `main` to the live site, so every change is a branch plus a RED gate; stage named files only; test forms and chat after every change.
 11. **Teardown table:** section 8's table, refreshed every 90 days (local prices move).
+12. **Audit outline (six points, from PR 583):** (1) first impression in 5 seconds: headline, visible phone number, trust marks (licence, insurance, reviews); (2) mobile: tap-to-call, address and map, readable text; (3) technical: HTTPS, broken links, one test form submission to a test inbox; (4) local search basics: title tag, town in the main heading, link matches the business profile; (5) speed sanity: oversized images or blocking scripts (no paid tool needed for version 1); (6) the next three actions, ordered by impact against effort. Rick drafts it from public pages; Michael delivers it.
+
+
+### 7A. Scripts built for this area so far (folded from the task notes; they remain in this folder)
+| Script | What it does | Run | Notes |
+|---|---|---|---|
+| Local-site demos (`income-local-sites-demos.md`, PR 584) | Builds static replacement-site previews for researched prospects. No outreach. | `npm run build:local-sites-demos`, `npm run smoke:income-local-sites-demos` | Output in `rick/income/local-sites-demos/demos/<slug>/` plus a gallery page. Confidential prospect fields stay in `research/prospects.private.json` (git-ignored). Previews are internal pitch material; the concept banner (item 7) applies if one is ever shown. |
+| Proposals and outreach batch (`income-local-sites-proposals.md`, PR 591) | Drafts proposals, a pricing test ($300-$1,500 setup; $30-$150 a month care) and one outreach batch for Michael. Rick does not send email. | `npm run build:local-sites-proposals`, `npm run smoke:income-local-sites-proposals` | Review `generated/batch-001-approval.md`: confirm the CAN-SPAM footer (real sender, postal address, opt-out). Contracts and final prices need Michael before any prospect sees a number. Real sender details go in `config/sender.private.json` (copy the `.example`); real outreach uses the git-ignored `outreach-batch.private.json`, output in `generated-private/`. |
 
 ---
 
@@ -284,6 +314,15 @@ First read 2026-10-14 (before the checker's fixes); **re-read 2026-10-14 after c
 ### 8C. Why the top performers win (`[RESEARCH]`)
 They tell a local owner exactly what they get for what price, make trying them low-risk, and are clear about who owns the site. Cheap shops win entry sales; the ones that last add a monthly relationship. For Runelock Labs the opening is **honest, fixed packages and a local human**, not the lowest price.
 
+### 8D. Competition and wedge (merged from PR 583; `[RESEARCH]`, heuristic)
+| Alternative the owner has | Its weakness we can show |
+|---|---|
+| DIY Wix or Squarespace | Half-finished sites that stall |
+| Offshore one-off for about $299 | No ongoing care; hard to reach after delivery |
+| Big agency at $5k and up | Overkill for a five-page service business |
+
+The wedge: a quick audit, then a visible fix, then optional monthly care, with a real local contact (Runelock Labs). Not "cheapest".
+
 ---
 
 ## 9. Experiments log (the only place "what worked" is recorded)
@@ -315,12 +354,14 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 8. **Formspree current plan limits** (read formspree.io); **Netlify current limits.**
 9. **How many local businesses in the priority list have no site or a weak one?** Only a small hand-checked sample of public pages can answer; do 20, record the result.
 10. **Is "Southern Indiana" the right first town?** Decide after the first 5 conversations.
+11. **Experiment to run once the first audits go out (proposed by PR 583):** hypothesis, local owners pay for an audit or refresh when shown a mobile screenshot of their own site; check 14 days after the first batch of 5 Michael-sent messages; kill rule, zero replies after 5 thoughtful messages means change the trade or the offer. When the first $100 settles, log it in section 9 and as a Control Center experiment.
 
 ## 12. Hand-offs
 - **Feeds:** `income-unit-economics` (real profit per site: fee minus Rick's cost minus Michael's minutes), `income-keep-or-drop`, `rick-weekly-learned-card`.
 - **Depends on:** `research-method.md`, `platform-policy.md` (the hosting, Google, privacy and AI-chat rules above go there), `omni-business-setup-before-first-sale`, `income-sales-distribution-expert`, `rick-evals` (a fixed set to test site copy and chat answers), `local-business.md` (services A to D and the shared first-5 method).
 - **Unblocks (not started):** `runelock-lead-finder-and-email` (#17: finding leads, drafting and monitoring email; every send is a RED gate; waits for this note and local-business.md; it also needs **michael@runelocklabs.com** (Google Workspace, Michael is setting it up 2026-10-15) and a **postal address, a PO box is fine**, for CAN-SPAM; an LLC is not needed to email, only before the first sale), `runelock-website-assistant-rick` (#18: keeps the scripted, no-API-key site bot and regenerates its knowledge file and quote-request script from these playbooks at $0; every new knowledge file is a website change and a RED gate; an AI model behind it is optional and only if Michael asks) and `runelock-quote-drafter` (#19: draft quotes Michael approves, from the ranges and floors in 2B-1; waits for this note).
 - **Related roadmap items:** `omni-pilot-customer`, `income-local-cs-core`.
+- **Companion file:** `local-business-do-not-contact.csv` (append-only; remove its template row when the first real entry is added). **Task notes:** `income-local-sites-demos.md`, `income-local-sites-proposals.md`. `local-business-websites.md` is now a pointer to this note.
 - **Command Center numbers it reads:** none yet.
 - **Launch readiness (last; added to the roadmap 2026-10-14, nothing spent now):** when Michael says he is ready for customers (likely weeks away): (1) upgrade runelocklabs.com on Render from Free to Starter (about $7 a month) so it does not sleep, a spending gate Michael pays; (2) michael@runelocklabs.com working with SPF, DKIM and DMARC, with the site and Formspree switched to it; (3) a PO box or postal address for CAN-SPAM; (4) a final privacy notice without the "placeholder" wording and final contact details. Business email, client hosting/domain accounts, Search Console and analytics, and any paid tool are created at the END as RED gates with Michael.
 
@@ -329,6 +370,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 |---|---|---|---|
 | 2026-10-14 | Claude Code | First full version, written to the local-business.md standard; the 8-line stub was replaced. Public research only at $0 beyond the subscription; runelocklabs.com read as a visitor (public page and privacy notice only; the private repo was not opened). Self-reviewed against the template checklist: front block real and under 90 days; facts sourced and dated; estimates labelled with method; cheapest route first; no unsafe step (no outreach, no accounts, nothing deployed or changed on the live site); Experiments log empty; rules labelled `[RESEARCH]`. | Roadmap #29 second half, REVIEW.md 19:22 (Michael) |
 | 2026-10-14 | Claude Code | Section 8B rewritten after the checker's live copy fixes (commit 0eae05d, 23:43Z): fixed items confirmed on the live page, open items kept; new section 2B-1 quote reference with sourced local ranges and suggested floor prices (REVIEW.md 19:48, for #19); hand-offs now list #17 needs michael@runelocklabs.com plus a postal address, and #19; open question 1 reworded. | REVIEW.md 19:48 and Michael's follow-up |
+| 2026-10-15 | Claude Code (folding worker PR 583 and the income-local-sites task notes) | Added 2A-1 (finding outdated-site prospects by hand: method, 1-5 score, log columns, status ladder, do-not-contact rule), 2B-2 (the earlier price ladder, labelled unsourced), template 12 (six-point audit outline), 7A (the two built scripts and their private-config rules), 8D (competition and wedge), open question 11 (first experiment and kill rule), companion-file hand-off. Dropped as superseded: the 583 outreach email (it speaks as 'a local developer named Michael', not Runelock Labs; use section 1's identity and template 6), and its milestone and risk tables (covered by sections 1, 4B and 6). | One source of truth for skill notes (`README.md`); worker findings merge into the gold-standard note, labelled lower-confidence. |
 
 ---
 

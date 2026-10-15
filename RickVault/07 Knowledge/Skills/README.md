@@ -18,7 +18,7 @@ status: APPROVED rule (proposed by Claude Code 2026-10-15, lands with PR "Skill 
 | `websites.md` | Websites for local businesses (reference build: runelocklabs.com). |
 | `etsy-digital.md` | Etsy digital products; section 2C holds the worker niche ranking. |
 
-Other files here are older stubs or **task notes** (`income-*.md`, `*-experiments.md`, `market-analysis.md`, `money-ledger.md`, `real-market-data.md`, `local-business-websites.md`). Task notes describe one tool or run; they are not playbooks.
+Other files here are older stubs or **task notes** (`income-*.md`, `*-experiments.md`, `market-analysis.md`, `money-ledger.md`, `real-market-data.md`, `local-business-websites.md`). `local-business-websites.md` is now a pointer: its content was folded into `websites.md` (2026-10-15). `income-local-sites-*`, `income-etsy-gate`, `income-kids-printables` and `income-activity-book-pipeline` are run guides for built tools; their lasting facts live in `websites.md` 7A and `etsy-digital.md` 7A. Task notes describe one tool or run; they are not playbooks.
 
 ## Rules for workers (and for Claude Code)
 1. **Before you write about an area**, read `_SKILL-NOTE-TEMPLATE.md` and `research-method.md`, then check whether `<area>.md` already exists in this folder.

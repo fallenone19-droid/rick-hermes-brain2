@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "michael-income-kids-puzzle-game-template-5b9265",
+  "taskId": "rt_2415dd5af24f",
+  "publish": false,
+  "storeIntent": {
+    "googlePlayFamilies": true,
+    "appleKidsCategory": true,
+    "coppaAligned": true
+  },
+  "monetizationDefault": "paid_or_one_time_unlock",
+  "thirdPartyAds": false,
+  "dataCollectionDefault": false,
+  "games": ["match", "slide", "memory", "shape-sort"]
+}
