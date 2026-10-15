@@ -13,23 +13,23 @@
 
 | Component | Tier | Price |
 | --- | --- | --- |
-| One-time setup | Starter refresh | **$300** |
-| Monthly care | Monitor | **$30/mo** |
+| One-time setup | Redesign | **$900** (founding client price $600, first 3 clients, Michael decides) |
+| Monthly care | Care | **$75/mo** (founding client price $49/mo for the first 6 months, Michael decides) |
 
-Single high-impact page or homepage rebuild on the agreed stack.
+Site Starter or Site Plus built on the business's existing content and domain (websites.md 2B, package C; "from" prices).
 
 ### Setup includes
 
-- Mobile-first hero with tap-to-call
+- Built on the business's existing content and domain
+- Mobile-first layout with tap-to-call
 - Hours, service area, and one primary CTA
 - HTTPS and basic form smoke test
-- Handoff checklist for Michael
 
-### After launch — Monitor ($30/mo)
+### After launch — Care ($75/mo)
 
-- **Permitted updates:** No content edits included; request quotes for changes.
-- **Monitoring:** Weekly uptime check and SSL expiry watch.
-- **Maintenance:** Security patches on managed host; plugin updates if WordPress.
+- **Permitted updates:** Up to 1 hour of edits per month (unused time does not roll).
+- **Monitoring:** Hosting watch and uptime check.
+- **Maintenance:** Backups and security updates.
 
 ## Site observation (for outreach honesty)
 

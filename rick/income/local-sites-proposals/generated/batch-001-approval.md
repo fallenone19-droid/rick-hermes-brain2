@@ -2,7 +2,7 @@
 
 **Send policy:** Rick does **not** send email. Michael sends manually from his own mailbox after approving copy and pricing.
 
-**Pricing authority:** Pricing test bands only. Michael approves every quote, contract, and price change before a prospect sees it.
+**Pricing authority:** Prices follow websites.md 2B (every number an estimate until real clients answer). Michael dropped the $30 Monitor tier and confirmed Care Plus at $150/mo (2026-10-15). Michael approves every quote, contract, and price change before a prospect sees it.
 
 **Contract:** No contract text is binding until Michael edits and signs. Rick drafts; Michael owns legal and pricing.
 
@@ -17,7 +17,7 @@ Hi [Owner name — fill before send],
 
 I'm Michael Hall, a local developer working with small businesses in Example metro area. I looked at your website and noticed the homepage still reads like a 2016 template and the phone number is hard to tap on a phone.
 
-I'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the "Standard site" setup ($750) with "Care" care ($75/mo) — happy to adjust after a short call.
+I'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the "Site Starter" setup ($1200) with "Care" care ($75/mo) — happy to adjust after a short call.
 
 If you'd like to see the layout direction we sketched, I can share a private preview link.
 
@@ -43,7 +43,7 @@ Hi [Owner name — fill before send],
 
 I'm Michael Hall, a local developer working with small businesses in Example river district. I looked at your website and noticed daily specials and catering are buried below the fold on mobile.
 
-I'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the "Starter refresh" setup ($300) with "Monitor" care ($30/mo) — happy to adjust after a short call.
+I'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the "Redesign" setup ($900) with "Care" care ($75/mo) — happy to adjust after a short call.
 
 If you'd like to see the layout direction we sketched, I can share a private preview link.
 
@@ -69,7 +69,7 @@ Hi [Owner name — fill before send],
 
 I'm Michael Hall, a local developer working with small businesses in Example suburbs. I looked at your website and noticed new-patient and emergency calls compete for the same small header link.
 
-I'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the "Premium replacement" setup ($1500) with "Care Plus" care ($150/mo) — happy to adjust after a short call.
+I'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the "Site Plus" setup ($2200) with "Care Plus" care ($150/mo) — happy to adjust after a short call.
 
 If you'd like to see the layout direction we sketched, I can share a private preview link.
 

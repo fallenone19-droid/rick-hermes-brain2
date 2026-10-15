@@ -3,7 +3,7 @@ import { LOCAL_SITES_PROPOSALS_ROADMAP_ITEM } from "./types.js";
 
 /** Michael must approve any change before quoting or contracting. */
 export const PRICING_AUTHORITY_NOTE =
-  "Prices follow websites.md 2B (every number an estimate until real clients answer). Monitor and Care Plus are not in websites.md and are unconfirmed test bands. Michael approves every quote, contract, and price change before a prospect sees it.";
+  "Prices follow websites.md 2B (every number an estimate until real clients answer). Michael dropped the $30 Monitor tier and confirmed Care Plus at $150/mo (2026-10-15). Michael approves every quote, contract, and price change before a prospect sees it.";
 
 export function defaultPricingTestMatrix(taskId?: string): PricingTestMatrix {
   return {
@@ -57,15 +57,6 @@ export function defaultPricingTestMatrix(taskId?: string): PricingTestMatrix {
     ],
     careTiers: [
       {
-        id: "monitor",
-        label: "Monitor",
-        monthlyUsd: 30,
-        summary: "Keep the lights on after launch.",
-        permittedUpdates: "No content edits included; request quotes for changes.",
-        monitoring: "Weekly uptime check and SSL expiry watch.",
-        maintenance: "Security patches on managed host; plugin updates if WordPress.",
-      },
-      {
         id: "care",
         label: "Care",
         monthlyUsd: 75,
@@ -80,7 +71,7 @@ export function defaultPricingTestMatrix(taskId?: string): PricingTestMatrix {
         id: "plus",
         label: "Care Plus",
         monthlyUsd: 150,
-        summary: "Higher-touch owners who want proactive hygiene.",
+        summary: "Higher-touch owners who want proactive hygiene (websites.md 2B, package D2; no founding discount).",
         permittedUpdates: "Up to 90 minutes of edits per month across copy, photos, and hours.",
         monitoring: "Uptime with alert to Michael; monthly performance sanity note.",
         maintenance: "Everything in Care plus seasonal CTA review and GBP post draft for Michael to publish.",

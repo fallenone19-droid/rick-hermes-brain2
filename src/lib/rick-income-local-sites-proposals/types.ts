@@ -1,7 +1,7 @@
 export const LOCAL_SITES_PROPOSALS_ROADMAP_ITEM = "income-local-sites-proposals";
 export const LOCAL_SITES_PROPOSALS_SOURCE = "01 Human/Goals.md";
 
-export type PricingTierId = "starter" | "standard" | "premium" | "monitor" | "care" | "plus";
+export type PricingTierId = "starter" | "standard" | "premium" | "care" | "plus";
 
 export type SetupPricingTier = {
   id: "starter" | "standard" | "premium";
@@ -14,7 +14,7 @@ export type SetupPricingTier = {
 };
 
 export type CarePricingTier = {
-  id: "monitor" | "care" | "plus";
+  id: "care" | "plus";
   label: string;
   monthlyUsd: number;
   /** websites.md 2B founding care price, charged for `foundingMonths` months. */

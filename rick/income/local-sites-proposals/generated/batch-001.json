@@ -4,7 +4,7 @@
   "batchId": "batch-001",
   "status": "draft_for_michael_approval",
   "sendPolicy": "michael_sends_manually_only",
-  "builtAt": "2026-10-15T12:36:25.292Z",
+  "builtAt": "2026-10-15T19:09:29.277Z",
   "senderFile": "sender.fixture.json",
   "researchFile": "prospects.fixture.json",
   "confidential": false,
@@ -13,7 +13,7 @@
       "prospectId": "fixture-hvac-01",
       "to": "owner-hvac-placeholder@example.invalid",
       "subject": "Quick note about your heating & cooling website",
-      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example metro area. I looked at your website and noticed the homepage still reads like a 2016 template and the phone number is hard to tap on a phone.\n\nI'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the \"Standard site\" setup ($750) with \"Care\" care ($75/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
+      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example metro area. I looked at your website and noticed the homepage still reads like a 2016 template and the phone number is hard to tap on a phone.\n\nI'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the \"Site Starter\" setup ($1200) with \"Care\" care ($75/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
       "canSpamChecks": {
         "realSender": true,
         "physicalAddress": true,
@@ -25,7 +25,7 @@
       "prospectId": "fixture-bakery-02",
       "to": "owner-bakery-placeholder@example.invalid",
       "subject": "Quick note about your neighborhood bakery website",
-      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example river district. I looked at your website and noticed daily specials and catering are buried below the fold on mobile.\n\nI'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the \"Starter refresh\" setup ($300) with \"Monitor\" care ($30/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
+      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example river district. I looked at your website and noticed daily specials and catering are buried below the fold on mobile.\n\nI'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the \"Redesign\" setup ($900) with \"Care\" care ($75/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
       "canSpamChecks": {
         "realSender": true,
         "physicalAddress": true,
@@ -37,7 +37,7 @@
       "prospectId": "fixture-dental-03",
       "to": "owner-dental-placeholder@example.invalid",
       "subject": "Quick note about your family dentistry website",
-      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example suburbs. I looked at your website and noticed new-patient and emergency calls compete for the same small header link.\n\nI'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $300) and optional monthly care (from about $30/mo for monitoring and maintenance after launch). For your situation I'd suggest the \"Premium replacement\" setup ($1500) with \"Care Plus\" care ($150/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
+      "bodyPlain": "Hi [Owner name — fill before send],\n\nI'm Michael Hall, a local developer working with small businesses in Example suburbs. I looked at your website and noticed new-patient and emergency calls compete for the same small header link.\n\nI'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the \"Site Plus\" setup ($2200) with \"Care Plus\" care ($150/mo) — happy to adjust after a short call.\n\nIf you'd like to see the layout direction we sketched, I can share a private preview link.\n\nIf you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away.\n\n— Michael Hall\n(555) 010-9000\nmichael@example-local-dev.test\n\n123 Example Street, Suite 100\nExample City, ST 00000\nUnited States\n",
       "canSpamChecks": {
         "realSender": true,
         "physicalAddress": true,

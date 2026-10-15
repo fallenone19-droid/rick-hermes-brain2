@@ -13,7 +13,7 @@ outreach_approval: Michael required before any contact
 
 # Local site proposals (pricing test + batch 001)
 
-Draft **proposals**, a **pricing test** (setup and care prices follow websites.md 2B: Site Starter $1,200 ($750 founding), Site Plus $2,200 ($1,500), Redesign from $900 ($600); care $75/mo, founding $49/mo for 6 months), and **one outreach batch** for Michael. **Rick does not send email.**
+Draft **proposals**, a **pricing test** (setup and care prices follow websites.md 2B: Site Starter $1,200 ($750 founding), Site Plus $2,200 ($1,500), Redesign from $900 ($600); care $75/mo, founding $49/mo for 6 months; Care Plus $150/mo; the $30 Monitor tier was dropped by Michael 2026-10-15), and **one outreach batch** for Michael. **Rick does not send email.**
 
 ## Commands
 
