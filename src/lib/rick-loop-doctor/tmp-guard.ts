@@ -5,11 +5,22 @@
  *  2. The doctor warns Michael when /tmp passes 80%, and removes only folders left by a test run that was killed
  *     (named rick-test-run-*, older than six hours, owned by this user). It touches nothing else in /tmp, and
  *     never /tmp/rick-loop-scheduled, which the doctor itself runs from.
+ *  3. Smoke scripts and tests started without the wrapper still leave mkdtemp folders (name from the list below,
+ *     then a dash and exactly six random characters). The same six-hour sweep removes those too, and only those.
  */
 import fs from "node:fs";
 import path from "node:path";
 
 export const TEST_RUN_PREFIX = "rick-test-run-";
+/** mkdtemp prefixes the repo's own tests and smoke scripts use. Exact list on purpose: no wildcard ever matches a real working folder. */
+export const LEAKED_TEST_PREFIXES = [
+  "abp-smoke", "abp-test", "alerts-home", "cc-health-ops", "cc-test", "ieg-smoke", "inbox-ledger", "kpp-smoke", "kpp-test",
+  "launch-fb", "ledger", "mfb", "plain-gate", "rick-app-reports", "rick-cc-deploy", "rick-cc-fail", "rick-cc-invalid", "rick-cc-noop",
+  "rick-cursor-loop", "rick-desk-log", "rick-merge-queue-merge", "rick-pack-fail", "rick-upd-int", "rick-upd-nov", "rick-upd-pres",
+  "rick-upd-rb", "rick-upd-sha", "rick-upd-vf", "rick-wsl-stage", "sup-home", "wd-to", "wd-tree",
+];
+const LEAKED_NAME = new RegExp(`^(?:${LEAKED_TEST_PREFIXES.join("|")})-[A-Za-z0-9]{6}$`);
+
 export const TMP_WARN_PERCENT = 80;
 export const TMP_WARN_EVERY_MS = 6 * 60 * 60 * 1000;
 export const STALE_TEST_RUN_MS = 6 * 60 * 60 * 1000;
@@ -34,7 +45,7 @@ export function planTmpWarning(opts: { usedPercent: number; now: Date; lastWarne
   };
 }
 
-/** Test-run folders a killed test run left behind. Only our own prefix, only old, only ours. */
+/** Test folders a killed or unwrapped test run left behind. Only our own names, only old, only ours. */
 export function findStaleTestRuns(dir: string, now: Date, uid: number | null = typeof process.getuid === "function" ? process.getuid() : null): string[] {
   const out: string[] = [];
   let names: string[] = [];
@@ -44,7 +55,7 @@ export function findStaleTestRuns(dir: string, now: Date, uid: number | null = t
     return out;
   }
   for (const name of names) {
-    if (!name.startsWith(TEST_RUN_PREFIX)) continue;
+    if (!name.startsWith(TEST_RUN_PREFIX) && !LEAKED_NAME.test(name)) continue;
     const full = path.join(dir, name);
     try {
       const st = fs.lstatSync(full);

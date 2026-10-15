@@ -50,6 +50,24 @@ test("only old rick-test-run folders are removed; everything else, including the
   assert.equal(fs.existsSync(path.join(dir, "rick-loop-scheduled", "keep.txt")), true);
 });
 
+test("old mkdtemp leftovers from unwrapped tests are swept; look-alikes and recent ones are not", () => {
+  const dir = tmp();
+  const mk = (name: string, hours: number) => {
+    fs.mkdirSync(path.join(dir, name));
+    old(path.join(dir, name), hours);
+  };
+  mk("ledger-0fmnZ0", 10);
+  mk("kpp-test-AbC123", 10);
+  mk("launch-fb-q1w2e3", 1); // too recent
+  mk("ledger-0fmnZ", 10); // five characters: not an mkdtemp name
+  mk("ledger-0fmnZ00", 10); // seven characters
+  mk("rick-usage-abcdef", 10); // not in the list
+  mk("systemd-private-a77786a6-chrony.service-yU1smv", 10);
+  const removed = removeStaleTestRuns(dir, new Date()).map((p) => path.basename(p)).sort();
+  assert.deepEqual(removed, ["kpp-test-AbC123", "ledger-0fmnZ0"]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["launch-fb-q1w2e3", "ledger-0fmnZ", "ledger-0fmnZ00", "rick-usage-abcdef", "systemd-private-a77786a6-chrony.service-yU1smv"]);
+});
+
 test("the test wrapper gives the command a private temp folder and deletes it afterwards", () => {
   const out = tmp();
   const r = spawnSync(
