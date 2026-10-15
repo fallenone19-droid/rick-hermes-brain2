@@ -1,0 +1,134 @@
+/**
+ * Run reusable KDP activity-book draft pipeline (3 drafts → one gate batch).
+ */
+import { randomBytes } from "node:crypto";
+import {
+  ACTIVITY_BOOK_PIPELINE_SCHEMA,
+  DEFAULT_DRAFT_SPECS,
+  KDP_SAFETY,
+  ROADMAP_ITEM,
+  type ActivityBookDraft,
+  type ActivityBookPipelineRun,
+  type DefaultDraftSpec,
+} from "./contracts";
+import { buildKdpAiDisclosure } from "./disclosure";
+import { buildActivityBookDraftReviewBatch, newActivityGateId } from "./batch-gate";
+import { buildCoverPdf, buildInteriorPdf } from "./pdf";
+import { buildDraftPages, interiorPageLabels } from "./puzzle-pages";
+import { writeDraftPackage, writePipelineRun } from "./persistence";
+import { runTrademarkScreen } from "./trademark";
+
+export type RunActivityBookPipelineOpts = {
+  outputRoot: string;
+  taskId?: string | null;
+  draftCount?: number;
+  specs?: readonly DefaultDraftSpec[];
+  now?: Date;
+};
+
+function newRunId(): string {
+  return `abp_${randomBytes(10).toString("hex")}`;
+}
+
+function newDraftId(theme: string): string {
+  return `abd_${theme}_${randomBytes(6).toString("hex")}`;
+}
+
+export function buildSingleDraft(opts: {
+  spec: DefaultDraftSpec;
+  now?: Date;
+}): {
+  draft: ActivityBookDraft;
+  interiorPdf: Buffer;
+  coverPdf: Buffer;
+  pageSvgs: { relPath: string; content: string }[];
+} {
+  const draftId = newDraftId(opts.spec.theme);
+  const gateId = newActivityGateId();
+  const { pages: builtPages, puzzleKinds } = buildDraftPages(opts.spec, draftId);
+  const pageSvgs = builtPages.map((p) => ({ relPath: p.relPath, content: p.svg }));
+  const assets = builtPages.map((p) => p.asset);
+  const answerKeyPageCount = assets.filter((a) => a.isAnswerKey).length;
+  const trademark = runTrademarkScreen({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    now: opts.now,
+  });
+  const aiDisclosure = buildKdpAiDisclosure({ now: opts.now });
+  const interiorPdfRelPath = "interior.pdf";
+  const coverPdfRelPath = "cover.pdf";
+  const draft: ActivityBookDraft = {
+    schemaVersion: 1,
+    draftId,
+    theme: opts.spec.theme,
+    audience: opts.spec.audience,
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle ?? null,
+    puzzleKinds,
+    pageCount: assets.length,
+    pages: assets,
+    interiorPdfRelPath,
+    coverPdfRelPath,
+    answerKeyPageCount,
+    trademark,
+    aiDisclosure,
+    safety: KDP_SAFETY,
+    gateId,
+    createdAt: (opts.now || new Date()).toISOString(),
+  };
+  const interiorPdf = buildInteriorPdf(interiorPageLabels(builtPages));
+  const coverPdf = buildCoverPdf(opts.spec.title, opts.spec.subtitle);
+  return { draft, interiorPdf, coverPdf, pageSvgs };
+}
+
+export function runActivityBookPipeline(
+  opts: RunActivityBookPipelineOpts,
+): ActivityBookPipelineRun {
+  const now = opts.now || new Date();
+  const runId = newRunId();
+  const draftCount = opts.draftCount ?? 3;
+  const specs = opts.specs ?? DEFAULT_DRAFT_SPECS;
+  if (draftCount !== 3) {
+    throw new Error("Activity book worker job requires exactly 3 drafts per batch.");
+  }
+  const slice = specs.slice(0, draftCount);
+  if (slice.length < draftCount) {
+    throw new Error("Not enough draft specs for 3 drafts.");
+  }
+
+  const drafts: ActivityBookDraft[] = [];
+  for (const spec of slice) {
+    const built = buildSingleDraft({ spec, now });
+    drafts.push(built.draft);
+    writeDraftPackage(opts.outputRoot, built.draft, {
+      interiorPdf: built.interiorPdf,
+      coverPdf: built.coverPdf,
+      pageSvgs: built.pageSvgs,
+    });
+  }
+
+  const { batch, stubs } = buildActivityBookDraftReviewBatch({
+    runId,
+    drafts,
+    now,
+  });
+
+  const run: ActivityBookPipelineRun = {
+    schemaVersion: 1,
+    kind: ACTIVITY_BOOK_PIPELINE_SCHEMA,
+    runId,
+    roadmapItem: ROADMAP_ITEM,
+    taskId: opts.taskId ?? null,
+    draftCount,
+    drafts,
+    batchId: batch.batch_id,
+    batchMemberGateIds: batch.member_gate_ids,
+    outputRootRel: opts.outputRoot,
+    safety: KDP_SAFETY,
+    publishAttempted: false,
+    createdAt: now.toISOString(),
+  };
+
+  writePipelineRun(opts.outputRoot, run, { batch, gateStubs: stubs });
+  return run;
+}
