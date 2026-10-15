@@ -32,6 +32,12 @@ export function runActivityQualityCheck(opts: {
 
   const puzzles = draft.pages.filter((p) => !p.isAnswerKey);
   const answers = draft.pages.filter((p) => p.isAnswerKey);
+  const unverified = draft.pages.filter((p) => !p.verified);
+  push(
+    "puzzles_verified",
+    unverified.length === 0,
+    unverified.length ? `${unverified.length} page(s) failed their puzzle checks (solvable / unique / words placed)` : "every puzzle passed its own correctness checks",
+  );
   push("has_puzzles", puzzles.length >= 1, `puzzles=${puzzles.length}`);
   push(
     "every_puzzle_has_answer",

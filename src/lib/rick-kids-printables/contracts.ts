@@ -39,13 +39,16 @@ export type ActivityPageKind = "maze" | "connect_dots" | "spot_pair";
 
 export type PrintablePageAsset = {
   pageNumber: number;
-  pipeline: "worksheet" | "activity";
-  kind: WorksheetPageKind | ActivityPageKind;
+  pipeline: "worksheet" | "activity" | "answer_key";
+  kind: WorksheetPageKind | ActivityPageKind | "answer_key";
   provenance: ArtProvenance;
   provider?: string | null;
   model?: string | null;
   svgRelPath: string;
   contentSha256: string;
+  /** True only if the page's own code checks passed (maze solvable, one matching pair, ...). */
+  verified: boolean;
+  verification: string;
 };
 
 export type TrademarkCheckStatus = "PASS" | "REVIEW_REQUIRED" | "BLOCKED";

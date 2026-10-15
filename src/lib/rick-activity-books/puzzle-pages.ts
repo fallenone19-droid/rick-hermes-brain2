@@ -5,7 +5,7 @@
 import type { ContentProvenance, DefaultDraftSpec, PuzzleKind, PuzzlePageAsset } from "./contracts";
 import { assertProceduralContentAllowed } from "./content-policy";
 import { howToPageSvg, titlePageSvg, withFooter } from "./front-matter";
-import { puzzleSvgForKind, svgSha256 } from "./puzzles";
+import { buildPuzzle, svgSha256 } from "./puzzles";
 
 export type BuiltPage = {
   asset: PuzzlePageAsset;
@@ -33,8 +33,7 @@ export function defaultPageProvenance(): ContentProvenance {
 export function buildDraftPages(spec: DefaultDraftSpec, draftId: string): BuiltInterior {
   const provenance = defaultPageProvenance();
   assertProceduralContentAllowed({ provenance });
-  const audience =
-    spec.audience === "kids" ? "kids" : spec.audience === "adults" ? "adults" : "family";
+  const audience = spec.audience;
   const puzzleCount = spec.puzzleCount ?? DEFAULT_PUZZLE_COUNT;
   const answersStartPage = FRONT_MATTER_PAGES + puzzleCount + 1;
 
@@ -49,27 +48,31 @@ export function buildDraftPages(spec: DefaultDraftSpec, draftId: string): BuiltI
     },
   ];
 
+  const occurrences = new Map<PuzzleKind, number>();
   const puzzlePages: BuiltPage[] = [];
   const answerPages: BuiltPage[] = [];
   for (let i = 0; i < puzzleCount; i++) {
     const kind = spec.puzzleKinds[i % spec.puzzleKinds.length];
     const seed = `${draftId}:${i + 1}:${kind}`;
     const n = i + 1;
+    const variant = occurrences.get(kind) ?? 0;
+    occurrences.set(kind, variant + 1);
+    const built = buildPuzzle(kind, seed, audience, variant);
     const puzzlePageNo = FRONT_MATTER_PAGES + n;
     const answerPageNo = FRONT_MATTER_PAGES + puzzleCount + n;
-    const puzzleSvg = withFooter(puzzleSvgForKind(kind, seed, audience, false), `Puzzle ${n}`);
-    const answerSvg = withFooter(puzzleSvgForKind(kind, seed, audience, true), `Answer to puzzle ${n} (page ${puzzlePageNo})`);
+    const puzzleSvg = withFooter(built.puzzleSvg, `Puzzle ${n}`);
+    const answerSvg = withFooter(built.answerSvg, `Answer to puzzle ${n} (page ${puzzlePageNo})`);
     const puzzleRel = `pages/page-${String(puzzlePageNo).padStart(3, "0")}-${kind}.svg`;
     const answerRel = `pages/page-${String(answerPageNo).padStart(3, "0")}-${kind}-answer.svg`;
     puzzlePages.push({
       relPath: puzzleRel,
       svg: puzzleSvg,
-      asset: { pageNumber: puzzlePageNo, puzzleKind: kind, isAnswerKey: false, provenance, svgRelPath: puzzleRel, contentSha256: svgSha256(puzzleSvg) },
+      asset: { pageNumber: puzzlePageNo, puzzleKind: kind, isAnswerKey: false, provenance, svgRelPath: puzzleRel, contentSha256: svgSha256(puzzleSvg), verified: built.verification.ok, verification: built.summary },
     });
     answerPages.push({
       relPath: answerRel,
       svg: answerSvg,
-      asset: { pageNumber: answerPageNo, puzzleKind: kind, isAnswerKey: true, provenance, svgRelPath: answerRel, contentSha256: svgSha256(answerSvg) },
+      asset: { pageNumber: answerPageNo, puzzleKind: kind, isAnswerKey: true, provenance, svgRelPath: answerRel, contentSha256: svgSha256(answerSvg), verified: built.verification.ok, verification: built.summary },
     });
   }
 

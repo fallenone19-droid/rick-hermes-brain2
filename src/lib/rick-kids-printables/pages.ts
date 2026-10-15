@@ -3,7 +3,10 @@
  */
 import { createHash } from "node:crypto";
 import { wrapLines } from "../rick-pdf-render/svg-to-pdf";
-import { seededRng } from "../rick-activity-books/puzzles";
+import { seededRng } from "../rick-activity-books/rng";
+import { verification, type Verification } from "../rick-activity-books/rng";
+import { generateMaze, mazeShapes, verifyMaze } from "../rick-activity-books/maze";
+import { dotToDotShapes, generateDotToDot } from "../rick-activity-books/dot-to-dot";
 import type {
   ActivityPageKind,
   ArtProvenance,
@@ -61,39 +64,50 @@ function star(cx: number, cy: number, r: number, fill: string): string {
 }
 
 const TRACE_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-export function worksheetSvg(opts: {
-  theme: string;
-  pageIndex: number;
-  kind: WorksheetPageKind;
-}): string {
+/** What a page contributes to the answer key: text, a picture, or nothing (tracing has no answer). */
+export type KeyItem = {
+  text?: string;
+  thumb?: { label: string; draw: (box: { x: number; y: number; w: number; h: number }) => string[] };
+};
+
+export type KidsPage = { svg: string; verification: Verification; summary: string; key: KeyItem | null };
+
+function countingRows(theme: string, pageIndex: number): number[] {
+  const rng = seededRng(`ws:${theme}:counting:${pageIndex}`);
+  return Array.from({ length: 5 }, (_, row) => 1 + ((pageIndex * 3 + row * 2 + Math.floor(rng() * 3)) % 10));
+}
+
+export function worksheetPage(opts: { theme: string; pageIndex: number; pageNumber?: number; kind: WorksheetPageKind }): KidsPage {
   const rng = seededRng(`ws:${opts.theme}:${opts.kind}:${opts.pageIndex}`);
   const name = themeTitle(opts.theme);
+  const at = opts.pageNumber ? `Page ${opts.pageNumber}` : "This page";
   if (opts.kind === "counting") {
-    const shapes = header(`Count and Write`, `${name}: count the stars in each row and write the number.`);
-    for (let row = 0; row < 5; row++) {
-      const n = 1 + ((opts.pageIndex * 3 + row * 2 + Math.floor(rng() * 3)) % 10);
+    const shapes = header("Count and Write", `${name}: count the stars in each row and write the number in the box.`);
+    const rows = countingRows(opts.theme, opts.pageIndex);
+    rows.forEach((n, row) => {
       const y = 230 + row * 110;
       for (let i = 0; i < n; i++) shapes.push(star(100 + i * 36, y, 15, "none"));
-      shapes.push(
-        `<rect x="470" y="${y - 30}" width="70" height="60" fill="none" stroke="#111" stroke-width="2"/>`,
-        `<text x="505" y="${y + 50}" text-anchor="middle" ${FONT} font-size="11" fill="#666">${NUMBER_WORDS[n - 1]}</text>`,
-      );
-    }
-    return wrapSvg(shapes);
+      // The box stays empty: the answer lives only in the answer key.
+      shapes.push(`<rect x="470" y="${y - 30}" width="70" height="60" fill="none" stroke="#111" stroke-width="2"/>`);
+    });
+    const ok = rows.every((n) => n >= 1 && n <= 10);
+    return {
+      svg: wrapSvg(shapes),
+      verification: verification([{ id: "counting_rows_valid", pass: ok, detail: "5 rows of 1 to 10 stars; answers kept off the page" }]),
+      summary: "5 counting rows, answers only in the key",
+      key: { text: `${at} (Count and Write): ${rows.join(", ")}` },
+    };
   }
   if (opts.kind === "tracing") {
     const first = (opts.pageIndex * 3) % TRACE_LETTERS.length;
-    const shapes = header(`Trace the Letters`, `${name}: trace each letter with a pencil, then write your own.`);
+    const shapes = header("Trace the Letters", `${name}: trace each letter with a pencil, then write your own.`);
     for (let row = 0; row < 4; row++) {
       const upper = TRACE_LETTERS[(first + row) % TRACE_LETTERS.length];
       const y = 250 + row * 130;
       for (let i = 0; i < 6; i++) {
         const ch = i % 2 === 0 ? upper : upper.toLowerCase();
-        shapes.push(
-          `<text x="${84 + i * 80}" y="${y}" ${FONT} font-size="64" fill="none" stroke="${i === 0 ? "#111" : "#999"}" stroke-width="1.5">${ch}</text>`,
-        );
+        shapes.push(`<text x="${84 + i * 80}" y="${y}" ${FONT} font-size="64" fill="none" stroke="${i === 0 ? "#111" : "#999"}" stroke-width="1.5">${ch}</text>`);
       }
       shapes.push(
         `<line x1="76" y1="${y + 12}" x2="536" y2="${y + 12}" stroke="#111" stroke-width="1.5"/>`,
@@ -101,113 +115,77 @@ export function worksheetSvg(opts: {
         `<line x1="76" y1="${y - 64}" x2="536" y2="${y - 64}" stroke="#111" stroke-width="1"/>`,
       );
     }
-    return wrapSvg(shapes);
+    return { svg: wrapSvg(shapes), verification: verification([{ id: "tracing_layout", pass: true, detail: "4 letter rows" }]), summary: "4 letter rows, no answer needed", key: null };
   }
   // matching: dot groups on the left, numerals on the right (shuffled).
-  const shapes = header(`Match the Numbers`, `${name}: draw a line from each group to its number.`);
+  const shapes = header("Match the Numbers", `${name}: draw a line from each group of dots to its number.`);
   const nums = [1, 2, 3, 4, 5, 6].map((n) => 1 + ((n - 1 + opts.pageIndex) % 9));
   const order = [...nums].sort(() => rng() - 0.5);
   nums.forEach((n, i) => {
     const y = 210 + i * 90;
     shapes.push(`<rect x="90" y="${y - 30}" width="190" height="60" fill="none" stroke="#111" stroke-width="2"/>`);
-    for (let d = 0; d < n; d++) {
-      shapes.push(`<circle cx="${108 + (d % 5) * 32}" cy="${y - 12 + Math.floor(d / 5) * 26}" r="9" fill="#111"/>`);
-    }
+    for (let d = 0; d < n; d++) shapes.push(`<circle cx="${108 + (d % 5) * 32}" cy="${y - 12 + Math.floor(d / 5) * 26}" r="9" fill="#111"/>`);
     shapes.push(`<circle cx="298" cy="${y}" r="5" fill="#111"/>`);
   });
   order.forEach((n, i) => {
     const y = 210 + i * 90;
-    shapes.push(
-      `<circle cx="330" cy="${y}" r="5" fill="#111"/>`,
-      `<text x="440" y="${y + 18}" text-anchor="middle" ${FONT} font-size="52" fill="#111">${n}</text>`,
-    );
+    shapes.push(`<circle cx="330" cy="${y}" r="5" fill="#111"/>`, `<text x="440" y="${y + 18}" text-anchor="middle" ${FONT} font-size="52" fill="#111">${n}</text>`);
   });
-  return wrapSvg(shapes);
+  const pairs = nums.map((n, i) => `${i + 1} to ${order.indexOf(n) + 1}`);
+  const unique = new Set(nums).size === nums.length && order.every((n) => nums.includes(n));
+  return {
+    svg: wrapSvg(shapes),
+    verification: verification([{ id: "matching_one_answer_each", pass: unique, detail: "each group has exactly one matching number" }]),
+    summary: "6 groups, one matching number each",
+    key: { text: `${at} (Match the Numbers), left row to right row: ${pairs.join(", ")}` },
+  };
 }
 
-/** Maze: seeded depth-first maze drawn as wall lines, with a gap in the border for start and finish. */
-function mazeShapes(seed: string, cols: number, rows: number, cell: number, ox: number, oy: number): string[] {
-  const rng = seededRng(seed);
-  const right = Array.from({ length: rows }, () => Array<boolean>(cols).fill(true));
-  const down = Array.from({ length: rows }, () => Array<boolean>(cols).fill(true));
-  const seen = Array.from({ length: rows }, () => Array<boolean>(cols).fill(false));
-  const stack: [number, number][] = [[0, 0]];
-  seen[0][0] = true;
-  while (stack.length) {
-    const [r, c] = stack[stack.length - 1];
-    const opts: [number, number, "r" | "l" | "d" | "u"][] = [];
-    if (c + 1 < cols && !seen[r][c + 1]) opts.push([r, c + 1, "r"]);
-    if (c > 0 && !seen[r][c - 1]) opts.push([r, c - 1, "l"]);
-    if (r + 1 < rows && !seen[r + 1][c]) opts.push([r + 1, c, "d"]);
-    if (r > 0 && !seen[r - 1][c]) opts.push([r - 1, c, "u"]);
-    if (!opts.length) {
-      stack.pop();
-      continue;
-    }
-    const [nr, nc, dir] = opts[Math.floor(rng() * opts.length)];
-    if (dir === "r") right[r][c] = false;
-    if (dir === "l") right[nr][nc] = false;
-    if (dir === "d") down[r][c] = false;
-    if (dir === "u") down[nr][nc] = false;
-    seen[nr][nc] = true;
-    stack.push([nr, nc]);
-  }
-  const line = (x1: number, y1: number, x2: number, y2: number) =>
-    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#111" stroke-width="3"/>`;
-  const out: string[] = [];
-  // Top border with a gap over the first cell (start); bottom border with a gap under the last cell (finish).
-  out.push(line(ox + cell, oy, ox + cols * cell, oy));
-  out.push(line(ox, oy + rows * cell, ox + (cols - 1) * cell, oy + rows * cell));
-  out.push(line(ox, oy, ox, oy + rows * cell));
-  out.push(line(ox + cols * cell, oy, ox + cols * cell, oy + rows * cell));
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (right[r][c] && c < cols - 1) out.push(line(ox + (c + 1) * cell, oy + r * cell, ox + (c + 1) * cell, oy + (r + 1) * cell));
-      if (down[r][c] && r < rows - 1) out.push(line(ox + c * cell, oy + (r + 1) * cell, ox + (c + 1) * cell, oy + (r + 1) * cell));
-    }
-  }
-  return out;
-}
+const DOT_KIDS_ORDER = [0, 2, 3, 4, 1, 5, 6, 7]; // heart, house, fish, tree, star, sailboat, rocket, crown
 
-const DOT_SHAPES: { name: string; pts: [number, number][] }[] = [
-  {
-    name: "star",
-    pts: Array.from({ length: 10 }, (_, i) => {
-      const rad = i % 2 === 0 ? 190 : 85;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      return [306 + Math.cos(a) * rad, 430 + Math.sin(a) * rad] as [number, number];
-    }),
-  },
-  { name: "house", pts: [[206, 560], [206, 420], [136, 420], [306, 250], [476, 420], [406, 420], [406, 560], [346, 560], [346, 470], [266, 470], [266, 560]] },
-  { name: "sailboat", pts: [[150, 520], [200, 600], [412, 600], [462, 520], [316, 520], [316, 250], [420, 480], [336, 480], [336, 300], [296, 300], [296, 520]] },
-];
-
-export function activitySvg(opts: {
-  theme: string;
-  pageIndex: number;
-  kind: ActivityPageKind;
-}): string {
+export function activityPage(opts: { theme: string; pageIndex: number; pageNumber?: number; kind: ActivityPageKind }): KidsPage {
   const name = themeTitle(opts.theme);
   const seed = `act:${opts.theme}:${opts.kind}:${opts.pageIndex}`;
+  const at = opts.pageNumber ? `Page ${opts.pageNumber}` : "This page";
   if (opts.kind === "maze") {
-    const shapes = header("Find the Way Out", `${name}: start at the top and find a path to the bottom.`);
-    shapes.push(...mazeShapes(seed, 13, 15, 36, 72, 190));
-    shapes.push(
-      `<text x="108" y="182" text-anchor="middle" ${FONT} font-size="14" fill="#111">START</text>`,
-      `<text x="${72 + 12 * 36 + 18}" y="${190 + 15 * 36 + 20}" text-anchor="middle" ${FONT} font-size="14" fill="#111">FINISH</text>`,
-    );
-    return wrapSvg(shapes);
+    const cols = 10;
+    const rows = 13;
+    const cell = 38;
+    const maze = generateMaze(seed, cols, rows);
+    const lay = { ox: (612 - cols * cell) / 2, oy: 196, cell };
+    const shapes = header("Find the Way Out", `${name}: help find the way from START to FINISH. There is only one route.`);
+    shapes.push(...mazeShapes(maze, lay));
+    const v = verifyMaze(maze);
+    return {
+      svg: wrapSvg(shapes),
+      verification: v,
+      summary: `${cols}x${rows} maze, solvable, exactly one route`,
+      key: {
+        thumb: {
+          label: `${at} (maze)`,
+          draw: (b) => {
+            const c = Math.floor(Math.min(b.w / cols, b.h / rows));
+            return mazeShapes(maze, { ox: b.x + (b.w - cols * c) / 2, oy: b.y + (b.h - rows * c) / 2, cell: c, wall: 1.5 }, { solution: true, labels: false });
+          },
+        },
+      },
+    };
   }
   if (opts.kind === "connect_dots") {
-    const shape = DOT_SHAPES[opts.pageIndex % DOT_SHAPES.length];
-    const shapes = header("Connect the Dots", `${name}: join the dots in number order. What do you see?`);
-    shape.pts.forEach(([x, y], i) => {
-      shapes.push(
-        `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#111"/>`,
-        `<text x="${(x + 10).toFixed(1)}" y="${(y - 10).toFixed(1)}" ${FONT} font-size="14" fill="#222">${i + 1}</text>`,
-      );
-    });
-    return wrapSvg(shapes);
+    const pic = generateDotToDot(DOT_KIDS_ORDER[opts.pageIndex % DOT_KIDS_ORDER.length]);
+    const shapes = header("Connect the Dots", `${name}: join the dots in number order, then back to dot 1. What do you see?`);
+    shapes.push(...dotToDotShapes(pic, false));
+    return {
+      svg: wrapSvg(shapes),
+      verification: pic.verification,
+      summary: `${pic.label} with ${pic.dots.length} dots, outline does not cross itself`,
+      key: {
+        thumb: {
+          label: `${at} (connect the dots: ${pic.label})`,
+          draw: (b) => dotToDotShapes(pic, true, { cx: b.x + b.w / 2, cy: b.y + b.h / 2, scale: Math.min(b.w, b.h) / 460, numbers: false }),
+        },
+      },
+    };
   }
   // spot_pair: a grid of 12 shapes, 11 different plus one repeat; circle the two that match.
   const rng = seededRng(seed);
@@ -219,6 +197,10 @@ export function activitySvg(opts: {
   const cells = combos.slice(0, 11);
   cells.push({ ...cells[Math.floor(rng() * 11)] });
   cells.sort(() => rng() - 0.5);
+  const groups = new Map<string, number[]>();
+  cells.forEach((cl, i) => groups.set(`${cl.k}:${cl.s}`, [...(groups.get(`${cl.k}:${cl.s}`) ?? []), i]));
+  const pair = [...groups.values()].filter((g) => g.length === 2);
+  const exactlyOne = pair.length === 1 && [...groups.values()].every((g) => g.length <= 2);
   const shapes = header("Spot the Pair", `${name}: two shapes are exactly the same. Circle them.`);
   cells.forEach((cell, i) => {
     const cx = 130 + (i % 3) * 176;
@@ -231,7 +213,53 @@ export function activitySvg(opts: {
     else if (cell.k === "cross") shapes.push(`<rect x="${cx - r}" y="${cy - r / 3}" width="${r * 2}" height="${(r * 2) / 3}" fill="#444"/>`, `<rect x="${cx - r / 3}" y="${cy - r}" width="${(r * 2) / 3}" height="${r * 2}" fill="#444"/>`);
     else shapes.push(star(cx, cy, r, "#444"));
   });
-  return wrapSvg(shapes);
+  const [a, b] = pair[0] ?? [0, 0];
+  const where = (i: number) => `row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}`;
+  return {
+    svg: wrapSvg(shapes),
+    verification: verification([{ id: "spot_pair_exactly_one", pass: exactlyOne, detail: `identical pairs=${pair.length}, no triples` }]),
+    summary: "12 shapes, exactly one identical pair",
+    key: { text: `${at} (Spot the Pair): ${where(a)} and ${where(b)}` },
+  };
+}
+
+export function worksheetSvg(opts: { theme: string; pageIndex: number; kind: WorksheetPageKind }): string {
+  return worksheetPage(opts).svg;
+}
+
+export function activitySvg(opts: { theme: string; pageIndex: number; kind: ActivityPageKind }): string {
+  return activityPage(opts).svg;
+}
+
+/** Answer key pages: one text page, then maze and picture solutions four to a page. */
+export function answerKeySvgs(items: { key: KeyItem }[], theme: string): string[] {
+  const name = themeTitle(theme);
+  const out: string[] = [];
+  const texts = items.map((i) => i.key.text).filter((t): t is string => !!t);
+  if (texts.length) {
+    const shapes = [BORDER, `<text x="306" y="80" text-anchor="middle" ${FONT} font-size="26" fill="#111">Answer Key</text>`, `<text x="306" y="108" text-anchor="middle" ${FONT} font-size="14" fill="#444">${escapeXml(name)}: check your work here.</text>`];
+    let y = 160;
+    for (const t of texts) {
+      for (const line of wrapLines(t, 13, 470)) {
+        shapes.push(`<text x="76" y="${y}" ${FONT} font-size="13" fill="#222">${escapeXml(line)}</text>`);
+        y += 19;
+      }
+      y += 10;
+    }
+    out.push(wrapSvg(shapes));
+  }
+  const thumbs = items.map((i) => i.key.thumb).filter((t): t is NonNullable<KeyItem["thumb"]> => !!t);
+  for (let start = 0; start < thumbs.length; start += 4) {
+    const shapes = [BORDER, `<text x="306" y="80" text-anchor="middle" ${FONT} font-size="26" fill="#111">Answer Key: Pictures and Mazes</text>`];
+    thumbs.slice(start, start + 4).forEach((t, i) => {
+      const bx = 66 + (i % 2) * 250;
+      const by = 130 + Math.floor(i / 2) * 310;
+      shapes.push(`<text x="${bx}" y="${by}" ${FONT} font-size="12" fill="#222">${escapeXml(t.label)}</text>`);
+      shapes.push(...t.draw({ x: bx, y: by + 12, w: 230, h: 260 }));
+    });
+    out.push(wrapSvg(shapes));
+  }
+  return out;
 }
 
 const COVER_PALETTES = [

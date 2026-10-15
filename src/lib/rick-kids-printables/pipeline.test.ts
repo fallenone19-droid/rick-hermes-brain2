@@ -8,6 +8,9 @@ import {
   assertProductionArtAllowed,
   isBlockedArtProvider,
   runKidsPrintablesPipeline,
+  runQualityCheck,
+  worksheetPage,
+  activityPage,
   attemptLiveEtsyKidsPrintablesList,
   attemptLiveTptKidsPrintablesUpload,
   isPdfBuffer,
@@ -100,4 +103,42 @@ test("a pack with too few pages fails its quality gate", () => {
       }),
     /Quality check FAIL/,
   );
+});
+
+test("Count-and-Write prints no answers; they are only in the answer key", () => {
+  const page = worksheetPage({ theme: "calm_counting", pageIndex: 0, pageNumber: 1, kind: "counting" });
+  const texts = [...page.svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  for (const t of texts) assert.doesNotMatch(t, /^\s*(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*$/i);
+  assert.match(page.key?.text ?? "", /Page 1 \(Count and Write\): \d+(, \d+){4}/);
+});
+
+test("quality gate fails when a question page prints the answer words, or a page is unverified", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kpp-test-"));
+  const run = runKidsPrintablesPipeline({ outputRoot: dir, now: new Date("2026-10-15T13:00:00.000Z") });
+  const d = run.drafts[0];
+  const { quality: _q, ...partial } = d;
+  const root = path.join(dir, "drafts", d.draftId);
+  const pack = readFileSync(path.join(root, "printable-pack.pdf"));
+  const cover = readFileSync(path.join(root, "cover-preview.pdf"));
+  const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
+  const base = { draft: partial, trademark: d.trademark, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover };
+  assert.equal(runQualityCheck({ ...base, pageSvgs: svgs }).status, "PASS");
+  // The old bug: the number word printed under the box.
+  const counting = d.pages.find((p) => p.kind === "counting")!;
+  const leaked = svgs.map((f) => (f.relPath === counting.svgRelPath ? { ...f, content: f.content.replace("</svg>", `<text x="505" y="280" font-size="11">three</text></svg>`) } : f));
+  const leak = runQualityCheck({ ...base, pageSvgs: leaked });
+  assert.equal(leak.status, "FAIL");
+  assert.equal(leak.checks.find((c) => c.id === "no_answers_on_question_pages")?.pass, false);
+  // A page that failed its own checks (e.g. an unsolvable maze) fails the draft.
+  const bad = { ...partial, pages: partial.pages.map((p, i) => (i === 0 ? { ...p, verified: false } : p)) };
+  assert.equal(runQualityCheck({ ...base, draft: bad, pageSvgs: svgs }).checks.find((c) => c.id === "pages_verified")?.pass, false);
+});
+
+test("kids mazes are solvable and the answer key carries the solution pictures", () => {
+  const m = activityPage({ theme: "x", pageIndex: 0, pageNumber: 8, kind: "maze" });
+  assert.equal(m.verification.ok, true);
+  assert.ok(m.key?.thumb);
+  const spot = activityPage({ theme: "x", pageIndex: 2, pageNumber: 10, kind: "spot_pair" });
+  assert.equal(spot.verification.ok, true);
+  assert.match(spot.key?.text ?? "", /row \d, column \d and row \d, column \d/);
 });
