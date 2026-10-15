@@ -290,6 +290,14 @@ A draft that fails is fixed or dropped, never submitted.
 8. **Code-generation prompt for planner pages** (local model): "Write an HTML+CSS page for <niche> weekly planning, A4 and US Letter, 12 pt minimum body text, 15 mm margins, one accent colour, no images. Output only code." Lives in the product folder; Rick builds it, nothing is posted.
 9. **Teardown table:** section 8's table, refreshed every 180 days (research-method.md: slower platforms).
 
+### 7A. Draft pipelines built so far (folded from the task notes; they remain in this folder)
+Each makes **exactly 3 drafts** and one `rick_human_gate_batch_v1` file for Discord approval. None lists, uploads or publishes: the `livePublish` / `liveList` / `etsyPublish` / `tptUpload` / `liveUpload` / `retailerWrites` flags stay DISABLED. Trademark checks are automated watch-term screens, not legal clearance.
+| Pipeline (task note, PR) | Makes | Run | Notes |
+|---|---|---|---|
+| Etsy gate (`income-etsy-gate.md`, 606/608) | Three Etsy drafts, digital downloads and printable PDFs; follows the first experiments in 2C | `npm run smoke:income-etsy-gate` | Deny one item by its `gate_id`; a batch Deny blocks the set. Code `src/lib/rick-income-etsy-gate/`, operator readme `rick/income/etsy-digital-gate/README.md`. |
+| Kids printables (`income-kids-printables.md`, 593) | Worksheet and activity packs for Etsy and Teachers Pay Teachers, with quality checks and AI-disclosure JSON | `npm run smoke:income-kids-printables` | Art policy: self-made, licensed, or local/Ollama only. Blocked for production: OpenAI, Anthropic, Midjourney, DALL-E, premium cloud image APIs, Cursor cloud image. Code `src/lib/rick-kids-printables/`. |
+| KDP activity books (`income-activity-book-pipeline.md`, 592) | Mazes, word search, sudoku, dot-to-dot, crosswords, with answer keys, interior and cover PDFs, trademark screen and KDP disclosure JSON | `npm run smoke:income-activity-book-pipeline` | Puzzles are pure code (zero AI cost per book). KDP rather than Etsy, listed here because it shares the printable pipeline; it has no playbook of its own yet. Code `src/lib/rick-activity-books/`. |
+
 ---
 
 ## 8. Teardowns: why the top performers win
@@ -373,6 +381,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 |---|---|---|---|
 | 2026-10-14 | Claude Code | First full version, written to the local-business.md standard; the 8-line stub was replaced. Research at $0 beyond the subscription (no paid tools, no logins; Etsy and Canva blocked automated reading and we did not try to get around it). Self-reviewed against the template checklist: front block real and under 90 days; facts sourced and dated; estimates labelled with method; cheapest route first; no unsafe step; Experiments log empty; rules labelled `[RESEARCH]`. | Roadmap #30, Michael's plan answers 2026-10-14 |
 | 2026-10-15 | Claude Code (merging worker PR 605) | Added section 2C (income ÷ effort niche ranking, first experiments, kill rule), rule 10 and the repo hooks from the worker's `income-etsy-research` note; the worker's separate file is replaced by this one. | One source of truth for skill notes (`README.md` in this folder); worker findings merge into the gold-standard note, labelled low-confidence. |
+| 2026-10-15 | Claude Code (folding the income-* task notes) | Added 7A: the three draft pipelines built so far (Etsy gate, kids printables, KDP activity books) with their commands, art policy and disabled-publish walls. The task notes stay as short run guides. | One source of truth for skill notes (`README.md`). |
 
 ---
 
