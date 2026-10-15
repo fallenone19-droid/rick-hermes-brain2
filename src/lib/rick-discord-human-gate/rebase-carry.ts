@@ -12,6 +12,7 @@
 import { spawnSync } from "../external-call";
 import path from "node:path";
 import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
+import { mergeMainIntoWorktree } from "@/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "@/lib/rick-loop-doctor/package-scripts-merge";
 import { createDurableHumanGate, markGateStale } from "./gate-store";
 import { stablePatchId } from "./patch-id";
@@ -73,8 +74,14 @@ export async function rebasePrBranchAndCarry(opts: {
         console.log(`MERGE_QUEUE_GIT_ERROR pr=${gate.pr_number} gate=${gate.gate_id} ${reason}`);
         return { kind: "FAILED", reason };
       }
-      await markGateStale(gate.gate_id, REBASE_CONFLICT);
-      return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id };
+      // The rebase stopped in a middle commit; the finished branch may still merge with main cleanly (PR 603).
+      // A merge keeps the patch the same when nothing really conflicts, so the approval still carries below.
+      const merged = mergeMainIntoWorktree(wt, { pr: gate.pr_number || 0, mainRef: main });
+      if (!merged.ok) {
+        await markGateStale(gate.gate_id, REBASE_CONFLICT);
+        return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id };
+      }
+      console.log(`MERGE_QUEUE_MERGED_MAIN pr=${gate.pr_number} gate=${gate.gate_id} (the rebase conflicted, a merge of main did not)`);
     }
     const newHead = git(wt, ["rev-parse", "HEAD"]).out.toLowerCase();
     const newPatch = stablePatchId(repoDir, main, newHead);
