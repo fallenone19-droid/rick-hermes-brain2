@@ -3,6 +3,7 @@
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
+import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
 import http from "node:http";
@@ -1373,6 +1374,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "local"}`);
   const p = url.pathname;
   const method = req.method || "GET";
+  if (method === "POST") recordMichaelActivity();
 
   if (p.startsWith("/api/app/")) {
     if (await handleAppApi(req, res, { p, method, url })) return;

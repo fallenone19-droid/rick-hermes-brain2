@@ -69,6 +69,7 @@ function donutSvg(rows) {
 }
 
 const KPI_ICONS = {
+  "michael-time": '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
   agents: '<rect x="6" y="8" width="12" height="10" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M3 13h3M18 13h3"/>',
   running: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
   completed: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',

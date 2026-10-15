@@ -119,7 +119,7 @@ test("rendered home has the mockup sections and no inline styles", () => {
   for (const h of ["Agent Orchestration", "Active Tasks", "Live Activity Feed", "Performance (24h)", "Workflow Overview", "Quick Actions"]) {
     assert.ok(html.includes(h), h);
   }
-  assert.equal((html.match(/data-kpi=/g) || []).length, 6);
+  assert.equal((html.match(/data-kpi=/g) || []).length, 7);
   assert.doesNotMatch(html, /style=/);
   assert.match(html, /href="\/approvals"/);
   assert.match(html, /href="\/opportunities"/);

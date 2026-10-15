@@ -16,6 +16,7 @@ import { readPcStats } from "./pc-stats.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
 import { loadTheme, themeAgentArt } from "./theme.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
+import { currentMichaelTime } from "./michael-time.js";
 import { PIPELINE, taskProgress, taskStage } from "./task-progress.js";
 
 export { PIPELINE, taskProgress, taskStage };
@@ -120,10 +121,12 @@ export function readHomeSources(env = process.env) {
   } catch {
     /* keep UNKNOWN */
   }
+  const heavy = heavySnapshotEnabled() ? readHeavySnapshot(env) : readHeavySources(env);
   return {
     theme: loadTheme(env),
     agents,
-    ...(heavySnapshotEnabled() ? readHeavySnapshot(env) : readHeavySources(env)),
+    ...heavy,
+    michaelTime: readMichaelTime(env, heavy.gates),
     humanAttention: readHumanAttention(),
     killSwitch: readKillSwitch(env),
     pc: readPcStats(env),
@@ -131,6 +134,14 @@ export function readHomeSources(env = process.env) {
     chatModel: RICK_CHAT_MODEL,
     supervisorModel: supervisorModel(env),
   };
+}
+
+function readMichaelTime(env, gates) {
+  try {
+    return currentMichaelTime(env, gates || []);
+  } catch {
+    return null;
+  }
 }
 
 /** Same snapshot that drives the HUMAN ATTENTION banner; null when it cannot be read. */
@@ -345,6 +356,7 @@ export function buildHomeModel(src, now = new Date()) {
 
   const mem = src.pc?.memory || null;
 
+  const mt = src.michaelTime || null;
   const kpis = [
     {
       id: "agents",
@@ -385,6 +397,15 @@ export function buildHomeModel(src, now = new Date()) {
       sub: mem ? `${mem.usedGb} / ${mem.totalGb} GB` : src.pc?.error ? `PC reading failed (${src.pc.error})` : "Reading the PC memory…",
       spark: src.pc?.memoryHistory?.length > 1 ? src.pc.memoryHistory : null,
       sparkNote: "PC memory, recent readings",
+    },
+    {
+      id: "michael-time",
+      label: "Your time on Rick",
+      value: mt ? String(mt.today) : "—",
+      unit: mt ? "min today" : "",
+      sub: mt ? `${mt.avg7} min/day over ${mt.days.length} days · ${mt.yesterday} yesterday` : "No activity reading yet",
+      spark: mt ? mt.days.map((d) => d.minutes) : null,
+      sparkNote: "Michael minutes per day, 7 days",
     },
     {
       id: "health",
