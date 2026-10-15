@@ -30,11 +30,24 @@ export function resolveResearchPath(repoRoot: string, env: NodeJS.ProcessEnv = p
   );
 }
 
-export function defaultOutputDir(repoRoot: string, env: NodeJS.ProcessEnv = process.env): string {
+/** True only for the committed codename fixture. Any other research file (the private one, or an override) is real. */
+export function isFixtureResearch(researchPath: string): boolean {
+  return path.basename(researchPath) === "prospects.fixture.json";
+}
+
+/**
+ * Where demos are written when no output folder is given.
+ * - fixture research -> `demos/` (tracked: codename-only previews)
+ * - anything else (real prospects) -> `demos-private/`, which is gitignored, so real business names can never be
+ *   committed by accident.
+ * RICK_LOCAL_SITES_DEMOS_OUT still wins when set.
+ */
+export function defaultOutputDir(repoRoot: string, env: NodeJS.ProcessEnv = process.env, researchPath?: string): string {
   if (env.RICK_LOCAL_SITES_DEMOS_OUT) {
     return path.resolve(env.RICK_LOCAL_SITES_DEMOS_OUT);
   }
-  return path.join(repoRoot, "rick", "income", "local-sites-demos", "demos");
+  const folder = researchPath && !isFixtureResearch(researchPath) ? "demos-private" : "demos";
+  return path.join(repoRoot, "rick", "income", "local-sites-demos", folder);
 }
 
 export function loadResearchBundle(filePath: string): LocalSitesResearchBundle {
@@ -58,7 +71,7 @@ export function buildLocalSiteDemos(options: {
   const env = options.env ?? process.env;
   const repoRoot = path.resolve(options.repoRoot);
   const researchPath = options.researchPath ?? resolveResearchPath(repoRoot, env);
-  const outputDir = options.outputDir ?? defaultOutputDir(repoRoot, env);
+  const outputDir = options.outputDir ?? defaultOutputDir(repoRoot, env, researchPath);
 
   try {
     const bundle = loadResearchBundle(researchPath);
@@ -88,7 +101,7 @@ export function buildLocalSiteDemos(options: {
         trade: p.trade,
         entry: `${p.demoSlug}/index.html`,
       })),
-      confidential: researchPath.includes("prospects.private.json"),
+      confidential: !isFixtureResearch(researchPath),
     };
     fs.writeFileSync(
       path.join(outputDir, "manifest.json"),

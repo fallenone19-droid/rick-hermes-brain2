@@ -17,7 +17,7 @@ Override path: `RICK_LOCAL_SITES_RESEARCH=/absolute/path.json`
 npm run build:local-sites-demos
 ```
 
-Output: `demos/` (override with `RICK_LOCAL_SITES_DEMOS_OUT`). Each slug is a static `index.html` + `styles.css` (no inline styles, no Google Fonts).
+Output: `demos/` for the fixture; real-prospect research (anything but `prospects.fixture.json`) goes to the gitignored `demos-private/` so real names are never committed (override with `RICK_LOCAL_SITES_DEMOS_OUT`). Each slug is a static `index.html` + `styles.css` (no inline styles, no Google Fonts).
 
 ## Smoke
 
