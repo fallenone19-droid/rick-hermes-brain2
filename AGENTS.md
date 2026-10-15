@@ -35,6 +35,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 ## Permanent run handoff (every Cursor/Rick run)
 
+**Exception: Rick worker jobs.** If your prompt starts with `[Rick worker job]`, do NOT create or edit `rick/reviews/control-center/RICK_HANDOFF__CURRENT.md` in your pull request. Every worker pull request editing that one file made each landing conflict with the rest; Rick writes the handoff. Everything below is for people and for Cursor sessions that are not worker jobs.
+
 ```
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 PERMANENT_PREFERENCE=ONE_MD_HANDOFF_PER_ACTIVE_RUN

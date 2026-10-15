@@ -10,6 +10,7 @@ import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/l
 import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
+import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
 import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
@@ -21,7 +22,8 @@ import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/l
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
-import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
@@ -616,7 +618,15 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
         }
       }
       for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
-        const conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
+        let conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
+        // Every worker adds npm scripts to package.json, so landings conflict there. Keep both sides' scripts.
+        if (conflicts.includes("package.json")) {
+          const addedScripts = resolvePackageJsonConflict(wt);
+          if (addedScripts) {
+            say(`Merged the npm scripts in package.json for pull request ${pr} (kept main's and this change's${addedScripts.length ? `; added ${addedScripts.join(", ")}` : ""}).`);
+            conflicts = conflicts.filter((file) => file !== "package.json");
+          }
+        }
         const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
         if (conflicts.length && !handoffOnly) {
           git(["rebase", "--abort"], wt);
@@ -1463,6 +1473,26 @@ async function doctorPass() {
   for (const task of supersedeLedger.tasks) {
     if ((SUPERSEDED_PHONE_ITEMS as readonly string[]).includes(task.roadmap_item) && task.state !== "DONE" && task.state !== "RUNNING") {
       await markSuperseded(task.task_id);
+    }
+  }
+  // A parked task (its PR was held for Michael) is done once that PR has landed, so what waited on it can start.
+  {
+    const ledger = await loadTaskLedger();
+    const toClose = tasksToCloseAfterLanding(ledger.tasks, gates() as Array<{ pr_number?: number | null; status?: string | null }>);
+    if (toClose.length) {
+      const stamp = new Date().toISOString();
+      for (const item of toClose) {
+        const task = ledger.tasks.find((t) => t.task_id === item.task_id);
+        if (!task) continue;
+        task.state = "DONE";
+        task.finished_at = stamp;
+        task.updated_at = stamp;
+        task.active_worker_job_id = null;
+        task.last_error = null;
+        say(`Marked ${item.roadmap_item} done because its held pull request ${item.pr} landed.`);
+      }
+      ledger.updated_at = stamp;
+      await saveTaskLedger(ledger);
     }
   }
   const closed = await closeJobsForLandedGates();
