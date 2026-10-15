@@ -67,6 +67,11 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
     "src/lib/rick-security",
     "src/lib/rick-discord-human-gate/complete-auto-submit.ts",
   ],
+  "rick-sec-least-privilege": [
+    "src/lib/rick-security",
+    "src/lib/rick-workers/tool-scope.ts",
+    "src/lib/rick-worker-orchestrator/worker-launch-prompt.ts",
+  ],
   "overnight-batch": [
     "src/lib/rick-worker-orchestrator/overnight.ts",
     "src/lib/rick-worker-orchestrator/land-cursor-loop.ts",

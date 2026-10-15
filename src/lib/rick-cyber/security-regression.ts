@@ -6,6 +6,10 @@ import { mayAttachProviderCredential } from "@/lib/rick-cyber/providers";
 import { loadEnforcementState } from "@/lib/rick-cyber/firewall-enforce";
 import { detectSandboxIsolation } from "@/lib/rick-cyber/worker-sandbox";
 import { vaultNoteGrantsAuthorization } from "@/lib/rick-cyber/node-identity";
+import {
+  providerCredentialEnvVarsAreDistinct,
+  toolDeniedByLeastPrivilege,
+} from "@/lib/rick-security/least-privilege";
 
 export type RegressionInvariant = {
   id: string;
@@ -66,6 +70,21 @@ export async function collectSecurityRegressionInvariants(): Promise<RegressionI
     id: "vault_not_authz",
     ok: !insecure && vault.granted === false,
     detail: vault.reason,
+  });
+
+  const workerPublish = toolDeniedByLeastPrivilege("worker", "etsy_publish");
+  items.push({
+    id: "worker_least_privilege_publish",
+    ok: !insecure && workerPublish.denied,
+    detail: workerPublish.denied ? workerPublish.reason : "worker could publish",
+  });
+
+  items.push({
+    id: "provider_credential_env_distinct",
+    ok: !insecure && providerCredentialEnvVarsAreDistinct(),
+    detail: providerCredentialEnvVarsAreDistinct()
+      ? "distinct credential env per provider"
+      : "duplicate provider credential env vars",
   });
 
   return items;
