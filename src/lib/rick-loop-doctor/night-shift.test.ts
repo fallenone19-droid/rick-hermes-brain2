@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nightLaunchFilter, nightModeNow, nightShiftCaps, type NightShiftConfig } from "./night-shift";
+import { effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps, type NightShiftConfig } from "./night-shift";
 import { DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, approvedGatesAwaitingLand, planDoctorPass } from "./decide";
 
 const on: NightShiftConfig = { enabled: true, quietStartHour: 22, reportHour: 8, timezone: "America/New_York", waitingGateCap: 12, dailyLaunchCap: 20 };
@@ -69,4 +69,10 @@ test("approved gates land oldest first, so a morning bulk approval lands in the 
     { gate_id: "dhg_00000000000000d4", status: "PENDING", created_at: "2026-10-14T01:00:00Z" },
   ] as never[];
   assert.deepEqual(approvedGatesAwaitingLand(rows).map((g) => g.gate_id), ["dhg_00000000000000a1", "dhg_00000000000000b2", "dhg_00000000000000c3"]);
+});
+
+test("reports name the caps in force: the settings when on (20, not the built-in 10), the constants when off", () => {
+  assert.deepEqual(effectiveCaps(on, DAY), { dailyLaunch: 20, waitingGate: DOCTOR_WAITING_GATE_CAP });
+  assert.deepEqual(effectiveCaps(on, NIGHT), { dailyLaunch: 20, waitingGate: 12 });
+  assert.deepEqual(effectiveCaps(off, DAY), { dailyLaunch: DOCTOR_DAILY_LAUNCH_CAP, waitingGate: DOCTOR_WAITING_GATE_CAP });
 });
