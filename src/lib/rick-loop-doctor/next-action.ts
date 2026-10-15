@@ -91,6 +91,23 @@ const minutesSince = (iso: string | null | undefined, now: Date): number | null 
 
 const READY_STATES = ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"];
 
+/**
+ * A STALE gate whose pull request was re-gated later (a newer gate is waiting, approved or already landed) is
+ * history, not a task: refreshing it would re-gate work that is already handled (loop-ramp-safety, PR 566,
+ * 2026-10-15: the old gate stayed STALE for 24 hours and was reported as overdue every pass after it had landed).
+ */
+export function staleGateIsReplaced(gate: GateInfo, gates: GateInfo[]): boolean {
+  if (gate.status !== "STALE" || gate.pr_number == null) return false;
+  const made = Date.parse(String(gate.created_at || ""));
+  return gates.some((other) => {
+    if (other === gate || other.gate_id === gate.gate_id) return false;
+    if (Number(other.pr_number) !== Number(gate.pr_number)) return false;
+    if (!["PENDING", "APPROVED", "CONSUMED"].includes(String(other.status))) return false;
+    const when = Date.parse(String(other.created_at || ""));
+    return !Number.isFinite(made) || !Number.isFinite(when) || when >= made;
+  });
+}
+
 /** Past-the-limit items, worst first. A state with no rule is itself reported, so nothing is ownerless. */
 export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: GateInfo[]; now: Date; knownWaitReason?: string }): Overdue[] {
   const out: Overdue[] = [];
@@ -122,6 +139,7 @@ export function findOverdue(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: Gat
   for (const g of opts.gates) {
     // A gate that went stale more than a day ago belongs to work that was replaced long ago. It is history, not a task.
     if (g.status === "STALE" && (minutesSince(g.stale_at || g.created_at, opts.now) ?? 0) > 24 * 60) continue;
+    if (staleGateIsReplaced(g, opts.gates)) continue;
     check("gate", String(g.gate_id || ""), String(g.roadmap_item || `pr-${g.pr_number}`), String(g.status || ""), g.stale_at && g.status === "STALE" ? g.stale_at : g.created_at, GATE_RULES);
   }
   return out.sort((a, b) => b.minutes / (b.limitMinutes || 1) - a.minutes / (a.limitMinutes || 1));
@@ -179,7 +197,7 @@ export function assessLoop(opts: { tasks: TaskRow[]; jobs: JobRow[]; gates: Gate
   const running = jobs.filter((j) => j.state === "RUNNING" || j.state === "LAUNCHING" || j.state === "QUEUED");
   const pending = gates.filter((g) => g.status === "PENDING");
   const approved = gates.filter((g) => g.status === "APPROVED");
-  const stale = gates.filter((g) => g.status === "STALE" && g.stale_at && minutesSince(g.stale_at, now)! < 24 * 60);
+  const stale = gates.filter((g) => g.status === "STALE" && g.stale_at && minutesSince(g.stale_at, now)! < 24 * 60 && !staleGateIsReplaced(g, gates));
   const ready = tasks.filter((t) => READY_STATES.includes(t.state));
 
   if (running.length) {

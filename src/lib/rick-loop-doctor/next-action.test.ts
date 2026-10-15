@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { assessLoop, checkIdle, cursorOutOfCredits, parseRenewalDate, findOverdue, GATE_RULES, JOB_RULES, TASK_RULES, whyNotStarting, type LoopContext } from "./next-action";
+import { assessLoop, checkIdle, cursorOutOfCredits, parseRenewalDate, findOverdue, staleGateIsReplaced, GATE_RULES, JOB_RULES, TASK_RULES, whyNotStarting, type LoopContext } from "./next-action";
 
 const made: string[] = [];
 after(() => {
@@ -132,6 +132,20 @@ test("the 60-minute idle alert stays quiet when a known cause explains it (sourc
 test("old stale gates are history and are not reported as overdue", () => {
   const o = findOverdue({ now, tasks: [], jobs: [], gates: [{ gate_id: "dhg_old", status: "STALE", roadmap_item: "old", stale_at: ago(5000) }, { gate_id: "dhg_new", status: "STALE", roadmap_item: "new", stale_at: ago(90) }] });
   assert.deepEqual(o.map((x) => x.item), ["new"]);
+});
+
+test("a stale gate that was re-gated and landed is history, not overdue (loop-ramp-safety, PR 566)", () => {
+  const stale = { gate_id: "dhg_old", status: "STALE", roadmap_item: "loop-ramp-safety", pr_number: 566, created_at: ago(300), stale_at: ago(240) };
+  const landed = { gate_id: "dhg_new", status: "CONSUMED", roadmap_item: "loop-ramp-safety", pr_number: 566, created_at: ago(280) };
+  assert.equal(staleGateIsReplaced(stale, [stale, landed]), true);
+  assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale, landed] }).map((x) => x.id), []);
+  // alone, or next to a gate for a different PR, it is still overdue
+  assert.equal(staleGateIsReplaced(stale, [stale]), false);
+  assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale] }).map((x) => x.id), ["dhg_old"]);
+  assert.deepEqual(findOverdue({ now, tasks: [], jobs: [], gates: [stale, { ...landed, pr_number: 567 }] }).map((x) => x.id), ["dhg_old"]);
+  // a newer gate that is itself stale or denied does not hide it
+  assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "STALE" }]), false);
+  assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "DENIED" }]), false);
 });
 
 test("old finished jobs and ready work waiting for a known reason are not overdue", () => {
