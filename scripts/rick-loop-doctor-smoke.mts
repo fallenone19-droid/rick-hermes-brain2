@@ -189,8 +189,20 @@ const tooOld = planDoctorPass({
   idleAlertOpen: false,
   heals: [],
 });
-// Over 120 minutes but the run already FINISHED: close it without asking Cursor to stop it.
-assert.ok(tooOld.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN" && a.runEnded === true));
+// Over 120 minutes but the run FINISHED with a pull request: collect the result and gate it. Never fail and retry finished work.
+assert.ok(tooOld.some((a) => a.kind === "publish_gate" && a.prNumber === 497));
+assert.ok(!tooOld.some((a) => a.kind === "fail_job"));
+// Over 120 minutes, FINISHED, already gated: close it, no failure.
+const tooOldGated = planDoctorPass({ now, jobs: [{ ...finishedOld, prAlreadyGated: true }], runnableTaskCount: 0, waitingGateCount: 0, launchesToday: 0, lastProgressAt: now.toISOString(), idleAlertOpen: false, heals: [] });
+assert.ok(tooOldGated.some((a) => a.kind === "close_done"));
+assert.ok(!tooOldGated.some((a) => a.kind === "fail_job"));
+// Over 120 minutes, FINISHED, the Supervisor did not approve the PR: hold it for Michael, no failure, no retry.
+const tooOldBlocked = planDoctorPass({ now, jobs: [{ ...finishedOld, prBlocked: true }], runnableTaskCount: 0, waitingGateCount: 0, launchesToday: 0, lastProgressAt: now.toISOString(), idleAlertOpen: false, heals: [] });
+assert.ok(tooOldBlocked.some((a) => a.kind === "hold_for_michael" && a.prNumber === 497));
+assert.ok(!tooOldBlocked.some((a) => a.kind === "fail_job" || a.kind === "publish_gate"));
+// Over 120 minutes, FINISHED, but no pull request: it produced nothing, so it may fail and retry.
+const tooOldNoPr = planDoctorPass({ now, jobs: [{ ...finishedOld, prNumber: null }], runnableTaskCount: 0, waitingGateCount: 0, launchesToday: 0, lastProgressAt: now.toISOString(), idleAlertOpen: false, heals: [] });
+assert.ok(tooOldNoPr.some((a) => a.kind === "fail_job" && a.reason === "FINISHED_NO_PR" && a.runEnded === true));
 assert.equal(publishGiveUp(1), false);
 assert.equal(publishGiveUp(2), true);
 assert.equal(roadmapItemAlreadyLanded("app-crash-safe", [{ status: "CONSUMED", roadmap_item: "app-crash-safe" }]), true);
