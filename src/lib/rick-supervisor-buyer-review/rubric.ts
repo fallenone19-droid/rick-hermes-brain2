@@ -1,0 +1,182 @@
+import { runListingTrademarkCheck } from "@/lib/rick-trademark-check/screen";
+import type {
+  BuyerListingReviewInput,
+  BuyerRubricCheck,
+  BuyerSupervisorVerdict,
+} from "./contracts";
+
+const FAKE_REVIEW_RE =
+  /\b(#1\s+seller|bestseller|best\s+seller|thousands\s+of\s+(happy\s+)?customers|5\s*star|five\s*star|\d+\s*reviews|customers\s+love|as\s+seen\s+on)\b/i;
+
+const FILE_TYPE_WORDS =
+  /\b(pdf|png|csv|xlsx|spreadsheet|instant\s+download|digital\s+download|printable|a4|us\s+letter|letter\s+size)\b/i;
+
+const DOWNLOAD_EXPLAIN =
+  /\b(instant\s+download|digital\s+download|download\s+→|download\s+and\s+print|downloadable)\b/i;
+
+const NOT_INCLUDED_RE =
+  /\b(not\s+included|what'?s\s+not\s+included|no\s+physical|personal\s+use|commercial\s+license)\b/i;
+
+function checkClarity(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const blob = [input.title, ...input.descriptionLines, ...(input.fileTypes ?? [])].join(
+    " ",
+  );
+  const pass =
+    input.title.trim().length >= 12 &&
+    (FILE_TYPE_WORDS.test(blob) || (input.fileTypes?.length ?? 0) > 0);
+  return {
+    id: "clarity",
+    pass,
+    detail: pass
+      ? "Title and copy state product type and file formats before checkout."
+      : "Buyer cannot tell file types or format from title/description — add PDF/CSV/etc. in title or first lines.",
+  };
+}
+
+function checkScope(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const blob = [
+    ...input.descriptionLines,
+    ...(input.whatsNotIncluded ?? []),
+  ].join(" ");
+  const pass = NOT_INCLUDED_RE.test(blob);
+  return {
+    id: "scope",
+    pass,
+    detail: pass
+      ? "Honest scope / not-included language present."
+      : "Missing clear “what’s not included” (physical item, license limits, no tax advice, etc.).",
+  };
+}
+
+function checkTrademark(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const tm = runListingTrademarkCheck({
+    title: input.title,
+    niche: input.niche ?? null,
+    keywords: input.tags,
+    now: input.now,
+  });
+  const pass = tm.status === "PASS";
+  return {
+    id: "trademark",
+    pass,
+    detail: pass
+      ? tm.note
+      : tm.status === "BLOCKED"
+        ? `Trademark screen BLOCKED: ${tm.matchedTerms.join(", ") || "mark hit"}`
+        : `Trademark screen needs human review: ${tm.note}`,
+  };
+}
+
+function checkAssets(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const note = (input.assetProvenanceNote ?? "").trim();
+  const pass =
+    note.length > 0 &&
+    !/\b(pinterest|scraped|stock\s+photo\s+only|nft\s+pull)\b/i.test(note);
+  return {
+    id: "assets",
+    pass,
+    detail: pass
+      ? "Provenance note supplied; no scraped/stock-only red flags in note."
+      : "Add asset provenance (original, licensed, or shop-made) — buyers punish mystery sources.",
+  };
+}
+
+function checkAiDisclosure(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const blob = [...input.descriptionLines, input.title].join(" ");
+  const mentionsAi = /\b(ai|generative|chatgpt|midjourney|dall-?e)\b/i.test(blob);
+  const disclosure = (input.aiDisclosure ?? "").trim();
+  if (!mentionsAi && !disclosure) {
+    return {
+      id: "ai_disclosure",
+      pass: true,
+      detail: "No AI mention in listing copy; disclosure optional.",
+    };
+  }
+  const pass = disclosure.length >= 40;
+  return {
+    id: "ai_disclosure",
+    pass,
+    detail: pass
+      ? "AI disclosure present for AI-assisted copy or art."
+      : "Listing references AI but disclosure is missing or too thin for Etsy shoppers.",
+  };
+}
+
+function checkDownloads(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const blob = [...input.descriptionLines, input.title].join(" ");
+  const pass = DOWNLOAD_EXPLAIN.test(blob);
+  return {
+    id: "downloads",
+    pass,
+    detail: pass
+      ? "Instant digital delivery explained."
+      : "Say how the buyer gets files (instant download; browser not app if relevant).",
+  };
+}
+
+function checkReviewsHonesty(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const blob = [
+    input.title,
+    ...input.descriptionLines,
+    input.aiDisclosure ?? "",
+  ].join(" ");
+  const pass = !FAKE_REVIEW_RE.test(blob);
+  return {
+    id: "reviews_honesty",
+    pass,
+    detail: pass
+      ? "No fake social proof or star-count claims in copy."
+      : "Remove invented reviews, star counts, or bestseller claims — buyers report shops that lie.",
+  };
+}
+
+export function runBuyerRubricChecks(
+  input: BuyerListingReviewInput,
+): BuyerRubricCheck[] {
+  return [
+    checkClarity(input),
+    checkScope(input),
+    checkTrademark(input),
+    checkAssets(input),
+    checkAiDisclosure(input),
+    checkDownloads(input),
+    checkReviewsHonesty(input),
+  ];
+}
+
+export function trademarkStatusFromChecks(
+  checks: BuyerRubricCheck[],
+): "PASS" | "REVIEW_REQUIRED" | "BLOCKED" {
+  const tm = checks.find((c) => c.id === "trademark");
+  if (!tm) return "REVIEW_REQUIRED";
+  if (!tm.pass && /BLOCKED/i.test(tm.detail)) return "BLOCKED";
+  if (!tm.pass) return "REVIEW_REQUIRED";
+  return "PASS";
+}
+
+export function suggestedVerdictFromChecks(
+  checks: BuyerRubricCheck[],
+): BuyerSupervisorVerdict {
+  const tmStatus = trademarkStatusFromChecks(checks);
+  if (tmStatus === "BLOCKED") return "DROP";
+  if (!checks.find((c) => c.id === "reviews_honesty")?.pass) return "DROP";
+  const failed = checks.filter((c) => !c.pass);
+  if (failed.length === 0) return "APPROVE";
+  if (failed.some((c) => c.id === "trademark" || c.id === "clarity")) {
+    return "REVISE";
+  }
+  return "REVISE";
+}
+
+export function concernsAndFixesFromChecks(checks: BuyerRubricCheck[]): {
+  shopperConcerns: string[];
+  requiredFixes: string[];
+} {
+  const failed = checks.filter((c) => !c.pass);
+  return {
+    shopperConcerns: failed.map(
+      (c) => `A skeptical buyer would worry: ${c.detail}`,
+    ),
+    requiredFixes: failed.map((c) => `[${c.id}] ${c.detail}`),
+  };
+}
