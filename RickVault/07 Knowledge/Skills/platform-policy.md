@@ -1,0 +1,18 @@
+---
+title: Platform policy (rules per platform, dated)
+type: knowledge
+status: STARTER (to be filled by rick-platform-policy-watch)
+owner: agent_auditor (Quality and Compliance manager)
+updated: 2026-10-14
+written_by: Claude Code
+---
+
+# Platform policy
+
+One section per platform (YouTube, Amazon KDP, Etsy, TikTok, Facebook/Instagram Reels, Merch and print-on-demand sites, Apple and Google app stores, clipping marketplaces). Each rule: what it says, source, date checked, status (CURRENT, STALE older than 90 days, CHANGED). Filled and re-checked on a schedule by the `rick-platform-policy-watch` roadmap item; every product gets a pre-submit check against this note. Follow `research-method.md` for sources and dates. NEVER use multiple accounts to evade limits.
+
+## Known today (from Michael's roadmap notes, 2026-10-13; re-check before relying)
+- YouTube (July 2026): repetitive or template content can be demonetized, and so can AI personas giving finance, health or legal advice. (source: Roadmap 1 Additions 2026-10-13, not yet independently checked)
+- Amazon KDP: AI-generated content must be disclosed; new titles are capped at 3 per day. (source: Roadmap 1 Additions 2026-10-13, not yet independently checked)
+
+Everything else: not yet researched.

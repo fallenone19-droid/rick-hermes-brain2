@@ -403,7 +403,11 @@
     "smoke:rick-tenant-data-migration-d6b-repair": "npx tsx scripts/rick-tenant-data-migration-d6b-repair-smoke.ts",
     "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts",
     "smoke:cc-desktop-synced-runtime": "npx tsx scripts/rick-cc-desktop-synced-runtime-smoke.ts",
-    "smoke:income-activity-book-pipeline": "npx tsx scripts/rick-income-activity-book-pipeline-smoke.ts"
+    "smoke:income-activity-book-pipeline": "npx tsx scripts/rick-income-activity-book-pipeline-smoke.ts",
+    "smoke:income-kids-printables": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-printables-smoke.ts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-kids-printables/pipeline.test.ts && node --test control-center/test/income-kids-printables.test.js",
+    "smoke:income-etsy-gate": "npx tsx scripts/rick-income-etsy-gate-smoke.ts",
+    "build:kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-build.mts",
+    "smoke:income-kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-smoke.mts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

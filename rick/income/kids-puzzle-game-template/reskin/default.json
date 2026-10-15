@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "appTitle": "Sunny Puzzle Garden",
+  "tagline": "Calm offline puzzles for ages 4+",
+  "tiles": ["🐶", "🐱", "🐻", "🦊", "🐸", "🐵", "🐰", "🐼"],
+  "shapes": [
+    { "id": "circle", "label": "Round" },
+    { "id": "square", "label": "Square" },
+    { "id": "triangle", "label": "Pointy" },
+    { "id": "star", "label": "Star" }
+  ],
+  "colors": {
+    "bg": "#f0f9ff",
+    "surface": "#ffffff",
+    "primary": "#0284c7",
+    "primaryText": "#ffffff",
+    "accent": "#f59e0b",
+    "text": "#0f172a",
+    "muted": "#64748b",
+    "success": "#16a34a"
+  },
+  "monetization": {
+    "mode": "one_time_unlock",
+    "priceHintUsd": 1.99,
+    "freeGames": ["match"],
+    "lockedGames": ["slide", "memory", "shape-sort"]
+  }
+}

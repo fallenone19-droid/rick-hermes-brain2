@@ -405,6 +405,45 @@
       "rule": "In a worker pull request do NOT edit rick/reviews/control-center/RICK_HANDOFF__CURRENT.md. Add each new npm script as one line in the scripts block of package.json and change nothing else in that file. If a rebase still conflicts in package.json (for example the same script name with a different command), resolve it by hand keeping both sides' scripts.",
       "worker_prompt": true,
       "source": "PRs 592, 593, 597; Claude Code, 2026-10-15"
+    },
+    {
+      "id": "L-032",
+      "title": "Cloud workers wrote parallel skill notes because the playbooks lived only on the PC",
+      "area": "workers",
+      "signature": "RickVault/07 Knowledge/Skills|parallel skill note",
+      "root_cause": "Claude Code's gold-standard playbooks (template, research method, local-business, websites, etsy-digital) lived in the PC vault, which cloud workers cannot read. Workers wrote their own notes in the repo copy (PRs 583, 584, 592, 605), so two versions of the same area existed and had to be merged by hand.",
+      "fix": "The playbooks were copied into the repo folder RickVault/07 Knowledge/Skills/ (the repo is the source of truth; the PC copy is a mirror), with a README of rules. Worker prompts now tell workers to read them and merge into the existing area note instead of writing a parallel one. The 605 Etsy ranking was merged into etsy-digital.md as section 2C. (loop-skills-single-source)",
+      "fixed_in": "loop-skills-single-source",
+      "fixed_at": "2026-10-15T18:00:00Z",
+      "rule": "Before writing a skill note, read RickVault/07 Knowledge/Skills/README.md, _SKILL-NOTE-TEMPLATE.md and research-method.md. If <area>.md exists, merge into its matching sections and add an Update-log row; never create a second note for the same area or overwrite a playbook.",
+      "worker_prompt": true,
+      "source": "PRs 583, 584, 592, 605; Claude Code, 2026-10-15"
+    },
+    {
+      "id": "L-033",
+      "title": "Running the watchdog tests deleted the live doctor tree, so the doctor failed mid-pass with 'Cannot find module'",
+      "area": "scripts",
+      "signature": "Cannot find module '/tmp/rick-loop-scheduled|ROADMAP.md was not updated: Cannot find module",
+      "root_cause": "rick-watchdog-pass.sh removed and rebuilt the fixed folder /tmp/rick-loop-scheduled at the start of every pass. The watchdog tests run the real script with a fake git that always says origin/main exists, so any test run on the PC (by Claude Code or Cursor) did rm -rf on the live folder and could not rebuild it. A doctor running at that moment then lost files one import at a time (roadmap-order.js, remote-revalidate): 2026-10-13 23:02Z and 2026-10-15 17:40Z. Reproduced on 2026-10-15 by running watchdog-timeouts.test.ts: the live folder vanished. It was never a half-copied checkout (L-023 only added a restore for that).",
+      "fix": "Each pass now builds its own new folder (/tmp/rick-loop-scheduled.pass-<time>-<pid>), checks every tracked file is present, then points the stable name at it with one atomic rename; a pass never deletes a folder an earlier doctor may still use (old ones go after 30 minutes). Any run for a repo other than the real one (the tests) gets its own folder name and cannot touch the live one. A doctor left over from an earlier pass is stopped by PID before the next starts, and the log says if the working copy loses files during a pass. (loop-scheduled-tree-atomic)",
+      "fixed_in": "loop-scheduled-tree-atomic",
+      "fixed_at": "2026-10-15T18:10:00Z",
+      "rule": "Never delete or rewrite a folder a running process may be using: build a new one and switch a link to it. A test must never touch a live path: give the code under test its own location (an environment setting or a name derived from the test's repo) and test that the live name is untouched. Never match processes by the text of their command line (pgrep -f / pkill -f); check the program and its argument.",
+      "worker_prompt": false,
+      "source": "Doctor log 2026-10-13T23:02Z and 2026-10-15T17:40Z; Claude Code, 2026-10-15"
+    },
+    {
+      "id": "L-034",
+      "title": "A rebase gave up on a middle commit although the finished branch merged with main cleanly",
+      "area": "gates",
+      "signature": "REBASE_CONFLICT|REGATE_REBASE_CONFLICT|Repeat of a known problem L-002",
+      "root_cause": "The doctor and the merge queue only ever rebased a pull request branch. A rebase replays the original commits one at a time, so it stops on a conflict in an early commit (for example a worker's own handoff commit or an old version of a file) even when later commits, or my merge commits, already resolved everything. PR 603 failed twice and was escalated that way, and approved gates 597 and 603 could not land (17:45Z), although merging main into the finished branch was clean.",
+      "fix": "When the rebase cannot finish, both now abort it and merge origin/main into the branch instead (package.json scripts from both sides kept, a handoff-only conflict stubbed, anything else still a real conflict). The merge goes up as a normal push, no force push, and the gate approval carries when the patch is unchanged. (loop-merge-fallback-on-rebase-conflict)",
+      "fixed_in": "loop-merge-fallback-on-rebase-conflict",
+      "fixed_at": "2026-10-15T18:30:00Z",
+      "rule": "If a pull request will not rebase, try merging main into it before calling it a conflict: a conflict that only exists in a middle commit is not a real one. Do not retry the same failing rebase.",
+      "worker_prompt": false,
+      "source": "PRs 597, 603; doctor log 2026-10-15T17:45Z and 17:56Z; Claude Code"
     }
   ]
 }

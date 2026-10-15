@@ -1,0 +1,251 @@
+/**
+ * Run kids printables draft pipeline (3 packs → one gate batch).
+ * Pipeline 1 = worksheets; pipeline 2 = activities. Packaged for Etsy + TPT — do not list.
+ */
+import { randomBytes } from "node:crypto";
+import {
+  DEFAULT_DRAFT_PACKS,
+  KIDS_PRINTABLES_PIPELINE_SCHEMA,
+  MARKETPLACE_SAFETY,
+  ROADMAP_ITEM,
+  type DefaultPackSpec,
+  type KidsPrintableDraft,
+  type KidsPrintablesPipelineRun,
+  type PrintablePageAsset,
+} from "./contracts";
+import { assertProductionArtAllowed } from "./art-policy";
+import { buildMarketplaceAiDisclosure } from "./disclosure";
+import {
+  activityKindForIndex,
+  activitySvg,
+  defaultPageProvenance,
+  svgSha256,
+  worksheetKindForIndex,
+  worksheetSvg,
+} from "./pages";
+import { buildCoverPreviewPdf, buildPrintablePdf } from "./pdf";
+import { runTrademarkScreen } from "./trademark";
+import { runQualityCheck } from "./quality";
+import {
+  buildEtsyListingDraft,
+  buildTptListingDraft,
+} from "./marketplace-packaging";
+import {
+  buildKidsPrintablesDraftReviewBatch,
+  newKidsPrintablesGateId,
+} from "./batch-gate";
+import { writeDraftPackage, writePipelineRun } from "./persistence";
+
+export type RunKidsPrintablesPipelineOpts = {
+  outputRoot: string;
+  taskId?: string | null;
+  draftCount?: number;
+  packs?: readonly DefaultPackSpec[];
+  now?: Date;
+};
+
+function newRunId(): string {
+  return `kpp_${randomBytes(10).toString("hex")}`;
+}
+
+function newDraftId(theme: string): string {
+  return `kpd_${theme}_${randomBytes(6).toString("hex")}`;
+}
+
+export function buildSingleDraft(opts: {
+  spec: DefaultPackSpec;
+  now?: Date;
+}): {
+  draft: KidsPrintableDraft;
+  printablePdf: Buffer;
+  coverPreviewPdf: Buffer;
+  pageSvgs: { relPath: string; content: string }[];
+  etsyListing: ReturnType<typeof buildEtsyListingDraft>;
+  tptListing: ReturnType<typeof buildTptListingDraft>;
+} {
+  const provenance = defaultPageProvenance();
+  assertProductionArtAllowed({ provenance });
+  const draftId = newDraftId(opts.spec.theme);
+  const gateId = newKidsPrintablesGateId();
+  const pages: PrintablePageAsset[] = [];
+  const pageSvgs: { relPath: string; content: string }[] = [];
+  const pdfPageMeta: { pipeline: string; kind: string; index: number }[] = [];
+  let pageNumber = 0;
+
+  for (let w = 0; w < opts.spec.worksheetPages; w++) {
+    pageNumber += 1;
+    const kind = worksheetKindForIndex(w);
+    const svg = worksheetSvg({
+      theme: opts.spec.theme,
+      pageIndex: w,
+      kind,
+    });
+    const rel = `pages/worksheet-${String(pageNumber).padStart(3, "0")}.svg`;
+    pageSvgs.push({ relPath: rel, content: svg });
+    pages.push({
+      pageNumber,
+      pipeline: "worksheet",
+      kind,
+      provenance,
+      provider: null,
+      model: null,
+      svgRelPath: rel,
+      contentSha256: svgSha256(svg),
+    });
+    pdfPageMeta.push({ pipeline: "worksheet", kind, index: w });
+  }
+
+  for (let a = 0; a < opts.spec.activityPages; a++) {
+    pageNumber += 1;
+    const kind = activityKindForIndex(a);
+    const svg = activitySvg({
+      theme: opts.spec.theme,
+      pageIndex: a,
+      kind,
+    });
+    const rel = `pages/activity-${String(pageNumber).padStart(3, "0")}.svg`;
+    pageSvgs.push({ relPath: rel, content: svg });
+    pages.push({
+      pageNumber,
+      pipeline: "activity",
+      kind,
+      provenance,
+      provider: null,
+      model: null,
+      svgRelPath: rel,
+      contentSha256: svgSha256(svg),
+    });
+    pdfPageMeta.push({ pipeline: "activity", kind, index: a });
+  }
+
+  const trademark = runTrademarkScreen({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    now: opts.now,
+  });
+  const aiDisclosure = buildMarketplaceAiDisclosure({
+    pagesProvenance: pages.map((p) => p.provenance),
+    now: opts.now,
+  });
+  const printablePdfRelPath = "printable-pack.pdf";
+  const coverPreviewPdfRelPath = "cover-preview.pdf";
+  const etsyListingRelPath = "etsy/listing-draft.json";
+  const tptListingRelPath = "tpt/listing-draft.json";
+
+  const partialDraft = {
+    schemaVersion: 1 as const,
+    draftId,
+    theme: opts.spec.theme,
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle ?? null,
+    worksheetPageCount: opts.spec.worksheetPages,
+    activityPageCount: opts.spec.activityPages,
+    pages,
+    printablePdfRelPath,
+    coverPreviewPdfRelPath,
+    etsyListingRelPath,
+    tptListingRelPath,
+    trademark,
+    aiDisclosure,
+    safety: MARKETPLACE_SAFETY,
+    gateId,
+    createdAt: (opts.now || new Date()).toISOString(),
+  };
+
+  const quality = runQualityCheck({
+    draft: partialDraft,
+    trademark,
+    minWorksheetPages: 1,
+    minActivityPages: 1,
+    minTotalPages: 3,
+    now: opts.now,
+  });
+
+  const draft: KidsPrintableDraft = { ...partialDraft, quality };
+
+  const printablePdf = buildPrintablePdf(pdfPageMeta, opts.spec.title);
+  const coverPreviewPdf = buildCoverPreviewPdf(
+    opts.spec.title,
+    opts.spec.subtitle,
+  );
+  const etsyListing = buildEtsyListingDraft({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    theme: opts.spec.theme,
+    pageCount: pages.length,
+  });
+  const tptListing = buildTptListingDraft({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    theme: opts.spec.theme,
+    pageCount: pages.length,
+  });
+
+  return {
+    draft,
+    printablePdf,
+    coverPreviewPdf,
+    pageSvgs,
+    etsyListing,
+    tptListing,
+  };
+}
+
+export function runKidsPrintablesPipeline(
+  opts: RunKidsPrintablesPipelineOpts,
+): KidsPrintablesPipelineRun {
+  const now = opts.now || new Date();
+  const runId = newRunId();
+  const draftCount = opts.draftCount ?? 3;
+  const packs = opts.packs ?? DEFAULT_DRAFT_PACKS;
+  if (draftCount !== 3) {
+    throw new Error("Kids printables worker job requires exactly 3 drafts per batch.");
+  }
+  const slice = packs.slice(0, draftCount);
+  if (slice.length < draftCount) {
+    throw new Error("Not enough pack specs for 3 drafts.");
+  }
+
+  const drafts: KidsPrintableDraft[] = [];
+  for (const spec of slice) {
+    const built = buildSingleDraft({ spec, now });
+    if (built.draft.quality.status !== "PASS") {
+      throw new Error(
+        `Quality check FAIL for draft ${built.draft.draftId}: ${JSON.stringify(built.draft.quality.checks.filter((c) => !c.pass))}`,
+      );
+    }
+    drafts.push(built.draft);
+    writeDraftPackage(opts.outputRoot, built.draft, {
+      pageSvgs: built.pageSvgs,
+      printablePdf: built.printablePdf,
+      coverPreviewPdf: built.coverPreviewPdf,
+      etsyListing: built.etsyListing,
+      tptListing: built.tptListing,
+    });
+  }
+
+  const { batch, stubs } = buildKidsPrintablesDraftReviewBatch({
+    runId,
+    drafts,
+    now,
+  });
+
+  const run: KidsPrintablesPipelineRun = {
+    schemaVersion: 1,
+    kind: KIDS_PRINTABLES_PIPELINE_SCHEMA,
+    runId,
+    roadmapItem: ROADMAP_ITEM,
+    taskId: opts.taskId ?? null,
+    draftCount,
+    drafts,
+    batchId: batch.batch_id,
+    batchMemberGateIds: batch.member_gate_ids,
+    outputRootRel: opts.outputRoot,
+    safety: MARKETPLACE_SAFETY,
+    listAttempted: false,
+    createdAt: now.toISOString(),
+  };
+
+  writePipelineRun(opts.outputRoot, run, { batch, gateStubs: stubs });
+  return run;
+}
