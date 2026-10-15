@@ -31,6 +31,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 - Skills: `.hermes/skills/`
 - Windows sync: `scripts/sync-hermes.ps1`
 - Status check: `scripts/rick-status.ps1`
+- Skill notes (playbooks): `RickVault/07 Knowledge/Skills/` — repo copy is the source of truth; read `README.md` there and merge into the existing area note, never write a parallel one
 - Setup guide: `START.md`
 
 ## Permanent run handoff (every Cursor/Rick run)
