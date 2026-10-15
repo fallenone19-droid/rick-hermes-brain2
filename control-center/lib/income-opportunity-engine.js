@@ -163,14 +163,19 @@ function buildScoredProject(seed, weekId, feedback, now) {
         lane: seed.lane,
         thesis: seed.thesis,
         whyNotRandomList:
+          seed.researchNote ||
           "Weekly scout pool — scored heuristic tied to skills; not live market validation.",
       },
     ],
     evidence: [
       {
         id: `ev_${randomBytes(4).toString("hex")}`,
-        claim: "Weekly scout heuristic dimensions — not live market proof",
-        source: "income_opportunity_engine_weekly",
+        claim: seed.researchNote
+          ? `Income opportunity pool research (${seed.sourceTaskId || "worker"}): ${String(seed.researchNote).slice(0, 160)}`
+          : "Weekly scout heuristic dimensions — not live market proof",
+        source: seed.sourceTaskId
+          ? "income_opportunity_pool_research"
+          : "income_opportunity_engine_weekly",
         credibility: "low",
       },
     ],

@@ -3,6 +3,8 @@
  * Owner: agent_scout · Source: 01 Human/Goals.md
  */
 
+import { INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS } from "./income-opportunity-pool-seeds.js";
+
 export const INCOME_OPPORTUNITY_OWNER_AGENT = "agent_scout";
 export const INCOME_OPPORTUNITY_SOURCE = "01 Human/Goals.md";
 export const INCOME_OPPORTUNITY_ROADMAP_ITEM = "income-opportunity-engine";
@@ -99,7 +101,9 @@ export function compositeScore(dims) {
  * Fixture seed catalog — heuristic only, not live market proof.
  * Does not launch experiments; scan materializes ranked rows for CC.
  */
-export const WEEKLY_OPPORTUNITY_SEEDS = Object.freeze([
+export { INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS } from "./income-opportunity-pool-seeds.js";
+
+const CORE_WEEKLY_OPPORTUNITY_SEEDS = [
   {
     seedId: "etsy_calm_printables",
     title: "Calm preschool printable bundles on Etsy",
@@ -196,6 +200,12 @@ export const WEEKLY_OPPORTUNITY_SEEDS = Object.freeze([
       skillFit: 6,
     },
   },
+];
+
+/** Fixture + researched pool rows (heuristic only; scan materializes ranked CC rows). */
+export const WEEKLY_OPPORTUNITY_SEEDS = Object.freeze([
+  ...CORE_WEEKLY_OPPORTUNITY_SEEDS,
+  ...INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS,
 ]);
 
 /**
