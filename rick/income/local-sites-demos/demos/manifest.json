@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-sites-demos",
+  "taskId": "rt_e8db2e0c3469",
+  "builtAt": "2026-10-15T00:24:46.747Z",
+  "researchFile": "prospects.fixture.json",
+  "demos": [
+    {
+      "prospectId": "fixture-hvac-01",
+      "demoSlug": "preview-hvac-a",
+      "trade": "Heating & cooling",
+      "entry": "preview-hvac-a/index.html"
+    },
+    {
+      "prospectId": "fixture-bakery-02",
+      "demoSlug": "preview-bakery-b",
+      "trade": "Neighborhood bakery",
+      "entry": "preview-bakery-b/index.html"
+    },
+    {
+      "prospectId": "fixture-dental-03",
+      "demoSlug": "preview-dental-c",
+      "trade": "Family dentistry",
+      "entry": "preview-dental-c/index.html"
+    }
+  ],
+  "confidential": false
+}

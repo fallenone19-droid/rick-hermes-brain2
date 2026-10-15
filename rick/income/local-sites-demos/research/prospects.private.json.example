@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-sites-demos",
+  "taskId": "rt_e8db2e0c3469",
+  "updatedAt": "YYYY-MM-DD",
+  "prospects": [
+    {
+      "prospectId": "p-private-001",
+      "displayName": "Codename only — not the legal business name in git",
+      "trade": "Trade label from research",
+      "demoSlug": "codename-slug",
+      "heroHeadline": "From your research packet",
+      "tagline": "Positioning sentence",
+      "cityRegion": "Region without street address",
+      "phoneDisplay": "(555) 000-0000",
+      "services": [
+        { "title": "Service one", "blurb": "Short benefit copy." }
+      ],
+      "brand": {
+        "primary": "#123456",
+        "accent": "#abcdef",
+        "surface": "#f8fafc",
+        "text": "#0f172a"
+      }
+    }
+  ]
+}
