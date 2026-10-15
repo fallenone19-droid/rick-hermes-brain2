@@ -12,6 +12,32 @@ export type LaunchTickOutcome = {
   exhausted?: Array<{ provider: string; reason: string }>;
 };
 
+/** Who did (or will do) the work for a launched job, read from the job record. */
+export type LaunchedWorker = { adapter: string; model?: string | null; reason?: string | null };
+
+const PROVIDER_NAMES: Record<string, string> = {
+  "cursor-cloud": "Cursor cloud agent",
+  "claude-code": "Claude Code",
+  "ollama-cloud": "Ollama Cloud",
+  "local-process": "a local process on this PC",
+  "local-mock": "a test stand-in (no real work)",
+};
+const BILLED_TO: Record<string, string> = {
+  "cursor-cloud": "billed to the Cursor account",
+  "claude-code": "billed to the Claude plan",
+  "ollama-cloud": "billed to the Ollama plan",
+  "local-process": "free (own PC)",
+  "local-mock": "free",
+};
+
+/** "on Cursor cloud agent, model composer-2.5 (default), billed to the Cursor account" */
+export function workerPhrase(worker: LaunchedWorker | null | undefined): string {
+  if (!worker || !worker.adapter) return "on an unknown provider (the job record is missing)";
+  const name = PROVIDER_NAMES[worker.adapter] || worker.adapter;
+  const model = worker.model ? `model ${worker.model}${worker.reason ? ` (${worker.reason})` : ""}` : "model not recorded";
+  return `on ${name}, ${model}, ${BILLED_TO[worker.adapter] || "billing unknown"}`;
+}
+
 export type LaunchStep =
   | { kind: "launched"; message: string }
   | { kind: "failed"; message: string; problem: string }
@@ -26,10 +52,11 @@ export function launchOutcomeStep(
   outcome: LaunchTickOutcome,
   roadmapItem: string | null,
   alerted: Record<string, boolean>,
+  worker?: LaunchedWorker | null,
 ): LaunchStep {
   const what = roadmapItem || outcome.selected_task_id || "the next task";
   if (outcome.launched_job_id) {
-    return { kind: "launched", message: `Launched the next task (${outcome.selected_task_id}).` };
+    return { kind: "launched", message: `Launched the next task (${outcome.selected_task_id}) ${workerPhrase(worker)}.` };
   }
   if (outcome.launch_error) {
     const e = outcome.launch_error;

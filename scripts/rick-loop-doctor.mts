@@ -20,7 +20,7 @@ import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-rep
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
-import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
+import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
@@ -926,6 +926,9 @@ async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[
       worker_agent_id: job.worker_agent_id,
       provider_run_id: job.provider_run_id,
       attempt: job.attempt,
+      created_at: job.created_at || null,
+      adapter: job.worker_adapter || null,
+      model: (job.result_metadata?.cursor_model as string | undefined) || null,
       error: job.failure_metadata ? scrubText(JSON.stringify(job.failure_metadata)).slice(0, 240) : null,
     })),
     tasks: ledger.tasks.map((task) => ({
@@ -1777,7 +1780,19 @@ async function doctorPass() {
         taskFilter: nightModeNow(nsCfg, now) ? nightLaunchFilter(openItems) : undefined,
       });
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
-      const step = launchOutcomeStep(outcome, launchedTask?.roadmap_item || null, state.infraAlerted);
+      const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
+      const step = launchOutcomeStep(
+        outcome,
+        launchedTask?.roadmap_item || null,
+        state.infraAlerted,
+        launchedJob
+          ? {
+              adapter: launchedJob.worker_adapter,
+              model: (launchedJob.result_metadata?.cursor_model as string | undefined) || null,
+              reason: (launchedJob.result_metadata?.cursor_model_reason as string | undefined) || null,
+            }
+          : null,
+      );
       if (step.kind === "launched") {
         say(step.message);
         state.lastProgressAt = now.toISOString();
