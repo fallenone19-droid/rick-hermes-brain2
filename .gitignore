@@ -132,3 +132,4 @@ android/rick/**/store-pass.txt
 
 # Local-site income demos — real prospect research (confidential)
 rick/income/local-sites-demos/research/prospects.private.json
+rick/income/local-sites-demos/demos-private/
