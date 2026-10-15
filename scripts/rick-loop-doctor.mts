@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
+import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
@@ -997,6 +998,15 @@ async function main() {
   }
   // The Supervisor needs OPENAI_API_KEY; scheduled passes have no interactive shell to export it.
   loadSupervisorKey(process.env, hermes);
+  const whoFlag = process.argv.indexOf("--cursor-whoami");
+  if (whoFlag >= 0) {
+    // Read-only: which Cursor account owns Rick's key, and can it see these runs? Loads the key the way the doctor
+    // always does (envFile) and prints only the key name, the account email and per-agent visibility. Never the key.
+    envFile();
+    const lines = await runCursorWhoami(createCursorApiTransport(), process.argv.slice(whoFlag + 1).filter((a) => !a.startsWith("--")));
+    for (const line of lines) console.log(scrubText(line));
+    return;
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
