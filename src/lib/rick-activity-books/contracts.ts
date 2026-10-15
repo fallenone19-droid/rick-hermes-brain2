@@ -41,6 +41,10 @@ export type PuzzlePageAsset = {
   provenance: ContentProvenance;
   svgRelPath: string;
   contentSha256: string;
+  /** True only if the puzzle's own code checks passed (solvable, unique, words placed, ...). */
+  verified: boolean;
+  /** What was verified, in plain words. */
+  verification: string;
 };
 
 export type TrademarkCheckStatus = "PASS" | "REVIEW_REQUIRED" | "BLOCKED";

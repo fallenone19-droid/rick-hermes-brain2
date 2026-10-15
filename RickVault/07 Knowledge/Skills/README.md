@@ -18,6 +18,9 @@ status: APPROVED rule (proposed by Claude Code 2026-10-15, lands with PR "Skill 
 | `websites.md` | Websites for local businesses (reference build: runelocklabs.com). |
 | `etsy-digital.md` | Etsy digital products; section 2C holds the worker niche ranking. |
 | `asset-library.md` | Licensed or self-made assets only; `proof/asset-library.json` records. |
+| `video-editing.md` | Short/long video production and publishing (YouTube, Shorts, TikTok). |
+| `amazon-kdp.md` | KDP activity/puzzle books (shared PDF pipeline with Etsy printables). |
+| `digital-products.md` | Non-Etsy digital SKUs (templates, workflows, Gumroad-class). |
 
 Other files here are older stubs or **task notes** (`income-*.md`, `*-experiments.md`, `market-analysis.md`, `money-ledger.md`, `real-market-data.md`, `local-business-websites.md`). `local-business-websites.md` is now a pointer: its content was folded into `websites.md` (2026-10-15). `income-local-sites-*`, `income-etsy-gate`, `income-kids-printables` and `income-activity-book-pipeline` are run guides for built tools; their lasting facts live in `websites.md` 7A and `etsy-digital.md` 7A. Task notes describe one tool or run; they are not playbooks.
 

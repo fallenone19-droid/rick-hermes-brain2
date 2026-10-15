@@ -243,6 +243,8 @@ Labels: `[RESEARCH]` from public sources; `[RESULT]` from our own results (none 
 5. `[RESEARCH]` Under about $200 a month, GBP management is usually automated; do not compete there. (Colorado Web Impressions, one source)
 6. `[RESEARCH]` The missed-call text and any AI voice need consent and registration work first; keep them off until a professional signs off. (FCC, carrier registration)
 7. `[RESEARCH]` Price AI setup as setup plus a monthly fee, with the platform billed to the client; do not resell a platform until its reseller terms are read. (guides; reseller terms `[UNVERIFIED]`)
+8. `[RESEARCH]` Outreach and proposals stay Runelock-branded — never "a local developer named Michael"; website care offers use `websites.md` 2B tiers only (folded 583/591; care alignment PR 614, 2026-10-15).
+9. `[RESEARCH]` Workers are read-only by default — no merge, publish, spend, or send without gates; smallest-scope credentials per service (Goals.md paraphrase, 2026-10-15).
 
 ## 11. Unverified and open questions (priority order)
 1. **What do businesses in Southern Indiana and Louisville KY actually pay?** (This is the "local prices in Michael's area" item; the area is now Southern Indiana plus Louisville.) Everything above is an asking price from elsewhere (the social-media guide is a Virginia Beach agency). Check by reading 5 to 10 Louisville and Southern Indiana agencies' public pages the normal way and, better, by hearing what the first 5 owners say. Prices for flooring, repair, manufacturer and retailer customers are not researched at all yet. (Who: Rick drafts a list of local offers; Michael asks owners.)
@@ -271,6 +273,7 @@ Labels: `[RESEARCH]` from public sources; `[RESULT]` from our own results (none 
 | 2026-10-14 | Claude Code | First version, written as the gold-standard example; research at $0 beyond the subscription (no paid data); self-reviewed against the template's checklist: front block real and under 90 days; facts sourced and dated; no invented numbers (estimates labelled with method); cheapest route first; no unsafe step (no outreach, no accounts, nothing posted); Experiments log empty; rules labelled `[RESEARCH]`; plain English | Roadmap #29, Michael's plan answers 2026-10-14 |
 | 2026-10-14 | Claude Code | Sold under Runelock Labs (not incorporated, never an LLC); service area Southern Indiana + Louisville + remote; priority customers contractors, flooring, repair, service, manufacturers, local retailers; barbers and salons removed as examples; open item "local prices" now means Southern Indiana/Louisville; added Runelock outreach rules and hand-offs to websites.md, #17, #18. No prices or research findings changed. | REVIEW.md 19:22 and 19:26 (Michael) |
 | 2026-10-15 | Claude Code (folding worker PR 583) | Checked the 583 research note against this one. Its method for finding outdated-site prospects, price ladder, audit outline and competition table were merged into `websites.md` (2A-1, 2B-2, template 12, 8D), because they are about websites; nothing in it was new for this note. | One source of truth for skill notes (`README.md`). |
+| 2026-10-15 | Cursor worker (income-skills-pass) | Rules 8–9 (Runelock outreach identity, least-privilege workers). | Income-skills-pass queue |
 
 ---
 

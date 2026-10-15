@@ -40,3 +40,11 @@ Research-only worker job. Ten lanes from Goals.md were scored with the **income 
 - **Deprioritize for this stack:** Licensed audio — production and rights overhead with weak skill fit unless tied to existing video/book IP.
 
 Weekly scan still **ships switched OFF** until `INCOME_OPPORTUNITY_WEEKLY_ENABLED=1`; pool rows appear after scan materializes seeds.
+
+Playbook mapping (2026-10-15): `digital` lane → `digital-products.md` + `etsy-digital.md`; `websites` → `websites.md`; `apps` → no full playbook yet; `video` → `video-editing.md`; `books`/KDP → `amazon-kdp.md`.
+
+## Update log
+
+| Date | Who | What changed | Why |
+|---|---|---|---|
+| 2026-10-15 | Cursor worker (income-skills-pass) | Playbook mapping; update log. | Link pool research to avenue notes |

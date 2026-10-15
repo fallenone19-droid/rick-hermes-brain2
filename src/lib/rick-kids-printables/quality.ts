@@ -19,6 +19,7 @@ export function runQualityCheck(opts: {
   minTotalPages: number;
   printablePdf: Buffer;
   coverPreviewPdf: Buffer;
+  pageSvgs: { relPath: string; content: string }[];
   now?: Date;
 }): QualityCheck {
   const checks: QualityCheck["checks"] = [];
@@ -48,10 +49,28 @@ export function runQualityCheck(opts: {
     opts.draft.activityPageCount >= opts.minActivityPages,
     `activities=${opts.draft.activityPageCount} min=${opts.minActivityPages}`,
   );
+  // The answer key does not count toward the bulk a buyer pays for.
+  const contentPages = opts.draft.worksheetPageCount + opts.draft.activityPageCount;
+  push("total_page_count", contentPages >= opts.minTotalPages, `worksheet+activity pages=${contentPages} min=${opts.minTotalPages} (answer key not counted)`);
+  const unverified = opts.draft.pages.filter((p) => !p.verified);
   push(
-    "total_page_count",
-    opts.draft.pages.length >= opts.minTotalPages,
-    `total=${opts.draft.pages.length} min=${opts.minTotalPages}`,
+    "pages_verified",
+    unverified.length === 0,
+    unverified.length ? `${unverified.length} page(s) failed their own correctness checks` : "every page passed its own correctness checks (mazes solvable, one matching pair, ...)",
+  );
+  // The Count-and-Write page once printed "two", "three"... under each box, which gave the answer away.
+  const GIVEAWAY = /^\s*(one|two|three|four|five|six|seven|eight|nine|ten)\s*$|\banswers?\b/i;
+  const leaking = opts.pageSvgs
+    .filter((f) => {
+      const page = opts.draft.pages.find((p) => p.svgRelPath === f.relPath);
+      return page && page.pipeline !== "answer_key";
+    })
+    .filter((f) => [...f.content.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].some((m) => GIVEAWAY.test(m[1])))
+    .map((f) => f.relPath);
+  push(
+    "no_answers_on_question_pages",
+    leaking.length === 0,
+    leaking.length ? `answer words printed on: ${leaking.join(", ")}` : "question pages print no answers; they live only in the answer key",
   );
   // Rendered files, not just the manifest: malformed PDFs, label-only pages and short packs all fail.
   checks.push(
