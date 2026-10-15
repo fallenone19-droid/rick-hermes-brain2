@@ -10,6 +10,8 @@ import {
   weekIdFromIso,
   isIncomeOpportunityWeeklyEnabled,
   INCOME_OPPORTUNITY_OWNER_AGENT,
+  INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS,
+  WEEKLY_OPPORTUNITY_SEEDS,
 } from "../lib/income-opportunity-engine-core.js";
 import {
   runWeeklyIncomeOpportunityScan,
@@ -48,6 +50,17 @@ function withTempRickRoot(fn) {
 }
 
 describe("income opportunity engine", () => {
+  it("income-opportunity-pool research seeds are scored in the catalog", () => {
+    assert.equal(INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS.length, 10);
+    assert.equal(WEEKLY_OPPORTUNITY_SEEDS.length, 16);
+    for (const seed of INCOME_OPPORTUNITY_POOL_RESEARCH_SEEDS) {
+      assert.equal(seed.sourceTaskId, "rt_94aa96c8ced8");
+      assert.ok(seed.researchNote);
+      const composite = compositeScore(normalizeDimensions(seed.base));
+      assert.ok(composite >= 4 && composite <= 9.5);
+    }
+  });
+
   it("composite score inverts risk dimensions", () => {
     const good = normalizeDimensions({
       demand: 9,
