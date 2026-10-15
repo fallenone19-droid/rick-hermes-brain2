@@ -20,12 +20,14 @@ import { assertProductionArtAllowed } from "./art-policy";
 import { buildMarketplaceAiDisclosure } from "./disclosure";
 import {
   activityKindForIndex,
-  activitySvg,
+  activityPage,
+  answerKeySvgs,
+  type KeyItem,
   defaultPageProvenance,
   kidsCoverSvg,
   svgSha256,
   worksheetKindForIndex,
-  worksheetSvg,
+  worksheetPage,
 } from "./pages";
 import { buildCoverPreviewPdf, buildPrintablePdf } from "./pdf";
 import { runTrademarkScreen } from "./trademark";
@@ -73,53 +75,45 @@ export function buildSingleDraft(opts: {
   const gateId = newKidsPrintablesGateId();
   const pages: PrintablePageAsset[] = [];
   const pageSvgs: { relPath: string; content: string }[] = [];
-  const pdfPageMeta: { pipeline: string; kind: string; index: number }[] = [];
+  const keyItems: { key: KeyItem }[] = [];
   let pageNumber = 0;
 
-  for (let w = 0; w < opts.spec.worksheetPages; w++) {
-    pageNumber += 1;
-    const kind = worksheetKindForIndex(w);
-    const svg = worksheetSvg({
-      theme: opts.spec.theme,
-      pageIndex: w,
-      kind,
-    });
-    const rel = `pages/worksheet-${String(pageNumber).padStart(3, "0")}.svg`;
+  const addPage = (pipeline: "worksheet" | "activity" | "answer_key", kind: PrintablePageAsset["kind"], rel: string, svg: string, ok: boolean, what: string) => {
     pageSvgs.push({ relPath: rel, content: svg });
     pages.push({
       pageNumber,
-      pipeline: "worksheet",
+      pipeline,
       kind,
       provenance,
       provider: null,
       model: null,
       svgRelPath: rel,
       contentSha256: svgSha256(svg),
+      verified: ok,
+      verification: what,
     });
-    pdfPageMeta.push({ pipeline: "worksheet", kind, index: w });
+  };
+
+  for (let w = 0; w < opts.spec.worksheetPages; w++) {
+    pageNumber += 1;
+    const kind = worksheetKindForIndex(w);
+    const page = worksheetPage({ theme: opts.spec.theme, pageIndex: w, pageNumber, kind });
+    if (page.key) keyItems.push({ key: page.key });
+    addPage("worksheet", kind, `pages/worksheet-${String(pageNumber).padStart(3, "0")}.svg`, page.svg, page.verification.ok, page.summary);
   }
 
   for (let a = 0; a < opts.spec.activityPages; a++) {
     pageNumber += 1;
     const kind = activityKindForIndex(a);
-    const svg = activitySvg({
-      theme: opts.spec.theme,
-      pageIndex: a,
-      kind,
-    });
-    const rel = `pages/activity-${String(pageNumber).padStart(3, "0")}.svg`;
-    pageSvgs.push({ relPath: rel, content: svg });
-    pages.push({
-      pageNumber,
-      pipeline: "activity",
-      kind,
-      provenance,
-      provider: null,
-      model: null,
-      svgRelPath: rel,
-      contentSha256: svgSha256(svg),
-    });
-    pdfPageMeta.push({ pipeline: "activity", kind, index: a });
+    const page = activityPage({ theme: opts.spec.theme, pageIndex: a, pageNumber, kind });
+    if (page.key) keyItems.push({ key: page.key });
+    addPage("activity", kind, `pages/activity-${String(pageNumber).padStart(3, "0")}.svg`, page.svg, page.verification.ok, page.summary);
+  }
+
+  // Answers live only here, at the back of the pack.
+  for (const svg of answerKeySvgs(keyItems, opts.spec.theme)) {
+    pageNumber += 1;
+    addPage("answer_key", "answer_key", `pages/answer-key-${String(pageNumber).padStart(3, "0")}.svg`, svg, true, "answer key page");
   }
 
   const trademark = runTrademarkScreen({
@@ -177,6 +171,7 @@ export function buildSingleDraft(opts: {
     minTotalPages: KIDS_MIN_PACK_PAGES,
     printablePdf,
     coverPreviewPdf,
+    pageSvgs,
     now: opts.now,
   });
 
