@@ -3,12 +3,15 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { inspectPdf } from "../rick-pdf-render";
 import {
   assertProceduralContentAllowed,
   attemptLiveKdpActivityUpload,
   isBlockedContentProvider,
   isPdfBuffer,
+  KDP_MIN_INTERIOR_PAGES,
   runActivityBookPipeline,
+  runActivityQualityCheck,
   runTrademarkScreen,
 } from "./index";
 
@@ -47,6 +50,13 @@ test("pipeline creates 3 drafts with puzzles and one gate batch", () => {
   for (const d of run.drafts) {
     const interior = readFileSync(path.join(dir, "drafts", d.draftId, "interior.pdf"));
     assert.ok(isPdfBuffer(interior));
+    const report = inspectPdf(interior);
+    assert.deepEqual(report.errors, []);
+    assert.ok(report.pageCount >= KDP_MIN_INTERIOR_PAGES, `pages=${report.pageCount}`);
+    assert.equal(report.pageCount, d.pageCount);
+    assert.deepEqual(report.labelOnlyPages, []);
+    assert.equal(d.quality.status, "PASS");
+    assert.equal(inspectPdf(readFileSync(path.join(dir, "drafts", d.draftId, "cover.pdf"))).pageCount, 1);
     assert.ok(existsSync(path.join(dir, "drafts", d.draftId, "cover.pdf")));
     assert.ok(existsSync(path.join(dir, "drafts", d.draftId, "kdp-ai-disclosure.json")));
     assert.equal(d.trademark.status, "PASS");
@@ -59,6 +69,39 @@ test("pipeline creates 3 drafts with puzzles and one gate batch", () => {
   assert.ok(kinds.has("sudoku"));
   assert.ok(kinds.has("dot_to_dot"));
   assert.ok(kinds.has("crossword"));
+});
+
+test("quality gate fails a too-short book and a label-only interior", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "abp-test-"));
+  const run = runActivityBookPipeline({ outputRoot: dir, now: new Date("2026-10-15T12:00:00.000Z") });
+  const d = run.drafts[0];
+  const { quality: _q, ...partial } = d;
+  const interior = readFileSync(path.join(dir, "drafts", d.draftId, "interior.pdf"));
+  const cover = readFileSync(path.join(dir, "drafts", d.draftId, "cover.pdf"));
+  assert.equal(runActivityQualityCheck({ draft: partial, interiorPdf: interior, coverPdf: cover }).status, "PASS");
+  // A 1-page "interior" (the cover) is below the KDP minimum and no longer matches the manifest.
+  const tooShort = runActivityQualityCheck({ draft: partial, interiorPdf: cover, coverPdf: cover });
+  assert.equal(tooShort.status, "FAIL");
+  assert.equal(tooShort.checks.find((c) => c.id === "interior_pdf_min_pages")?.pass, false);
+  // Garbage bytes are a malformed PDF.
+  const bad = runActivityQualityCheck({ draft: partial, interiorPdf: Buffer.from("%PDF-1.4\nnot a pdf"), coverPdf: cover });
+  assert.equal(bad.checks.find((c) => c.id === "interior_pdf_valid")?.pass, false);
+});
+
+test("a book with too few puzzles cannot be built", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "abp-test-"));
+  assert.throws(
+    () =>
+      runActivityBookPipeline({
+        outputRoot: dir,
+        specs: [
+          { theme: "tiny", title: "Tiny Book", audience: "kids", puzzleKinds: ["maze"], puzzleCount: 3 },
+          { theme: "tiny2", title: "Tiny Book Two", audience: "kids", puzzleKinds: ["maze"], puzzleCount: 3 },
+          { theme: "tiny3", title: "Tiny Book Three", audience: "kids", puzzleKinds: ["maze"], puzzleCount: 3 },
+        ],
+      }),
+    /Quality check FAIL/,
+  );
 });
 
 test("live KDP upload refused", async () => {

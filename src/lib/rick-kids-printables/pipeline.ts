@@ -5,6 +5,9 @@
 import { randomBytes } from "node:crypto";
 import {
   DEFAULT_DRAFT_PACKS,
+  KIDS_MIN_ACTIVITY_PAGES,
+  KIDS_MIN_PACK_PAGES,
+  KIDS_MIN_WORKSHEET_PAGES,
   KIDS_PRINTABLES_PIPELINE_SCHEMA,
   MARKETPLACE_SAFETY,
   ROADMAP_ITEM,
@@ -19,6 +22,7 @@ import {
   activityKindForIndex,
   activitySvg,
   defaultPageProvenance,
+  kidsCoverSvg,
   svgSha256,
   worksheetKindForIndex,
   worksheetSvg,
@@ -152,22 +156,31 @@ export function buildSingleDraft(opts: {
     createdAt: (opts.now || new Date()).toISOString(),
   };
 
+  const printablePdf = buildPrintablePdf(
+    pageSvgs.filter((p) => p.relPath.startsWith("pages/")).map((p) => p.content),
+    opts.spec.title,
+  );
+  const coverSvg = kidsCoverSvg({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    theme: opts.spec.theme,
+    pageCount: pages.length,
+  });
+  pageSvgs.push({ relPath: "pages/cover.svg", content: coverSvg });
+  const coverPreviewPdf = buildCoverPreviewPdf(coverSvg, opts.spec.title);
+
   const quality = runQualityCheck({
     draft: partialDraft,
     trademark,
-    minWorksheetPages: 1,
-    minActivityPages: 1,
-    minTotalPages: 3,
+    minWorksheetPages: KIDS_MIN_WORKSHEET_PAGES,
+    minActivityPages: KIDS_MIN_ACTIVITY_PAGES,
+    minTotalPages: KIDS_MIN_PACK_PAGES,
+    printablePdf,
+    coverPreviewPdf,
     now: opts.now,
   });
 
   const draft: KidsPrintableDraft = { ...partialDraft, quality };
-
-  const printablePdf = buildPrintablePdf(pdfPageMeta, opts.spec.title);
-  const coverPreviewPdf = buildCoverPreviewPdf(
-    opts.spec.title,
-    opts.spec.subtitle,
-  );
   const etsyListing = buildEtsyListingDraft({
     title: opts.spec.title,
     subtitle: opts.spec.subtitle,

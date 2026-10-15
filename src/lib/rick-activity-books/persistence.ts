@@ -29,6 +29,11 @@ export function writeDraftPackage(
     "utf8",
   );
   writeFileSync(
+    path.join(dir, "quality-check.json"),
+    JSON.stringify(draft.quality, null, 2),
+    "utf8",
+  );
+  writeFileSync(
     path.join(dir, "kdp-ai-disclosure.json"),
     JSON.stringify(draft.aiDisclosure, null, 2),
     "utf8",

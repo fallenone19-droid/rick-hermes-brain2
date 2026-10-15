@@ -1,8 +1,10 @@
 /**
- * Build puzzle + answer-key page assets for one draft.
+ * Build the interior of one book: title page, how-to page, N puzzles, then the answer key.
+ * Each answer page uses the SAME seed as its puzzle, so the key really solves that puzzle.
  */
 import type { ContentProvenance, DefaultDraftSpec, PuzzleKind, PuzzlePageAsset } from "./contracts";
 import { assertProceduralContentAllowed } from "./content-policy";
+import { howToPageSvg, titlePageSvg, withFooter } from "./front-matter";
 import { puzzleSvgForKind, svgSha256 } from "./puzzles";
 
 export type BuiltPage = {
@@ -11,61 +13,72 @@ export type BuiltPage = {
   relPath: string;
 };
 
+export type BuiltInterior = {
+  /** Puzzle and answer pages (the assets). */
+  pages: BuiltPage[];
+  puzzleKinds: PuzzleKind[];
+  puzzleCount: number;
+  frontMatter: { relPath: string; svg: string }[];
+  /** Every interior page in print order, front matter first. */
+  interiorSvgs: string[];
+};
+
+export const FRONT_MATTER_PAGES = 2;
+export const DEFAULT_PUZZLE_COUNT = 12;
+
 export function defaultPageProvenance(): ContentProvenance {
   return "self_made";
 }
 
-export function buildDraftPages(spec: DefaultDraftSpec, draftId: string): {
-  pages: BuiltPage[];
-  puzzleKinds: PuzzleKind[];
-} {
+export function buildDraftPages(spec: DefaultDraftSpec, draftId: string): BuiltInterior {
   const provenance = defaultPageProvenance();
   assertProceduralContentAllowed({ provenance });
   const audience =
     spec.audience === "kids" ? "kids" : spec.audience === "adults" ? "adults" : "family";
-  const built: BuiltPage[] = [];
-  let pageNumber = 1;
-  for (const kind of spec.puzzleKinds) {
-    const puzzleSeed = `${draftId}:${kind}:puzzle`;
-    const answerSeed = `${draftId}:${kind}:answer`;
-    const puzzleSvg = puzzleSvgForKind(kind, puzzleSeed, audience, false);
-    const answerSvg = puzzleSvgForKind(kind, answerSeed, audience, true);
-    const puzzleRel = `pages/page-${String(pageNumber).padStart(3, "0")}-${kind}.svg`;
-    built.push({
+  const puzzleCount = spec.puzzleCount ?? DEFAULT_PUZZLE_COUNT;
+  const answersStartPage = FRONT_MATTER_PAGES + puzzleCount + 1;
+
+  const frontMatter = [
+    {
+      relPath: "pages/front-001-title.svg",
+      svg: titlePageSvg({ title: spec.title, subtitle: spec.subtitle, puzzleCount }),
+    },
+    {
+      relPath: "pages/front-002-how-to-use.svg",
+      svg: howToPageSvg({ kinds: spec.puzzleKinds, puzzleCount, answersStartPage }),
+    },
+  ];
+
+  const puzzlePages: BuiltPage[] = [];
+  const answerPages: BuiltPage[] = [];
+  for (let i = 0; i < puzzleCount; i++) {
+    const kind = spec.puzzleKinds[i % spec.puzzleKinds.length];
+    const seed = `${draftId}:${i + 1}:${kind}`;
+    const n = i + 1;
+    const puzzlePageNo = FRONT_MATTER_PAGES + n;
+    const answerPageNo = FRONT_MATTER_PAGES + puzzleCount + n;
+    const puzzleSvg = withFooter(puzzleSvgForKind(kind, seed, audience, false), `Puzzle ${n}`);
+    const answerSvg = withFooter(puzzleSvgForKind(kind, seed, audience, true), `Answer to puzzle ${n} (page ${puzzlePageNo})`);
+    const puzzleRel = `pages/page-${String(puzzlePageNo).padStart(3, "0")}-${kind}.svg`;
+    const answerRel = `pages/page-${String(answerPageNo).padStart(3, "0")}-${kind}-answer.svg`;
+    puzzlePages.push({
       relPath: puzzleRel,
       svg: puzzleSvg,
-      asset: {
-        pageNumber,
-        puzzleKind: kind,
-        isAnswerKey: false,
-        provenance,
-        svgRelPath: puzzleRel,
-        contentSha256: svgSha256(puzzleSvg),
-      },
+      asset: { pageNumber: puzzlePageNo, puzzleKind: kind, isAnswerKey: false, provenance, svgRelPath: puzzleRel, contentSha256: svgSha256(puzzleSvg) },
     });
-    pageNumber++;
-    const answerRel = `pages/page-${String(pageNumber).padStart(3, "0")}-${kind}-answer.svg`;
-    built.push({
+    answerPages.push({
       relPath: answerRel,
       svg: answerSvg,
-      asset: {
-        pageNumber,
-        puzzleKind: kind,
-        isAnswerKey: true,
-        provenance,
-        svgRelPath: answerRel,
-        contentSha256: svgSha256(answerSvg),
-      },
+      asset: { pageNumber: answerPageNo, puzzleKind: kind, isAnswerKey: true, provenance, svgRelPath: answerRel, contentSha256: svgSha256(answerSvg) },
     });
-    pageNumber++;
   }
-  return { pages: built, puzzleKinds: [...spec.puzzleKinds] };
-}
 
-export function interiorPageLabels(pages: BuiltPage[]): string[] {
-  return pages.map((p) => {
-    const kind = p.asset.puzzleKind.replace(/_/g, " ");
-    const suffix = p.asset.isAnswerKey ? " (answer)" : "";
-    return `${kind} p${p.asset.pageNumber}${suffix}`;
-  });
+  const pages = [...puzzlePages, ...answerPages];
+  return {
+    pages,
+    puzzleKinds: [...new Set(spec.puzzleKinds)],
+    puzzleCount,
+    frontMatter,
+    interiorSvgs: [...frontMatter.map((f) => f.svg), ...pages.map((p) => p.svg)],
+  };
 }

@@ -4,6 +4,8 @@ export * from "./trademark";
 export * from "./disclosure";
 export * from "./puzzles";
 export * from "./puzzle-pages";
+export * from "./front-matter";
+export * from "./quality";
 export * from "./pdf";
 export * from "./publish-block";
 export * from "./batch-gate";

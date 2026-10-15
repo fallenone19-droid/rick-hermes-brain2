@@ -137,6 +137,11 @@ export type KidsPrintablesPipelineRun = {
   createdAt: string;
 };
 
+/** A sellable printable pack needs real bulk: below this the draft fails its quality check. */
+export const KIDS_MIN_PACK_PAGES = 12 as const;
+export const KIDS_MIN_WORKSHEET_PAGES = 5 as const;
+export const KIDS_MIN_ACTIVITY_PAGES = 4 as const;
+
 export type DefaultPackSpec = {
   theme: string;
   title: string;
@@ -149,22 +154,22 @@ export const DEFAULT_DRAFT_PACKS: readonly DefaultPackSpec[] = [
   {
     theme: "calm_counting",
     title: "Calm Counting Worksheets Pack",
-    subtitle: "Draft — numbers 1–10 for little learners",
-    worksheetPages: 4,
-    activityPages: 2,
+    subtitle: "Numbers 1–10 for little learners",
+    worksheetPages: 7,
+    activityPages: 5,
   },
   {
     theme: "letter_friends",
     title: "Letter Friends Trace & Play",
-    subtitle: "Draft — tracing plus maze activities",
-    worksheetPages: 3,
-    activityPages: 3,
+    subtitle: "Tracing plus maze activities",
+    worksheetPages: 6,
+    activityPages: 6,
   },
   {
     theme: "nature_explorers",
     title: "Nature Explorers Printable Activities",
-    subtitle: "Draft — matching and connect-the-dots",
-    worksheetPages: 2,
-    activityPages: 4,
+    subtitle: "Matching and connect-the-dots",
+    worksheetPages: 5,
+    activityPages: 7,
   },
 ] as const;

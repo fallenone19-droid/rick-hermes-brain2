@@ -15,6 +15,9 @@ export const KDP_SAFETY = {
 /** KDP common trim — 8.5×11 in, points at 72 dpi */
 export const TRIM_POINTS = { width: 612, height: 792 } as const;
 
+/** Amazon KDP paperbacks need at least 24 interior pages. */
+export const KDP_MIN_INTERIOR_PAGES = 24 as const;
+
 export type PuzzleKind =
   | "maze"
   | "word_search"
@@ -61,6 +64,12 @@ export type KdpAiDisclosure = {
   recordedAt: string;
 };
 
+export type ActivityQualityCheck = {
+  status: "PASS" | "FAIL";
+  checks: { id: string; pass: boolean; detail: string }[];
+  checkedAt: string;
+};
+
 export type ActivityBookDraft = {
   schemaVersion: 1;
   draftId: string;
@@ -69,11 +78,15 @@ export type ActivityBookDraft = {
   title: string;
   subtitle?: string | null;
   puzzleKinds: PuzzleKind[];
+  /** Total interior PDF pages: front matter + puzzles + answer key. */
   pageCount: number;
+  frontMatterPageCount: number;
+  puzzleCount: number;
   pages: PuzzlePageAsset[];
   interiorPdfRelPath: string;
   coverPdfRelPath: string;
   answerKeyPageCount: number;
+  quality: ActivityQualityCheck;
   trademark: TrademarkCheck;
   aiDisclosure: KdpAiDisclosure;
   safety: typeof KDP_SAFETY;
@@ -103,27 +116,32 @@ export type DefaultDraftSpec = {
   subtitle?: string;
   audience: ActivityBookDraft["audience"];
   puzzleKinds: PuzzleKind[];
+  /** Puzzles in the book; each also gets an answer page, so pages = 2 + 2 * puzzleCount. */
+  puzzleCount?: number;
 };
 
 export const DEFAULT_DRAFT_SPECS: readonly DefaultDraftSpec[] = [
   {
     theme: "kids_playground",
     title: "Kids Puzzle Playground",
-    subtitle: "Draft — mazes, word search & dot-to-dot",
+    subtitle: "Mazes, word search & dot-to-dot",
+    puzzleCount: 12,
     audience: "kids",
     puzzleKinds: ["maze", "word_search", "dot_to_dot"],
   },
   {
     theme: "adults_calm",
     title: "Adult Puzzle Break",
-    subtitle: "Draft — sudoku & crosswords",
+    subtitle: "Sudoku, crosswords & word search",
+    puzzleCount: 12,
     audience: "adults",
     puzzleKinds: ["sudoku", "crossword", "word_search"],
   },
   {
     theme: "family_game_night",
     title: "Family Game Night Puzzles",
-    subtitle: "Draft — all-ages sampler",
+    subtitle: "An all-ages puzzle sampler",
+    puzzleCount: 12,
     audience: "family",
     puzzleKinds: ["maze", "sudoku", "crossword", "word_search", "dot_to_dot"],
   },

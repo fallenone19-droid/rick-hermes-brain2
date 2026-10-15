@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { inspectPdf } from "../rick-pdf-render";
 import {
   assertProductionArtAllowed,
   isBlockedArtProvider,
@@ -10,6 +11,7 @@ import {
   attemptLiveEtsyKidsPrintablesList,
   attemptLiveTptKidsPrintablesUpload,
   isPdfBuffer,
+  KIDS_MIN_PACK_PAGES,
   runTrademarkScreen,
 } from "./index";
 
@@ -54,6 +56,12 @@ test("pipeline creates 3 drafts and one gate batch", () => {
       path.join(dir, "drafts", d.draftId, "printable-pack.pdf"),
     );
     assert.ok(isPdfBuffer(printable));
+    const report = inspectPdf(printable);
+    assert.deepEqual(report.errors, []);
+    assert.ok(report.pageCount >= KIDS_MIN_PACK_PAGES, `pages=${report.pageCount}`);
+    assert.equal(report.pageCount, d.pages.length);
+    assert.deepEqual(report.labelOnlyPages, []);
+    assert.equal(d.quality.status, "PASS");
     assert.ok(
       existsSync(path.join(dir, "drafts", d.draftId, "etsy/listing-draft.json")),
     );
@@ -75,5 +83,21 @@ test("live marketplace listing refused", async () => {
   await assert.rejects(
     () => attemptLiveTptKidsPrintablesUpload("x"),
     /blocked live action/,
+  );
+});
+
+test("a pack with too few pages fails its quality gate", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kpp-test-"));
+  assert.throws(
+    () =>
+      runKidsPrintablesPipeline({
+        outputRoot: dir,
+        packs: [
+          { theme: "a", title: "A Pack", worksheetPages: 1, activityPages: 1 },
+          { theme: "b", title: "B Pack", worksheetPages: 1, activityPages: 1 },
+          { theme: "c", title: "C Pack", worksheetPages: 1, activityPages: 1 },
+        ],
+      }),
+    /Quality check FAIL/,
   );
 });
