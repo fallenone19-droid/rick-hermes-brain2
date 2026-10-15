@@ -10,6 +10,7 @@ import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/l
 import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
+import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
 import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
@@ -607,6 +608,16 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   if (mergeBase !== main) {
     const wt = `/tmp/rick-doctor-rebase-${pr}`;
     git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
+    let merged = false;
+    // A rebase replays the commits one by one and can stop in a middle commit although the finished branch already
+    // holds main's changes (PR 603). Merging main into the branch only looks at the result. A real conflict still fails.
+    const mergeFallback = (): boolean => {
+      const m = mergeMainIntoWorktree(wt, { pr, env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" } });
+      if (!m.ok) return false;
+      merged = true;
+      say(`Pull request ${pr} would not rebase, so main was merged into it instead${m.addedScripts.length ? ` (added scripts: ${m.addedScripts.join(", ")})` : ""}${m.stubbedHandoff ? " (handoff stubbed)" : ""}.`);
+      return true;
+    };
     try {
       try {
         git(["rebase", "origin/main"], wt);
@@ -630,7 +641,8 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
         const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
         if (conflicts.length && !handoffOnly) {
           git(["rebase", "--abort"], wt);
-          throw new Error("REBASE_CONFLICT");
+          if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
+          break;
         }
         for (const file of conflicts) {
           writeFileSync(
@@ -647,11 +659,12 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
       }
       if (rebaseInProgress(wt)) {
         git(["rebase", "--abort"], wt);
-        throw new Error("REBASE_CONFLICT");
+        if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
       }
       head = git(["rev-parse", "HEAD"], wt).trim();
       if (head === main) throw new Error("ALREADY_ON_MAIN");
-      git(["push", "--force-with-lease", "origin", `HEAD:${branch}`], wt);
+      // A merge commit goes up as a normal push; only a rebase rewrites the branch and needs the lease.
+      git(["push", ...(merged ? [] : ["--force-with-lease"]), "origin", `HEAD:${branch}`], wt);
     } finally {
       git(["worktree", "remove", "--force", wt]);
     }
