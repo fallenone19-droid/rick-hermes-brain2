@@ -98,14 +98,16 @@ const READY_STATES = ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"];
  */
 export function staleGateIsReplaced(gate: GateInfo, gates: GateInfo[]): boolean {
   if (gate.status !== "STALE") return false;
-  const item = String(gate.roadmap_item || "");
+  // A redone item gets a numeric suffix (loop-roadmap-number-clarity redone as loop-roadmap-number-clarity-2).
+  const base = (name: unknown) => String(name || "").replace(/-\d+$/, "");
+  const item = base(gate.roadmap_item);
   if (gate.pr_number == null && !item) return false;
   const made = Date.parse(String(gate.created_at || ""));
   return gates.some((other) => {
     if (other === gate || other.gate_id === gate.gate_id) return false;
     // Same pull request, or the same roadmap item redone on a new pull request (580 was redone as 581).
     const samePr = gate.pr_number != null && Number(other.pr_number) === Number(gate.pr_number);
-    const sameItem = item !== "" && String(other.roadmap_item || "") === item;
+    const sameItem = item !== "" && base(other.roadmap_item) === item;
     if (!samePr && !sameItem) return false;
     if (!["PENDING", "APPROVED", "CONSUMED"].includes(String(other.status))) return false;
     const when = Date.parse(String(other.created_at || ""));

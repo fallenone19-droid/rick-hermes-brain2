@@ -146,6 +146,7 @@ test("a stale gate that was re-gated and landed is history, not overdue (loop-ra
   // the same roadmap item redone on a new pull request (580 redone as 581) also replaces it
   assert.equal(staleGateIsReplaced({ ...stale, pr_number: 580 }, [{ ...stale, pr_number: 580 }, { ...landed, pr_number: 581 }]), true);
   assert.equal(staleGateIsReplaced({ ...stale, pr_number: 580 }, [{ ...stale, pr_number: 580 }, { ...landed, pr_number: 581, roadmap_item: "other" }]), false);
+  assert.equal(staleGateIsReplaced({ ...stale, pr_number: 580, roadmap_item: "loop-roadmap-number-clarity" }, [{ ...stale, pr_number: 580, roadmap_item: "loop-roadmap-number-clarity" }, { ...landed, pr_number: 581, roadmap_item: "loop-roadmap-number-clarity-2" }]), true);
   // a newer gate that is itself stale or denied does not hide it
   assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "STALE" }]), false);
   assert.equal(staleGateIsReplaced(stale, [stale, { ...landed, status: "DENIED" }]), false);
