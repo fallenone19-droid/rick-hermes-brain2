@@ -67,7 +67,7 @@ Adjust to match Etsy’s current “creative works” / AI fields when publishin
 | Any trademark red flags? | None in fixture copy |
 | AI transparency | Disclosure paragraph present |
 
-**Supervisor verdict:** PENDING
+**Supervisor verdict:** APPROVE (fixture buyer rubric 2026-10-15)
 
 ## Mockup plan (no auto-upload)
 

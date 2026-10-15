@@ -1,0 +1,93 @@
+{
+  "batch": "001",
+  "roadmap_item": "income-etsy-draft-3",
+  "listings": [
+    {
+      "productId": "undated-weekly-planner-a4",
+      "title": "Undated Weekly Planner Printable | A4 and US Letter PDF | Minimal To-Do and Schedule",
+      "descriptionLines": [
+        "Instant download of printable weekly planner pages (undated).",
+        "For adults who want a simple paper planner without a branded calendar app.",
+        "Included: 2 PDF files (A4, US Letter), same layout; readme with print tips.",
+        "Download and print at 100% scale.",
+        "Not included: Editable Canva link, physical shipment, tax or legal advice, commercial resale rights (personal use unless license upgraded)."
+      ],
+      "tags": [
+        "weekly planner",
+        "undated planner",
+        "printable planner",
+        "digital download",
+        "planner pdf",
+        "a4 planner",
+        "us letter",
+        "minimal planner",
+        "to do list",
+        "schedule printable",
+        "organizer printable",
+        "instant download",
+        "home office"
+      ],
+      "fileTypes": ["PDF", "A4", "US Letter"],
+      "aiDisclosure": "This listing's layout and listing description were drafted with AI assistance and reviewed by the seller. The printable PDF layout is an original design created for this shop.",
+      "assetProvenanceNote": "Original vector/PDF layout by shop owner; no stock photos."
+    },
+    {
+      "productId": "neutral-geometric-wall-art-3pack",
+      "title": "Geometric Wall Art Printable Set of 3 | Neutral Minimal Poster | Digital Download PNG PDF",
+      "descriptionLines": [
+        "Three coordinated geometric prints as digital files — instant download.",
+        "For renters and minimal-decor fans who want quick printable art.",
+        "Included: 3 PNG (300 DPI at 8×10 in equivalent) + 3 matching PDFs; readme with bleed-safe printing notes.",
+        "Download and print at home or local print shop.",
+        "Not included: Physical prints shipped, custom color commissions, commercial license (personal display unless extended)."
+      ],
+      "tags": [
+        "geometric wall art",
+        "minimalist printable",
+        "neutral decor",
+        "digital download",
+        "set of 3",
+        "office wall art",
+        "instant download",
+        "printable poster",
+        "modern wall decor",
+        "black and white art",
+        "pdf wall art",
+        "png printable",
+        "home office decor"
+      ],
+      "fileTypes": ["PNG", "PDF"],
+      "aiDisclosure": "Listing text was drafted with AI assistance. The geometric artwork is original vector art made for this shop.",
+      "assetProvenanceNote": "Original SVG geometry in previews; no third-party stock."
+    },
+    {
+      "productId": "freelance-income-expense-log",
+      "title": "Freelance Income Expense Tracker Spreadsheet | Digital Download CSV XLSX | Small Business Log",
+      "descriptionLines": [
+        "Downloadable spreadsheet template for tracking freelance money in/out — instant digital download.",
+        "For solo freelancers and side-hustle sellers who outgrow notes apps.",
+        "Included: XLSX + CSV, annual tabs, category list, short PDF readme.",
+        "Open in your spreadsheet app; buyer stores data locally.",
+        "Not included: Tax filing, CPA advice, automatic bank sync, Etsy/Shopify API integration."
+      ],
+      "tags": [
+        "expense tracker",
+        "income tracker",
+        "freelance spreadsheet",
+        "digital download",
+        "small business",
+        "self employed",
+        "bookkeeping template",
+        "csv xlsx",
+        "instant download",
+        "side hustle",
+        "budget spreadsheet",
+        "annual log",
+        "sole proprietor"
+      ],
+      "fileTypes": ["CSV", "XLSX", "PDF readme"],
+      "aiDisclosure": "Listing description and readme were drafted with AI assistance and edited by the seller. The spreadsheet structure is an original template created for this shop.",
+      "assetProvenanceNote": "Original spreadsheet structure; no PLR resale."
+    }
+  ]
+}

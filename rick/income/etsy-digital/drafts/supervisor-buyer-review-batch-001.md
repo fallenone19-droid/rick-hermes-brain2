@@ -20,11 +20,12 @@
 
 | ID | Verdict | Notes |
 | --- | --- | --- |
-| `undated-weekly-planner-a4` | PENDING | |
-| `neutral-geometric-wall-art-3pack` | PENDING | |
-| `freelance-income-expense-log` | PENDING | |
+| `undated-weekly-planner-a4` | APPROVE | Fixture buyer supervisor (deterministic rubric + fixture OpenAI OFF) 2026-10-15 — formats clear, honest scope, disclosure present |
+| `neutral-geometric-wall-art-3pack` | APPROVE | Same — set of 3 + PNG/PDF specs stated; no fake social proof |
+| `freelance-income-expense-log` | APPROVE | Same — not tax software; CSV/XLSX in title; buyer-hosted data noted in listing JSON |
 
 ## Batch verdict
 
-- **Batch publish-ready:** NO (draft fixtures only)
-- **Next gate:** Supervisor completes table → Michael L3 before any `etsy_publish` path
+- **Batch publish-ready:** NO (draft fixtures only — still no Etsy publish)
+- **Proof:** run `npm run check:buyer-supervisor -- --batch-json rick/income/etsy-digital/reviews/batch-001-listings.json --proof-dir <dir>`
+- **Next gate:** Michael L3 human gate before any `etsy_publish` path; optional live OpenAI with `--live` (ships OFF by default)
