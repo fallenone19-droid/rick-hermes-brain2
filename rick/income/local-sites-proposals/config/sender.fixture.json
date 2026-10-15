@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "senderName": "Michael Hall",
+  "senderEmail": "michael@example-local-dev.test",
+  "senderPhone": "(555) 010-9000",
+  "physicalAddressLines": [
+    "123 Example Street, Suite 100",
+    "Example City, ST 00000",
+    "United States"
+  ],
+  "optOutLine": "If you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away."
+}

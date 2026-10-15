@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "senderName": "Your legal name",
+  "senderEmail": "you@yourdomain.com",
+  "senderPhone": "+1 (___) ___-____",
+  "physicalAddressLines": [
+    "Your real postal address line 1",
+    "City, ST ZIP",
+    "United States"
+  ],
+  "optOutLine": "If you'd rather I not follow up, reply and say so — I'll add you to my do-not-contact list right away."
+}
