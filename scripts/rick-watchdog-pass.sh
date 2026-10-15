@@ -68,27 +68,107 @@ else
   skip_busy
 fi
 
-REPO="${RICK_LOOP_DOCTOR_REPO:-/home/omni/rick-dev}"
+DEFAULT_REPO=/home/omni/rick-dev
+REPO="${RICK_LOOP_DOCTOR_REPO:-$DEFAULT_REPO}"
 TSX="$REPO/node_modules/.bin/tsx"
 RUN="$REPO"
+# The doctor runs from a checkout of origin/main. Each pass builds its OWN new folder, checks it is complete, and only then
+# points the stable name (LINK) at it with one atomic rename. No pass ever deletes or rewrites a folder a doctor may still
+# be running from: old folders are removed later, after they are too old to be in use. (A half-built or deleted tree used
+# to make the doctor fail with "Cannot find module ..." in the middle of a pass; 2026-10-13 23:02Z, 2026-10-15 17:40Z.)
+# The stable name belongs to the real repo only. Any other repo (the test runs) gets its own name, so a test run can
+# never touch the live tree: running the watchdog tests used to delete /tmp/rick-loop-scheduled.
+if [ -n "${RICK_SCHEDULED_TREE:-}" ]; then
+  LINK="$RICK_SCHEDULED_TREE"
+elif [ "$REPO" = "$DEFAULT_REPO" ]; then
+  LINK=/tmp/rick-loop-scheduled
+else
+  LINK="/tmp/rick-loop-scheduled-other-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+fi
+TREE_KEEP_MIN="${RICK_SCHEDULED_TREE_KEEP_MIN:-30}"
+
+# A tree is complete when every tracked file is on disk (and, for a fresh one, unchanged).
+tree_complete() {
+  local t="$1"
+  [ -z "$(git -C "$t" ls-files -d 2>/dev/null | head -1)" ] || return 1
+  [ "${2:-}" = "deleted-only" ] || [ -z "$(git -C "$t" ls-files -m 2>/dev/null | head -1)" ]
+}
+
+# A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
+# argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
+# and a --gate-pr run by a person is left alone.
+stop_orphan_doctors() {
+  local pid age a is_doctor skip first
+  local -a argv
+  for pid in $(pgrep -f 'rick-loop-doctor[.]mts' 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || continue
+    first="${argv[0]##*/}"
+    case "$first" in node|tsx) ;; *) continue ;; esac
+    is_doctor=0; skip=0
+    for a in "${argv[@]}"; do
+      case "$a" in
+        */rick-loop-doctor.mts|rick-loop-doctor.mts) is_doctor=1 ;;
+        --gate-pr) skip=1 ;;
+      esac
+    done
+    [ "$is_doctor" = 1 ] && [ "$skip" = 0 ] || continue
+    age=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
+    [ -n "$age" ] && [ "$age" -gt "${RICK_PASS_ORPHAN_DOCTOR_SEC:-$(( DOCTOR_LIMIT + 30 ))}" ] || continue
+    kill -TERM "$pid" 2>/dev/null || true
+    log_line "Stopped a loop doctor left over from an earlier pass (process $pid, running $age s)"
+  done
+}
+
+# Old pass folders go once they are too old to be in use; the current one and the one the link names always stay.
+prune_old_trees() {
+  local keep keep2 d
+  keep="$1"; keep2="$(readlink -f "$LINK" 2>/dev/null || true)"
+  for d in "$LINK".pass-*; do
+    [ -d "$d" ] || continue
+    [ "$d" = "$keep" ] || [ "$d" = "$keep2" ] && continue
+    [ -n "$(find "$d" -maxdepth 0 -mmin +"$TREE_KEEP_MIN" 2>/dev/null)" ] || continue
+    timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$d" >/dev/null 2>&1 || true
+    rm -rf "$d"
+  done
+  timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree prune >/dev/null 2>&1 || true
+}
+
 if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
+  stop_orphan_doctors
   # Every outside call has a limit: a hung fetch used to hold the lock and freeze the pass.
   timeout --kill-after=5s "${FETCH_LIMIT}s" git -C "$REPO" fetch origin main --quiet || echo "FETCH_SKIPPED=origin main (timed out or failed)"
-  RUN=/tmp/rick-loop-scheduled
-  timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$RUN" >/dev/null 2>&1 || true
-  rm -rf "$RUN"
-  if timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree add --detach "$RUN" origin/main >/dev/null 2>&1; then
-    # One pass once found control-center/lib/roadmap-order.js missing from this fresh tree. A tracked file that is
-    # not on disk means the checkout is incomplete: restore it from git before the doctor runs.
-    if [ -n "$(git -C "$RUN" ls-files -d 2>/dev/null | head -1)" ]; then
-      echo "DOCTOR_TREE_INCOMPLETE=restoring missing files"
-      log_line "The doctor's working copy was missing files; restored them from main"
-      git -C "$RUN" checkout -- . >/dev/null 2>&1 || true
-    fi
-    echo "DOCTOR_TREE=origin/main"
-  else
-    RUN="$REPO"
+  # First run after this change: the old fixed folder is a real folder, not a link. Replace it once.
+  if [ -d "$LINK" ] && [ ! -L "$LINK" ]; then
+    timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$LINK" >/dev/null 2>&1 || true
+    rm -rf "$LINK"
   fi
+  NEW="$LINK.pass-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  if timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree add --detach "$NEW" origin/main >/dev/null 2>&1; then
+    if ! tree_complete "$NEW"; then
+      echo "DOCTOR_TREE_INCOMPLETE=restoring missing files"
+      git -C "$NEW" checkout -- . >/dev/null 2>&1 || true
+    fi
+    if tree_complete "$NEW"; then
+      ln -sfn "$NEW" "$LINK.next.$$" && mv -T "$LINK.next.$$" "$LINK"
+      RUN="$NEW"
+      echo "DOCTOR_TREE=origin/main $NEW"
+    else
+      log_line "The doctor's new working copy was incomplete and was not used"
+      echo "DOCTOR_TREE_INCOMPLETE=not used"
+      timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$NEW" >/dev/null 2>&1 || true
+      rm -rf "$NEW"
+    fi
+  fi
+  if [ "$RUN" = "$REPO" ]; then
+    # No new tree: reuse the last complete one rather than the old checkout.
+    PREV="$(readlink -f "$LINK" 2>/dev/null || true)"
+    if [ -n "$PREV" ] && [ -d "$PREV" ] && tree_complete "$PREV"; then
+      RUN="$PREV"
+      log_line "The doctor reused the previous working copy ($PREV): a new one could not be built"
+    fi
+  fi
+  prune_old_trees "$RUN"
 fi
 MIRROR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-linux-mirror"
 mkdir -p "$MIRROR"
@@ -141,6 +221,11 @@ else
   # Worst case 40+15+15+150+5 = 225 s, below the Windows wrapper's 240 s kill: a slow pass ends itself,
   # logs STEP_TIMEOUT and writes its heartbeat. (It used to be 240 s here against a 180 s wrapper.)
   run_step doctor "$DOCTOR_LIMIT" "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
+fi
+
+# A tree that lost files while the doctor ran would explain a "Cannot find module" failure: say so in the log.
+if [ "$RUN" != "$REPO" ] && ! tree_complete "$RUN" deleted-only; then
+  log_line "The doctor's working copy changed while it ran ($RUN): $(git -C "$RUN" ls-files -d 2>/dev/null | head -2 | tr '\n' ' ')"
 fi
 
 LOGDIR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-loop-doctor"
