@@ -10,6 +10,7 @@ import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/l
 import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
+import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -709,6 +710,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       throw new Error(`NO_GATE:${kind}`);
     }
     say(`Published a Discord gate for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
+    return gate;
   } finally {
     git(["worktree", "remove", "--force", wt]);
   }
@@ -1532,11 +1534,18 @@ async function doctorPass() {
       if (!action.key.endsWith("-failed")) await phone(env, "Rick loop", `Loop doctor fixed: ${action.line}`, "low");
     } else if (action.kind === "publish_gate" || action.kind === "refresh_gate") {
       // Paused: the Supervisor was unavailable a moment ago, or it already gave a verdict that needs Michael.
-      if (supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[`supervisor-blocked:${action.prNumber}`]) continue;
+      const blockedKey = `supervisor-blocked:${action.prNumber}`;
+      if (state.infraAlerted[blockedKey] && !supervisorBlockStands(state.infraAlerted[blockedKey], (rows as GateRow[]).some((g) => Number(g.pr_number) === action.prNumber))) {
+        // A gate exists now (the verdict was overridden), so the old "blocked" note no longer applies.
+        delete state.infraAlerted[blockedKey];
+        say(`The earlier Supervisor block on pull request ${action.prNumber} no longer applies (a gate exists), so its refreshes resume.`);
+      }
+      if (supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[blockedKey]) continue;
       const branch = action.kind === "publish_gate" ? runMeta.get(action.jobId)?.branch : action.branch;
       try {
         if (!branch) throw new Error("NO_BRANCH");
-        await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
+        const staleBefore = action.kind === "refresh_gate" ? (rows as unknown as CarryGateRow[]).find((g) => g.gate_id === action.gateId) : undefined;
+        const published = await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
         delete state.infraAlerted[String(action.prNumber)];
         if (action.kind === "publish_gate") {
           await ingestWorkerObservation({
@@ -1556,7 +1565,7 @@ async function doctorPass() {
           state.lastProgressAt = now.toISOString();
           state.idleAlertOpen = false;
         } else {
-          say(`Re-posted the stale gate for pull request ${action.prNumber}.`);
+          say(describeCarryOver(action.prNumber, staleBefore, published as unknown as CarryGateRow));
           state.lastProgressAt = now.toISOString();
           state.idleAlertOpen = false;
         }

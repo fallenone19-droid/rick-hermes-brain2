@@ -232,6 +232,7 @@ export async function createDurableHumanGate(
     nextBaseSha: baseSha,
     nextPatchId: gate.bound_patch_id,
     previousPatchId,
+    nextRisk: gate.risk_color,
   });
   if (carried.carry) {
     gate.status = "APPROVED";
@@ -239,11 +240,11 @@ export async function createDurableHumanGate(
     gate.approval_carried_from = carried.approval_carried_from;
     gate.approved_at = new Date().toISOString();
     console.log(
-      `CARRY_APPROVAL approved_by=michael approval_carried_from=${carried.approval_carried_from} pr=${input.pr_number} patch_id=${gate.bound_patch_id || "none"}`,
+      `CARRY_APPROVAL approved_by=michael approval_carried_from=${carried.approval_carried_from} successor=${gate.gate_id} pr=${input.pr_number} patch_id=${gate.bound_patch_id || "none"}`,
     );
-  } else if (previous && carried.reason === "PATCH_ID_CHANGED") {
+  } else if (previous && (carried.reason === "PATCH_ID_CHANGED" || carried.reason === "RISK_RAISED")) {
     console.log(
-      `CARRY_APPROVAL=NO reason=PATCH_ID_CHANGED previous=${previous.gate_id} pr=${input.pr_number}`,
+      `CARRY_APPROVAL=NO reason=${carried.reason} previous=${previous.gate_id} successor=${gate.gate_id} pr=${input.pr_number}`,
     );
   }
 
