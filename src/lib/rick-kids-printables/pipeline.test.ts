@@ -68,6 +68,11 @@ test("pipeline creates 3 drafts and one gate batch", () => {
     assert.ok(
       existsSync(path.join(dir, "drafts", d.draftId, "tpt/listing-draft.json")),
     );
+    assert.ok(
+      existsSync(
+        path.join(dir, "drafts", d.draftId, "proof", "asset-library.json"),
+      ),
+    );
     assert.equal(d.trademark.status, "PASS");
     assert.equal(d.quality.status, "PASS");
     assert.ok(d.pages.some((p) => p.pipeline === "worksheet"));

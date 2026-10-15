@@ -31,6 +31,13 @@ import { buildCoverPreviewPdf, buildPrintablePdf } from "./pdf";
 import { runTrademarkScreen } from "./trademark";
 import { runQualityCheck } from "./quality";
 import {
+  buildSelfMadePageAssets,
+  createEmptyAssetLibrary,
+  validateAssetLibrary,
+  withAssets,
+} from "@/lib/rick-asset-library";
+import type { AssetLibrary } from "@/lib/rick-asset-library";
+import {
   buildEtsyListingDraft,
   buildTptListingDraft,
 } from "./marketplace-packaging";
@@ -66,6 +73,7 @@ export function buildSingleDraft(opts: {
   pageSvgs: { relPath: string; content: string }[];
   etsyListing: ReturnType<typeof buildEtsyListingDraft>;
   tptListing: ReturnType<typeof buildTptListingDraft>;
+  assetLibrary: AssetLibrary;
 } {
   const provenance = defaultPageProvenance();
   assertProductionArtAllowed({ provenance });
@@ -127,6 +135,15 @@ export function buildSingleDraft(opts: {
     subtitle: opts.spec.subtitle,
     now: opts.now,
   });
+  const assetLibrary: AssetLibrary = withAssets(
+    createEmptyAssetLibrary({ productId: draftId, now: opts.now }),
+    buildSelfMadePageAssets(
+      pages.map((p) => ({ relPath: p.svgRelPath, kind: p.kind })),
+      { now: opts.now },
+    ),
+    opts.now,
+  );
+  const assetLibraryValidation = validateAssetLibrary(assetLibrary);
   const aiDisclosure = buildMarketplaceAiDisclosure({
     pagesProvenance: pages.map((p) => p.provenance),
     now: opts.now,
@@ -172,6 +189,7 @@ export function buildSingleDraft(opts: {
   const quality = runQualityCheck({
     draft: partialDraft,
     trademark,
+    assetLibraryValidation,
     minWorksheetPages: KIDS_MIN_WORKSHEET_PAGES,
     minActivityPages: KIDS_MIN_ACTIVITY_PAGES,
     minTotalPages: KIDS_MIN_PACK_PAGES,
@@ -201,6 +219,7 @@ export function buildSingleDraft(opts: {
     pageSvgs,
     etsyListing,
     tptListing,
+    assetLibrary,
   };
 }
 
@@ -234,6 +253,7 @@ export function runKidsPrintablesPipeline(
       coverPreviewPdf: built.coverPreviewPdf,
       etsyListing: built.etsyListing,
       tptListing: built.tptListing,
+      assetLibrary: built.assetLibrary,
     });
   }
 

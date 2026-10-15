@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { AssetLibrary } from "@/lib/rick-asset-library";
 import type { KidsPrintableDraft, KidsPrintablesPipelineRun } from "./contracts";
 import type { EtsyListingDraft, TptListingDraft } from "./contracts";
 
@@ -12,12 +13,14 @@ export function writeDraftPackage(
     coverPreviewPdf: Buffer;
     etsyListing: EtsyListingDraft;
     tptListing: TptListingDraft;
+    assetLibrary: AssetLibrary;
   },
 ): void {
   const dir = path.join(outputRoot, "drafts", draft.draftId);
   mkdirSync(path.join(dir, "pages"), { recursive: true });
   mkdirSync(path.join(dir, "etsy"), { recursive: true });
   mkdirSync(path.join(dir, "tpt"), { recursive: true });
+  mkdirSync(path.join(dir, "proof"), { recursive: true });
   for (const p of files.pageSvgs) {
     writeFileSync(path.join(dir, p.relPath), p.content, "utf8");
   }
@@ -54,6 +57,11 @@ export function writeDraftPackage(
   writeFileSync(
     path.join(dir, "manifest.json"),
     JSON.stringify(draft, null, 2),
+    "utf8",
+  );
+  writeFileSync(
+    path.join(dir, "proof", "asset-library.json"),
+    JSON.stringify(files.assetLibrary, null, 2),
     "utf8",
   );
 }
