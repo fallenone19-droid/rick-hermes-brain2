@@ -14,6 +14,7 @@ import {
   readPollStatus,
 } from "./poll-status.js";
 import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
+import { readPhoneStatus } from "./app-reports.js";
 
 export const WORKER_FIX_STALL_MS = 2 * 60 * 60 * 1000;
 
@@ -148,6 +149,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     loopDoctor: readLoopDoctorStatus(env),
     lessons: readLessonsStatus(env),
     nextAction: readNextAction(env),
+    phone: readPhoneStatus(env, now),
     logTail: readLogTail(env),
   };
 }
@@ -186,6 +188,10 @@ export function renderHealthOpsHtml(ops, csrf) {
   const doctor = ops.loopDoctor || {};
   const lessons = ops.lessons || {};
   const next = ops.nextAction || {};
+  const phone = ops.phone || {};
+  const phoneRows = (phone.recent || [])
+    .map((r) => `<li>${escapeHtml(String(r.receivedAt || "").slice(0, 16).replace("T", " "))} · ${escapeHtml(r.summary || "")} (screen ${escapeHtml(r.screen || "?")}, build ${escapeHtml(r.appVersion || "?")})</li>`)
+    .join("");
   const tail = (ops.logTail && ops.logTail.lines) || [];
   const tailText = tail.length
     ? tail.map((line) => `${line.source}  ${line.text}`).join("\n")
@@ -211,6 +217,11 @@ export function renderHealthOpsHtml(ops, csrf) {
     <p data-health-lessons="1">${escapeHtml(lessons.label || "No lessons check yet")}${
       (lessons.repeats || []).length ? ` · repeat failures: ${(lessons.repeats || []).map((r) => escapeHtml(`${r.id} ${r.title}`)).join("; ")}` : ""
     }</p>
+    <h2>Phone app</h2>
+    <p data-health-phone="1">${escapeHtml(phone.label || "The phone has not checked in yet.")}${
+      phone.appVersion ? ` App build ${escapeHtml(phone.appVersion)}.` : ""
+    }</p>
+    ${phoneRows ? `<p class="note">Latest phone crash reports and problem notes:</p><ul data-health-phone-reports="1">${phoneRows}</ul>` : `<p class="note">No crash reports from the phone.</p>`}
     <h2>Log tail</h2>
     <pre class="health-log" data-health-log-tail="1">${escapeHtml(tailText)}</pre>`;
 }

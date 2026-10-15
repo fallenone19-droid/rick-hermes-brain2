@@ -39,8 +39,8 @@ class ApprovalTimelineTest {
         assertEquals(
             listOf(
                 "Sent Oct 10, 5:14 PM",
-                "Approved 6:06 PM",
-                "Landed 6:54 PM",
+                "Approved Oct 10, 6:06 PM",
+                "Landed Oct 10, 6:54 PM",
             ),
             approvalStatusLines(card, now),
         )

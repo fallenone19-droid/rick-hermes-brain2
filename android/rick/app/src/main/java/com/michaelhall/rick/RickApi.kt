@@ -8,12 +8,12 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+/**
+ * Talks to the Command Center over the private network. Every failure is thrown as an IOException (cannot reach)
+ * or an ApiException (reached, but refused), and the screens turn those into plain sentences. One shared client
+ * is used for the whole app, so a watcher that checks every minute does not pile up connections.
+ */
 class RickApi(private val token: String?) {
-    private val client = OkHttpClient.Builder()
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
-    private val jsonType = "application/json".toMediaType()
-
     fun login(password: String): String {
         val body = JSONObject().put("password", password).toString()
         val request = Request.Builder()
@@ -21,18 +21,23 @@ class RickApi(private val token: String?) {
             .post(body.toRequestBody(jsonType))
             .build()
         client.newCall(request).execute().use { response ->
-            val payload = JSONObject(response.body?.string().orEmpty())
-            if (!response.isSuccessful) error(payload.optString("reason", "Sign in failed."))
-            return payload.getString("token")
+            val payload = parse(response.body?.string().orEmpty())
+            if (!response.isSuccessful) throw ApiException(response.code, payload.optString("reason", "Sign in failed."))
+            val issued = payload.optString("token")
+            if (issued.isEmpty()) throw ApiException(response.code, Problems.UNREADABLE)
+            return issued
         }
     }
 
     fun home(): JSONObject = get("/api/app/v1/home")
     fun approvals(): JSONObject = get("/api/app/v1/approvals")
-    fun alerts(): JSONObject = get("/api/app/v1/alerts")
     fun killSwitch(): JSONObject = get("/api/app/v1/kill-switch")
     fun chat(): JSONObject = get("/api/app/v1/chat")
     fun update(versionCode: Int): JSONObject = get("/api/app/v1/update?versionCode=$versionCode")
+
+    /** `via` says who is asking (service, job, app); the PC shows it on the Health page as the phone's last check-in. */
+    fun alerts(via: String = "app", notificationsOn: Boolean = true): JSONObject =
+        get("/api/app/v1/alerts?v=${BuildConfig.VERSION_NAME}&via=$via&notif=${if (notificationsOn) "on" else "off"}")
 
     fun decide(gateId: String, decision: String): JSONObject {
         val body = JSONObject().put("decision", decision).toString()
@@ -49,15 +54,20 @@ class RickApi(private val token: String?) {
         return call("POST", "/api/app/v1/chat", body)
     }
 
+    /** Sends a crash report or a "Report a problem" note to the PC (Command Center Health page and the doctor log). */
     fun uploadCrash(report: String) {
         val body = JSONObject().put("report", report.take(20000)).toString()
         call("POST", "/api/app/v1/crash", body)
     }
 
+    /** Asks the PC to queue a test alert; the phone then checks right away and shows it. */
+    fun testNotification(): JSONObject = call("POST", "/api/app/v1/test-notification", "{}")
+
     fun downloadUpdate(path: String, dest: File) {
         val request = authed(Request.Builder().url("${BuildConfig.BASE_URL}$path").get())
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("The update did not download.")
+            if (response.code == 401) throw ApiException(401, Problems.SIGNED_OUT)
+            if (!response.isSuccessful) throw ApiException(response.code, "The update did not download.")
             dest.outputStream().use { out -> response.body?.byteStream()?.copyTo(out) }
         }
     }
@@ -67,27 +77,38 @@ class RickApi(private val token: String?) {
     private fun call(method: String, path: String, body: String?): JSONObject {
         val builder = Request.Builder().url("${BuildConfig.BASE_URL}$path")
         if (method == "POST") builder.post((body ?: "{}").toRequestBody(jsonType))
-        val request = authed(builder)
-        client.newCall(request).execute().use { response ->
+        client.newCall(authed(builder)).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            val payload = if (raw.trimStart().startsWith("{")) {
-                try {
-                    JSONObject(raw)
-                } catch (_: Exception) {
-                    JSONObject()
-                }
-            } else {
-                JSONObject()
+            val payload = parse(raw)
+            if (response.code == 401) throw ApiException(401, Problems.SIGNED_OUT)
+            if (!response.isSuccessful) {
+                throw ApiException(response.code, payload.optString("reason").ifBlank { "Rick could not do that (error ${response.code}). Tap Refresh." })
             }
-            if (!response.isSuccessful || !raw.trimStart().startsWith("{")) {
-                error(payload.optString("reason", "Couldn't load — Retry"))
-            }
+            if (!raw.trimStart().startsWith("{")) throw ApiException(response.code, Problems.UNREADABLE)
             return payload
         }
+    }
+
+    private fun parse(raw: String): JSONObject = try {
+        if (raw.trimStart().startsWith("{")) JSONObject(raw) else JSONObject()
+    } catch (_: Exception) {
+        JSONObject()
     }
 
     private fun authed(builder: Request.Builder): Request {
         token?.let { builder.header("Authorization", "Bearer $it") }
         return builder.build()
+    }
+
+    companion object {
+        private val jsonType = "application/json".toMediaType()
+        private val client: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build()
+        }
     }
 }

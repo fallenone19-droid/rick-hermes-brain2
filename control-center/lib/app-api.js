@@ -22,6 +22,7 @@ import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
 import { resolveActiveUserThread } from "./chat-threads.js";
 import { gateIdInAlert, readAppAlertRows, shapeAppAlert } from "./app-alerts.js";
+import { queueTestAlert, recordPhoneSeen, saveAppReport } from "./app-reports.js";
 
 export const APP_API_VERSION = 1;
 
@@ -322,7 +323,24 @@ export async function handleAppApi(req, res, ctx) {
     return true;
   }
   if (p === "/api/app/v1/alerts" && method === "GET") {
+    // Every alert check is the phone's heartbeat: the Health page shows when the phone last checked in.
+    const q = new URL(req.url || "/", "http://local").searchParams;
+    recordPhoneSeen({ appVersion: q.get("v"), via: q.get("via"), notifications: q.get("notif") }, env);
     json(res, 200, { version: APP_API_VERSION, alerts: appAlerts(env) });
+    return true;
+  }
+  if (p === "/api/app/v1/crash" && method === "POST") {
+    // A crash report or a "Report a problem" note from the phone. Scrubbed and saved; one line goes in the doctor log.
+    const body = await readBody(req);
+    const saved = saveAppReport(body.report, env);
+    json(res, saved.ok ? 200 : 400, saved.ok ? { ok: true, id: saved.id } : { ok: false, reason: "The report could not be saved." });
+    return true;
+  }
+  if (p === "/api/app/v1/test-notification" && method === "POST") {
+    // Queues a test alert in the same inbox the phone polls, so the whole path is tested.
+    const queued = queueTestAlert(env);
+    writeAudit({ actor: "michael", action: "APP_TEST_NOTIFICATION", ip: "app" });
+    json(res, queued.ok ? 200 : 400, queued.ok ? { ok: true, id: queued.id } : { ok: false, reason: "The test could not be queued." });
     return true;
   }
   if (p === "/api/app/v1/chat" && method === "GET") {
