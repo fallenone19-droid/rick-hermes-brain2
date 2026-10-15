@@ -298,7 +298,8 @@ Each makes **exactly 3 drafts** and one `rick_human_gate_batch_v1` file for Disc
 | Buyer supervisor (`goal-supervisor-openai-reviews-it-as-a-buyer-would-wo`) | Skeptical-shopper rubric + optional OpenAI buyer lens; JSON proof | `npm run check:buyer-supervisor -- --batch-json rick/income/etsy-digital/reviews/batch-001-listings.json --proof-dir .\proof` | Code `src/lib/rick-supervisor-buyer-review/`. **Live OpenAI ships OFF** unless `--live` or `RICK_BUYER_SUPERVISOR_LIVE=1`. Fix or drop on REVISE/DROP. |
 | Etsy gate (`income-etsy-gate.md`, 606/608) | Three Etsy drafts, digital downloads and printable PDFs; follows the first experiments in 2C | `npm run smoke:income-etsy-gate` | Deny one item by its `gate_id`; a batch Deny blocks the set. Code `src/lib/rick-income-etsy-gate/`, operator readme `rick/income/etsy-digital-gate/README.md`. |
 | Kids printables (`income-kids-printables.md`, 593) | Worksheet and activity packs for Etsy and Teachers Pay Teachers, with quality checks and AI-disclosure JSON | `npm run smoke:income-kids-printables` | Art policy: self-made, licensed, or local/Ollama only. Blocked for production: OpenAI, Anthropic, Midjourney, DALL-E, premium cloud image APIs, Cursor cloud image. Code `src/lib/rick-kids-printables/`. |
-| KDP activity books (`income-activity-book-pipeline.md`, 592) | Mazes, word search, sudoku, dot-to-dot, crosswords, with answer keys, interior and cover PDFs, trademark screen and KDP disclosure JSON | `npm run smoke:income-activity-book-pipeline` | Puzzles are pure code (zero AI cost per book). KDP rather than Etsy, listed here because it shares the printable pipeline; it has no playbook of its own yet. Code `src/lib/rick-activity-books/`. |
+| KDP activity books (`income-activity-book-pipeline.md`, 592) | Mazes, word search, sudoku, dot-to-dot, crosswords, with answer keys, interior and cover PDFs, trademark screen and KDP disclosure JSON | `npm run smoke:income-activity-book-pipeline` | Puzzles are pure code (zero AI cost per book). Playbook: `amazon-kdp.md`. PDFs must pass `src/lib/rick-pdf-render` validity gates (malformed, label-only, short, or manifest mismatch = FAIL before human gate). Buyer puzzle quality is `income-sale-ready-quality` stage 2. Code `src/lib/rick-activity-books/`. |
+| Kids printables + Etsy gate (PDF quality, PR 616) | Same renderer for pack PDF and cover | (see rows above) | A draft fails if pages are placeholders or PDFs are invalid; well-formed is required but not sufficient for buyer-ready. |
 
 ---
 
@@ -357,6 +358,8 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 8. **Don't promise exclusive copyright on pure AI art.** Evidence: Copyright Office Part 2 [S32]. `[RESEARCH]`
 9. **Ranking is slow:** the leaders are 3–6 years old; plan for 14-day checks and 90-day patience, not a one-week verdict. `[RESEARCH]`, medium-low.
 10. **Choose the niche inside a product type with the 2C table, but let section 2A's sourced numbers win a disagreement.** Evidence: PR 605 heuristic ranking merged 2026-10-15. `[RESEARCH]`, low.
+11. **Technical PDF PASS is mandatory before any human gate** — real SVG pages rendered to PDF; malformed or label-only files must FAIL the pipeline, not reach Michael (`income-kids-printables.md`, `income-activity-book-pipeline.md`, PR 616, 2026-10-15). `[RESEARCH]`
+12. **Run full title + tags + niche trademark screen before listing gates** — bundled lists; live USPTO TESS ships OFF (`income-trademark-check.md`, PR 613). `[RESEARCH]`
 
 ## 11. Unverified and open questions (priority order)
 1. **Read the live Etsy pages in a normal browser** (Michael, or Rick through Michael's session; about 20 minutes, $0): Creativity Standards, "Reasons a listing may be removed", the AI-disclosure form fields and toggle name, the fee page, Payments Policy (reserve and digital items), the Offsite Ads page. Replace every "excerpt" source in 4B with a direct read. Owner: Michael/Rick. **Blocks launch.**
@@ -374,7 +377,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 - **Feeds:** `income-keep-or-drop` (the first Etsy bet), `income-unit-economics` (real payout per sale versus time and tokens), `rick-weekly-learned-card`.
 - **Depends on:** `research-method.md`, `platform-policy.md` (its Etsy section should link to 4B), `rick-platform-policy-watch` (re-checks Etsy rules every 90 days), `omni-business-setup-before-first-sale`, `income-sales-distribution-expert` (where other traffic could come from), `rick-evals` (a fixed set to test title/tag/description quality).
 - **Repo hooks:** `etsy-experiments.md` (append scale / improve / kill decisions), `.hermes/skills/rick-etsy/SKILL.md` (stage gates; never auto-publish), `src/lib/rick-market/etsy.ts` (when a live API exists its keyword scoring can replace the 2C heuristics).
-- **Related notes:** `print-on-demand.md`, `gumroad-payhip.md`, `stock-content.md`.
+- **Related notes:** `digital-products.md`, `amazon-kdp.md`, `video-editing.md`; future `print-on-demand.md`, `gumroad-payhip.md`, `stock-content.md` when researched.
 - **Command Center numbers it reads:** none yet. The Etsy sales connector is single-shop and not called by Sync Now, and `ETSY_RESEARCH` has no source, so marketplace demand is `UNKNOWN` in code (`market-analysis.md`): this note is the only demand evidence until a legitimate data feed exists.
 - **Launch readiness (last):** creating the Etsy account, the payment account, and any ad or tool subscription are RED gates with Michael.
 
@@ -386,6 +389,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 | 2026-10-15 | Claude Code (folding the income-* task notes) | Added 7A: the three draft pipelines built so far (Etsy gate, kids printables, KDP activity books) with their commands, art policy and disabled-publish walls. The task notes stay as short run guides. | One source of truth for skill notes (`README.md`). |
 | 2026-10-15 | Cursor worker (goal-trademark-check) | 7A: trademark screen row; clarified bundled USPTO/Etsy/Amazon lists and live USPTO OFF. | `goal-trademark-check-on-titles-keywords-and-niches-us` |
 | 2026-10-15 | Cursor worker (goal-supervisor-buyer) | 7A: buyer supervisor CLI + library; batch 001 APPROVE on fixtures; live OpenAI OFF by default. | `goal-supervisor-openai-reviews-it-as-a-buyer-would-wo` |
+| 2026-10-15 | Cursor worker (income-skills-pass, rt_0f4bfb077829) | 7A: PDF render quality gates and link to `amazon-kdp.md`; rules 11–12 (PDF FAIL before gate, full trademark screen). | Income queue lessons (PR 616, 613) |
 
 ---
 

@@ -16,3 +16,23 @@ One section per platform (YouTube, Amazon KDP, Etsy, TikTok, Facebook/Instagram 
 - Amazon KDP: AI-generated content must be disclosed; new titles are capped at 3 per day. (source: Roadmap 1 Additions 2026-10-13, not yet independently checked)
 
 Everything else: not yet researched.
+
+## Avenue playbooks (where detail lives)
+
+| Avenue | Playbook | Experiment log |
+|---|---|---|
+| Etsy digital | `etsy-digital.md` | `etsy-experiments.md` |
+| Video | `video-editing.md` | `video-experiments.md` |
+| KDP / books | `amazon-kdp.md` | `kdp-experiments.md` |
+| Other digital SKUs | `digital-products.md` | `digital-experiments.md` |
+| Local services | `local-business.md` | (offers logged in playbook §9) |
+| Websites | `websites.md` | (offers logged in playbook §9) |
+| Merch / affiliate | — | `merch-experiments.md`, `affiliate-experiments.md` |
+
+Workers merge platform-specific findings into the playbook **and** a dated row here when a rule is cross-platform.
+
+## Update log
+
+| Date | Who | What changed | Why |
+|---|---|---|---|
+| 2026-10-15 | Cursor worker (income-skills-pass) | Avenue index table; update log. | Link starter policy note to new playbooks |

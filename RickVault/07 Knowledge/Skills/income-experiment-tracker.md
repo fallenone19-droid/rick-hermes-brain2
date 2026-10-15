@@ -43,7 +43,12 @@ Decisions append under `## Experiment decisions` in:
 | etsy / listing | `etsy-experiments.md` |
 | youtube / tiktok / video | `video-experiments.md` |
 | kdp / books / product | `kdp-experiments.md` |
+| digital | `digital-experiments.md` |
+| merch | `merch-experiments.md` |
+| affiliate | `affiliate-experiments.md` |
 | other | `income-experiments-other.md` |
+
+Playbooks for each lane: `README.md` gold-standard table (`video-editing.md`, `amazon-kdp.md`, `digital-products.md`, etc.).
 
 Override vault root with `RICK_VAULT` (same as Market page).
 
@@ -64,3 +69,9 @@ npm run smoke:income-experiment-tracker
 ## Walls
 
 No publish, no spend, no invented metrics. Early decisions before check date are rejected unless a test passes `allowEarly`.
+
+## Update log
+
+| Date | Who | What changed | Why |
+|---|---|---|---|
+| 2026-10-15 | Cursor worker (income-skills-pass) | Full avenue → experiment file table; playbook pointer. | Created missing `*-experiments.md` stubs |
