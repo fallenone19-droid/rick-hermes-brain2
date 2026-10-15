@@ -19,8 +19,8 @@ android {
         applicationId = "com.michaelhall.rick"
         minSdk = 31
         targetSdk = 34
-        versionCode = 3
-        versionName = "3"
+        versionCode = 4
+        versionName = "4"
         buildConfigField("String", "BASE_URL", "\"http://100.107.13.126:8788\"")
     }
 
@@ -63,6 +63,8 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // The JVM test run only has Android's empty org.json stubs; this is the real library for tests.
+    testImplementation("org.json:json:20240303")
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.2")
