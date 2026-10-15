@@ -13,17 +13,17 @@
 
 | Component | Tier | Price |
 | --- | --- | --- |
-| One-time setup | Premium replacement | **$1500** |
+| One-time setup | Site Plus | **$2200** (founding client price $1500, first 3 clients, Michael decides) |
 | Monthly care | Care Plus | **$150/mo** |
 
-Full replacement-site delivery when the demo concept is accepted as the direction.
+Up to 10 pages, gallery, analytics, Search Console, structured data, 2 revision rounds (websites.md 2B, package B).
 
 ### Setup includes
 
-- Everything in Standard
-- Gallery or testimonial block
-- Structured local SEO titles and meta
-- 30-day post-launch fix window for launch bugs
+- Everything in Site Starter, up to 10 pages
+- Gallery, analytics, and Search Console
+- Structured data for local search
+- 2 revision rounds
 
 ### After launch — Care Plus ($150/mo)
 

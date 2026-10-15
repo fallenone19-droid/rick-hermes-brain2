@@ -1,7 +1,7 @@
 import type { OutreachBatchSpec, SenderProfile } from "./types.js";
 
 const TIER_SETUP = new Set(["starter", "standard", "premium"]);
-const TIER_CARE = new Set(["monitor", "care", "plus"]);
+const TIER_CARE = new Set(["care", "plus"]);
 
 export function validateSenderProfile(raw: unknown): { ok: true; profile: SenderProfile } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "Sender profile is not an object" };

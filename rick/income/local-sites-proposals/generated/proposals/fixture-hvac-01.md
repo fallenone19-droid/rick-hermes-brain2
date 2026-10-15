@@ -13,23 +13,23 @@
 
 | Component | Tier | Price |
 | --- | --- | --- |
-| One-time setup | Standard site | **$750** |
-| Monthly care | Care | **$75/mo** |
+| One-time setup | Site Starter | **$1200** (founding client price $750, first 3 clients, Michael decides) |
+| Monthly care | Care | **$75/mo** (founding client price $49/mo for the first 6 months, Michael decides) |
 
-Multi-page service business site (typically 4–6 pages) with demo-aligned layout.
+Up to 5 pages, mobile-first, contact form, map, click-to-call, basic local SEO, 1 revision round, 30 days of fixes (websites.md 2B, package A).
 
 ### Setup includes
 
-- Everything in Starter
-- Services, about, and contact pages
-- On-brand typography and color from demo preview
-- GBP link match check
+- Up to 5 pages: services, about, and contact
+- Contact form, map, click-to-call, Google Business Profile link
+- Basic local SEO and a privacy page
+- 1 revision round and 30 days of fixes
 
 ### After launch — Care ($75/mo)
 
-- **Permitted updates:** Up to 30 minutes of text/image tweaks per month (unused minutes do not roll).
-- **Monitoring:** Weekly uptime + monthly backup verification.
-- **Maintenance:** Patches, broken-link spot check, form delivery test quarterly.
+- **Permitted updates:** Up to 1 hour of edits per month (unused time does not roll).
+- **Monitoring:** Hosting watch and uptime check.
+- **Maintenance:** Backups and security updates.
 
 ## Site observation (for outreach honesty)
 

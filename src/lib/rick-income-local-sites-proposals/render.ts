@@ -20,6 +20,16 @@ export function findCareTier(matrix: PricingTestMatrix, id: CarePricingTier["id"
   return tier;
 }
 
+function foundingSetupNote(setup: SetupPricingTier): string {
+  return setup.foundingSetupUsd ? ` (founding client price $${setup.foundingSetupUsd}, first 3 clients, Michael decides)` : "";
+}
+
+function foundingCareNote(care: CarePricingTier): string {
+  return care.foundingMonthlyUsd
+    ? ` (founding client price $${care.foundingMonthlyUsd}/mo for the first ${care.foundingMonths ?? 6} months, Michael decides)`
+    : "";
+}
+
 export function renderProposalMarkdown(
   prospect: LocalSiteProspect,
   target: OutreachTarget,
@@ -43,8 +53,8 @@ export function renderProposalMarkdown(
 
 | Component | Tier | Price |
 | --- | --- | --- |
-| One-time setup | ${setup.label} | **$${setup.setupUsd}** |
-| Monthly care | ${care.label} | **$${care.monthlyUsd}/mo** |
+| One-time setup | ${setup.label} | **$${setup.setupUsd}**${foundingSetupNote(setup)} |
+| Monthly care | ${care.label} | **$${care.monthlyUsd}/mo**${foundingCareNote(care)} |
 
 ${setup.summary}
 
@@ -86,7 +96,7 @@ export function renderOutreachEmail(
 
 I'm ${sender.senderName}, a local developer working with small businesses in ${prospect.cityRegion}. I looked at your website and noticed ${target.siteObservation}.
 
-I'm not a big agency. I help owners with a clear one-time refresh (our test band starts around $${matrix.setupTiers[0].setupUsd}) and optional monthly care (from about $${matrix.careTiers[0].monthlyUsd}/mo for monitoring and maintenance after launch). For your situation I'd suggest the "${setup.label}" setup ($${setup.setupUsd}) with "${care.label}" care ($${care.monthlyUsd}/mo) — happy to adjust after a short call.
+I'm not a big agency. I help owners with a clear one-time refresh and optional monthly care for hosting watch, backups and security updates after launch. For your situation I'd suggest the "${setup.label}" setup ($${setup.setupUsd}) with "${care.label}" care ($${care.monthlyUsd}/mo) — happy to adjust after a short call.
 
 If you'd like to see the layout direction we sketched, I can share a private preview link.
 

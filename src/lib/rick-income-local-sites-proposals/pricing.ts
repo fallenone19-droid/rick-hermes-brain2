@@ -3,7 +3,7 @@ import { LOCAL_SITES_PROPOSALS_ROADMAP_ITEM } from "./types.js";
 
 /** Michael must approve any change before quoting or contracting. */
 export const PRICING_AUTHORITY_NOTE =
-  "Pricing test bands only. Michael approves every quote, contract, and price change before a prospect sees it.";
+  "Prices follow websites.md 2B (every number an estimate until real clients answer). Michael dropped the $30 Monitor tier and confirmed Care Plus at $150/mo (2026-10-15). Michael approves every quote, contract, and price change before a prospect sees it.";
 
 export function defaultPricingTestMatrix(taskId?: string): PricingTestMatrix {
   return {
@@ -17,65 +17,61 @@ export function defaultPricingTestMatrix(taskId?: string): PricingTestMatrix {
     setupTiers: [
       {
         id: "starter",
-        label: "Starter refresh",
-        setupUsd: 300,
-        summary: "Single high-impact page or homepage rebuild on the agreed stack.",
+        label: "Redesign",
+        setupUsd: 900,
+        foundingSetupUsd: 600,
+        summary: "Site Starter or Site Plus built on the business's existing content and domain (websites.md 2B, package C; \"from\" prices).",
         includes: [
-          "Mobile-first hero with tap-to-call",
+          "Built on the business's existing content and domain",
+          "Mobile-first layout with tap-to-call",
           "Hours, service area, and one primary CTA",
           "HTTPS and basic form smoke test",
-          "Handoff checklist for Michael",
         ],
       },
       {
         id: "standard",
-        label: "Standard site",
-        setupUsd: 750,
-        summary: "Multi-page service business site (typically 4–6 pages) with demo-aligned layout.",
+        label: "Site Starter",
+        setupUsd: 1200,
+        foundingSetupUsd: 750,
+        summary: "Up to 5 pages, mobile-first, contact form, map, click-to-call, basic local SEO, 1 revision round, 30 days of fixes (websites.md 2B, package A).",
         includes: [
-          "Everything in Starter",
-          "Services, about, and contact pages",
-          "On-brand typography and color from demo preview",
-          "GBP link match check",
+          "Up to 5 pages: services, about, and contact",
+          "Contact form, map, click-to-call, Google Business Profile link",
+          "Basic local SEO and a privacy page",
+          "1 revision round and 30 days of fixes",
         ],
       },
       {
         id: "premium",
-        label: "Premium replacement",
-        setupUsd: 1500,
-        summary: "Full replacement-site delivery when the demo concept is accepted as the direction.",
+        label: "Site Plus",
+        setupUsd: 2200,
+        foundingSetupUsd: 1500,
+        summary: "Up to 10 pages, gallery, analytics, Search Console, structured data, 2 revision rounds (websites.md 2B, package B).",
         includes: [
-          "Everything in Standard",
-          "Gallery or testimonial block",
-          "Structured local SEO titles and meta",
-          "30-day post-launch fix window for launch bugs",
+          "Everything in Site Starter, up to 10 pages",
+          "Gallery, analytics, and Search Console",
+          "Structured data for local search",
+          "2 revision rounds",
         ],
       },
     ],
     careTiers: [
       {
-        id: "monitor",
-        label: "Monitor",
-        monthlyUsd: 30,
-        summary: "Keep the lights on after launch.",
-        permittedUpdates: "No content edits included; request quotes for changes.",
-        monitoring: "Weekly uptime check and SSL expiry watch.",
-        maintenance: "Security patches on managed host; plugin updates if WordPress.",
-      },
-      {
         id: "care",
         label: "Care",
         monthlyUsd: 75,
-        summary: "Small business default after a sale.",
-        permittedUpdates: "Up to 30 minutes of text/image tweaks per month (unused minutes do not roll).",
-        monitoring: "Weekly uptime + monthly backup verification.",
-        maintenance: "Patches, broken-link spot check, form delivery test quarterly.",
+        foundingMonthlyUsd: 49,
+        foundingMonths: 6,
+        summary: "Small business default after a sale (websites.md 2B, package D).",
+        permittedUpdates: "Up to 1 hour of edits per month (unused time does not roll).",
+        monitoring: "Hosting watch and uptime check.",
+        maintenance: "Backups and security updates.",
       },
       {
         id: "plus",
         label: "Care Plus",
         monthlyUsd: 150,
-        summary: "Higher-touch owners who want proactive hygiene.",
+        summary: "Higher-touch owners who want proactive hygiene (websites.md 2B, package D2; no founding discount).",
         permittedUpdates: "Up to 90 minutes of edits per month across copy, photos, and hours.",
         monitoring: "Uptime with alert to Michael; monthly performance sanity note.",
         maintenance: "Everything in Care plus seasonal CTA review and GBP post draft for Michael to publish.",
