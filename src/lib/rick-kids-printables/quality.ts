@@ -1,0 +1,68 @@
+/**
+ * Draft quality gate — trademark, page counts, safety posture.
+ */
+import type {
+  KidsPrintableDraft,
+  QualityCheck,
+  QualityCheckStatus,
+  TrademarkCheck,
+} from "./contracts";
+
+export function runQualityCheck(opts: {
+  draft: Omit<KidsPrintableDraft, "quality">;
+  trademark: TrademarkCheck;
+  minWorksheetPages: number;
+  minActivityPages: number;
+  minTotalPages: number;
+  now?: Date;
+}): QualityCheck {
+  const checks: QualityCheck["checks"] = [];
+  const push = (id: string, pass: boolean, detail: string) => {
+    checks.push({ id, pass, detail });
+  };
+
+  push(
+    "trademark_not_blocked",
+    opts.trademark.status !== "BLOCKED",
+    `trademark=${opts.trademark.status}`,
+  );
+  push(
+    "worksheet_page_count",
+    opts.draft.worksheetPageCount >= opts.minWorksheetPages,
+    `worksheets=${opts.draft.worksheetPageCount} min=${opts.minWorksheetPages}`,
+  );
+  push(
+    "activity_page_count",
+    opts.draft.activityPageCount >= opts.minActivityPages,
+    `activities=${opts.draft.activityPageCount} min=${opts.minActivityPages}`,
+  );
+  push(
+    "total_page_count",
+    opts.draft.pages.length >= opts.minTotalPages,
+    `total=${opts.draft.pages.length} min=${opts.minTotalPages}`,
+  );
+  push(
+    "pipeline1_present",
+    opts.draft.pages.some((p) => p.pipeline === "worksheet"),
+    "at least one worksheet (pipeline 1) page",
+  );
+  push(
+    "pipeline2_present",
+    opts.draft.pages.some((p) => p.pipeline === "activity"),
+    "at least one activity (pipeline 2) page",
+  );
+  push(
+    "listing_safety_disabled",
+    opts.draft.safety.liveList === "DISABLED" &&
+      opts.draft.safety.etsyPublish === "DISABLED" &&
+      opts.draft.safety.tptUpload === "DISABLED",
+    "marketplace live actions disabled",
+  );
+
+  const status: QualityCheckStatus = checks.every((c) => c.pass) ? "PASS" : "FAIL";
+  return {
+    status,
+    checks,
+    checkedAt: (opts.now || new Date()).toISOString(),
+  };
+}
