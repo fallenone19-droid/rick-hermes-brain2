@@ -6,6 +6,7 @@ import { evaluateToolPolicy } from "@/lib/rick-autonomy/enforcement";
 import type { TrustedTenantSecurityContext } from "@/lib/rick-tenant-isolation-enforcement";
 import { resolveTenancyMode } from "@/lib/rick-tenant-isolation-enforcement";
 import { requireTenantAuthorization } from "@/lib/rick-tenant-isolation-worker-authz";
+import { toolDeniedByLeastPrivilege } from "@/lib/rick-security/least-privilege";
 import type { WorkerDefinition } from "./types";
 
 export function toolAllowedForWorker(
@@ -65,6 +66,19 @@ export async function workerMayInvokeTool(opts: {
   const scope = toolAllowedForWorker(opts.worker, opts.toolName);
   if (!scope.allowed) {
     return { allowed: false, reason: scope.reason, policyVerdict: "SCOPE_BLOCK" };
+  }
+
+  const least = toolDeniedByLeastPrivilege(
+    "worker",
+    opts.toolName,
+    opts.args ?? {},
+  );
+  if (least.denied) {
+    return {
+      allowed: false,
+      reason: least.reason,
+      policyVerdict: "LEAST_PRIVILEGE_BLOCK",
+    };
   }
   if (opts.toolName === "worker.execute") {
     return {
