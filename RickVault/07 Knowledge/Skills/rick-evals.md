@@ -14,24 +14,24 @@ status: IN USE
 last_verified: 2026-10-16
 next_review_due: 2027-01-14
 confidence: medium
-has_real_results: no
+has_real_results: no   # no real model has been scored yet; run it
 ```
 
 ## 1. What this is and how it makes money
 
-Fixed regression suites (code, books, listings, video scripts, research) graded the same way every run. Protects quality when swapping models or lanes; scores surface on Control Center **Health**.
+Fixed tasks (code, books, listings, video scripts, research) given to a MODEL and graded on what it actually wrote, the same way every run. Code is graded by running it against hidden tests; listings go through the real buyer review; research must stay inside the notes it was given. Protects quality when swapping models; the model's score surfaces on Control Center **Health**. (Rebuilt 2026-10-16: the first version graded its own sample answers and scored 100 for any model, audit grade D.)
 
 ## 2. The playbook (step by step)
 
-1. Run `scripts/rick-evals-run.mts` (or `npm run rick-evals:run`).
-2. Before changing the active model, run `scripts/rick-evals-before-model-switch.mts --model <id> --run --apply`.
+1. Score a model: `npx tsx scripts/rick-evals-run.mts --model <id>` (Ollama; `--host https://ollama.com` with OLLAMA_API_KEY in the environment for cloud). `--self-test` only proves the graders can tell good from bad.
+2. Before changing the active model, the TARGET model needs its own fresh passing run, no area under 60, and not more than 5 points under the active model: `scripts/rick-evals-before-model-switch.mts --model <id> [--apply]`. (Nothing else blocks a config change yet; that wiring is a separate loop task.)
 3. Read overall and per-area scores on Health; re-run if STALE (>7 days) or FAIL.
 
 ## 3. Tools and cost per unit
 
 | Step | Tool | Free or paid | Cost per unit | Notes |
 |---|---|---|---|---|
-| Run suite | `rick-evals-run.mts` | Free | $0 | Deterministic rubric, no API |
+| Run suite | `rick-evals-run.mts --model <id>` | Free (local) or the Ollama plan | about 6 short model calls | Graders are deterministic; the model call is the only cost |
 | Model gate | `rick-evals-before-model-switch.mts` | Free | $0 | Uses latest.json + active-model.json |
 
 ## 4. Platform rules (dated)

@@ -8,7 +8,12 @@ import {
 import { RICK_EVAL_FIXTURES } from "./fixtures";
 import { gradeAreaCases } from "./graders";
 
-export function runRickEvals(now = new Date()): RickEvalReport {
+/**
+ * RUBRIC SELF-CHECK ONLY. Grades the bundled golden strings with the old keyword rubric. It says nothing about
+ * any model (it scores 100 whatever model is in use), so it is never written as Rick's eval score.
+ * For a real score use runModelEvals (model-run.ts).
+ */
+export function runRubricSelfCheck(now = new Date()): RickEvalReport {
   const startedAt = now.toISOString();
   const areas: RickEvalAreaResult[] = [];
 
@@ -35,13 +40,14 @@ export function runRickEvals(now = new Date()): RickEvalReport {
   return {
     schemaVersion: RICK_EVALS_SCHEMA_VERSION,
     fixtureSetVersion: RICK_EVALS_FIXTURE_SET_VERSION,
+    runKind: "rubric_self_check",
     startedAt,
     finishedAt,
     ok,
     overallScore,
     areas,
     note: ok
-      ? "All fixed eval areas passed on the bundled golden candidates."
+      ? "Rubric self-check only: the bundled golden strings pass the old keyword rubric. This is NOT a model score."
       : "One or more areas failed — fix the rubric or golden fixtures before switching models.",
   };
 }

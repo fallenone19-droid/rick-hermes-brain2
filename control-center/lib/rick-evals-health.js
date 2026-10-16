@@ -20,7 +20,8 @@ export function readRickEvalsHealth(env = process.env, now = new Date()) {
   const home = hermesHome(env);
   const file = path.join(home, "rick-evals", "latest.json");
   const parsed = readJson(file);
-  if (!parsed || parsed.kind !== "rick_evals_latest_v1") {
+  // Only a run of a real model counts. The old golden-string check (no runKind) always scored 100 and is ignored.
+  if (!parsed || parsed.kind !== "rick_evals_latest_v1" || parsed.runKind !== "model_run" || !parsed.modelId) {
     return {
       ok: false,
       overallScore: null,
@@ -28,7 +29,7 @@ export function readRickEvalsHealth(env = process.env, now = new Date()) {
       finishedAt: null,
       stale: true,
       areas: [],
-      label: "No Rick eval run yet — run scripts/rick-evals-run.mts before switching models.",
+      label: "No model has been scored yet. Run scripts/rick-evals-run.mts --model <id>; the score comes from what that model actually writes.",
       path: file,
     };
   }
@@ -44,7 +45,7 @@ export function readRickEvalsHealth(env = process.env, now = new Date()) {
     : [];
   const overallScore = Number(parsed.overallScore) || 0;
   const ok = Boolean(parsed.ok) && !stale;
-  let label = `Overall ${overallScore}% — ${ok ? "PASS" : stale ? "STALE" : "FAIL"}`;
+  let label = `${String(parsed.modelId).slice(0, 60)}: overall ${overallScore}% — ${ok ? "PASS" : stale ? "STALE" : "FAIL"}`;
   if (areas.length) {
     label += ` (${areas.map((a) => `${a.area} ${a.score}%`).join(", ")})`;
   }

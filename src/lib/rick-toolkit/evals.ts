@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { RICK_EVAL_FIXTURES } from "@/lib/rick-evals/fixtures";
-import { runRickEvals } from "@/lib/rick-evals/run";
+import { runRubricSelfCheck } from "@/lib/rick-evals/run";
 import { isEngineInstalled, loadToolkitConfig, resolveInstalledPath, toolkitRoot } from "./registry";
 
 /** Portable areas: pure text-pattern rubrics (rick/toolkit/evals/rubrics.json). */
@@ -127,7 +127,7 @@ const deepevalEngine: Engine = {
 const builtinEngine: Engine = {
   id: "builtin",
   run() {
-    const report = runRickEvals();
+    const report = runRubricSelfCheck();
     const cases = report.areas.flatMap((a) => a.cases);
     const failed = cases.filter((c) => !c.passed).map((c) => ({ id: c.id, checks: c.checks.filter((k) => !k.pass).map((k) => k.id) }));
     return { passed: cases.length - failed.length, total: cases.length, failed };

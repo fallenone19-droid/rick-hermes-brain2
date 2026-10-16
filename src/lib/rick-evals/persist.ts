@@ -7,6 +7,8 @@ export function rickEvalsDir(hermesHome: string): string {
 }
 
 export function writeRickEvalReport(hermesHome: string, report: RickEvalReport): string {
+  // Only a real model run may become Rick's eval score. The rubric self-check always scores 100 and means nothing here.
+  if (report.runKind !== "model_run" || !report.modelId) throw new Error("rick_evals_only_model_runs_are_saved");
   const dir = rickEvalsDir(hermesHome);
   fs.mkdirSync(dir, { recursive: true });
   const latestPath = path.join(dir, "latest.json");
@@ -72,32 +74,50 @@ export function evalFreshness(
   return { fresh: true, reason: "OK" };
 }
 
+export const MODEL_SWITCH_MAX_DROP = 5;
+export const MODEL_SWITCH_AREA_FLOOR = 60;
+
+/** The newest saved model run for one model id, or null. */
+export function readModelRun(hermesHome: string, modelId: string): RickEvalLatestFile | null {
+  const dir = path.join(rickEvalsDir(hermesHome), "history");
+  try {
+    const rows = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .sort()
+      .reverse();
+    for (const f of rows) {
+      const parsed = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8").replace(/^\uFEFF/, "")) as RickEvalLatestFile;
+      if (parsed?.runKind === "model_run" && parsed.modelId === modelId) return parsed;
+    }
+  } catch {
+    /* no history yet */
+  }
+  return null;
+}
+
+/**
+ * A model switch is allowed only when the TARGET model itself has a fresh, passing run on the fixed tasks, no
+ * area under the floor, and (if an active model has a run) it is not worse than that model by more than
+ * MODEL_SWITCH_MAX_DROP points. A run of some other model never counts.
+ */
 export function assertModelSwitchAllowed(
   hermesHome: string,
   targetModel: string,
   now = new Date(),
   maxAgeMs = DEFAULT_EVAL_MAX_AGE_MS,
 ): { allowed: boolean; reason: string } {
-  const latest = readRickEvalLatest(hermesHome);
-  const fresh = evalFreshness(latest, now, maxAgeMs);
-  if (!fresh.fresh) {
-    return { allowed: false, reason: fresh.reason };
-  }
+  const target = readModelRun(hermesHome, targetModel);
+  if (!target) return { allowed: false, reason: "NO_EVAL_FOR_TARGET_MODEL" };
+  if (target.graderSelfTest && !target.graderSelfTest.ok) return { allowed: false, reason: "GRADERS_BROKEN" };
+  const fresh = evalFreshness(target, now, maxAgeMs);
+  if (!fresh.fresh) return { allowed: false, reason: fresh.reason };
+  if (target.areas.some((a) => a.score < MODEL_SWITCH_AREA_FLOOR)) return { allowed: false, reason: "AREA_BELOW_FLOOR" };
   const active = readActiveModel(hermesHome);
-  if (!active) {
-    return { allowed: true, reason: "NO_ACTIVE_MODEL" };
+  if (!active || active.model === targetModel) return { allowed: true, reason: active ? "SAME_MODEL" : "NO_ACTIVE_MODEL" };
+  const current = readModelRun(hermesHome, active.model);
+  if (current && target.overallScore < current.overallScore - MODEL_SWITCH_MAX_DROP) {
+    return { allowed: false, reason: "TARGET_WORSE_THAN_ACTIVE" };
   }
-  if (active.model === targetModel) {
-    return { allowed: true, reason: "SAME_MODEL" };
-  }
-  const finished = Date.parse(latest!.finishedAt);
-  const activeAt = Date.parse(active.updatedAt);
-  if (
-    Number.isFinite(finished) &&
-    Number.isFinite(activeAt) &&
-    finished < activeAt
-  ) {
-    return { allowed: false, reason: "EVAL_BEFORE_LAST_MODEL_CHANGE" };
-  }
-  return { allowed: true, reason: "OK" };
+  return { allowed: true, reason: current ? "OK" : "NO_ACTIVE_MODEL_RUN" };
 }
