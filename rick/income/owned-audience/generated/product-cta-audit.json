@@ -4,64 +4,40 @@
   "rows": [
     {
       "productKind": "kids_printables",
-      "productId": "calm_counting",
+      "productId": "default_packs",
       "pass": true,
-      "detail": "Etsy+TPT descriptions include list CTA"
-    },
-    {
-      "productKind": "kids_printables",
-      "productId": "letter_friends",
-      "pass": true,
-      "detail": "Etsy+TPT descriptions include list CTA"
-    },
-    {
-      "productKind": "kids_printables",
-      "productId": "nature_explorers",
-      "pass": true,
-      "detail": "Etsy+TPT descriptions include list CTA"
+      "detail": "no signup page exists yet, so 6 copy file(s) carry no signup link (pending Michael's real list)"
     },
     {
       "productKind": "etsy_gate",
-      "productId": "seller_fee_profit_sheet",
+      "productId": "default_specs",
       "pass": true,
-      "detail": "Listing outline + README include list CTA"
-    },
-    {
-      "productKind": "etsy_gate",
-      "productId": "listing_experiment_log",
-      "pass": true,
-      "detail": "Listing outline + README include list CTA"
-    },
-    {
-      "productKind": "etsy_gate",
-      "productId": "printable_punch_list",
-      "pass": true,
-      "detail": "Listing outline + README include list CTA"
-    },
-    {
-      "productKind": "kids_puzzle_template",
-      "productId": "sunny_puzzle_garden",
-      "pass": true,
-      "detail": "Store blurb snippet"
+      "detail": "no signup page exists yet, so 6 copy file(s) carry no signup link (pending Michael's real list)"
     },
     {
       "productKind": "activity_book",
       "productId": "default_pipeline",
       "pass": true,
-      "detail": "KDP blurb stub"
+      "detail": "no signup page exists yet, so 3 copy file(s) carry no signup link (pending Michael's real list)"
+    },
+    {
+      "productKind": "kids_puzzle_template",
+      "productId": "sunny_puzzle_garden",
+      "pass": true,
+      "detail": "no signup page exists yet, so 1 copy file(s) carry no signup link (pending Michael's real list)"
     },
     {
       "productKind": "local_site_demo",
       "productId": "fixture_batch",
       "pass": true,
-      "detail": "Demo index.html footer includes list CTA"
+      "detail": "no signup page exists yet, so 3 copy file(s) carry no signup link (pending Michael's real list)"
     },
     {
       "productKind": "local_site_proposal",
       "productId": "batch_001",
       "pass": true,
-      "detail": "Proposal markdown includes list CTA"
+      "detail": "no signup page exists yet, so 3 copy file(s) carry no signup link (pending Michael's real list)"
     }
   ],
-  "checkedAt": "2026-10-16T14:48:00.790Z"
+  "checkedAt": "2026-10-16T20:51:44.759Z"
 }

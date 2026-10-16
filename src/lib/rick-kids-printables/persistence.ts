@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AssetLibrary } from "@/lib/rick-asset-library";
+import { assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import type { KidsPrintableDraft, KidsPrintablesPipelineRun } from "./contracts";
 import type { EtsyListingDraft, TptListingDraft } from "./contracts";
 
@@ -22,6 +23,7 @@ export function writeDraftPackage(
   mkdirSync(path.join(dir, "etsy"), { recursive: true });
   mkdirSync(path.join(dir, "tpt"), { recursive: true });
   mkdirSync(path.join(dir, "proof"), { recursive: true });
+  assertNoFixtureSignupUrl(`kids_printables:${draft.draftId}`, JSON.stringify([files.etsyListing, files.tptListing]));
   for (const p of files.pageSvgs) {
     writeFileSync(path.join(dir, p.relPath), p.content, "utf8");
   }

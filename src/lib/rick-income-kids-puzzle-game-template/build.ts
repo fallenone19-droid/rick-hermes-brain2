@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { appendOwnedAudienceCta } from "../rick-income-owned-audience/cta";
+import { appendOwnedAudienceCta, assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import type { BuildKidsPuzzleResult, KidsPuzzleReskin } from "./types.js";
 import { assertTemplateTree, validateReskin, walkFiles } from "./validate.js";
 
@@ -116,6 +116,7 @@ export function buildKidsPuzzleTemplate(options: {
       `${reskin.appTitle} — ${reskin.tagline}\nOffline kids puzzles (fixture store listing stub).`,
       { productKind: "kids_puzzle_template", productId: "sunny_puzzle_garden" },
     );
+    assertNoFixtureSignupUrl("kids_puzzle_template", listingSnippet);
     fs.writeFileSync(
       path.join(outputDir, "store-listing-snippet.txt"),
       listingSnippet + "\n",
