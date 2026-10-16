@@ -15,7 +15,8 @@ export function writeRickEvalReport(hermesHome: string, report: RickEvalReport):
   const payload: RickEvalLatestFile = { kind: "rick_evals_latest_v1", ...report };
   fs.writeFileSync(latestPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   const stamp = report.finishedAt.replace(/[:.]/g, "-");
-  const historyPath = path.join(dir, "history", `${stamp}.json`);
+  const slug = String(report.modelId || "model").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60);
+  const historyPath = path.join(dir, "history", `${stamp}--${slug}.json`);
   fs.mkdirSync(path.dirname(historyPath), { recursive: true });
   fs.writeFileSync(historyPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   return latestPath;
