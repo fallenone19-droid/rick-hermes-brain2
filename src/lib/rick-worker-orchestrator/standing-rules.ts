@@ -4,7 +4,7 @@
  */
 export const WORKER_LICENSE_RULE = [
   "Open-source license rule: use only software and models under MIT, Apache-2.0, BSD (2 or 3 clause), ISC, Zlib, Unlicense or CC0, so Michael can sell and rebrand the result.",
-  "NOT allowed in anything Rick builds, sells or hosts: GPL, LGPL or AGPL; non-commercial licenses (CC-BY-NC, research-only); licenses with revenue or user caps (LTX, Llama, HunyuanVideo, Gemma); fair-code or source-available (n8n, BUSL, SSPL, MPL). Model weights are checked separately from their code. An unknown license is not allowed.",
+  "NOT allowed in anything Rick builds, sells or hosts: GPL, LGPL or AGPL; non-commercial licenses (CC-BY-NC, research-only); licenses with revenue or user caps (LTX, Llama, HunyuanVideo, Gemma); fair-code or source-available (n8n, BUSL, SSPL). Exception: MPL-2.0 is allowed only when you use the package exactly as published (record modifiedByUs=false); never edit its files. Model weights are checked separately from their code. An unknown license is not allowed.",
   "Record each new dependency or model in the asset library with kind software or model and its license name (weightsLicenseName for models) before you use it; the validator refuses anything else. Keep license notices and never use another project's name in a product name.",
 ].join("\n");
 
