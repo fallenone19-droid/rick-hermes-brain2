@@ -12,3 +12,4 @@ export * from "./upscale";
 export * from "./creative";
 export * from "./brain";
 export * from "./train";
+export * from "./integration";
