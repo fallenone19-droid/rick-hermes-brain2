@@ -49,14 +49,14 @@ export function runListingTrademarkCheck(
       for (const s of h.sources) sourceSet.add(s);
     }
     note =
-      `Matched ${matchedTerms.length} mark(s) on bundled USPTO/Etsy/Amazon watch lists (${[...sourceSet].sort().join(", ")}). Do not list until manual clearance.`;
+      `Matched ${matchedTerms.length} mark(s) on the built-in watch list (${[...sourceSet].sort().join(", ")}). Do not list until manual clearance.`;
   } else if (hasOfficialMarkers(opts.title, subtitle ?? "", niche ?? "")) {
     status = "REVIEW_REQUIRED";
     note = "Copy contains ™, ®, or “official” — human trademark review required.";
   } else {
     status = "PASS";
     note =
-      "No hits on bundled USPTO, Etsy, and Amazon watch lists; still not legal clearance or a live USPTO TESS search.";
+      `No hits on the built-in watch list of ${entries.length} well-known marks (a short hand-made list, not the USPTO, Etsy or Amazon databases); still not legal clearance or a live USPTO search.`;
   }
 
   return {
