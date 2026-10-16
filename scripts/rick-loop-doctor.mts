@@ -812,6 +812,9 @@ function writeSpendStatus(spend: ReturnType<typeof monthlySpendStatus>, costPerL
     writeFileSync(path.join(dir, "STATUS.json"), `${JSON.stringify({ ...spend, estimated_cost_per_launch_usd: costPerLaunchUsd || 0.5, updated_at: new Date().toISOString() })}\n`, "utf8");
   } catch {
     /* Health just shows "not reported yet" */
+  }
+}
+
 /** Old FAILED_RETRYABLE jobs: relaunch the task or close the record (see stale-failed-jobs.ts). Never deletes anything. */
 async function relaunchOrCloseStaleFailedJobs(rows: GateRow[], now: Date) {
   try {
