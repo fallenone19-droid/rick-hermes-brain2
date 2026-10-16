@@ -63,7 +63,7 @@ PLAYWRIGHT_BROWSERS_PATH=~/.rick-toolkit/browsers ~/.rick-toolkit/venvs/research
 - **Aider 0.86.2** (Apache-2.0) is installed. `buildAiderArgs` is the only way Rick builds an Aider command: analytics off, no update checks, no auto-commits, no `.gitignore` edits, `--dry-run` on unless a task turns it off, files can never be flags. `repoMap(dir)` runs Aider's repo map (tree-sitter, **no model call**, nothing written, no commit) and is proven on a sandbox git repo.
 - A dry run that calls a model waits for a model WSL can reach: this PC's Ollama runs on the Windows side and WSL cannot connect to it, and there are no cloud keys (no accounts, no spending). It runs on the 3090 PC.
 - **Not wired**: nothing here launches a coding worker. Wiring Aider / OpenHands / Cline into worker launching is the core loop (RED gate, Michael approves separately).
-- OpenHands (needs Docker and a local model) and Cline (a VS Code extension) are framework-only rows (`unavailable`). Qwen3-Coder is a model for the 3090 PC (group 7).
+- The OpenHands **app** (`openhands-ai`) is license-**blocked** (its dependencies include GPL and LGPL libraries); the **OpenHands SDK** (`openhands-sdk`, MIT) is a framework-only row for the 3090 PC; Cline is a VS Code extension, also framework only. Qwen3-Coder is a model for the 3090 PC.
 - `unavailable` (not a license problem: Docker, a GPU PC, a key) is a separate marker from `blocked` (a dependency license problem).
 
 ```bash
@@ -85,3 +85,31 @@ cd rick/toolkit/games/phaser-starter && npm ci   # .npmrc: omit=optional, ignore
 - **Smooth (works now)**: `interpolateFrame(a, b, out)` makes the in-between frame of two images with **RIFE** (rife-ncnn-vulkan 20221029, MIT, model rife-v4.6 17 MB). It is a Windows program driven from WSL and **ran on the AMD RX 6600 XT through Vulkan**: test squares at x=16 and x=40 give a middle frame with the square at x=28. Files are staged under `C:\Users\falle\Tools\tmp` and copied back. Video in and out needs ffmpeg (not installed here); the Rick Studio pipeline feeds frames.
 - **Sharpen (waiting for Michael)**: Real-ESRGAN's ncnn-vulkan code is MIT and its repo BSD-3-Clause, but the **pretrained model weights have no license statement of their own**, and the rule checks weights separately (unknown is refused). Nothing was downloaded. A possible alternative to check (not verified yet): waifu2x-ncnn-vulkan, which is anime-oriented.
 - Licenses of both tools are copied to `upscale/licenses/`.
+
+## rick-image, rick-music, rick-video (group 6c, framework only: waiting for the 3090 PC)
+
+| Name | Engine | State here | Notes |
+|---|---|---|---|
+| rick-image | FLUX.1 schnell via diffusers (Apache-2.0, repo gated: accept the terms once) | `waiting_for_gpu` | `image/flux_runner.py` is written but **not run**; about 24 GB of weights, needs Michael's OK before download |
+| rick-music | ACE-Step (Apache-2.0) | `waiting_for_gpu` | the runner is written on the 3090 PC after the dependency tree passes the license scan |
+| rick-video | Wan 2.2 (main), Mochi 1 (fallback), through the existing rick-studio `services/wan-clip` | `waiting_for_gpu` | this wrapper will call that service; weights need Michael's OK |
+
+Each has mock mode (a real placeholder PNG / WAV; video writes a marked `.mp4.mock` file because there is no ffmpeg here), argument checks, and refuses with `waiting_for_gpu` when no GPU is present. Licenses were read from the repositories and Hugging Face model cards on 2026-10-16: Wan 2.2 repo and weights Apache-2.0, Mochi 1 repo and weights Apache-2.0, FLUX.1 schnell Apache-2.0. **Dependency trees are not scanned yet**: the 3090 install scripts (group 7) run `license_scan.py` and stop on a flag.
+
+## rick-brain, rick-train and the 3090 install scripts (group 7)
+
+- **rick-brain**: `brainChat` and `brainHealth` talk to a local OpenAI-compatible server (vLLM main, Ollama and ExLlamaV2 as fallbacks; models Qwen3 32B and Qwen3 30B-A3B). The client only talks to this machine or a private network (`checkBrainUrl`): prompts never leave through it; cloud routing is #22's job. `brainHealth` never throws, so #22 can use it as `localAvailable`. Tested against a local stub server (health, chat body, errors, dead server). The real engine waits for the 3090 PC. This PC's Ollama is Windows-side and WSL cannot reach it; its `llama3` model (Llama community license) must not be used by Rick.
+- **rick-train**: `planTrainJob` builds a validated LoRA job spec (allowed Apache-2.0 base models only, `.jsonl` dataset, output inside a root, sane hyperparameters; excluded folders refused) and `runTrainJob` waits for the GPU. Engine **TRL + PEFT** (Apache-2.0). **Unsloth and Axolotl are license-blocked**: their pip packages need `unsloth_zoo` (LGPL-3.0+) and `axolotl-contribs-lgpl` (LGPL); `studio/` (AGPL) and `integrations/` (Community License) stay out anyway.
+- **`install-3090/`**: one reviewed script per GPU group (`brain.sh`, `train.sh`, `code.sh`, `image.sh`, `video.sh`), shared `lib.sh`. Dry-run first (`bash rick/toolkit/install-3090/brain.sh --dry-run`); a real run needs `--approved-by-checker`, pinned versions, `--michael-ok-weights` above 5 GB, and ends with the dependency license scan. Nothing has run on a GPU.
+
+### Dependency-license findings (2026-10-16, PyPI metadata, direct and transitive)
+| Package | Result |
+|---|---|
+| vllm 0.30.0 (177 packages) | no copyleft; NVIDIA's proprietary CUDA runtime libraries come with torch (cuda-toolkit, cudnn, nccl, nvshmem): needed on any NVIDIA box |
+| trl, peft, exllamav2 0.3.2, ollama client | no copyleft |
+| openhands-sdk | no copyleft by metadata; `agent-client-protocol` has no license metadata: read its LICENSE first |
+| **openhands-ai** (the app) | **bashlex GPL-3.0+, html2text GPL-3.0+, pygithub LGPL** |
+| **unsloth** | **unsloth_zoo LGPL-3.0+** |
+| **axolotl** | **axolotl-contribs-lgpl LGPL** |
+| **chatterbox-tts 0.1.7** | **pykakasi GPL-3.0+** |
+| **kokoro / misaki[en]** | **phonemizer-fork GPL-3.0, espeak-ng GPL-3.0, num2words LGPL** |

@@ -19,9 +19,10 @@ test("aider args: safe defaults, dry run on unless turned off, files cannot be f
   assert.throws(() => buildAiderArgs({ model: " " }), /model_required/);
 });
 
-test("OpenHands and Cline are framework-only error rows, never launched", () => {
+test("OpenHands app is license-blocked; its SDK and Cline are framework-only rows, never launched", () => {
   const e = loadToolkitConfig(repoRoot).capabilities["rick-code"]!.engines;
-  assert.match(e.openhands.unavailable ?? "", /Docker/);
+  assert.match(e.openhands.blocked ?? "", /GPL/);
+  assert.match(e["openhands-sdk"].unavailable ?? "", /3090/);
   assert.match(e.cline.unavailable ?? "", /VS Code/);
   assert.equal(loadToolkitConfig(repoRoot).capabilities["rick-code"]!.engine, "aider");
 });
