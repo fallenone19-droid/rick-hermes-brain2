@@ -5,8 +5,11 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { runPlatformPolicyPreSubmit } from "../src/lib/rick-platform-policy/check.ts";
 
+// Paths come from this file, not from the folder the smoke is started in (L-015).
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(path.join(tmpdir(), "pp-smoke-"));
 
 const pass = runPlatformPolicyPreSubmit({
@@ -31,9 +34,9 @@ if (blocked.status !== "BLOCKED") {
 }
 
 const watchCli = execFileSync(
-  process.execPath,
-  ["node_modules/tsx/dist/cli.mjs", "scripts/rick-platform-policy-watch.mts"],
-  { encoding: "utf8", cwd: process.cwd(), env: { ...process.env, RICK_PLATFORM_POLICY_STATE_DIR: dir } },
+  "npx",
+  ["tsx", path.join(root, "scripts/rick-platform-policy-watch.mts")],
+  { encoding: "utf8", cwd: root, env: { ...process.env, RICK_PLATFORM_POLICY_STATE_DIR: dir } },
 );
 if (!/OK: platform policy watch complete/.test(watchCli)) {
   console.error("FAIL: watch CLI", watchCli);
@@ -41,10 +44,10 @@ if (!/OK: platform policy watch complete/.test(watchCli)) {
 }
 
 const checkCli = execFileSync(
-  process.execPath,
+  "npx",
   [
-    "node_modules/tsx/dist/cli.mjs",
-    "scripts/rick-platform-policy-check.mts",
+    "tsx",
+    path.join(root, "scripts/rick-platform-policy-check.mts"),
     "--platform",
     "etsy",
     "--title",
@@ -52,7 +55,7 @@ const checkCli = execFileSync(
     "--proof-dir",
     dir,
   ],
-  { encoding: "utf8", cwd: process.cwd() },
+  { encoding: "utf8", cwd: root },
 );
 if (!/OK: platform policy pre-submit PASS/.test(checkCli)) {
   console.error("FAIL: check CLI", checkCli);

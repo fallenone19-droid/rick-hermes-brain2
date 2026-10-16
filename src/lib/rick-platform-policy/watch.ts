@@ -1,23 +1,39 @@
-import type { PlatformId, PlatformPolicyWatchReport } from "./contracts";
+import { createHash } from "node:crypto";
+import type { PlatformId, PlatformPolicyWatchReport, PolicyPageCheck } from "./contracts";
 import { ROADMAP_ITEM } from "./contracts";
 import { listStaleRuleIds, loadPolicyCatalog, ruleFreshnessStatus } from "./catalog";
 import { defaultPlatformPolicySkillNotePath, patchPlatformPolicySkillNote } from "./skill-note";
-import { defaultWatchStatePath, writeWatchState } from "./persistence";
+import { defaultWatchStatePath, readWatchState, writeWatchState } from "./persistence";
 
-const OFFICIAL_HEAD_URLS: Partial<Record<PlatformId, string>> = {
-  youtube: "https://support.google.com/youtube/answer/1311392",
-  amazon_kdp: "https://kdp.amazon.com/en_US/help/topic/G202131170",
-  etsy: "https://www.etsy.com/legal/policy/sellers/etsy-creativity-standards/10017512284",
-};
+const MIN_READABLE_CHARS = 500;
 
-async function headReachable(url: string, timeoutMs: number): Promise<boolean> {
+/** The visible text of an HTML page, whitespace collapsed, so a layout-only change does not look like a rule change. */
+export function visibleText(html: string): string {
+  return html
+    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+
+/** Really fetches one rule page and compares its text with the hash from the last run. */
+export async function checkRulePage(opts: { url: string; ruleIds: string[]; previousHash: string | null; fetchImpl?: FetchLike; timeoutMs: number; now: Date }): Promise<PolicyPageCheck> {
+  const base = { url: opts.url, ruleIds: opts.ruleIds, fetchedAt: opts.now.toISOString() };
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const t = setTimeout(() => ctrl.abort(), opts.timeoutMs);
   try {
-    const res = await fetch(url, { method: "HEAD", signal: ctrl.signal });
-    return res.status > 0 && res.status < 500;
+    const res = await (opts.fetchImpl ?? (fetch as unknown as FetchLike))(opts.url, { signal: ctrl.signal, headers: { "user-agent": "Mozilla/5.0 (compatible; RickPolicyWatch/2)", accept: "text/html" } });
+    if (!res.ok) return { ...base, status: "UNREADABLE", textHash: null, chars: 0 };
+    const text = visibleText(await res.text());
+    if (text.length < MIN_READABLE_CHARS) return { ...base, status: "UNREADABLE", textHash: null, chars: text.length };
+    const textHash = createHash("sha256").update(text).digest("hex");
+    const status = opts.previousHash == null ? "FIRST_SEEN" : opts.previousHash === textHash ? "UNCHANGED" : "CHANGED";
+    return { ...base, status, textHash, chars: text.length };
   } catch {
-    return false;
+    return { ...base, status: "UNREADABLE", textHash: null, chars: 0 };
   } finally {
     clearTimeout(t);
   }
@@ -29,7 +45,9 @@ export type RunPlatformPolicyWatchOpts = {
   statePath?: string;
   writeSkillNote?: boolean;
   skillNotePath?: string;
+  /** Per-page fetch timeout. */
   headTimeoutMs?: number;
+  fetchImpl?: FetchLike;
 };
 
 export async function runPlatformPolicyWatch(
@@ -45,18 +63,23 @@ export async function runPlatformPolicyWatch(
 
   const platforms = [...new Set(catalog.rules.map((r) => r.platform))] as PlatformId[];
 
-  let liveNote = "";
-  if (mode === "live") {
-    const timeout = opts.headTimeoutMs ?? 12_000;
-    const checks: string[] = [];
-    for (const [platform, url] of Object.entries(OFFICIAL_HEAD_URLS)) {
-      const ok = await headReachable(url!, timeout);
-      checks.push(`${platform}=${ok ? "reachable" : "unreachable"}`);
-    }
-    liveNote = `Live HEAD probes: ${checks.join("; ")}. (Does not parse page text — human/browser re-check still required for STALE rules.)`;
-  }
-
   const statePath = opts.statePath ?? defaultWatchStatePath();
+  const pageChecks: PolicyPageCheck[] = [];
+  if (mode === "live") {
+    const previous = new Map((readWatchState(statePath)?.pageChecks ?? []).map((p) => [p.url, p.textHash]));
+    const byUrl = new Map<string, string[]>();
+    for (const r of catalog.rules) if (/^https:\/\//.test(r.source)) byUrl.set(r.source, [...(byUrl.get(r.source) ?? []), r.id]);
+    for (const [url, ruleIds] of byUrl) {
+      const prev = previous.get(url) ?? null;
+      const check = await checkRulePage({ url, ruleIds, previousHash: prev, fetchImpl: opts.fetchImpl, timeoutMs: opts.headTimeoutMs ?? 15_000, now });
+      // An unreadable page keeps the last good hash, so one blocked fetch does not hide a later real change.
+      pageChecks.push(check.status === "UNREADABLE" && prev ? { ...check, textHash: prev } : check);
+    }
+  }
+  const changedRuleIds = pageChecks.filter((p) => p.status === "CHANGED").flatMap((p) => p.ruleIds);
+  const count = (s: PolicyPageCheck["status"]) => pageChecks.filter((p) => p.status === s).length;
+  const liveNote = `Live pass: fetched ${pageChecks.length} official rule page(s): ${count("UNCHANGED")} unchanged, ${count("CHANGED")} CHANGED, ${count("FIRST_SEEN")} first seen, ${count("UNREADABLE")} unreadable (blocked or empty). Rules cite pages only when the source is a link; the check compares page text with the last run, it does not understand the rules. A CHANGED page means a person must re-read the rule.`;
+
   let skillNoteWritten = false;
   if (opts.writeSkillNote) {
     try {
@@ -65,7 +88,8 @@ export async function runPlatformPolicyWatch(
         catalog,
         now,
         who: "rick-platform-policy-watch",
-        changeSummary: `Refreshed rule catalog table; stale=${staleRuleIds.length}`,
+        changeSummary: `Refreshed rule catalog table; stale=${staleRuleIds.length}; changed pages=${changedRuleIds.length}${mode === "live" ? "" : " (no pages fetched)"}`,
+        changedRuleIds,
       });
     } catch {
       skillNoteWritten = false;
@@ -83,17 +107,20 @@ export async function runPlatformPolicyWatch(
     dueForRecheck,
     staleRuleIds,
     platforms,
+    pageChecks,
+    changedRuleIds,
     skillNoteWritten,
     statePath,
     note: [
       mode === "fixture"
-        ? "Fixture watch pass (bundled catalog only; live official page fetch ships switched OFF unless --mode live)."
+        ? "STALENESS REMINDER ONLY: nothing was fetched. This pass only compares the catalog's own check dates with today; it does not know whether any platform rule changed. Run with --mode live to fetch the rule pages."
         : liveNote || "Live watch pass completed.",
       staleRuleIds.length
-        ? `${staleRuleIds.length} rules are STALE — schedule browser re-check before money decisions.`
-        : "No STALE rules in bundled catalog dates.",
+        ? `${staleRuleIds.length} rules are STALE (a person has not re-read them in the catalog's window).`
+        : "No catalog rule is past its re-check date.",
+      changedRuleIds.length ? `CHANGED rule pages: ${[...new Set(changedRuleIds)].join(", ")}.` : "",
       "NEVER use multiple accounts to evade limits.",
-    ].join(" "),
+    ].filter(Boolean).join(" "),
   };
 
   try {

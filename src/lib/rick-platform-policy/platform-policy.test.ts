@@ -77,3 +77,57 @@ test("stale rules detected when checked date is old", () => {
   const stale = listStaleRuleIds(new Date("2027-02-01T12:00:00.000Z"));
   assert.ok(stale.length >= 1);
 });
+
+test("facts become signals: the KDP daily cap, TikTok and Reels clips, and app-store labels now fire", () => {
+  const now = new Date("2026-10-16T12:00:00.000Z");
+  const kdp = (n: number) => runPlatformPolicyPreSubmit({ platform: "amazon_kdp", title: "Puzzle book", facts: { kdpTitlesSubmittedLast24h: n }, now });
+  assert.equal(kdp(2).status, "PASS");
+  assert.equal(kdp(3).status, "REVIEW_REQUIRED");
+  assert.ok(kdp(3).hits.some((h) => h.ruleId === "kdp-new-title-cap"));
+  const clip = runPlatformPolicyPreSubmit({ platform: "tiktok", title: "Funny clip", facts: { hasForeignWatermark: true, isRepostOfOthersClip: true }, now });
+  assert.equal(clip.status, "BLOCKED");
+  const reel = runPlatformPolicyPreSubmit({ platform: "meta_reels", title: "Dance", facts: { usesCommercialMusic: true, musicLicenceRecorded: false }, now });
+  assert.equal(reel.status, "REVIEW_REQUIRED");
+  assert.equal(runPlatformPolicyPreSubmit({ platform: "meta_reels", title: "Dance", facts: { usesCommercialMusic: true, musicLicenceRecorded: true }, now }).status, "PASS");
+  const app = runPlatformPolicyPreSubmit({ platform: "apple_app_store", title: "App", facts: { dataTypesCollected: ["email", "location"], dataTypesDeclared: ["email"] }, now });
+  assert.equal(app.status, "REVIEW_REQUIRED");
+  assert.equal(runPlatformPolicyPreSubmit({ platform: "google_play", title: "App", facts: { dataTypesCollected: ["email"], dataTypesDeclared: ["Email"] }, now }).status, "PASS");
+});
+
+const PAGE = (extra: string) => `<html><head><style>x{}</style><script>var a=1</script></head><body><p>${"Sellers must not reuse content that is not their own work. ".repeat(20)}${extra}</p></body></html>`;
+const fakeFetch = (pages: Record<string, string | number>) => async (url: string) => {
+  const v = pages[url];
+  if (typeof v === "number") return { ok: false, status: v, text: async () => "" };
+  return { ok: true, status: 200, text: async () => v ?? "" };
+};
+
+test("live watch really fetches the rule pages, remembers their text, and flags a page whose text changed", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pp-live-"));
+  const statePath = path.join(dir, "state.json");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  assert.ok(urls.length >= 5);
+  const pages = Object.fromEntries(urls.map((u) => [u, PAGE("v1")]));
+  const first = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-16T12:00:00.000Z") });
+  assert.equal(first.pageChecks.length, urls.length);
+  assert.ok(first.pageChecks.every((p) => p.status === "FIRST_SEEN" && p.textHash));
+  const second = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-17T12:00:00.000Z") });
+  assert.ok(second.pageChecks.every((p) => p.status === "UNCHANGED"));
+  assert.deepEqual(second.changedRuleIds, []);
+  // one page changes its rule text; one is blocked
+  const changed = { ...pages, [urls[0]]: PAGE("v2 - new rule: no AI art"), [urls[1]]: 403 };
+  const third = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-18T12:00:00.000Z") });
+  assert.equal(third.pageChecks.find((p) => p.url === urls[0])?.status, "CHANGED");
+  assert.equal(third.pageChecks.find((p) => p.url === urls[1])?.status, "UNREADABLE");
+  assert.ok(third.changedRuleIds.length >= 1);
+  assert.match(third.note, /CHANGED rule pages/);
+  // the blocked page keeps its last good hash, so the next good fetch is compared with a real earlier copy
+  const fourth = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed && { ...changed, [urls[1]]: PAGE("v1") }), now: new Date("2026-10-19T12:00:00.000Z") });
+  assert.equal(fourth.pageChecks.find((p) => p.url === urls[1])?.status, "UNCHANGED");
+});
+
+test("fixture watch says plainly that nothing was fetched", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pp-fix-"));
+  const r = await runPlatformPolicyWatch({ mode: "fixture", statePath: path.join(dir, "s.json"), now: new Date("2026-10-16T12:00:00.000Z") });
+  assert.deepEqual(r.pageChecks, []);
+  assert.match(r.note, /nothing was fetched/);
+});

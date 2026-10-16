@@ -22,7 +22,7 @@ npx tsx scripts/rick-platform-policy-watch.mts --write-skill-note
 npx tsx scripts/rick-platform-policy-check.mts --platform etsy --title "My PDF pack"
 ```
 
-Live official-page HEAD probes ship **switched OFF** unless `--mode live`. Money decisions still need human/browser re-check when rules are `[SINGLE SOURCE]` or STALE.
+The default pass is a **staleness reminder only**: it compares the catalog's own check dates with today and fetches nothing. `--mode live` really fetches each rule page that has a link as its source, compares the visible text with the last run (stored in the watch state) and marks the rules on a changed page `CHANGED`; pages that cannot be read (blocked, empty) are reported as unreadable and keep their last good copy. Neither pass updates the "last re-read by a person" dates: only a person re-reading the rule does. Pre-submit signals are derived from facts (`facts` on the check: titles submitted in 24 h for the KDP cap, clip watermark/repost/music licence for TikTok and Reels, collected versus declared data for the app stores). Money decisions still need a human re-read when rules are `[SINGLE SOURCE]`, STALE or CHANGED.
 
 ## Known today (Michael roadmap + bundled catalog)
 
@@ -32,7 +32,7 @@ Live official-page HEAD probes ship **switched OFF** unless `--mode live`. Money
 
 ## Rule catalog (machine-checked)
 
-| Platform | Rule | Source | Checked | Status | Confidence |
+| Platform | Rule | Source | Last re-read by a person | Status | Confidence |
 |---|---|---|---|---|---|
 | youtube | Never use multiple accounts to evade platform limits, strikes, or monetization caps. | 01 Human/Goals.md (Michael policy, paraphrase) | 2026-10-16 | CURRENT | high |
 | youtube | Repetitive, mass-produced, or template-only videos can be demonetized under reused / low-effort content policies. | https://support.google.com/youtube/answer/1311392 | 2026-10-13 | CURRENT | single_source |

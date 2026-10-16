@@ -10,15 +10,15 @@ export function defaultPlatformPolicySkillNotePath(): string {
   return path.join(vault, "07 Knowledge", "Skills", "platform-policy.md");
 }
 
-export function renderRulesTableMarkdown(catalog: PolicyCatalog, now: Date): string {
+export function renderRulesTableMarkdown(catalog: PolicyCatalog, now: Date, changedRuleIds: readonly string[] = []): string {
   const lines = [
     "## Rule catalog (machine-checked)",
     "",
-    "| Platform | Rule | Source | Checked | Status | Confidence |",
+    "| Platform | Rule | Source | Last re-read by a person | Status | Confidence |",
     "|---|---|---|---|---|---|",
   ];
   for (const r of catalog.rules) {
-    const status = ruleFreshnessStatus(r, now);
+    const status = changedRuleIds.includes(r.id) ? "CHANGED" : ruleFreshnessStatus(r, now);
     lines.push(
       `| ${r.platform} | ${r.summary.replace(/\|/g, "/")} | ${r.source.replace(/\|/g, "/")} | ${r.dateChecked} | ${status} | ${r.confidence} |`,
     );
@@ -34,10 +34,11 @@ export function patchPlatformPolicySkillNote(opts: {
   now: Date;
   who: string;
   changeSummary: string;
+  changedRuleIds?: readonly string[];
 }): boolean {
   const { skillNotePath, catalog, now, who, changeSummary } = opts;
   let body = readFileSync(skillNotePath, "utf8");
-  const table = renderRulesTableMarkdown(catalog, now);
+  const table = renderRulesTableMarkdown(catalog, now, opts.changedRuleIds);
   const start = "## Rule catalog (machine-checked)";
   const endMarker = "## Avenue playbooks";
   const startIdx = body.indexOf(start);

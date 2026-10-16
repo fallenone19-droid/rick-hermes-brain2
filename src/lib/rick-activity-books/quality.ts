@@ -50,6 +50,8 @@ export function runActivityQualityCheck(opts: {
   interiorPdf: Buffer;
   coverPdf: Buffer;
   now?: Date;
+  /** Titles already submitted to KDP in the last 24 hours, when known (feeds the daily new-title cap rule). */
+  kdpTitlesSubmittedLast24h?: number;
 }): ActivityQualityCheck {
   const { draft } = opts;
   const checks: ActivityQualityCheck["checks"] = [];
@@ -66,6 +68,7 @@ export function runActivityQualityCheck(opts: {
     description: draft.subtitle ?? "",
     usesAiContent: usesAi,
     aiDisclosurePresent: draft.aiDisclosure.disclosureStatement.trim().length >= 40,
+    facts: { kdpTitlesSubmittedLast24h: opts.kdpTitlesSubmittedLast24h },
     now: opts.now,
   });
   push(

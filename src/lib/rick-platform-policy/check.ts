@@ -5,6 +5,7 @@ import {
   type PlatformPolicyPreSubmitResult,
   type PlatformPolicyCheckStatus,
 } from "./contracts";
+import { signalsFromFacts } from "./facts";
 import { listStaleRuleIds, loadPolicyCatalog, rulesForPlatform } from "./catalog";
 
 function compilePatterns(patterns: string[] | undefined): RegExp[] {
@@ -22,7 +23,7 @@ export function runPlatformPolicyPreSubmit(
   const now = input.now ?? new Date();
   const catalog = loadPolicyCatalog();
   const hits: PlatformPolicyHit[] = [];
-  const signals = new Set(input.signals ?? []);
+  const signals = new Set([...(input.signals ?? []), ...signalsFromFacts(input.platform, input.facts)]);
 
   if (input.multipleAccountsToEvadeLimits) {
     signals.add("multi_account_evade");

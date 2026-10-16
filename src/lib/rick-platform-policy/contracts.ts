@@ -63,6 +63,8 @@ export type PlatformPolicyPreSubmitInput = {
   signals?: string[];
   usesAiContent?: boolean;
   aiDisclosurePresent?: boolean;
+  /** Facts about the submission; the check turns them into signals (see facts.ts). */
+  facts?: import("./facts").SubmissionFacts;
   /** Must never be true — evading limits is always blocked */
   multipleAccountsToEvadeLimits?: boolean;
   now?: Date;
@@ -81,6 +83,17 @@ export type PlatformPolicyPreSubmitResult = {
   note: string;
 };
 
+/** One official rule page, fetched and compared with the last time we looked. */
+export type PolicyPageCheck = {
+  url: string;
+  ruleIds: string[];
+  /** FIRST_SEEN: no earlier copy to compare. UNCHANGED/CHANGED: text hash against the last run. UNREADABLE: blocked, error or nearly empty. */
+  status: "FIRST_SEEN" | "UNCHANGED" | "CHANGED" | "UNREADABLE";
+  textHash: string | null;
+  chars: number;
+  fetchedAt: string;
+};
+
 export type PlatformPolicyWatchReport = {
   schemaVersion: 1;
   roadmapItem: typeof ROADMAP_ITEM;
@@ -92,6 +105,10 @@ export type PlatformPolicyWatchReport = {
   dueForRecheck: string[];
   staleRuleIds: string[];
   platforms: PlatformId[];
+  /** Live mode only: what was really fetched and compared. Empty in fixture mode (nothing is fetched). */
+  pageChecks: PolicyPageCheck[];
+  /** Rules whose source page text changed since the last live run: a person must re-read them. */
+  changedRuleIds: string[];
   skillNoteWritten: boolean;
   statePath: string | null;
   note: string;
