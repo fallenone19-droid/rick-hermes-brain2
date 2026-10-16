@@ -1,0 +1,277 @@
+{
+  "schema": "rick_open_source_toolkit_v1",
+  "rule": "MIT / Apache-2.0 / BSD / ISC only (MPL-2.0 only if unmodified). Verified from each project's own LICENSE file or model card. Re-check at adoption and record the tool in the asset library (kind software or model).",
+  "updated": "2026-10-16",
+  "items": [
+    {
+      "order": 1,
+      "id": "promptfoo",
+      "name": "promptfoo",
+      "role": "evals",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in promptfoo/promptfoo (a vendored file under src/redteam/providers/crescendo is also MIT, from Microsoft PyRIT)",
+      "checkedOn": "2026-10-16",
+      "status": "chosen for rick-evals, not installed",
+      "note": "Node/TypeScript, fits this repo. First pick."
+    },
+    {
+      "order": 1,
+      "id": "deepeval",
+      "name": "DeepEval",
+      "role": "evals",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE.md in confident-ai/deepeval",
+      "checkedOn": "2026-10-16",
+      "status": "alternate for rick-evals, not installed",
+      "note": "Python. Use if a Python-side eval is needed."
+    },
+    {
+      "order": 2,
+      "id": "kokoro-82m",
+      "name": "Kokoro TTS",
+      "role": "voice",
+      "license": "Apache-2.0",
+      "verifiedFrom": "Hugging Face card hexgrad/Kokoro-82M and LICENSE in hexgrad/kokoro",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 2,
+      "id": "chatterbox",
+      "name": "Chatterbox TTS",
+      "role": "voice",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in resemble-ai/chatterbox",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 2,
+      "id": "faster-whisper",
+      "name": "faster-whisper",
+      "role": "speech-to-text",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in SYSTRAN/faster-whisper",
+      "checkedOn": "2026-10-16",
+      "status": "not installed",
+      "note": "Check the license of the Whisper weights you download at adoption."
+    },
+    {
+      "order": 3,
+      "id": "openhands",
+      "name": "OpenHands",
+      "role": "local coding worker",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in All-Hands-AI/OpenHands (only the root LICENSE exists in the file tree)",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 3,
+      "id": "aider",
+      "name": "Aider",
+      "role": "local coding worker",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE.txt in Aider-AI/aider",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 3,
+      "id": "cline",
+      "name": "Cline",
+      "role": "local coding worker",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in cline/cline and apps/vscode/LICENSE",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 3,
+      "id": "qwen3-coder-30b-a3b",
+      "name": "Qwen3-Coder 30B-A3B",
+      "role": "coding model",
+      "license": "Apache-2.0",
+      "verifiedFrom": "Hugging Face card Qwen/Qwen3-Coder-30B-A3B-Instruct",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "flux.1-schnell",
+      "name": "FLUX.1 schnell",
+      "role": "image model",
+      "license": "Apache-2.0",
+      "verifiedFrom": "Hugging Face card black-forest-labs/FLUX.1-schnell (gated: accept conditions once)",
+      "checkedOn": "2026-10-16",
+      "status": "chosen for Rick Studio, not installed",
+      "note": "Not FLUX.1 dev (non-commercial)."
+    },
+    {
+      "order": 4,
+      "id": "ace-step",
+      "name": "ACE-Step",
+      "role": "music model",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in ace-step/ACE-Step (v1.5 is MIT)",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "phaser",
+      "name": "Phaser",
+      "role": "game engine",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in photonstorm/phaser",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "godot",
+      "name": "Godot",
+      "role": "game engine",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE.txt in godotengine/godot",
+      "checkedOn": "2026-10-16",
+      "status": "not installed",
+      "note": "Keep the copyright and third-party notices."
+    },
+    {
+      "order": 4,
+      "id": "qdrant",
+      "name": "Qdrant",
+      "role": "memory / vector store",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in qdrant/qdrant",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "chroma",
+      "name": "Chroma",
+      "role": "memory / vector store",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in chroma-core/chroma",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "langfuse",
+      "name": "Langfuse (core only)",
+      "role": "job tracing",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in langfuse/langfuse: MIT except the ee/ folders",
+      "checkedOn": "2026-10-16",
+      "status": "not installed",
+      "note": "Core MIT only.",
+      "avoidPaths": [
+        "ee/",
+        "web/src/ee/",
+        "worker/src/ee/"
+      ]
+    },
+    {
+      "order": 4,
+      "id": "browser-use",
+      "name": "browser-use",
+      "role": "web research",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in browser-use/browser-use",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "playwright",
+      "name": "Playwright",
+      "role": "web research",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in microsoft/playwright",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 4,
+      "id": "unsloth",
+      "name": "Unsloth (core library only)",
+      "role": "fine-tuning",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE (Apache-2.0) in unslothai/unsloth; the file tree also holds COPYING and studio/LICENSE.AGPL-3.0",
+      "checkedOn": "2026-10-16",
+      "status": "not installed",
+      "note": "Use only the core pip library. The Studio app is AGPL.",
+      "avoidPaths": [
+        "studio/"
+      ]
+    },
+    {
+      "order": 4,
+      "id": "axolotl",
+      "name": "Axolotl (core only)",
+      "role": "fine-tuning",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in axolotl-ai-cloud/axolotl; src/axolotl/integrations is under the Axolotl Community License",
+      "checkedOn": "2026-10-16",
+      "status": "not installed",
+      "note": "Core only. Plugins under integrations/ (Liger, cut-cross-entropy and others carry their own licenses) are not allowed until each is read.",
+      "avoidPaths": [
+        "src/axolotl/integrations/"
+      ]
+    },
+    {
+      "order": 5,
+      "id": "vllm",
+      "name": "vLLM",
+      "role": "model server (main)",
+      "license": "Apache-2.0",
+      "verifiedFrom": "LICENSE in vllm-project/vllm",
+      "checkedOn": "2026-10-16",
+      "status": "chosen for the 3090 PC, not installed"
+    },
+    {
+      "order": 5,
+      "id": "ollama",
+      "name": "Ollama",
+      "role": "model server (simple fallback)",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in ollama/ollama",
+      "checkedOn": "2026-10-16",
+      "status": "in use today for cloud routing; local serving later"
+    },
+    {
+      "order": 5,
+      "id": "exllamav2",
+      "name": "ExLlamaV2",
+      "role": "model server (only if single-user speed matters)",
+      "license": "MIT",
+      "verifiedFrom": "LICENSE in turboderp-org/exllamav2",
+      "checkedOn": "2026-10-16",
+      "status": "not installed"
+    },
+    {
+      "order": 6,
+      "id": "qwen3-32b",
+      "name": "Qwen3 32B",
+      "role": "Rick's brain (GPU 1)",
+      "license": "Apache-2.0",
+      "verifiedFrom": "Hugging Face card Qwen/Qwen3-32B",
+      "checkedOn": "2026-10-16",
+      "status": "candidate, not downloaded",
+      "note": "Weights license read from the model card; re-read at download."
+    },
+    {
+      "order": 6,
+      "id": "qwen3-30b-a3b",
+      "name": "Qwen3 30B-A3B",
+      "role": "Rick's brain (GPU 1)",
+      "license": "Apache-2.0",
+      "verifiedFrom": "Hugging Face card Qwen/Qwen3-30B-A3B",
+      "checkedOn": "2026-10-16",
+      "status": "candidate, not downloaded"
+    }
+  ]
+}

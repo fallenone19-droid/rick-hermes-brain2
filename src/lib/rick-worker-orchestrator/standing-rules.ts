@@ -10,5 +10,6 @@ export const WORKER_LICENSE_RULE = [
 
 export const WORKER_HYBRID_COMPUTE_RULE = [
   "Hybrid compute rule: local first for volume work once the dual-3090 PC exists (video generation, LoRA training, bulk drafts, speech-to-text, embeddings, routine reasoning); Cursor workers for code; Claude only for hard problems and quality control (loop fixes, architecture, reviews, research).",
+  "When the local models exist, a request leaves local only for one of five reasons, always logged with the reason: the task type (loop changes and security go to Claude, big refactors and code to Cursor), size (more than 80% of the local window), two local failures, a low local score (retry once in the cloud), or high stakes (customer-facing, money or public: local drafts and a cloud model reviews before Michael sees it). Policy code: src/lib/rick-compute-routing. A monthly cloud cap warns at 80% and stops escalation at 100%.",
   "Until the 3090 PC exists nothing changes. Every job logs which provider ran it and why. Do not wire Claude API credits into Rick until Michael says he upgraded to Max 5x.",
 ].join("\n");
