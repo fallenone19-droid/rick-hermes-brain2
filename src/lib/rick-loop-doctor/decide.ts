@@ -91,7 +91,17 @@ export function loopEditAllowed(roadmapItem: string, files: string[]): boolean {
 export function invariantHolds(opts: { workerRunning: boolean; gateWaiting: boolean; queueEmpty: boolean }): boolean {
   return opts.workerRunning || opts.gateWaiting || opts.queueEmpty;
 }
-export const DOCTOR_WAITING_GATE_CAP = 3;
+/**
+ * Worker approvals waiting on Michael before Rick stops starting more (a flood guard, not a clash rule). 3 was too low:
+ * three waiting approvals, two of them Claude Code's own PRs, left Rick idle with 20 ready tasks for 40 minutes
+ * (2026-10-16). Clashes are decided by files (launch filter), and only worker approvals count here.
+ */
+export const DOCTOR_WAITING_GATE_CAP = 8;
+
+/** Approvals that count toward the cap: worker pull requests. Claude Code's own (branch claude/...) never hold the queue. */
+export function countWorkerGatesWaiting(rows: Array<{ status?: string | null; branch?: string | null }>): number {
+  return rows.filter((g) => String(g.status || "") === "PENDING" && !String(g.branch || "").startsWith("claude/")).length;
+}
 export const DOCTOR_DAILY_LAUNCH_CAP = 10;
 /** A launch with no worker agent after this long never started. */
 export const DOCTOR_LAUNCH_STUCK_MS = 15 * 60 * 1000;
@@ -121,6 +131,7 @@ export type DoctorAction =
   | { kind: "launch_next" }
   | { kind: "plan_tasks" }
   | { kind: "alert_idle" }
+  | { kind: "no_launch"; reason: string }
   | { kind: "alert_skipped"; taskId: string; roadmapItem: string; reason: string }
   | { kind: "refresh_gate"; gateId: string; prNumber: number; branch: string; roadmapItem: string }
   | { kind: "heal"; key: string; line: string };
@@ -390,17 +401,31 @@ export function planDoctorPass(opts: {
   }
 
   const gateWaiting = opts.waitingGateCount > 0;
-  const busy = runningCount >= Math.max(1, opts.maxWorkers ?? 1) || actions.some((a) => a.kind === "publish_gate");
-  const underCaps =
-    !opts.spendCapReached &&
-    opts.launchesToday < (opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP) &&
-    opts.waitingGateCount < (opts.caps?.waitingGate ?? DOCTOR_WAITING_GATE_CAP);
+  const dailyCap = opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP;
+  const gateCap = opts.caps?.waitingGate ?? DOCTOR_WAITING_GATE_CAP;
+  const maxWorkers = Math.max(1, opts.maxWorkers ?? 1);
   const sameArea = Boolean(
     opts.nextRoadmapItem && launchBlockedByArea(opts.runningAreas || [], opts.nextRoadmapItem),
   );
-  if (!busy && underCaps && !sameArea) {
+  // Why nothing starts, in the order the rules apply. Empty: a worker may start.
+  const blockedBecause = opts.spendCapReached
+    ? "the monthly Cursor spend cap is reached"
+    : opts.launchesToday >= dailyCap
+      ? `today's launch limit (${dailyCap}) is used up`
+      : opts.waitingGateCount >= gateCap
+        ? `${opts.waitingGateCount} worker approvals are waiting on Michael (limit ${gateCap})`
+        : runningCount >= maxWorkers
+          ? `${runningCount} of ${maxWorkers} worker slots are in use`
+          : actions.some((a) => a.kind === "publish_gate")
+            ? "a pull request is being gated this pass"
+            : sameArea
+              ? "the next task is in the same area as a running one"
+              : "";
+  if (!blockedBecause) {
     if (opts.runnableTaskCount > 0) actions.push({ kind: "launch_next" });
     else actions.push({ kind: "plan_tasks" });
+  } else if (opts.runnableTaskCount > 0) {
+    actions.push({ kind: "no_launch", reason: blockedBecause });
   }
 
   const progressAge = ageMs(opts.lastProgressAt, opts.now);
