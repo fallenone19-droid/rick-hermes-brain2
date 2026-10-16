@@ -14,6 +14,12 @@ const CORE_LOOP_MARKERS = [
   "src/lib/rick-development-supervisor/",
 ];
 
+/** Security and loop tasks need a real AI coder. They never go to a scripted stand-in, whatever else is down. */
+export function taskNeedsRealCoder(roadmapItem: string, title: string): boolean {
+  const item = roadmapItem.toLowerCase();
+  return taskTouchesCoreLoop(roadmapItem, title) || item.startsWith("rick-sec") || item.includes("security") || /\bsecurity\b/i.test(title);
+}
+
 export type CursorModelChoice = {
   id: string;
   params?: Array<{ id: string; value: string }>;
