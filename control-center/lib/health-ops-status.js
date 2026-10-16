@@ -21,6 +21,10 @@ import {
   readRickCostEfficiencyHealth,
   renderRickCostEfficiencyHealthHtml,
 } from "./rick-cost-efficiency-health.js";
+import {
+  readRickResearchMarketingHealth,
+  renderRickResearchMarketingHealthHtml,
+} from "./rick-research-marketing-health.js";
 
 export const WORKER_FIX_STALL_MS = 2 * 60 * 60 * 1000;
 
@@ -159,6 +163,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     usage: readUsageByProvider(env, now),
     rickEvals: readRickEvalsHealth(env, now),
     rickCostEfficiency: readRickCostEfficiencyHealth(env, now),
+    rickResearchMarketing: readRickResearchMarketingHealth(env, now),
     logTail: readLogTail(env),
   };
 }
@@ -231,6 +236,9 @@ export function renderHealthOpsHtml(ops, csrf) {
     ${renderRickEvalsHealthHtml(ops.rickEvals || readRickEvalsHealth())}
     ${renderRickCostEfficiencyHealthHtml(
       ops.rickCostEfficiency || readRickCostEfficiencyHealth(),
+    )}
+    ${renderRickResearchMarketingHealthHtml(
+      ops.rickResearchMarketing || readRickResearchMarketingHealth(),
     )}
     <h2>Usage by provider today</h2>
     <p data-health-usage="1">${escapeHtml(usage.label || "Usage by provider today: no data yet.")}</p>
