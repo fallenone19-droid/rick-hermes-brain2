@@ -16,6 +16,7 @@ import {
 import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
 import { readPhoneStatus } from "./app-reports.js";
 import { readUsageByProvider } from "./usage-by-provider.js";
+import { readRickEvalsHealth, renderRickEvalsHealthHtml } from "./rick-evals-health.js";
 
 export const WORKER_FIX_STALL_MS = 2 * 60 * 60 * 1000;
 
@@ -152,6 +153,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     nextAction: readNextAction(env),
     phone: readPhoneStatus(env, now),
     usage: readUsageByProvider(env, now),
+    rickEvals: readRickEvalsHealth(env, now),
     logTail: readLogTail(env),
   };
 }
@@ -221,6 +223,7 @@ export function renderHealthOpsHtml(ops, csrf) {
     <p data-health-lessons="1">${escapeHtml(lessons.label || "No lessons check yet")}${
       (lessons.repeats || []).length ? ` · repeat failures: ${(lessons.repeats || []).map((r) => escapeHtml(`${r.id} ${r.title}`)).join("; ")}` : ""
     }</p>
+    ${renderRickEvalsHealthHtml(ops.rickEvals || readRickEvalsHealth())}
     <h2>Usage by provider today</h2>
     <p data-health-usage="1">${escapeHtml(usage.label || "Usage by provider today: no data yet.")}</p>
     ${usageRows ? `<ul data-health-usage-rows="1">${usageRows}</ul>` : ""}
