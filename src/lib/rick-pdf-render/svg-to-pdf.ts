@@ -193,14 +193,26 @@ function pathOps(d: string): string[] {
 }
 
 /** Content stream for one SVG page. Coordinates are flipped so (0,0) is top-left like SVG. */
-export function svgToContentStream(svg: string, size: PdfPageSize): string {
+/** "stretch" maps the SVG onto the page (the page and SVG share a shape). "contain" keeps the shape and centres it, for a different paper size (A4 from a Letter design). */
+export type PdfFit = "stretch" | "contain";
+
+export function svgToContentStream(svg: string, size: PdfPageSize, fit: PdfFit = "stretch"): string {
   const vb = /viewBox="([^"]+)"/.exec(svg);
   const [vx, vy, vw, vh] = vb ? vb[1].trim().split(/\s+/).map(Number) : [0, 0, size.width, size.height];
   if (![vx, vy, vw, vh].every(Number.isFinite) || vw <= 0 || vh <= 0) throw new Error("SVG viewBox invalid");
   // Map viewBox to the page, then flip y (PDF origin is bottom-left).
-  const sx = size.width / vw;
-  const sy = size.height / vh;
-  const ops: string[] = ["q", `${f2(sx)} 0 0 ${f2(sy)} ${f2(-vx * sx)} ${f2(size.height - vy * sy)} cm`];
+  let sx = size.width / vw;
+  let sy = size.height / vh;
+  let offX = 0;
+  let offY = 0;
+  if (fit === "contain") {
+    const k = Math.min(sx, sy);
+    offX = (size.width - vw * k) / 2;
+    offY = (size.height - vh * k) / 2;
+    sx = k;
+    sy = k;
+  }
+  const ops: string[] = ["q", `${f2(sx)} 0 0 ${f2(sy)} ${f2(offX - vx * sx)} ${f2(size.height - offY - vy * sy)} cm`];
 
   const body = svg.replace(/<\?xml[^>]*\?>/, "").replace(/<svg[^>]*>/, "").replace(/<\/svg>/, "");
   const elementRe = /<(rect|circle|line|path|text)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/text>)/g;
@@ -316,9 +328,9 @@ export function assemblePdf(contentStreams: string[], size: PdfPageSize, info?: 
   return Buffer.from(out, "latin1");
 }
 
-export function svgPagesToPdf(svgs: string[], size: PdfPageSize, info?: { title?: string }): Buffer {
+export function svgPagesToPdf(svgs: string[], size: PdfPageSize, info?: { title?: string; fit?: PdfFit }): Buffer {
   return assemblePdf(
-    svgs.map((s) => svgToContentStream(s, size)),
+    svgs.map((s) => svgToContentStream(s, size, info?.fit ?? "stretch")),
     size,
     info,
   );

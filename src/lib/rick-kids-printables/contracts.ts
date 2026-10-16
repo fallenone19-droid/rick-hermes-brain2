@@ -14,6 +14,8 @@ export const MARKETPLACE_SAFETY = {
   retailerWrites: "DISABLED" as const,
 };
 
+export const A4_POINTS = { width: 595, height: 842 } as const;
+
 /** US Letter at 72 dpi */
 export const PAGE_POINTS = { width: 612, height: 792 } as const;
 
@@ -113,6 +115,8 @@ export type KidsPrintableDraft = {
   activityPageCount: number;
   pages: PrintablePageAsset[];
   printablePdfRelPath: string;
+  /** The same pages on A4 paper (centred, not stretched). Teachers and Etsy buyers outside the US print on A4. */
+  printablePdfA4RelPath: string;
   coverPreviewPdfRelPath: string;
   etsyListingRelPath: string;
   tptListingRelPath: string;

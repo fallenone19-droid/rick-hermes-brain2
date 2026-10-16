@@ -294,7 +294,7 @@ export function kidsCoverSvg(opts: { title: string; subtitle?: string | null; th
   shapes.push(
     `<rect x="40" y="540" width="532" height="70" fill="${pal.bg}"/>`,
     `<text x="306" y="570" text-anchor="middle" font-family="Helvetica,sans-serif" font-size="22" fill="${pal.panel}">${opts.pageCount} printable pages</text>`,
-    `<text x="306" y="594" text-anchor="middle" font-family="Helvetica,sans-serif" font-size="12" fill="${pal.panel}">Print at home. US Letter.</text>`,
+    `<text x="306" y="594" text-anchor="middle" font-family="Helvetica,sans-serif" font-size="12" fill="${pal.panel}">Print at home. US Letter or A4.</text>`,
   );
   return wrapSvg(shapes);
 }

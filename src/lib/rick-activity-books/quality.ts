@@ -5,6 +5,7 @@
  */
 import { pdfQualityChecks } from "../rick-pdf-render";
 import { runPlatformPolicyPreSubmit } from "../rick-platform-policy/check";
+import { buyerBarCheck } from "../rick-product-quality/pipeline-check";
 import {
   KDP_MIN_INTERIOR_PAGES,
   type ActivityBookDraft,
@@ -64,6 +65,16 @@ export function runActivityQualityCheck(opts: {
   );
   const unique = new Set(puzzles.map((p) => p.contentSha256)).size;
   push("puzzle_pages_distinct", unique === puzzles.length, `distinct=${unique} of ${puzzles.length}`);
+  // The buyer bar, read from the files: real puzzle count for this kind of book, answer key, cover, 24+ pages.
+  const bar = buyerBarCheck(
+    [
+      { path: draft.interiorPdfRelPath, data: opts.interiorPdf },
+      { path: draft.coverPdfRelPath, data: opts.coverPdf },
+    ],
+    draft.audience === "adults" ? "activity_book_adult" : "activity_book_kids",
+    { title: draft.title, manifestPuzzleCount: puzzles.length },
+  );
+  push(bar.id, bar.pass, bar.detail);
   push(
     "publish_disabled",
     draft.safety.livePublish === "DISABLED" && draft.safety.liveUpload === "DISABLED",
