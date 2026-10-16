@@ -10,9 +10,19 @@ export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
 
 export const RECOMMENDED_CLOUD_MODELS = [
   {
+    id: "deepseek-v4-pro:0813",
+    label: "DeepSeek V4 Pro (0813)",
+    note: "Managers' model (MIT). Model test 2026-10-16: average 95.7, never failed a call, about 3x faster than GLM 5.3",
+  },
+  {
+    id: "gpt-oss:120b",
+    label: "GPT-OSS 120B",
+    note: "Managers' fallback (Apache-2.0). Fastest in the model test, average 95.0",
+  },
+  {
     id: "glm-5.3",
     label: "GLM 5.3",
-    note: "Default — books, scripts, coding",
+    note: "Previous default — books, scripts, coding (slowest in the model test)",
   },
   {
     id: "kimi-k2.7-code",

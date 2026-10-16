@@ -78,7 +78,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "ops"
       ],
       "PREFERRED_TOOLS": [],
@@ -88,7 +88,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -242,7 +243,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "research"
       ],
       "PREFERRED_TOOLS": [
@@ -255,7 +256,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -332,7 +334,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "coding"
       ],
       "PREFERRED_TOOLS": [
@@ -344,7 +346,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -456,7 +459,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "audit"
       ],
       "PREFERRED_TOOLS": [],
@@ -466,7 +469,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -483,7 +487,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "writing"
       ],
       "PREFERRED_TOOLS": [
@@ -495,7 +499,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -571,7 +576,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "video"
       ],
       "PREFERRED_TOOLS": [
@@ -583,7 +588,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -638,7 +644,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "strategy"
       ],
       "PREFERRED_TOOLS": [],
@@ -648,7 +654,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -665,7 +672,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "marketing"
       ],
       "PREFERRED_TOOLS": [
@@ -677,7 +684,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     },
     {
@@ -694,7 +702,7 @@
       "HEALTH_STATUS": "HEALTHY",
       "OWNED_CAPABILITIES": [],
       "PREFERRED_MODELS": [
-        "glm-5.3",
+        "deepseek-v4-pro:0813",
         "ops"
       ],
       "PREFERRED_TOOLS": [],
@@ -704,7 +712,8 @@
         "LAUNCHES_WORKERS_DIRECTLY": false,
         "WORKER_REQUEST_VIA": "Rick",
         "PREFERRED_MODEL_PROVIDER": "ollama-cloud",
-        "PREFERRED_MODEL_ID": "glm-5.3"
+        "PREFERRED_MODEL_ID": "deepseek-v4-pro:0813",
+        "FALLBACK_MODEL_ID": "gpt-oss:120b"
       }
     }
   ]
