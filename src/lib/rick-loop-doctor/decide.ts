@@ -309,6 +309,8 @@ export function planDoctorPass(opts: {
   nextRoadmapItem?: string | null;
   /** Night shift raises these overnight. Left out, the plain constants apply. */
   caps?: { dailyLaunch?: number; waitingGate?: number };
+  /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
+  spendCapReached?: boolean;
 }): DoctorAction[] {
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
@@ -382,6 +384,7 @@ export function planDoctorPass(opts: {
   const gateWaiting = opts.waitingGateCount > 0;
   const busy = stillRunning || actions.some((a) => a.kind === "publish_gate");
   const underCaps =
+    !opts.spendCapReached &&
     opts.launchesToday < (opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP) &&
     opts.waitingGateCount < (opts.caps?.waitingGate ?? DOCTOR_WAITING_GATE_CAP);
   const sameArea = Boolean(

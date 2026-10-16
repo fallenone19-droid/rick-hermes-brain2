@@ -20,6 +20,8 @@ export type LauncherConcurrencyState = {
   clean_land_streak: number;
   daily_launch_cap: number;
   spend_cap_usd: number;
+  /** Optional. Spend is estimated as launches x this (see rick-loop-doctor/spend-cap.ts). */
+  estimated_cost_per_launch_usd?: number;
   updated_at: string;
 };
 
@@ -53,12 +55,12 @@ export function defaultLauncherState(now = new Date()): LauncherConcurrencyState
 /**
  * More than one worker at a time is allowed only when BOTH caps are really enforced in code.
  * - Daily launch cap: the doctor refuses to launch past it (decide.ts), so this is true.
- * - Monthly spend cap: nothing refuses a launch when spend reaches the cap yet (the $20 figure is display only),
- *   so this stays false until a PR adds that check AND flips this flag. Do not flip it without that check.
+ * - Monthly spend cap: the doctor refuses to launch once the estimated spend of the credit period reaches
+ *   spend_cap_usd (rick-loop-doctor/spend-cap.ts, wired in planDoctorPass). Keep this true only while that check exists.
  * control-center/lib/income-manager-launcher.js mirrors these two flags; a test keeps them equal.
  */
 export const DAILY_LAUNCH_CAP_ENFORCED = true;
-export const MONTHLY_SPEND_CAP_ENFORCED = false;
+export const MONTHLY_SPEND_CAP_ENFORCED = true;
 
 export function concurrencyBlockedReason(
   enforced: { daily: boolean; monthlySpend: boolean } = { daily: DAILY_LAUNCH_CAP_ENFORCED, monthlySpend: MONTHLY_SPEND_CAP_ENFORCED },
