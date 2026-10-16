@@ -109,6 +109,7 @@ Cost target: **under $1** per short in tokens and time until a channel proves RP
 | Discovery questions | Gate research | `src/lib/rick-video/` types + discovery flow |
 | `video_research` card | Niche viability text | Research engine via `runVideoResearch` |
 | Experiment append | scale/improve/kill | `video-experiments.md` via CC tracker |
+| Title/hook lint & launch | Pre-upload distribution | `sales-distribution.md`, `rick-income-sales-distribution-lint.mts` (YouTube platform) |
 | Virtual Creator factory | Internal production patterns | `src/lib/rick-virtual-creator/` (not auto-publish) |
 
 Example script prompt (local model): "Write a 45-second vertical script for [niche]. Open with the problem in one sentence. Three beats. End with one CTA to [product]. No trademark names. Plain words."

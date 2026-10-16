@@ -260,7 +260,7 @@ Labels: `[RESEARCH]` from public sources; `[RESULT]` from our own results (none 
 
 ## 12. Hand-offs
 - **Feeds:** `income-unit-economics` (real profit per client: fees minus Rick's cost minus Michael's minutes), `income-keep-or-drop` (a one-page bet per service before starting), `rick-weekly-learned-card`.
-- **Depends on:** `research-method.md`, `platform-policy.md` (the FTC, Google and communications rules above go there too), `omni-business-setup-before-first-sale` (before the first dollar), `income-sales-distribution-expert` (selling and local outreach skills), `rick-evals` (a fixed review-reply and post-quality set).
+- **Depends on:** `research-method.md`, `platform-policy.md` (the FTC, Google and communications rules above go there too), `omni-business-setup-before-first-sale` (before the first dollar), `sales-distribution.md` (pricing drafts and permission-based outreach discipline), `rick-evals` (a fixed review-reply and post-quality set).
 - **Sibling note:** `websites.md` (the websites half of #29: builds, redesigns, maintenance, the AI site assistant, with runelocklabs.com as the reference build). Websites are the lead offer; this note's services are sold alongside.
 - **Waiting on this note:** `runelock-lead-finder-and-email` (#17; also needs michael@runelocklabs.com and a postal address for CAN-SPAM), `runelock-website-assistant-rick` (#18) and `runelock-quote-drafter` (#19); none started, every send, quote and website change is a RED gate. Quote ranges and suggested floors are in websites.md 2B-1.
 - **Related roadmap items:** `omni-pilot-customer` (the first pilot; waits for the local-business AI service), `income-local-cs-core` (the reusable AI customer-service core).
