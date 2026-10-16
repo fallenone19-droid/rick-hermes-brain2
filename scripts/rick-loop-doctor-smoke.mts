@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   DOCTOR_IDLE_MS,
+  DOCTOR_WAITING_GATE_CAP,
   DOCTOR_STALL_MS,
   explainBlockedTasks,
   gatesNeedingRefresh,
@@ -132,11 +133,23 @@ const quietOk = planDoctorPass({
 assert.equal(quietOk.some((a) => a.kind === "alert_idle"), false);
 assert.ok(quietOk.some((a) => a.kind === "launch_next"));
 
+// A few waiting approvals do not stop Rick (679: they only block tasks that touch the same files); the cap does.
+const notCapped = planDoctorPass({
+  now,
+  jobs: [],
+  runnableTaskCount: 1,
+  waitingGateCount: DOCTOR_WAITING_GATE_CAP - 1,
+  launchesToday: 1,
+  lastProgressAt: now.toISOString(),
+  idleAlertOpen: false,
+  heals: [],
+});
+assert.ok(notCapped.some((a) => a.kind === "launch_next"), "below the cap a worker still starts");
 const capped = planDoctorPass({
   now,
   jobs: [],
   runnableTaskCount: 1,
-  waitingGateCount: 3,
+  waitingGateCount: DOCTOR_WAITING_GATE_CAP,
   launchesToday: 1,
   lastProgressAt: now.toISOString(),
   idleAlertOpen: false,

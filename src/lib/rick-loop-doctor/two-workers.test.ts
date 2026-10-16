@@ -17,6 +17,13 @@ test("a launch that never got a worker fails after 15 minutes instead of holding
   const stuck: DoctorJob = { ...running("u"), startedAt: null, createdAt: "2026-10-16T16:30:00.000Z", runStatus: "UNKNOWN", neverBound: true };
   assert.deepEqual(runDisposition(stuck, now), { fail: true, reason: "LAUNCH_NEVER_BOUND" });
   assert.deepEqual(runDisposition({ ...stuck, createdAt: "2026-10-16T16:50:00.000Z" }, now), { wait: true });
-  const actions = planDoctorPass({ ...base, jobs: [stuck] });
-  assert.ok(actions.some((a) => a.kind === "fail_job" || a.kind === "skip_and_alert" || JSON.stringify(a).includes("LAUNCH_NEVER_BOUND")));
+  // First time: the job is failed with the exact reason and retried. Second time: failed, not retried, and Michael is told.
+  const first = planDoctorPass({ ...base, jobs: [stuck] });
+  assert.deepEqual(first.find((a) => a.kind === "fail_job"), { kind: "fail_job", jobId: "u", taskId: "rt_u", roadmapItem: "u", reason: "LAUNCH_NEVER_BOUND", retry: true, runEnded: false });
+  const second = planDoctorPass({ ...base, jobs: [{ ...stuck, doctorRetries: 1 }] });
+  assert.deepEqual(second.find((a) => a.kind === "fail_job"), { kind: "fail_job", jobId: "u", taskId: "rt_u", roadmapItem: "u", reason: "LAUNCH_NEVER_BOUND", retry: false, runEnded: false });
+  assert.deepEqual(second.find((a) => a.kind === "alert_skipped"), { kind: "alert_skipped", taskId: "rt_u", roadmapItem: "u", reason: "LAUNCH_NEVER_BOUND" });
+  // and a launch that is only 10 minutes old is still given time: nothing is failed
+  const young = planDoctorPass({ ...base, jobs: [{ ...stuck, createdAt: "2026-10-16T16:50:00.000Z" }] });
+  assert.equal(young.some((a) => a.kind === "fail_job"), false);
 });

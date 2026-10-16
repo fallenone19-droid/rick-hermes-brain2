@@ -124,6 +124,9 @@ test("server: the page loads, the bulk button needs the page's own token, and RE
     RICK_DISCORD_HUMAN_GATE_DIR: gatesDir,
     RICK_ROADMAP_TASKS_PATH: path.join(dir, "ROADMAP_TASKS.json"),
     RICK_WORKER_JOBS_DIR: path.join(dir, "jobs"),
+    // The server also looks at the live ledger (the one with the newest work). Point that at the temp folder too, or the live
+    // failed jobs leak into this page and the headline gains ", 2 failed".
+    RICK_BRAIN_LEDGER: dir,
     RICK_LESSONS_FILE: path.join(dir, "none.json"),
     HERMES_HOME: dir,
   };
