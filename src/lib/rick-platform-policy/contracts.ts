@@ -107,8 +107,9 @@ export type PlatformPolicyWatchReport = {
   platforms: PlatformId[];
   /** Live mode only: what was really fetched and compared. Empty in fixture mode (nothing is fetched). */
   pageChecks: PolicyPageCheck[];
-  /** Rules whose source page text changed since the last live run: a person must re-read them. */
+  /** Rules whose source page text changed and that nobody has re-read yet. Stays here, run after run, until a person bumps the rule's dateChecked. */
   changedRuleIds: string[];
+  pendingReview: { ruleId: string; since: string }[];
   skillNoteWritten: boolean;
   statePath: string | null;
   note: string;

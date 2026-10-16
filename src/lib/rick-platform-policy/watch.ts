@@ -64,9 +64,11 @@ export async function runPlatformPolicyWatch(
   const platforms = [...new Set(catalog.rules.map((r) => r.platform))] as PlatformId[];
 
   const statePath = opts.statePath ?? defaultWatchStatePath();
-  const pageChecks: PolicyPageCheck[] = [];
+  const prevState = readWatchState(statePath);
+  // A fixture pass fetches nothing, so it must not erase what the last live pass learned: it carries the page hashes forward.
+  let pageChecks: PolicyPageCheck[] = mode === "live" ? [] : (prevState?.pageChecks ?? []);
   if (mode === "live") {
-    const previous = new Map((readWatchState(statePath)?.pageChecks ?? []).map((p) => [p.url, p.textHash]));
+    const previous = new Map((prevState?.pageChecks ?? []).map((p) => [p.url, p.textHash]));
     const byUrl = new Map<string, string[]>();
     for (const r of catalog.rules) if (/^https:\/\//.test(r.source)) byUrl.set(r.source, [...(byUrl.get(r.source) ?? []), r.id]);
     for (const [url, ruleIds] of byUrl) {
@@ -76,7 +78,14 @@ export async function runPlatformPolicyWatch(
       pageChecks.push(check.status === "UNREADABLE" && prev ? { ...check, textHash: prev } : check);
     }
   }
-  const changedRuleIds = pageChecks.filter((p) => p.status === "CHANGED").flatMap((p) => p.ruleIds);
+  // A changed page stays "pending review" every run until a person re-reads the rule and bumps its dateChecked in the catalog.
+  const today = now.toISOString().slice(0, 10);
+  const newlyChanged = mode === "live" ? pageChecks.filter((p) => p.status === "CHANGED").flatMap((p) => p.ruleIds) : [];
+  const pendingMap = new Map((prevState?.pendingReview ?? []).map((p) => [p.ruleId, p.since]));
+  for (const id of newlyChanged) if (!pendingMap.has(id)) pendingMap.set(id, today);
+  const dateChecked = new Map(catalog.rules.map((r) => [r.id, r.dateChecked]));
+  const pendingReview = [...pendingMap].filter(([id, since]) => (dateChecked.get(id) ?? "") < since).map(([ruleId, since]) => ({ ruleId, since }));
+  const changedRuleIds = pendingReview.map((p) => p.ruleId);
   const count = (s: PolicyPageCheck["status"]) => pageChecks.filter((p) => p.status === s).length;
   const liveNote = `Live pass: fetched ${pageChecks.length} official rule page(s): ${count("UNCHANGED")} unchanged, ${count("CHANGED")} CHANGED, ${count("FIRST_SEEN")} first seen, ${count("UNREADABLE")} unreadable (blocked or empty). Rules cite pages only when the source is a link; the check compares page text with the last run, it does not understand the rules. A CHANGED page means a person must re-read the rule.`;
 
@@ -90,6 +99,7 @@ export async function runPlatformPolicyWatch(
         who: "rick-platform-policy-watch",
         changeSummary: `Refreshed rule catalog table; stale=${staleRuleIds.length}; changed pages=${changedRuleIds.length}${mode === "live" ? "" : " (no pages fetched)"}`,
         changedRuleIds,
+        pageChecks,
       });
     } catch {
       skillNoteWritten = false;
@@ -109,6 +119,7 @@ export async function runPlatformPolicyWatch(
     platforms,
     pageChecks,
     changedRuleIds,
+    pendingReview,
     skillNoteWritten,
     statePath,
     note: [
@@ -118,7 +129,7 @@ export async function runPlatformPolicyWatch(
       staleRuleIds.length
         ? `${staleRuleIds.length} rules are STALE (a person has not re-read them in the catalog's window).`
         : "No catalog rule is past its re-check date.",
-      changedRuleIds.length ? `CHANGED rule pages: ${[...new Set(changedRuleIds)].join(", ")}.` : "",
+      changedRuleIds.length ? `CHANGED rule pages, still waiting for a person to re-read them: ${[...new Set(changedRuleIds)].join(", ")}.` : "",
       "NEVER use multiple accounts to evade limits.",
     ].filter(Boolean).join(" "),
   };

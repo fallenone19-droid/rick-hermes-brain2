@@ -131,3 +131,32 @@ test("fixture watch says plainly that nothing was fetched", async () => {
   assert.deepEqual(r.pageChecks, []);
   assert.match(r.note, /nothing was fetched/);
 });
+
+test("a fixture pass does not wipe what the live pass learned, and a change stays pending until a person re-reads the rule", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pp-keep-"));
+  const statePath = path.join(dir, "state.json");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  const pages = Object.fromEntries(urls.map((u) => [u, PAGE("v1")]));
+  await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-17T12:00:00.000Z") });
+  // a fixture pass in between fetches nothing and must keep the hashes
+  const fixture = await runPlatformPolicyWatch({ mode: "fixture", statePath, now: new Date("2026-10-18T12:00:00.000Z") });
+  assert.equal(fixture.pageChecks.length, urls.length);
+  // the next live pass sees one page changed: it is CHANGED (not FIRST_SEEN)
+  const changed = { ...pages, [urls[0]]: PAGE("v2 - new rule") };
+  const live = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-19T12:00:00.000Z") });
+  assert.equal(live.pageChecks.find((p) => p.url === urls[0])?.status, "CHANGED");
+  assert.ok(live.pendingReview.length >= 1);
+  // the next live pass: the page text is now the same as the last run, but nobody has re-read the rule, so it is STILL pending
+  const again = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-20T12:00:00.000Z") });
+  assert.equal(again.pageChecks.find((p) => p.url === urls[0])?.status, "UNCHANGED");
+  assert.deepEqual(again.changedRuleIds, live.changedRuleIds);
+  // a fixture pass also keeps reporting it
+  assert.deepEqual((await runPlatformPolicyWatch({ mode: "fixture", statePath, now: new Date("2026-10-21T12:00:00.000Z") })).changedRuleIds, live.changedRuleIds);
+});
+
+test("the skill note says which rules only a person can re-read", async () => {
+  const { pageCheckLabel } = await import("./skill-note");
+  assert.match(pageCheckLabel({ id: "a", source: "Roadmap note" }, []), /manual re-read only/);
+  assert.match(pageCheckLabel({ id: "a", source: "https://x.test/p" }, [{ url: "https://x.test/p", ruleIds: ["a"], status: "UNREADABLE", textHash: null, chars: 0, fetchedAt: "" }]), /manual re-read only/);
+  assert.equal(pageCheckLabel({ id: "a", source: "https://x.test/p" }, [{ url: "https://x.test/p", ruleIds: ["a"], status: "UNCHANGED", textHash: "h", chars: 900, fetchedAt: "" }]), "unchanged");
+});

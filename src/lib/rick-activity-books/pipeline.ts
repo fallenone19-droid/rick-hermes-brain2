@@ -16,6 +16,7 @@ import { buildActivityBookDraftReviewBatch, newActivityGateId } from "./batch-ga
 import { buildCoverPdf, buildInteriorPdf } from "./pdf";
 import { buildDraftPages } from "./puzzle-pages";
 import { coverSvg } from "./front-matter";
+import { recordTitle, titlesInLast24h } from "./kdp-title-ledger";
 import { runActivityQualityCheck } from "./quality";
 import { writeDraftPackage, writePipelineRun } from "./persistence";
 import { runTrademarkScreen } from "./trademark";
@@ -117,14 +118,17 @@ export function runActivityBookPipeline(
   }
 
   const drafts: ActivityBookDraft[] = [];
+  // Earlier runs the same day count against the KDP daily new-title cap, not just the position in this batch.
+  const alreadyToday = titlesInLast24h(opts.outputRoot, now);
   for (const [index, spec] of slice.entries()) {
-    const built = buildSingleDraft({ spec, now, titlesAlreadyThisRun: index });
+    const built = buildSingleDraft({ spec, now, titlesAlreadyThisRun: alreadyToday + index });
     if (built.draft.quality.status !== "PASS") {
       throw new Error(
         `Quality check FAIL for draft ${built.draft.draftId}: ${JSON.stringify(built.draft.quality.checks.filter((c) => !c.pass))}`,
       );
     }
     drafts.push(built.draft);
+    recordTitle(opts.outputRoot, built.draft.draftId, now);
     writeDraftPackage(opts.outputRoot, built.draft, {
       interiorPdf: built.interiorPdf,
       coverPdf: built.coverPdf,

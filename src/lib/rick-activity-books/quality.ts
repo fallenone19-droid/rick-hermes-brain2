@@ -77,6 +77,14 @@ export function runActivityQualityCheck(opts: {
     `platform_policy=${policy.status}${policy.hits.length ? ` hits=${policy.hits.map((h) => h.ruleId).join(",")}` : ""}`,
   );
 
+  push(
+    "kdp_daily_title_cap",
+    !policy.hits.some((h) => h.ruleId === "kdp-new-title-cap"),
+    policy.hits.some((h) => h.ruleId === "kdp-new-title-cap")
+      ? "this would be more than 3 new KDP titles in 24 hours (the daily new-title cap); hold it until tomorrow"
+      : "within the KDP daily new-title cap",
+  );
+
   checks.push(
     ...pdfQualityChecks("interior", opts.interiorPdf, {
       minPages: KDP_MIN_INTERIOR_PAGES,
