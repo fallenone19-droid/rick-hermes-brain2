@@ -1,6 +1,6 @@
 import type { Lesson } from "../rick-lessons/lessons";
 import { writeInspections } from "../rick-report-card/inspections";
-import { parseVerdict } from "./parse";
+import { looksIncomplete, parseVerdict } from "./parse";
 import { buildInspectorPrompt } from "./prompt";
 import { queueAdd, queueRemove, recordUsage, saveVerdict } from "./store";
 import type { InspectOutcome, InspectorConfig, InspectorRunner } from "./types";
@@ -29,6 +29,7 @@ export async function inspectPullRequest(opts: {
   nodeModulesFrom?: string;
 }): Promise<InspectOutcome> {
   const now = opts.now ?? new Date();
+  const checkout = makeCheckout(opts.repoDir, opts.headSha, { nodeModulesFrom: opts.nodeModulesFrom });
   const prompt = buildInspectorPrompt({
     prNumber: opts.pr,
     branch: opts.branch,
@@ -39,12 +40,12 @@ export async function inspectPullRequest(opts: {
     rubric: opts.rubric,
     lessons: opts.lessons,
     passGrade: opts.config.passGrade,
+    scratchDir: checkout.scratchDir,
   });
-  const checkout = makeCheckout(opts.repoDir, opts.headSha, { nodeModulesFrom: opts.nodeModulesFrom });
   let result: Awaited<ReturnType<InspectorRunner["run"]>>;
   let untouched: ReturnType<typeof checkout.isUntouched>;
   try {
-    result = await opts.runner.run({ prompt, cwd: checkout.dir, timeoutMs: opts.config.timeoutMinutes * 60_000 });
+    result = await opts.runner.run({ prompt, cwd: checkout.dir, scratchDir: checkout.scratchDir, timeoutMs: opts.config.timeoutMinutes * 60_000 });
     untouched = checkout.isUntouched();
   } finally {
     checkout.cleanUp();
@@ -59,6 +60,11 @@ export async function inspectPullRequest(opts: {
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail: `unreadable verdict: ${parsed.reason}` }, now);
     return { kind: "invalid", detail: parsed.reason };
   }
+  if (looksIncomplete(parsed.value.wrong, result.denials ?? [])) {
+    const detail = `the inspector could not run or open things because commands were refused (${(result.denials ?? []).slice(0, 2).join(" | ")}); not graded, will be tried again`;
+    queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail }, now);
+    return { kind: "invalid", detail };
+  }
   const verdict = {
     schemaVersion: 1 as const,
     pr: opts.pr,
@@ -71,6 +77,7 @@ export async function inspectPullRequest(opts: {
     costUsd: result.costUsd,
     inspectedAt: now.toISOString(),
     headSha: opts.headSha,
+    denials: result.denials ?? [],
   };
   saveVerdict(opts.hermesHome, verdict);
   recordUsage(opts.hermesHome, verdict);

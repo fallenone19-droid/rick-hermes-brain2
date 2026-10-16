@@ -63,3 +63,12 @@ export function fixNote(v: Pick<InspectionVerdict, "grade" | "wrong" | "fix" | "
   lines.push(`LESSON: ${v.lesson}`);
   return lines.join("\n");
 }
+
+/**
+ * An inspection that could not do its job: Claude says it could not run or open things AND tool calls were refused. That is a
+ * problem with the inspection, not a grade for the work, so the caller tries again instead of failing the work for it.
+ */
+export function looksIncomplete(wrong: readonly string[], denials: readonly string[]): boolean {
+  if (!denials.length) return false;
+  return wrong.some((w) => /\b(could not|couldn't|unable to|was not able to|cannot|can't|was denied|were denied|not allowed to)\b[^.]{0,60}\b(run|open|read|execute|generate|build|mutat)/i.test(w) || /\bbash (was|were) denied\b/i.test(w));
+}

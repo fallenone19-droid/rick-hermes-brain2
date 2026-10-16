@@ -32,16 +32,19 @@ export type InspectionVerdict = {
   costUsd: number | null;
   inspectedAt: string;
   headSha: string;
+  /** Commands the inspector tried and was refused. Shown beside the verdict so a too-tight allow-list is noticed. */
+  denials: string[];
 };
 
 export type RunnerResult =
-  | { kind: "ok"; text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number | null }
+  | { kind: "ok"; text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number | null; /** Tool calls Claude was refused, as `Tool: command` (first 120 characters). A refused command means the inspection may be incomplete. */ denials?: string[] }
   /** Claude cannot be used right now: the limit is hit, or it is not signed in. Nothing may pass; the job waits. */
   | { kind: "unavailable"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"; detail: string };
 
 export type InspectorRunner = {
   id: string;
-  run: (opts: { prompt: string; cwd: string; timeoutMs: number }) => Promise<RunnerResult>;
+  /** `scratchDir` is a second throwaway copy where the inspector may edit files (to break a line and watch a test fail). `cwd` is never editable. */
+  run: (opts: { prompt: string; cwd: string; scratchDir?: string; timeoutMs: number }) => Promise<RunnerResult>;
 };
 
 export type InspectOutcome =
