@@ -228,6 +228,19 @@
       "licenseName": "Apache-2.0",
       "weightsLicenseName": "Apache-2.0",
       "notes": "Model card license read 2026-10-16: apache-2.0 (only the 7B size; some other Qwen2.5-Coder sizes use a different license). Already on this PC. NOTE: the same Ollama also holds llama3 (Llama community license), which the license rule refuses for anything Rick builds, sells or hosts: rick-brain is configured only for Qwen models."
+    },
+    {
+      "assetId": "ast_tk_parler_tts",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "Parler-TTS (git d108732) with parler-tts-mini-v1 weights",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/huggingface/parler-tts",
+      "licenseName": "Apache-2.0",
+      "modifiedByUs": false,
+      "notes": "Code: Apache-2.0 (repo LICENSE). Weights parler-tts/parler-tts-mini-v1: Apache-2.0 per the Hugging Face model card (not yet downloaded). Installed CPU-only in ~/.rick-toolkit/venvs/voice-parler (96 packages, scanned on 2026-10-16: no GPL, LGPL, AGPL or non-commercial package; ptyprocess is ISC). soxr (LGPL-2.1) arrives via librosa via descript-audiotools; Michael allowed it as an internal-only, unmodified, never-shipped exception only if Parler could not run without it. It does run without it (soxr is uninstalled; nothing on the speech path imports it), so the exception is NOT used. Refused for license reasons: Bark (encodec 0.1.1 ships a CC-BY-NC license), MeloTTS (pykakasi GPL-3.0, num2words LGPL), Kokoro (espeak-ng and phonemizer GPL-3.0).",
+      "recordedAt": "2026-10-16T00:00:00.000Z"
     }
   ],
   "updatedAt": "2026-10-16T00:00:00.000Z"

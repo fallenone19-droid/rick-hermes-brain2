@@ -51,10 +51,13 @@
       }
     },
     "rick-voice": {
-      "engine": "kokoro",
+      "engine": "parler",
       "fallback": [],
       "settings": {
-        "voice": "af_heart"
+        "voice": "af_heart",
+        "parlerDescription": "Jon's voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise.",
+        "parlerSeed": "42",
+        "parlerModel": "parler-tts/parler-tts-mini-v1"
       },
       "engines": {
         "kokoro": {
@@ -70,6 +73,13 @@
           "needsGpu": true,
           "installedAt": "~/.rick-toolkit/venvs/chatterbox/bin/python",
           "blocked": "chatterbox-tts 0.1.7 needs pykakasi (GPL-3.0-or-later) as a direct dependency; not usable unless that is removed upstream"
+        },
+        "parler": {
+          "pinned": "parler-tts git d108732cd57788ec86bc857d99a6cabd66663d68 + parler-tts-mini-v1 (Apache-2.0 code and weights)",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/voice-parler/bin/python",
+          "note": "soxr (LGPL-2.1, pulled in by librosa) was removed from the venv: not used on the speech path. Weights (about 3.5 GB) download on first real use, with Michael's OK."
         }
       }
     },
