@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-cs-core",
+  "taskId": "rt_0ed23dcd8805",
+  "updatedAt": "2026-10-16",
+  "clients": [
+    {
+      "clientId": "fixture-hvac-cs-01",
+      "displayName": "Preview HVAC — Site Guide A",
+      "trade": "Heating & cooling",
+      "slug": "preview-hvac-cs-a",
+      "serviceArea": "Example metro area and nearby towns",
+      "hoursSummary": "Mon–Fri 7am–6pm, Sat 8am–1pm, emergency line after hours",
+      "phoneDisplay": "(555) 010-2001",
+      "contactEmailPlaceholder": "owner@example.invalid",
+      "brand": {
+        "primary": "#0b4f6c",
+        "accent": "#f4a261",
+        "surface": "#f8fafc",
+        "text": "#0f172a"
+      },
+      "commercialTerms": {
+        "setupFeeUsd": 750,
+        "monthlyCareFeeUsd": 150,
+        "foundingSetupFeeUsd": 500,
+        "foundingMonthlyCareFeeUsd": 100,
+        "note": "ESTIMATE ONLY — aligns with local-business.md package D; not a client quote."
+      },
+      "disclosure": {
+        "shortLabel": "Automated site guide",
+        "bannerText": "This is an automated site guide for Preview HVAC. Answers may be imperfect and are estimates, not binding quotes. A human owner reviews requests before anything is scheduled.",
+        "humanHandoffLine": "I'll connect you with a human team member who can help — please call (555) 010-2001 during business hours.",
+        "noSensitiveDataLine": "Please do not share credit card numbers, passwords, or medical details in this chat."
+      },
+      "faq": [
+        {
+          "id": "faq-hours",
+          "question": "What are your hours?",
+          "answer": "We are open Mon–Fri 7am–6pm and Sat 8am–1pm. After hours, leave a message and an owner will follow up on the next business day."
+        },
+        {
+          "id": "faq-area",
+          "question": "What areas do you serve?",
+          "answer": "We serve the example metro area and nearby towns listed on our website. If you are unsure, ask and a human owner can confirm."
+        },
+        {
+          "id": "faq-pricing",
+          "question": "How much does a tune-up cost?",
+          "answer": "Most tune-ups fall in a rough estimate range of $120–$180 depending on the system. An on-site look is needed before exact pricing — these are estimates only.",
+          "mentionsPricing": true
+        },
+        {
+          "id": "faq-emergency",
+          "question": "Do you offer emergency service?",
+          "answer": "Yes, we offer after-hours emergency HVAC service when available. Call the main line and follow the prompts."
+        }
+      ],
+      "priceRanges": [
+        {
+          "service": "AC tune-up",
+          "rangeText": "$120–$180",
+          "disclaimer": "Estimate only — exact price depends on equipment and condition."
+        },
+        {
+          "service": "Furnace diagnostic",
+          "rangeText": "$89–$149",
+          "disclaimer": "Estimate only — confirmed after inspection."
+        }
+      ],
+      "escalation": [
+        {
+          "id": "esc-keywords",
+          "trigger": "keyword",
+          "keywords": ["emergency", "gas leak", "lawsuit", "angry", "refund"],
+          "messageToVisitor": "It sounds urgent. Please call (555) 010-2001 now so a human can help.",
+          "ownerNotificationHint": "Flag conversation for immediate owner callback."
+        },
+        {
+          "id": "esc-default",
+          "trigger": "intent",
+          "intent": "unknown",
+          "messageToVisitor": "I'm not sure about that — a human owner will follow up.",
+          "ownerNotificationHint": "Send transcript summary to owner inbox after approval gate."
+        }
+      ],
+      "flows": {
+        "leadCapture": {
+          "id": "lead_capture",
+          "title": "Leave a message",
+          "description": "Share how we can reach you. Nothing is sent automatically in this preview.",
+          "fields": [
+            { "id": "name", "label": "Your name", "type": "text", "required": true },
+            { "id": "contact", "label": "Phone or email", "type": "text", "required": true },
+            { "id": "message", "label": "How can we help?", "type": "textarea", "required": true }
+          ],
+          "successMessage": "Thanks — your message was saved for owner review (preview only)."
+        },
+        "quoteRequest": {
+          "id": "quote_request",
+          "title": "Request a quote",
+          "description": "Tell us about the job. We share estimate ranges here, not exact quotes.",
+          "fields": [
+            { "id": "name", "label": "Your name", "type": "text", "required": true },
+            { "id": "contact", "label": "Phone or email", "type": "text", "required": true },
+            { "id": "need", "label": "What do you need?", "type": "textarea", "required": true },
+            { "id": "budget", "label": "Budget range (optional)", "type": "text", "required": false },
+            { "id": "timeline", "label": "Timeline (optional)", "type": "text", "required": false }
+          ],
+          "successMessage": "Thanks — a human owner will follow up with estimate ranges only."
+        },
+        "scheduling": {
+          "id": "scheduling_request",
+          "title": "Request a visit time",
+          "description": "Share preferred windows. We confirm manually after owner approval.",
+          "fields": [
+            { "id": "name", "label": "Your name", "type": "text", "required": true },
+            { "id": "contact", "label": "Phone or email", "type": "text", "required": true },
+            { "id": "preferredTimeWindow", "label": "Preferred days and times", "type": "textarea", "required": true },
+            {
+              "id": "visitType",
+              "label": "Visit type",
+              "type": "select",
+              "required": true,
+              "options": ["Diagnostic", "Tune-up", "Install consultation", "Other"]
+            }
+          ],
+          "successMessage": "Thanks — we will confirm scheduling by phone or email after a human reviews this."
+        }
+      },
+      "followUpTemplates": [
+        {
+          "id": "followup-quote-24h",
+          "name": "Quote request — 24h owner draft",
+          "channel": "email",
+          "subject": "Thanks for your quote request",
+          "bodyMarkdown": "Hi {{name}},\n\nThanks for reaching out to Preview HVAC. We received your request and a human owner will follow up with estimate ranges within one business day.\n\n— Preview HVAC team",
+          "status": "DRAFT_NOT_SENT",
+          "triggersOn": ["quote_request"]
+        },
+        {
+          "id": "followup-schedule-confirm",
+          "name": "Scheduling — confirmation draft",
+          "channel": "email",
+          "subject": "Scheduling request received",
+          "bodyMarkdown": "Hi {{name}},\n\nWe got your preferred time window and will confirm by phone or email once a human reviews the calendar.\n\n— Preview HVAC team",
+          "status": "DRAFT_NOT_SENT",
+          "triggersOn": ["scheduling_request"]
+        }
+      ]
+    }
+  ]
+}

@@ -187,6 +187,8 @@
     "smoke:income-local-sites-demos": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-demos-smoke.mts",
     "build:local-sites-proposals": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-build-proposals.mts",
     "smoke:income-local-sites-proposals": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-sites-proposals-smoke.mts",
+    "build:local-cs-core": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-cs-core-build.mts",
+    "smoke:income-local-cs-core": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-local-cs-core-smoke.mts",
     "smoke:income-sales-distribution": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-sales-distribution-smoke.mts && node --test control-center/test/income-sales-distribution.test.js",
     "lint:income-sales-distribution": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-sales-distribution-lint.mts",
     "market:report": "tsx scripts/rick-market-report.mts",

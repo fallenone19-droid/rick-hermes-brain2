@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-cs-core",
+  "taskId": "rt_0ed23dcd8805",
+  "builtAt": "2026-10-16T18:55:21.178Z",
+  "clientsFile": "clients.fixture.json",
+  "confidential": false,
+  "safety": {
+    "liveWidget": "DISABLED",
+    "notifyOwner": "DISABLED",
+    "emailFollowUp": "DISABLED",
+    "sms": "DISABLED",
+    "calendarSync": "DISABLED",
+    "contactBusinesses": "DISABLED"
+  },
+  "built": [
+    "preview-hvac-cs-a"
+  ]
+}
