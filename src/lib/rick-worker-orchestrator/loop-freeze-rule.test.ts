@@ -34,3 +34,12 @@ test("install and sync scripts are loop files, but the instruction-script list s
   }
   assert.equal(loopEditAllowed("michael-income-x", ["scripts/RICK_INSTRUCTION_SCRIPTS.txt", "scripts/rick-income-x.mts"]), true);
 });
+
+test("the global worker prompt is a loop file: only loop- tasks may change it", () => {
+  const f = "src/lib/rick-worker-orchestrator/worker-launch-prompt.ts";
+  assert.equal(loopEditAllowed("michael-income-x", [f]), false);
+  assert.equal(loopEditAllowed("rick-sec-secrets", [f]), false);
+  assert.equal(loopEditAllowed("loop-protect-worker-prompt", [f]), true);
+  // its test and the policy files stay editable by the tasks that own them
+  assert.equal(loopEditAllowed("michael-income-x", ["src/lib/rick-security/worker-secrets-policy.ts"]), true);
+});

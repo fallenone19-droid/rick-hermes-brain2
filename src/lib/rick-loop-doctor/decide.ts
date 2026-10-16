@@ -74,6 +74,8 @@ export const LOOP_FILE_PREFIXES = [
   "scripts/bootstrap-windows.ps1",
   "scripts/install-rick.sh",
   "scripts/rick-canonical-repo-runtime-ps51-native.ps1",
+  // The global worker prompt: every worker reads it, so a worker PR must never change it (PR 637 and PR 645 both did).
+  "src/lib/rick-worker-orchestrator/worker-launch-prompt.ts",
   "src/lib/rick-loop-doctor/",
   "src/lib/rick-discord-human-gate/",
 ];
