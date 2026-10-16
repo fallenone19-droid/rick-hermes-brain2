@@ -6,8 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 const CURRENT_STATE_REL = path.join("02 Current State", "Current State.md");
+const REVIEW_MD_REL = path.join("02 Current State", "REVIEW.md");
 const HUMAN_REL = path.join("01 Human", "User Model.md");
 const MAX_CHARS = 6000;
+const REVIEW_MAX_CHARS = 4000;
 
 export function resolveRickVaultPath() {
   const fromEnv = process.env.RICK_VAULT_PATH && process.env.RICK_VAULT_PATH.trim();
@@ -22,15 +24,15 @@ export function resolveRickVaultPath() {
   return null;
 }
 
-function readCapped(root, rel) {
+function readCapped(root, rel, maxChars = MAX_CHARS) {
   const full = path.join(root, rel);
   if (!fs.existsSync(full)) return { rel, present: false, text: "" };
   const text = fs.readFileSync(full, "utf8").replace(/^\uFEFF/, "");
   return {
     rel: rel.replace(/\\/g, "/"),
     present: true,
-    text: text.slice(0, MAX_CHARS),
-    truncated: text.length > MAX_CHARS,
+    text: text.slice(0, maxChars),
+    truncated: text.length > maxChars,
   };
 }
 
@@ -39,7 +41,11 @@ export function loadVaultSessionContext() {
   if (!root) {
     return { loaded: false, reason: "VAULT_PATH_MISSING", notes: [] };
   }
-  const notes = [readCapped(root, CURRENT_STATE_REL), readCapped(root, HUMAN_REL)];
+  const notes = [
+    readCapped(root, CURRENT_STATE_REL),
+    readCapped(root, HUMAN_REL),
+    readCapped(root, REVIEW_MD_REL, REVIEW_MAX_CHARS),
+  ];
   return {
     loaded: notes.some((n) => n.present),
     vaultPath: root,

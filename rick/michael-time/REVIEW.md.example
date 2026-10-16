@@ -1,0 +1,11 @@
+# REVIEW
+
+Michael's Claude Code task queue. Add lines under **Open**; Claude picks the first `- [ ]` each session (see `CLAUDE.md`).
+
+## Open
+
+- [ ] Example: review `RickVault/07 Knowledge/Skills/websites.md` against `_SKILL-NOTE-TEMPLATE.md`
+
+## Done
+
+- [x] Example completed task (2026-10-16)

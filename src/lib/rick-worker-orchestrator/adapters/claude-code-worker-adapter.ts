@@ -9,6 +9,7 @@ import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { formatClaudeReviewPickup } from "../../../../control-center/lib/review-md.js";
 import type { WorkerAdapter } from "../worker-adapter";
 import {
   resolveWorkerLaunchRecordsDir,
@@ -199,8 +200,16 @@ export function createClaudeCodeWorkerAdapter(opts?: {
       await fsPromises.mkdir(path.dirname(resultLocation), { recursive: true });
 
       const promptFile = path.join(workdir, "task-prompt.txt");
+      let reviewPickup = "";
+      try {
+        reviewPickup = formatClaudeReviewPickup(env);
+      } catch {
+        reviewPickup = "REVIEW_MD_PICKUP: ERROR (could not read vault file)";
+      }
       const prompt = [
         req.prompt_text,
+        "",
+        reviewPickup,
         "",
         "CONSTRAINTS:",
         "- Make a real, bounded code change on a new git branch from origin/main.",

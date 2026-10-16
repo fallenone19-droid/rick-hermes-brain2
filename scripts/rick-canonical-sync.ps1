@@ -425,6 +425,7 @@ $archivePaths = @(
   "scripts/rick-sentinel.ps1",
   "scripts/rick-nightly-backup.ps1",
   "scripts/rick-offsite-backup.ps1",
+  "scripts/rick-review-md-pickup.mjs",
   "scripts/rick-close-landed-jobs.mts",
   "scripts/rick-reconcile-workers.mts",
   "scripts/rick-health-fix-workers.ps1",
