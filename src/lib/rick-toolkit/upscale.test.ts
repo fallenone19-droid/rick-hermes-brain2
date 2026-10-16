@@ -90,11 +90,37 @@ test("mock interpolation copies a frame; bad paths are refused", () => {
   }
 });
 
-test("Real-ESRGAN waits for Michael's weights-license OK and downloads nothing", () => {
-  const e = loadToolkitConfig(repoRoot).capabilities["rick-upscale"]!.engines.realesrgan;
-  assert.match(e.unavailable ?? "", /weights/);
-  assert.throws(() => upscaleImage("a.png", "b.png", { repoRoot }), /engine_unavailable:realesrgan/);
-  assert.deepEqual(upscaleImage("a.png", "b.png", { repoRoot, mock: true }), { mock: true });
+test("Real-ESRGAN and Real-CUGAN are not used (weights have no license statement); waifu2x is the sharpen engine", () => {
+  const engines = loadToolkitConfig(repoRoot).capabilities["rick-upscale"]!.engines;
+  assert.match(engines.realesrgan.unavailable ?? "", /weights/);
+  assert.match(engines.realcugan.unavailable ?? "", /Real-CUGAN/);
+  assert.equal(engines.waifu2x.license, "MIT");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-up-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.png"), squarePng(16));
+    const m = upscaleImage(path.join(dir, "a.png"), path.join(dir, "o.png"), { repoRoot, mock: true });
+    assert.equal(m.mock, true);
+    assert.equal(m.engine, "waifu2x");
+    assert.throws(() => upscaleImage("a.exe", "b.png", { repoRoot, mock: true }), /bad_image_path/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const w2x = loadToolkitConfig(repoRoot).capabilities["rick-upscale"]!.engines.waifu2x.installedAt!;
+test("real waifu2x on the AMD GPU: a 64x64 image comes back 128x128", { skip: !fs.existsSync(w2x), timeout: 300_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-up-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.png"), squarePng(30));
+    const r = upscaleImage(path.join(dir, "a.png"), path.join(dir, "big.png"), { repoRoot });
+    assert.equal(r.mock, false);
+    assert.match(r.gpu, /AMD|Radeon|NVIDIA|Intel/i);
+    const png = fs.readFileSync(path.join(dir, "big.png"));
+    assert.equal(png.readUInt32BE(16), 128);
+    assert.equal(png.readUInt32BE(20), 128);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const exe = loadToolkitConfig(repoRoot).capabilities["rick-upscale"]!.engines.rife.installedAt!;

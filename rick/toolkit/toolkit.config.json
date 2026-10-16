@@ -205,7 +205,10 @@
       "fallback": [],
       "settings": {
         "rifeModel": "rife-v4.6",
-        "stagingDir": "/mnt/c/Users/falle/Tools/tmp"
+        "stagingDir": "/mnt/c/Users/falle/Tools/tmp",
+        "waifu2xModel": "models-cunet",
+        "waifu2xNoise": "1",
+        "waifu2xScale": "2"
       },
       "engines": {
         "rife": {
@@ -220,6 +223,19 @@
           "needsGpu": false,
           "installedAt": "/mnt/c/Users/falle/Tools/RealESRGAN/none",
           "unavailable": "waiting for Michael: the code is MIT (and the repo BSD-3-Clause), but the pretrained model weights have no license statement of their own. Weights are checked separately (rule), so none are downloaded"
+        },
+        "waifu2x": {
+          "pinned": "waifu2x-ncnn-vulkan 20250915 (zip sha256 7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87) + models-cunet",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/Tools/waifu2x/waifu2x-ncnn-vulkan.exe"
+        },
+        "realcugan": {
+          "pinned": "not installed",
+          "license": "MIT (code)",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/Tools/RealCUGAN/none",
+          "unavailable": "Michael 10-16: no Real-CUGAN (model weights carry no license statement of their own)"
         }
       }
     },

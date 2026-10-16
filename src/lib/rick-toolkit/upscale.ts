@@ -55,10 +55,41 @@ export function interpolateFrame(a: string, b: string, out: string, opts: { repo
   }
 }
 
-/** rick-upscale, sharpen half (Real-ESRGAN): waits for Michael's OK on the model weights' license. */
-export function upscaleImage(_input: string, _out: string, opts: { repoRoot?: string; mock?: boolean } = {}): { mock: true } {
+export type UpscaleResult = { capability: "rick-upscale"; engine: "waifu2x"; mock: boolean; out: string; gpu: string };
+
+/**
+ * rick-upscale, sharpen half: 2x upscale with waifu2x (ncnn-vulkan, MIT, runs on the AMD card). Best for anime and line art.
+ * Real-ESRGAN and Real-CUGAN are not used (their model weights have no license statement of their own).
+ */
+export function upscaleImage(input: string, out: string, opts: { repoRoot?: string; mock?: boolean; scale?: number; noise?: number } = {}): UpscaleResult {
   const repoRoot = opts.repoRoot ?? process.cwd();
-  const e = cap(repoRoot).engines.realesrgan;
-  if (opts.mock) return { mock: true };
-  throw new Error(`rick_upscale_engine_unavailable:realesrgan:${e?.unavailable ?? "not configured"}`);
+  const c = cap(repoRoot);
+  for (const f of [input, out]) if (!IMAGE_EXT.test(f)) throw new Error("rick_upscale_bad_image_path");
+  if (opts.mock) {
+    fs.copyFileSync(input, out);
+    return { capability: "rick-upscale", engine: "waifu2x", mock: true, out, gpu: "mock" };
+  }
+  const engine = c.engines.waifu2x;
+  if (!engine || !isEngineInstalled(engine, repoRoot)) throw new Error("rick_upscale_waifu2x_not_installed");
+  const scale = opts.scale ?? Number(c.settings?.waifu2xScale ?? 2);
+  const noise = opts.noise ?? Number(c.settings?.waifu2xNoise ?? 1);
+  if (![1, 2, 4, 8, 16, 32].includes(scale) || !Number.isInteger(noise) || noise < -1 || noise > 3) throw new Error("rick_upscale_bad_settings");
+  const exe = resolveInstalledPath(engine.installedAt!, repoRoot);
+  const stageRoot = c.settings?.stagingDir ?? "/mnt/c/Users/falle/Tools/tmp";
+  fs.mkdirSync(stageRoot, { recursive: true });
+  const stage = fs.mkdtempSync(path.join(stageRoot, "rick-w2x-"));
+  try {
+    fs.copyFileSync(input, path.join(stage, "in.png"));
+    const r = spawnSync(exe, ["-i", winPath(path.join(stage, "in.png")), "-o", winPath(path.join(stage, "out.png")), "-n", String(noise), "-s", String(scale), "-m", c.settings?.waifu2xModel ?? "models-cunet"], {
+      cwd: path.dirname(exe),
+      encoding: "utf8",
+      timeout: 300_000,
+    });
+    const log = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    if (r.status !== 0 || !fs.existsSync(path.join(stage, "out.png"))) throw new Error(`rick_upscale_waifu2x_failed:${log.slice(-300)}`);
+    fs.copyFileSync(path.join(stage, "out.png"), out);
+    return { capability: "rick-upscale", engine: "waifu2x", mock: false, out, gpu: /\[0 ([^\]]+)\]/.exec(log)?.[1] ?? "?" };
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
 }
