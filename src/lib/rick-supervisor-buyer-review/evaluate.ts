@@ -5,6 +5,7 @@ import {
 } from "./contracts";
 import { hashBuyerListingContent } from "./content-hash";
 import {
+  resolveProductFacts,
   concernsAndFixesFromChecks,
   runBuyerRubricChecks,
   suggestedVerdictFromChecks,
@@ -18,12 +19,15 @@ export function runDeterministicBuyerReview(
   const suggestedVerdict = suggestedVerdictFromChecks(checks);
   const { shopperConcerns, requiredFixes } = concernsAndFixesFromChecks(checks);
   const evaluatedAt = (input.now || new Date()).toISOString();
+  const basis = resolveProductFacts(input).basis;
 
   let note =
     "Deterministic buyer rubric only — not a substitute for reading the real file and mockups.";
   if (suggestedVerdict === "APPROVE") {
     note =
-      "All automated buyer checks passed; OpenAI buyer supervisor may still REVISE on nuance.";
+      basis === "copy_only"
+        ? "Listing text passed. No product was opened, so this is NOT a product approval."
+        : "All automated buyer checks passed on the real product files; OpenAI buyer supervisor may still REVISE on nuance.";
   } else if (suggestedVerdict === "DROP") {
     note = "Fix or drop — do not submit to a human gate until trademark/honesty issues are gone.";
   }
@@ -36,6 +40,7 @@ export function runDeterministicBuyerReview(
     checks,
     trademarkStatus: trademarkStatusFromChecks(checks),
     suggestedVerdict,
+    basis,
     shopperConcerns,
     requiredFixes,
     contentHash: hashBuyerListingContent(input),

@@ -6,7 +6,8 @@
  * Live OpenAI buyer review ships switched OFF unless --live or RICK_BUYER_SUPERVISOR_LIVE=1.
  *
  * Usage:
- *   npx tsx scripts/rick-supervisor-buyer-review.mts --product-id x --title "..." --line "desc" --tag t --proof-dir ./proof
+ *   npx tsx scripts/rick-supervisor-buyer-review.mts --product-id x --title "..." --line "desc" --tag t --product-dir <folder a buyer receives> --product-type tpt_resource_pack --proof-dir ./proof
+ *   (without --product-dir the review cannot approve; --copy-only judges the listing text only and says so)
  *   npx tsx scripts/rick-supervisor-buyer-review.mts --batch-json rick/income/etsy-digital/reviews/batch-001-listings.json --proof-dir ./proof
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -81,6 +82,18 @@ function worstExit(verdict: string, current: number): number {
   return current;
 }
 
+/** The review OPENS the product folder; without one (or --copy-only) it cannot approve anything. */
+function withProduct(input: BuyerListingReviewInput): BuyerListingReviewInput {
+  const dir = argOne("--product-dir");
+  const type = argOne("--product-type");
+  return {
+    ...input,
+    ...(dir ? { productDir: path.resolve(dir) } : {}),
+    ...(type ? { productType: type as BuyerListingReviewInput["productType"] } : {}),
+    ...(hasFlag("--copy-only") ? { copyOnly: true } : {}),
+  };
+}
+
 async function main() {
   const proofDir = argOne("--proof-dir");
   const jsonOut = argOne("--json-out");
@@ -93,7 +106,7 @@ async function main() {
     let worst = 0;
     for (const row of listings) {
       const result = await reviewListingAsBuyer({
-        input: row,
+        input: withProduct(row),
         liveOpenAi: live,
         fixture,
       });
@@ -113,7 +126,7 @@ async function main() {
     process.exit(worst);
   }
 
-  const input = inputFromArgv();
+  const input = withProduct(inputFromArgv());
   const result = await reviewListingAsBuyer({
     input,
     liveOpenAi: live,

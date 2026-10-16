@@ -110,6 +110,8 @@ export function gradeListing(output: string): EvalCheck[] {
   try {
     const review = runDeterministicBuyerReview({
       productId: "eval-model-listing",
+      // The eval judges the model's listing COPY; there is no product to open. The result is labelled copy-only.
+      copyOnly: true,
       title,
       descriptionLines: lines,
       tags,

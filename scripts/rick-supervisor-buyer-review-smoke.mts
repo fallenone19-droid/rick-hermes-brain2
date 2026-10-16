@@ -22,6 +22,7 @@ try {
       "--proof-dir",
       dir,
       "--fixture",
+      "--copy-only",
     ],
     { encoding: "utf8", cwd: process.cwd() },
   );
@@ -41,12 +42,22 @@ try {
   if (parsed.verdict !== "APPROVE") {
     throw new Error(`expected APPROVE got ${parsed.verdict}`);
   }
+  // Without a product folder the same listings must NOT be approved (listing text is not a product).
+  const noProduct = spawnSync(
+    process.execPath,
+    ["node_modules/tsx/dist/cli.mjs", "scripts/rick-supervisor-buyer-review.mts", "--batch-json", batchJson, "--fixture"],
+    { encoding: "utf8", cwd: process.cwd() },
+  );
+  if (noProduct.status === 0 || /OK: buyer supervisor batch APPROVE/.test(noProduct.stdout)) {
+    throw new Error("listing without a product folder was approved");
+  }
   const tests = spawnSync(
     process.execPath,
     [
       "node_modules/tsx/dist/cli.mjs",
       "--test",
       "src/lib/rick-supervisor-buyer-review/evaluate.test.ts",
+      "src/lib/rick-supervisor-buyer-review/real-files.test.ts",
     ],
     { encoding: "utf8", cwd: process.cwd() },
   );

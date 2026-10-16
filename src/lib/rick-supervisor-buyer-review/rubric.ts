@@ -1,5 +1,6 @@
 import { BARS, evaluateBar } from "@/lib/rick-product-quality/bars";
 import { BARS_PROVISIONAL_NOTE } from "@/lib/rick-product-quality/contracts";
+import { inspectProductDir } from "@/lib/rick-product-quality/inspect-product";
 import { runListingTrademarkCheck } from "@/lib/rick-trademark-check/screen";
 import { runPlatformPolicyPreSubmit } from "@/lib/rick-platform-policy/check";
 import type { PlatformId } from "@/lib/rick-platform-policy/contracts";
@@ -143,14 +144,37 @@ function checkDownloads(input: BuyerListingReviewInput): BuyerRubricCheck {
   };
 }
 
+/** The product facts the review will use: read from the real files when a folder is given, never trusted from typed-in facts. */
+export function resolveProductFacts(input: BuyerListingReviewInput): {
+  facts: BuyerListingReviewInput["productFacts"];
+  basis: "product" | "copy_only" | "nothing_inspected";
+  findings: string[];
+} {
+  if (input.copyOnly === true) return { facts: null, basis: "copy_only", findings: [] };
+  if (input.productDir && input.productType) {
+    const inspected = inspectProductDir(input.productDir, input.productType, {
+      title: input.title,
+      manifestPuzzleCount: input.manifestPuzzleCount ?? null,
+    });
+    return { facts: inspected.facts, basis: "product", findings: inspected.findings };
+  }
+  return { facts: null, basis: "nothing_inspected", findings: [] };
+}
+
 function checkBuyerBar(input: BuyerListingReviewInput): BuyerRubricCheck {
-  const facts = input.productFacts;
-  if (!facts) {
+  const { facts, basis, findings } = resolveProductFacts(input);
+  if (basis === "copy_only") {
     return {
       id: "buyer_bar",
       pass: true,
-      detail:
-        "No product facts supplied; hard buyer bars skipped (listing copy rubric only).",
+      detail: "Copy-only review: the listing text was judged, no product was opened. This is NOT a product approval.",
+    };
+  }
+  if (!facts) {
+    return {
+      id: "buyer_bar",
+      pass: false,
+      detail: "No product files were inspected. A listing cannot be approved from its text: pass the product folder (productDir and productType) so the files are opened.",
     };
   }
   const hard = evaluateBar(facts).filter((g) => g.hard);
@@ -160,8 +184,8 @@ function checkBuyerBar(input: BuyerListingReviewInput): BuyerRubricCheck {
     id: "buyer_bar",
     pass,
     detail: pass
-      ? `Hard buyer bar passed for ${label}. ${BARS_PROVISIONAL_NOTE}`
-      : hard.map((g) => `[${g.id}] ${g.detail}`).join("; "),
+      ? `Hard buyer bar passed for ${label}, read from the real files. ${BARS_PROVISIONAL_NOTE}`
+      : [...hard.map((g) => `[${g.id}] ${g.detail}`), ...findings].join("; "),
   };
 }
 

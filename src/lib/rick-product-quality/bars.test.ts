@@ -4,9 +4,9 @@ import { COMPARABLES, evaluateBar } from "./bars";
 import { evaluateProductBuyerBar } from "./evaluate";
 import { BARS_PROVISIONAL_NOTE } from "./contracts";
 
-test("every comparable is search-result summary only (no invented top seller)", () => {
+test("every comparable is a search summary or seller-advice article only (no invented top seller)", () => {
   for (const c of COMPARABLES) {
-    assert.equal(c.evidence, "search-result summary");
+    assert.ok(["search-result summary", "seller-advice article"].includes(c.evidence));
     assert.ok(c.asOf);
     assert.ok(!/\btop\s+seller\b/i.test(c.specs));
   }
