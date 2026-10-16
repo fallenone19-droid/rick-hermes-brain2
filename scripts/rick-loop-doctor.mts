@@ -26,6 +26,7 @@ import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statu
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
+import { recordJobTrace } from "../src/lib/rick-toolkit/loop-hooks";
 import { planStaleFailedJobs } from "../src/lib/rick-loop-doctor/stale-failed-jobs";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
@@ -1584,6 +1585,7 @@ async function doctorPass() {
   const closed = await closeJobsForLandedGates();
   if (closed.length) say(`Closed ${closed.join(", ")} because that job's own pull request already landed.`);
   await relaunchOrCloseStaleFailedJobs(rows as GateRow[], now);
+  await recordJobTrace({ jobs: (await listWorkerJobs()) as never, hermesHome: hermes, repoRoot: repo, now, say });
 
   try {
     const moved = retireStaleLedgers(process.env, now);
