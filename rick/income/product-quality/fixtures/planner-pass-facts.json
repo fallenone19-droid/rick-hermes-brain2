@@ -1,0 +1,7 @@
+{
+  "type": "etsy_planner",
+  "title": "Undated weekly planner",
+  "qualityGate": "PASS",
+  "paperSizes": ["US Letter", "A4"],
+  "fileTypes": ["pdf"]
+}

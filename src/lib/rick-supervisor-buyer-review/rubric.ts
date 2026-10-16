@@ -1,3 +1,5 @@
+import { BARS, evaluateBar } from "@/lib/rick-product-quality/bars";
+import { BARS_PROVISIONAL_NOTE } from "@/lib/rick-product-quality/contracts";
 import { runListingTrademarkCheck } from "@/lib/rick-trademark-check/screen";
 import { runPlatformPolicyPreSubmit } from "@/lib/rick-platform-policy/check";
 import type { PlatformId } from "@/lib/rick-platform-policy/contracts";
@@ -141,6 +143,28 @@ function checkDownloads(input: BuyerListingReviewInput): BuyerRubricCheck {
   };
 }
 
+function checkBuyerBar(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const facts = input.productFacts;
+  if (!facts) {
+    return {
+      id: "buyer_bar",
+      pass: true,
+      detail:
+        "No product facts supplied; hard buyer bars skipped (listing copy rubric only).",
+    };
+  }
+  const hard = evaluateBar(facts).filter((g) => g.hard);
+  const pass = hard.length === 0;
+  const label = BARS[facts.type]?.label ?? facts.type;
+  return {
+    id: "buyer_bar",
+    pass,
+    detail: pass
+      ? `Hard buyer bar passed for ${label}. ${BARS_PROVISIONAL_NOTE}`
+      : hard.map((g) => `[${g.id}] ${g.detail}`).join("; "),
+  };
+}
+
 function checkReviewsHonesty(input: BuyerListingReviewInput): BuyerRubricCheck {
   const blob = [
     input.title,
@@ -169,6 +193,7 @@ export function runBuyerRubricChecks(
     checkAiDisclosure(input),
     checkDownloads(input),
     checkReviewsHonesty(input),
+    checkBuyerBar(input),
   ];
 }
 
@@ -192,7 +217,14 @@ export function suggestedVerdictFromChecks(
   if (!checks.find((c) => c.id === "reviews_honesty")?.pass) return "DROP";
   const failed = checks.filter((c) => !c.pass);
   if (failed.length === 0) return "APPROVE";
-  if (failed.some((c) => c.id === "trademark" || c.id === "clarity")) {
+  if (
+    failed.some(
+      (c) =>
+        c.id === "trademark" ||
+        c.id === "clarity" ||
+        c.id === "buyer_bar",
+    )
+  ) {
     return "REVISE";
   }
   return "REVISE";

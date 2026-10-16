@@ -39,7 +39,7 @@ covers: KDP activity-book pipeline (PR 592); experiment avenue `kdp` / `books` /
 1. **Pick niche** (age band, puzzle mix). Avoid trademarked characters/themes (`income-trademark-check.md`).
 2. **Run procedural pipeline** — `runActivityBookPipeline` builds **3 drafts** + human gate batch (`income-activity-book-pipeline.md`). Done = gated folder.
 3. **PDF technical quality** — interiors rendered via `src/lib/rick-pdf-render` from real SVG pages. Pipeline **FAILS** if interior &lt; 24 KDP pages, malformed PDF, label-only pages, missing answers, or manifest mismatch (`income-activity-book-pipeline.md`, PR 616). Done = PASS receipt in smoke output.
-4. **Buyer-quality bar (separate)** — weak puzzles (grid-less sudoku, bad crosswords, etc.) are tracked under `income-sale-ready-quality` stage 2; well-formed ≠ good enough to publish.
+4. **Buyer-quality bar** — `src/lib/rick-product-quality/bars.ts`: adult books need ≥100 puzzles (aim 200–1,000+ vs comparables), kids maze books ≥60, KDP ≥24 pages, quality gate PASS. Comparables are **PROVISIONAL** (Etsy 403 / Amazon 503 on 2026-10-15); confirm top sellers in browser before trusting counts. CLI `npm run check:product-buyer-bars`.
 5. **Disclosure JSON** — pipeline emits KDP AI disclosure fields; Michael confirms against live KDP form.
 6. **Compliance** (section 6) before gate.
 7. **Gate:** Michael creates/uses KDP account and uploads (RED).
@@ -142,3 +142,4 @@ Empty. Product check window: **14 days**.
 | Date | Who | What changed | Why |
 |---|---|---|---|
 | 2026-10-15 | Cursor worker (income-skills-pass) | First KDP avenue playbook; folded pipeline + PDF quality lessons from income queue. | Was only a row in `etsy-digital.md` 7A |
+| 2026-10-16 | Cursor worker (stage-3 buyer bars, rt_082d19da77e5) | Step 4 + checklist point to coded buyer bars and PROVISIONAL comparables. | `michael-income-sale-ready-quality-stage-3-0088a7` |
