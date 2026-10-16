@@ -1,0 +1,3 @@
+chromadb==1.5.9
+# Embeddings are computed by memory_runner.py (feature hashing, offline). Chroma's default MiniLM download is not used.
+# Run rick/toolkit/license_scan.py in the venv after install; it must print [].

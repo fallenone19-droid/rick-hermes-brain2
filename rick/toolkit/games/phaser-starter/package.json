@@ -1,0 +1,9 @@
+{
+  "name": "rick-phaser-starter",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Rick's Phaser starter. Phaser is pinned; installed with --omit=optional --ignore-scripts.",
+  "dependencies": {
+    "phaser": "4.2.1"
+  }
+}

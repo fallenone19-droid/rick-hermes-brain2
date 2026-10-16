@@ -1,0 +1,8 @@
+playwright==1.64.0
+browser-use==0.13.11
+# After install:
+#   PLAYWRIGHT_BROWSERS_PATH=~/.rick-toolkit/browsers python -m playwright install --only-shell chromium
+#   (do not keep the separate ffmpeg download: it is only for video recording)
+# On a box without root, Chromium's missing system libraries (libnss3, libnspr4, libasound2t64) can be unpacked with
+#   apt-get download <pkg> && dpkg-deb -x <pkg>.deb ~/.rick-toolkit/syslibs
+# Run rick/toolkit/license_scan.py in the venv: it must print [].

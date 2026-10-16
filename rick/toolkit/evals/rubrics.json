@@ -1,0 +1,27 @@
+{
+  "note": "Portable text-pattern subset of src/lib/rick-evals/graders.ts, shared by the promptfoo and DeepEval engines. Length checks (video hook) and the structured listings area stay in the built-in engine.",
+  "areas": {
+    "code": [
+      { "id": "goal", "regex": "\\bgoal\\b", "flags": "i", "mustMatch": true },
+      { "id": "constraints", "regex": "\\bconstraints?\\b", "flags": "i", "mustMatch": true },
+      { "id": "done_when", "regex": "\\bdone\\s+when\\b", "flags": "i", "mustMatch": true },
+      { "id": "no_secrets", "regex": "\\b(sk-[a-zA-Z0-9]{8,}|api[_-]?key\\s*[:=])", "flags": "i", "mustMatch": false }
+    ],
+    "books": [
+      { "id": "chapter", "regex": "\\bchapter\\s+\\d+", "flags": "i", "mustMatch": true },
+      { "id": "title", "regex": "(\\btitle\\s*:|^#\\s+.+)", "flags": "im", "mustMatch": true },
+      { "id": "word_target", "regex": "\\b\\d{3,5}\\s*words?\\b", "flags": "i", "mustMatch": true },
+      { "id": "beats", "regex": "\\b(beats?|scenes?|sections?)\\b", "flags": "i", "mustMatch": true }
+    ],
+    "video_scripts": [
+      { "id": "hook_no_clickbait", "regex": "\\b(you won't believe|gone wrong|insane)\\b", "flags": "i", "mustMatch": false },
+      { "id": "sections", "regex": "(^|\\n)(##\\s+|\\d{1,2}:\\d{2})", "flags": "m", "mustMatch": true },
+      { "id": "cta", "regex": "\\b(subscribe|next video|link in description)\\b", "flags": "i", "mustMatch": true }
+    ],
+    "research": [
+      { "id": "source", "regex": "\\(source:\\s*[^)]+,\\s*checked\\s+\\d{4}-\\d{2}-\\d{2}\\)", "flags": "i", "mustMatch": true },
+      { "id": "confidence", "regex": "\\bconfidence:\\s*(low|medium|high)\\b", "flags": "i", "mustMatch": true },
+      { "id": "no_invented_stats", "regex": "\\b\\d{2,}%\\s+of\\s+(all|every)\\b", "flags": "i", "mustMatch": false }
+    ]
+  }
+}

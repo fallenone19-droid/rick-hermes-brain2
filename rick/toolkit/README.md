@@ -1,0 +1,87 @@
+# Rick Toolkit (roadmap item #23, Rick's own versions)
+
+One thin layer per capability, so Rick calls `rick-evals`, `rick-voice`, `rick-memory` and never a vendor name. Which engine sits behind a name is one line in `toolkit.config.json`.
+
+- `src/lib/rick-toolkit/` is the interface Rick calls (TypeScript): config, status rows, and one module per capability.
+- `rick/toolkit/<capability>/` holds pinned requirements, runner scripts and notes for each engine.
+- `toolkit.config.json`: capability -> main engine, fallbacks, pinned versions, license, whether it needs a GPU.
+- `ASSETS.json`: asset-library records for every installed engine (license re-read at the pinned version).
+- `NOTICE.md`: attribution for the open-source engines used.
+
+Every capability has: mock mode (answers without any engine), a status row (`installed` / `waiting_for_gpu` / `error`), and tests. `npx tsx scripts/rick-toolkit-status.mts` prints the rows and writes `%HERMES_HOME%/rick-toolkit/status.json` for Health.
+
+Install rules: **scan the whole dependency tree, not just the top-level LICENSE** (`src/lib/rick-toolkit/license-scan.ts`, run by the tests): copyleft and LGPL libraries hide in optional and transitive dependencies (promptfoo pulls sharp's LGPL libvips, Kokoro pulls GPL espeak-ng). Pinned versions only; npm with `--ignore-scripts --omit=optional` (set in `.npmrc`); Python wheels with sha256 checked or `uv pip install name==x.y.z`; Python tools live in `~/.rick-toolkit/venvs/<capability>` (outside git); no CUDA installs and no model weights over 5 GB without Michael's OK; excluded folders stay excluded (Unsloth `studio/`, Axolotl `src/axolotl/integrations/`, Langfuse `ee/`).
+
+## rick-evals (group 1)
+
+Main engine **promptfoo 0.123.1** (MIT), backup **DeepEval 4.2.7** (Apache-2.0), and the in-repo graders (`src/lib/rick-evals`) as the last fallback. The text areas (code, books, video scripts, research) share one rubric file, `evals/rubrics.json`, so both engines judge the same way. The `listings` area is structured and stays in the in-repo graders. The engines run Rick's existing golden candidates through a no-model `echo` provider: no model, key, account or network is involved.
+
+Install on a new PC:
+
+```bash
+cd rick/toolkit/evals && npm ci   # .npmrc sets omit=optional and ignore-scripts: do not override
+uv venv ~/.rick-toolkit/venvs/evals && uv pip install --python ~/.rick-toolkit/venvs/evals/bin/python -r requirements.txt
+```
+
+## rick-hear and rick-voice (group 2)
+
+- **rick-hear**: speech to text. Engine `whispercpp` (pywhispercpp 1.5.1, MIT, CPU, `base.en` model 148 MB). WAV in (the runner reads it with the standard library, no ffmpeg). Proven: it transcribes the bundled fixture exactly.
+  Why not faster-whisper (the original pick)? It needs PyAV, and PyAV's wheel bundles LGPL FFmpeg, gnutls and lame libraries. The config keeps it as a **blocked** engine with that reason.
+- **rick-voice**: text to WAV. Mock mode works (silent WAV). **No engine runs yet.** Kokoro is blocked: its English pipeline imports `misaki.espeak` at startup, which needs `phonemizer-fork` (GPL-3.0) and espeak-ng (GPL-3.0), and misaki needs `num2words` (LGPL); verified that Kokoro does not start without them. Chatterbox (MIT) is configured for the 3090 PC, but its dependency tree must pass the license scan before it is switched on. The status row shows `error: license_blocked` until Michael decides.
+
+```bash
+uv venv --python 3.12 ~/.rick-toolkit/venvs/hear && uv pip install --python ~/.rick-toolkit/venvs/hear/bin/python -r rick/toolkit/hear/requirements.txt
+```
+
+## rick-memory and rick-trace (group 3)
+
+- **rick-memory**: `memoryStore` / `memorySearch` / `memoryCount` over embedded **Chroma 1.5.9** (Apache-2.0). Picked over Qdrant because it runs inside the Python process: no server, no Docker (none on this PC). Data lives in `%HERMES_HOME%/rick-toolkit/memory`. Embeddings are offline feature hashing (lexical similarity, no model download, deterministic); a semantic embedder (Ollama nomic-embed-text, which this PC has on the Windows side but WSL cannot reach, or ONNX MiniLM) replaces `embed()` in `memory/memory_runner.py` without changing the interface. Qdrant is a blocked "framework only" engine for the 3090 PC.
+- **rick-trace**: `trace({jobId, event, detail})` appends one redacted JSON line to `%HERMES_HOME%/rick-toolkit/trace/YYYY-MM-DD.jsonl` (API keys, tokens, `password=...` are replaced by `[redacted]`). Langfuse (core only, never `ee/`) is a blocked "framework only" engine: self-hosting needs Docker.
+- Nothing is hooked to jobs, lessons or skills yet (group 8, read-only first).
+
+```bash
+uv venv --python 3.12 ~/.rick-toolkit/venvs/memory && uv pip install --python ~/.rick-toolkit/venvs/memory/bin/python -r rick/toolkit/memory/requirements.txt
+~/.rick-toolkit/venvs/memory/bin/python -I rick/toolkit/license_scan.py   # must print []
+```
+
+## rick-research (group 4)
+
+`readPage(url)`: Playwright + headless Chromium load **one page** and return title, text and links. **Read only**: it never clicks, types, submits a form or logs in, so it cannot do outreach. `checkResearchUrl` refuses anything but public http(s) (no credentials in the URL, no localhost / private / link-local hosts, no file:// unless a test opts in; hosts are checked by name, not DNS).
+
+`browser-use` (agent-style browsing) is **installed but not wired**: it needs a cloud model key and the $5/week research cap, and its dependencies include posthog telemetry and a cloud SDK. Wiring is group 8, after the cap is enforced in code.
+
+Chromium needs a few system libraries; on this PC (no root) they are unpacked from Ubuntu packages into `~/.rick-toolkit/syslibs` (libnss3, libnspr4, libasound2t64) and `readPage` adds them to `LD_LIBRARY_PATH` itself.
+
+```bash
+uv venv --python 3.12 ~/.rick-toolkit/venvs/research && uv pip install --python ~/.rick-toolkit/venvs/research/bin/python -r rick/toolkit/research/requirements.txt
+PLAYWRIGHT_BROWSERS_PATH=~/.rick-toolkit/browsers ~/.rick-toolkit/venvs/research/bin/python -m playwright install --only-shell chromium && rm -rf ~/.rick-toolkit/browsers/ffmpeg-*
+~/.rick-toolkit/venvs/research/bin/python -I rick/toolkit/license_scan.py   # must print []
+```
+
+## rick-code (group 5)
+
+- **Aider 0.86.2** (Apache-2.0) is installed. `buildAiderArgs` is the only way Rick builds an Aider command: analytics off, no update checks, no auto-commits, no `.gitignore` edits, `--dry-run` on unless a task turns it off, files can never be flags. `repoMap(dir)` runs Aider's repo map (tree-sitter, **no model call**, nothing written, no commit) and is proven on a sandbox git repo.
+- A dry run that calls a model waits for a model WSL can reach: this PC's Ollama runs on the Windows side and WSL cannot connect to it, and there are no cloud keys (no accounts, no spending). It runs on the 3090 PC.
+- **Not wired**: nothing here launches a coding worker. Wiring Aider / OpenHands / Cline into worker launching is the core loop (RED gate, Michael approves separately).
+- OpenHands (needs Docker and a local model) and Cline (a VS Code extension) are framework-only rows (`unavailable`). Qwen3-Coder is a model for the 3090 PC (group 7).
+- `unavailable` (not a license problem: Docker, a GPU PC, a key) is a separate marker from `blocked` (a dependency license problem).
+
+```bash
+uv venv --python 3.12 ~/.rick-toolkit/venvs/code && uv pip install --python ~/.rick-toolkit/venvs/code/bin/python -r rick/toolkit/code/requirements.txt
+~/.rick-toolkit/venvs/code/bin/python -I rick/toolkit/license_scan.py   # must print []
+```
+
+## rick-games (group 6a)
+
+- **Phaser 4.2.1** (MIT) starter in `games/phaser-starter`: a square you steer, coins to collect, a score, drawn only with shapes (no copyrighted art, fonts or sounds). `checkPhaserGame()` loads it in headless Chromium (through the research venv) and proves it runs: the player moves, a coin is collected, no page errors.
+- **Godot 4.7.2** (MIT) installed as a portable Windows app in `C:\Users\falle\Tools\Godot\4.7.2` (release zip sha512 verified). `runGodotHeadless(projectDir, "res://check.gd")` runs a script headless and reads its output. Starter project: `games/godot-starter`. **Export templates are not installed**: their notices have to be read before any export. Godot's third-party notices (`games/godot-starter/licenses/COPYRIGHT.txt`) must travel with any game we ship.
+
+```bash
+cd rick/toolkit/games/phaser-starter && npm ci   # .npmrc: omit=optional, ignore-scripts
+```
+
+## rick-upscale (group 6b)
+
+- **Smooth (works now)**: `interpolateFrame(a, b, out)` makes the in-between frame of two images with **RIFE** (rife-ncnn-vulkan 20221029, MIT, model rife-v4.6 17 MB). It is a Windows program driven from WSL and **ran on the AMD RX 6600 XT through Vulkan**: test squares at x=16 and x=40 give a middle frame with the square at x=28. Files are staged under `C:\Users\falle\Tools\tmp` and copied back. Video in and out needs ffmpeg (not installed here); the Rick Studio pipeline feeds frames.
+- **Sharpen (waiting for Michael)**: Real-ESRGAN's ncnn-vulkan code is MIT and its repo BSD-3-Clause, but the **pretrained model weights have no license statement of their own**, and the rule checks weights separately (unknown is refused). Nothing was downloaded. A possible alternative to check (not verified yet): waifu2x-ncnn-vulkan, which is anime-oriented.
+- Licenses of both tools are copied to `upscale/licenses/`.

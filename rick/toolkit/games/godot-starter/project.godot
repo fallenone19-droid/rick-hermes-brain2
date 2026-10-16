@@ -1,0 +1,5 @@
+; Rick's Godot starter. Run headless: Godot --headless --path . --script res://check.gd
+config_version=5
+
+[application]
+config/name="Rick Godot Starter"
