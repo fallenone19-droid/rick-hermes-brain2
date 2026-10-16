@@ -42,6 +42,7 @@ import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backf
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
 import { describeClash, effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps, type NightClash, type OpenWork } from "../src/lib/rick-loop-doctor/night-shift";
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
+import { readPause } from "../control-center/lib/rick-pause.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
@@ -901,7 +902,9 @@ function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState
   const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
   // The same caps the planner uses (night-shift settings when the switch is on), so the report never names a stale built-in number.
   const caps = effectiveCaps(readNightShiftConfig(process.env), new Date());
+  const pause = readPause(process.env);
   return {
+    pausedReason: pause.paused ? pause.reason : null,
     nightShiftNow: facts.quiet,
     cursorOutOfCredits: cursorOutOfCredits(jobList as never),
     cursorRenewsOn: cursorRenewalDate(),
@@ -1679,6 +1682,7 @@ async function doctorPass() {
   say(spendCapLine(spend));
   writeSpendStatus(spend, launcherState.estimated_cost_per_launch_usd);
   const actions = planDoctorPass({
+    pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
     spendCapReached: spend.reached,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
     caps: nightShiftCaps(nsCfg, now),

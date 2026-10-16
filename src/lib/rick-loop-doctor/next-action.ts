@@ -54,6 +54,8 @@ export type JobRow = { id: string; roadmap_item: string; state: string; updated_
 export type GateInfo = { gate_id?: string; status?: string; roadmap_item?: string | null; pr_number?: number | null; created_at?: string | null; stale_at?: string | null };
 
 export type LoopContext = {
+  /** Michael's pause switch is on: the reason, or null/undefined when not paused. */
+  pausedReason?: string | null;
   /** Night shift is ON and the quiet hours are running: only work that cannot clash with what is open may start. */
   nightShiftNow: boolean;
   /** Cursor refused the last launch because the account is out of credits. */
@@ -174,6 +176,7 @@ export function parseRenewalDate(raw: unknown): string | null {
 
 /** Why READY work is not starting, in the order the doctor's own checks apply. Empty string when nothing explains it. */
 export function whyNotStarting(ctx: LoopContext): string {
+  if (ctx.pausedReason) return `Rick is paused (${ctx.pausedReason})`;
   if (ctx.cursorOutOfCredits) return `Cursor is out of credits ${ctx.cursorRenewsOn ? `until ${ctx.cursorRenewsOn}` : "until the credits renew"}`;
   if (ctx.launchProblem) return `the last worker launch failed: ${ctx.launchProblem}`;
   if (ctx.launchesToday >= ctx.dailyLaunchCap) return `today's launch limit (${ctx.dailyLaunchCap}) is used up`;
