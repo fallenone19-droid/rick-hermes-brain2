@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import os from "node:os";
+import { resolveClaudeBin, scheduledPath } from "./claude-bin";
 import type { InspectorRunner, RunnerResult } from "./types";
 
 /** Tools the inspector may use. Everything else is denied (dontAsk mode). No edit, no write, no web, no push. */
@@ -65,10 +67,13 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
 
 /** The environment the inspector gets: no keys for any other service, pushing disabled, no prompts. */
 export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string): NodeJS.ProcessEnv {
-  const keep = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "SHELL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
+  const keep = ["HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "SHELL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
   const env = {} as NodeJS.ProcessEnv;
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k];
   // A clean Claude config folder: the login only, so the user\'s own CLAUDE.md, settings and history never reach the inspector.
+  // The scheduled doctor has a bare PATH: give the inspector one that reaches claude and node.
+  env.PATH = scheduledPath(resolveClaudeBin(base)?.path ?? null, base.PATH);
+  if (!env.HOME) env.HOME = os.homedir();
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
   env.GIT_TERMINAL_PROMPT = "0";
   env.CI = "1";
@@ -105,7 +110,7 @@ export function claudeArgs(prompt: string, scratchDir?: string): string[] {
 }
 
 /** A temporary Claude config folder holding only the login file. Returns null when no login exists (the runner then says "not signed in"). */
-export function makeInspectorConfigDir(home: string = process.env.HOME ?? ""): { dir: string; cleanUp: () => void } | null {
+export function makeInspectorConfigDir(home: string = process.env.HOME || os.homedir()): { dir: string; cleanUp: () => void } | null {
   const src = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), ".credentials.json");
   if (!existsSync(src)) return null;
   const dir = mkdtempSync(path.join(tmpdir(), "rick-inspector-claude-"));
@@ -123,7 +128,7 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
       new Promise<RunnerResult>((resolve) => {
         const cfg = makeInspectorConfigDir();
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
-        const child = spawn(opts.bin ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox), stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
         let done = false;

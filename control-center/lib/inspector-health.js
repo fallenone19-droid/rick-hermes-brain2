@@ -47,8 +47,10 @@ export function readInspectorHealth(env = process.env) {
   }
   const tokens = usage.reduce((n, u) => n + (u.tokensIn || 0) + (u.tokensOut || 0), 0);
   const cost = usage.reduce((n, u) => n + (typeof u.costUsd === "number" ? u.costUsd : 0), 0);
+  const readiness = readJson(path.join(dir, "readiness.json"));
+  const freshness = readJson(path.join(home, "rick-loop-doctor", "code-freshness.json"));
   const waiting = queue[0] ? WAITING[queue[0].reason] || WAITING.ERROR : null;
-  return { enabled, queue, latest, inspections: usage.length, tokens, costUsd: Math.round(cost * 100) / 100, waiting };
+  return { enabled, queue, latest, inspections: usage.length, tokens, costUsd: Math.round(cost * 100) / 100, waiting, readiness: readiness ? { ready: readiness.ready === true, line: String(readiness.line || ""), checkedAt: readiness.checkedAt } : null, freshness: freshness ? { repo: freshness.repo_checkout_behind_main, tree: freshness.doctor_tree_behind_main, commit: freshness.doctor_tree_commit, checkedAt: freshness.checked_at } : null };
 }
 
 export function renderInspectorHealthHtml(i) {
@@ -57,6 +59,8 @@ export function renderInspectorHealthHtml(i) {
   const latest = i.latest.length ? `<ul>${i.latest.map((v) => `<li><strong>PR ${esc(v.pr)} ${esc(v.verdict)} ${esc(v.grade)}</strong> ${esc(v.pattern || "")}</li>`).join("")}</ul>` : "<p>No inspections yet.</p>";
   return `<h2>Inspector</h2>
     <p data-health-inspector="1">${status}</p>${waiting}
+    ${i.readiness ? `<p data-health-inspector-ready="${i.readiness.ready ? "yes" : "no"}">${esc(i.readiness.line)}</p>` : ""}
+    ${i.freshness ? `<p data-health-doctor-code="${String(i.freshness.tree) === "0" && String(i.freshness.repo) === "0" ? "current" : "behind"}">${String(i.freshness.tree) === "0" && String(i.freshness.repo) === "0" ? `Doctor code is current with main (${esc(i.freshness.commit)}).` : `Doctor code is behind main: doctor copy ${esc(i.freshness.tree)} commits, repo checkout ${esc(i.freshness.repo)} commits.`}</p>` : ""}
     <p data-health-inspector-usage="1">${esc(i.inspections)} inspections so far, about ${esc(i.tokens)} tokens of Claude usage${i.costUsd ? `, about $${esc(i.costUsd)} at list prices` : ""}.</p>
     ${latest}`;
 }

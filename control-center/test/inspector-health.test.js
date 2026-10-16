@@ -39,3 +39,17 @@ test("latest verdicts and the Claude usage are shown", () => {
   assert.match(html, /PR 701 FAIL F/);
   assert.match(html, /about 1200 tokens/);
 });
+
+test("Health says whether the Inspector can start Claude and whether the doctor's code is current", () => {
+  const dir = home();
+  mkdirSync(path.join(dir, "rick-inspections"), { recursive: true });
+  mkdirSync(path.join(dir, "rick-loop-doctor"), { recursive: true });
+  writeFileSync(path.join(dir, "RICK_INSPECTOR.json"), JSON.stringify({ enabled: true }));
+  writeFileSync(path.join(dir, "rick-inspections", "readiness.json"), JSON.stringify({ ready: false, line: "Inspector can't find Claude Code on this PC.", checkedAt: "x" }));
+  writeFileSync(path.join(dir, "rick-loop-doctor", "code-freshness.json"), JSON.stringify({ repo_checkout_behind_main: "344", doctor_tree_behind_main: "0", doctor_tree_commit: "abc1234", checked_at: "x" }));
+  const html = renderInspectorHealthHtml(readInspectorHealth({ HERMES_HOME: dir }));
+  assert.match(html, /data-health-inspector-ready="no"[^>]*>Inspector can&#39;t find Claude Code/);
+  assert.match(html, /data-health-doctor-code="behind">Doctor code is behind main: doctor copy 0 commits, repo checkout 344 commits/);
+  writeFileSync(path.join(dir, "rick-loop-doctor", "code-freshness.json"), JSON.stringify({ repo_checkout_behind_main: "0", doctor_tree_behind_main: "0", doctor_tree_commit: "abc1234" }));
+  assert.match(renderInspectorHealthHtml(readInspectorHealth({ HERMES_HOME: dir })), /data-health-doctor-code="current">Doctor code is current with main \(abc1234\)/);
+});
