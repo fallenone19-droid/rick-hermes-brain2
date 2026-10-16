@@ -1,6 +1,8 @@
 import { WORKER_SECRETS_POLICY } from "../src/lib/rick-security/worker-secrets-policy";
 import assert from "node:assert/strict";
 import { inspectExternalContent, wrapExternalContent } from "../src/lib/rick-security/external-content";
+import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
+import { exposureRotationResponse } from "../src/lib/rick-security/secret-rotation-policy";
 import { scanForSecrets } from "../src/lib/rick-security/secret-scan";
 import {
   providerCredentialEnvVarsAreDistinct,
@@ -38,6 +40,13 @@ assert.deepEqual(
 assert.equal(JSON.stringify(leaked).includes(openai), false);
 
 assert.equal(scanForSecrets("no secrets here").ok, true);
+
+const diffLeak = scanUnifiedDiffForSecrets(
+  `+++ b/src/x.ts\n+const t = "${openai}";\n`,
+);
+assert.equal(diffLeak.ok, false);
+const exposure = exposureRotationResponse("openai_key in PR diff");
+assert.equal(exposure.humanOpsRequired, true);
 assert.equal(workerMay("read"), true);
 assert.equal(workerMay("merge"), false);
 assert.equal(workerMay("publish"), false);

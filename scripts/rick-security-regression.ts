@@ -31,6 +31,7 @@ async function main() {
 
   const scripts = [
     "smoke:security-abuse",
+    "smoke:pr-secret-scan",
     "smoke:cyber-stage1",
     "smoke:cyber-stage2",
     "smoke:cyber-stage3",

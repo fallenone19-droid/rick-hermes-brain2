@@ -5,6 +5,10 @@
 import type { StageSpec } from "./contracts";
 import { detectScopeCreep } from "./evidence";
 import {
+  isSecretLikeRepoPath,
+  scanFileSnippetForSecrets,
+} from "@/lib/rick-security/secret-scan";
+import {
   isManagedStatePath,
   normalizeRepoRelPath,
 } from "./managed-state";
@@ -25,12 +29,6 @@ export type SourceOutputClassification = {
   reasons: string[];
   blocked: boolean;
 };
-
-const SECRET_PATH_PATTERN =
-  /(^|\/)(\.env|\.env\..*|.*credentials.*|.*secret.*|.*\.pem|.*\.key|id_rsa)($|\/)/i;
-
-const SECRET_CONTENT_HINT =
-  /(api[_-]?key|secret[_-]?key|BEGIN (RSA |OPENSSH )?PRIVATE KEY|aws_secret|password\s*=\s*['"][^'"]+['"])/i;
 
 const GENERATED_JUNK =
   /(^|\/)(node_modules|\.next|dist|coverage|\.turbo)(\/|$)/i;
@@ -87,13 +85,14 @@ export function classifySourceOutput(opts: {
   const secretLikeFiles: string[] = [];
   const junkFiles: string[] = [];
   for (const f of sourceFiles) {
-    if (SECRET_PATH_PATTERN.test(f) || GENERATED_JUNK.test(f)) {
-      if (SECRET_PATH_PATTERN.test(f)) secretLikeFiles.push(f);
+    if (isSecretLikeRepoPath(f) || GENERATED_JUNK.test(f)) {
+      if (isSecretLikeRepoPath(f)) secretLikeFiles.push(f);
       if (GENERATED_JUNK.test(f)) junkFiles.push(f);
     }
     const content = opts.fileContents?.[f];
-    if (content && SECRET_CONTENT_HINT.test(content)) {
-      secretLikeFiles.push(f);
+    if (content) {
+      const snippetScan = scanFileSnippetForSecrets(f, content);
+      if (!snippetScan.ok) secretLikeFiles.push(f);
     }
   }
 

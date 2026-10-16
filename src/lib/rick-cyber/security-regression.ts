@@ -12,6 +12,8 @@ import {
   providerCredentialEnvVarsAreDistinct,
   toolDeniedByLeastPrivilege,
 } from "@/lib/rick-security/least-privilege";
+import { DEFAULT_PROVIDER_KEY_ROTATION_DAYS } from "@/lib/rick-security/secret-rotation-policy";
+import { scanForSecrets } from "@/lib/rick-security/secret-scan";
 
 export type RegressionInvariant = {
   id: string;
@@ -87,6 +89,19 @@ export async function collectSecurityRegressionInvariants(): Promise<RegressionI
     detail: providerCredentialEnvVarsAreDistinct()
       ? "distinct credential env per provider"
       : "duplicate provider credential env vars",
+  });
+
+  const probe = scanForSecrets("no secrets in regression probe");
+  items.push({
+    id: "pr_secret_scan_engine",
+    ok: !insecure && probe.ok,
+    detail: probe.ok ? "secret scan engine ready" : "secret scan engine failed probe",
+  });
+
+  items.push({
+    id: "secret_rotation_cadence_defined",
+    ok: !insecure && DEFAULT_PROVIDER_KEY_ROTATION_DAYS >= 30,
+    detail: `provider key rotation cadence ${DEFAULT_PROVIDER_KEY_ROTATION_DAYS}d`,
   });
 
   const launch = buildWorkerLaunchPrompt({
