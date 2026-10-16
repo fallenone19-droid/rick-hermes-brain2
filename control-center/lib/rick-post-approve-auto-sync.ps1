@@ -327,6 +327,10 @@ function Post-RickAutoSyncDiscordReport {
     Write-Output ("DISCORD_AUTO_SYNC_REPORT=" + $status + " post=" + $posted)
     return
   }
+  if ($env:RICK_DISCORD_ENABLED -ne "1") {
+    Write-Output "DISCORD_AUTO_SYNC_REPORT=DISCORD_RETIRED"
+    return
+  }
   $bodyObj = @{ content = $content }
   $json = $bodyObj | ConvertTo-Json -Compress
   try {

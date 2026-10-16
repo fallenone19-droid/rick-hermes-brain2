@@ -1757,6 +1757,10 @@ if ($durableGateMode -eq "ROADMAP_TRANSITION") {
   Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
   if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }
 
+  if ($env:RICK_DISCORD_ENABLED -ne "1") {
+    Write-Output "LIVE_GATE_DISPATCH=SKIPPED_DISCORD_RETIRED"
+    exit 0
+  }
   try {
     $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
   } catch {
@@ -1944,6 +1948,10 @@ Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
 Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
 if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }
 
+if ($env:RICK_DISCORD_ENABLED -ne "1") {
+  Write-Output "LIVE_GATE_DISPATCH=SKIPPED_DISCORD_RETIRED"
+  exit 0
+}
 try {
   $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
 } catch {

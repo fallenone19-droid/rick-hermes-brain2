@@ -63,6 +63,8 @@ export class BotApiDiscordTransport implements LiveDiscordTransport {
     content: string;
     components: unknown[];
   }): Promise<{ ok: true; messageId: string } | { ok: false; reason: string }> {
+    // Discord is retired: approvals happen in the Rick app. Sends need RICK_DISCORD_ENABLED=1.
+    if (process.env.RICK_DISCORD_ENABLED !== "1") return { ok: false, reason: "DISCORD_RETIRED" };
     try {
       const res = await fetchWithTimeout(
         `https://discord.com/api/v10/channels/${opts.channelId}/messages`,

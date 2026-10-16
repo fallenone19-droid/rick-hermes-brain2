@@ -33,6 +33,10 @@ export class WebhookDiscordNotifier implements DiscordNotifier {
   constructor(private readonly url: string) {}
 
   async send(message: string): Promise<DiscordSendResult> {
+    // Discord is retired: sends need RICK_DISCORD_ENABLED=1.
+    if (process.env.RICK_DISCORD_ENABLED !== "1") {
+      return { ok: false, mode: "WEBHOOK", detail: "Discord is retired (RICK_DISCORD_ENABLED is not 1)" };
+    }
     try {
       const res = await fetch(this.url, {
         method: "POST",
