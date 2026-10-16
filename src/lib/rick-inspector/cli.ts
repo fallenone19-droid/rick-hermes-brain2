@@ -43,6 +43,7 @@ void inspectPullRequest({ repoDir, headSha: head, pr, branch, roadmapItem: item,
     console.log(`${o.verdict.verdict} grade ${o.verdict.grade} (${o.verdict.pattern})`);
     for (const w of o.verdict.wrong) console.log(`WRONG: ${w}`);
     for (const f of o.verdict.fix) console.log(`FIX: ${f}`);
+    if (o.verdict.denials.length) console.log(`DENIED (${o.verdict.denials.length}): ${o.verdict.denials.join(" | ")}`);
     process.exit(o.verdict.verdict === "PASS" ? 0 : 1);
   }
   console.log(o.kind === "queued" ? `QUEUED (${o.reason}): ${o.detail}` : `INVALID: ${o.detail}`);
