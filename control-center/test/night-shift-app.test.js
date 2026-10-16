@@ -43,7 +43,7 @@ test("phone app API: the night report is readable and the bulk approve takes onl
       assert.match(report.json.headline, /3 items built \(1 GREEN, 1 AMBER, 1 RED\)/);
       assert.equal(report.json.bulkCount, 2);
       assert.deepEqual(report.json.items.map((i) => [i.risk, i.inBulk]), [["GREEN", true], ["RED", false], ["AMBER", true]]);
-      assert.equal(report.json.launches.cap, 3);
+      assert.equal(report.json.launches.cap, NIGHT_SHIFT_DEFAULTS.dailyLaunchCap);
       const bulk = await httpRequest(base, "POST", "/api/app/v1/night-shift/approve-bulk", { headers: auth, body: {} });
       assert.equal(bulk.status, 200);
       assert.deepEqual([bulk.json.approved, bulk.json.refused, bulk.json.redLeft], [2, 0, 1]);
