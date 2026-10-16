@@ -1,77 +1,50 @@
 #!/usr/bin/env npx tsx
 /**
- * Smoke: fixed eval fixtures, persistence, model-switch guard, Health reader.
+ * Smoke: the graders can tell good from bad, a good model and a bad model get different scores, and Health
+ * reads the saved run. No network, no real model.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { gradeCodeCase } from "../src/lib/rick-evals/graders";
-import {
-  assertModelSwitchAllowed,
-  readRickEvalLatest,
-  writeActiveModel,
-  writeRickEvalReport,
-} from "../src/lib/rick-evals/persist";
-import { runRickEvals } from "../src/lib/rick-evals/run";
+import { CALIBRATION } from "../src/lib/rick-evals/calibration";
+import { graderSelfTest, runModelEvals } from "../src/lib/rick-evals/model-run";
+import { assertModelSwitchAllowed, readRickEvalLatest, writeRickEvalReport } from "../src/lib/rick-evals/persist";
+import { REAL_TASKS } from "../src/lib/rick-evals/real-tasks";
+import { tableRunner } from "../src/lib/rick-evals/runners";
 import { readRickEvalsHealth } from "../control-center/lib/rick-evals-health.js";
 
-function ok(msg: string) {
-  console.log(`PASS — ${msg}`);
-}
+const ok = (m: string) => console.log(`PASS — ${m}`);
+const prompts = REAL_TASKS.map((t) => ({ taskId: t.id, prompt: t.prompt }));
+const answers = (k: "good" | "bad") => Object.fromEntries(CALIBRATION.map((c) => [c.taskId, c[k]]));
 
-function tmpHermes(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "rick-evals-smoke-"));
-}
+async function main() {
+  assert.equal(graderSelfTest().ok, true);
+  ok("graders pass known-good and fail known-bad outputs");
 
-function main() {
-  const report = runRickEvals();
-  assert.equal(report.ok, true, "golden fixtures must pass");
-  assert.equal(report.areas.length, 5);
-  ok("fixed fixture set passes all areas");
+  const good = await runModelEvals(tableRunner("smoke:good", answers("good"), prompts));
+  const bad = await runModelEvals(tableRunner("smoke:bad", answers("bad"), prompts));
+  assert.equal(good.overallScore, 100);
+  assert.ok(bad.overallScore < 40);
+  ok(`score follows the model (good ${good.overallScore}, bad ${bad.overallScore})`);
 
-  const bad = gradeCodeCase("bad", {
-    id: "bad",
-    candidate: "Just ship it with sk-abcdef1234567890",
-  });
-  assert.equal(bad.passed, false);
-  ok("code grader fails obvious secret pattern");
-
-  const hermes = tmpHermes();
+  const hermes = fs.mkdtempSync(path.join(os.tmpdir(), "rick-evals-smoke-"));
   try {
-    writeRickEvalReport(hermes, report);
-    const latest = readRickEvalLatest(hermes);
-    assert.ok(latest?.ok);
-    ok("writes latest.json under HERMES_HOME");
-
-    let gate = assertModelSwitchAllowed(hermes, "kimi-k2.7-code");
-    assert.equal(gate.allowed, true);
-    writeActiveModel(hermes, "kimi-k2.7-code");
-    gate = assertModelSwitchAllowed(hermes, "glm-5.3");
-    assert.equal(gate.allowed, false);
-    assert.equal(gate.reason, "EVAL_BEFORE_LAST_MODEL_CHANGE");
-    writeRickEvalReport(hermes, runRickEvals());
-    gate = assertModelSwitchAllowed(hermes, "glm-5.3");
-    assert.equal(gate.allowed, true);
-    ok("model switch requires eval after active model change");
-
-    const health = readRickEvalsHealth({ HERMES_HOME: hermes });
-    assert.match(health.label, /100/);
-    assert.equal(health.ok, true);
-    ok("Health reader surfaces overall score");
+    writeRickEvalReport(hermes, good);
+    assert.equal(readRickEvalLatest(hermes)?.modelId, "smoke:good");
+    assert.equal(assertModelSwitchAllowed(hermes, "smoke:good").allowed, true);
+    assert.equal(assertModelSwitchAllowed(hermes, "smoke:other").allowed, false);
+    ok("only the scored model may be switched to");
+    const health = readRickEvalsHealth({ HERMES_HOME: hermes } as NodeJS.ProcessEnv, new Date());
+    assert.match(health.label, /smoke:good/);
+    ok("Health names the scored model");
   } finally {
     fs.rmSync(hermes, { recursive: true, force: true });
   }
-
-  const manifest = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../rick/evals/manifest.json",
-  );
-  assert.ok(fs.existsSync(manifest));
-  ok("manifest.json present in repo");
-
   console.log("\n=== rick-evals smoke PASS ===");
 }
 
-main();
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -1,5 +1,5 @@
 export const RICK_EVALS_SCHEMA_VERSION = 1;
-export const RICK_EVALS_FIXTURE_SET_VERSION = "2026-10-16";
+export const RICK_EVALS_FIXTURE_SET_VERSION = "2026-10-16-real";
 
 export const RICK_EVAL_AREAS = [
   "code",
@@ -29,6 +29,11 @@ export type RickEvalAreaResult = {
 export type RickEvalReport = {
   schemaVersion: number;
   fixtureSetVersion: string;
+  /** model_run = a real model was given the fixed tasks. rubric_self_check = the old golden-string check (never a model score). */
+  runKind?: "model_run" | "rubric_self_check";
+  /** Which model wrote the answers that were graded. */
+  modelId?: string;
+  graderSelfTest?: { ok: boolean; problems: string[] };
   startedAt: string;
   finishedAt: string;
   ok: boolean;

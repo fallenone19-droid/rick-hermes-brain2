@@ -6,7 +6,7 @@ import { brainHealth, type BrainHealth } from "./brain";
 import { runToolkitEvals, type ToolkitEvalResult } from "./evals";
 import { memorySearch, memoryStore, type MemoryHit } from "./memory";
 import { trace } from "./trace";
-import { runRickEvals } from "@/lib/rick-evals/run";
+import { runRubricSelfCheck } from "@/lib/rick-evals/run";
 
 /**
  * #22 routing with the real "is a local model answering?" signal. Nothing calls this yet: wiring it into worker launching
@@ -37,7 +37,7 @@ export type EvalsCrossCheck = { toolkit: ToolkitEvalResult; builtinOk: boolean; 
  */
 export function evalsCrossCheck(opts: { repoRoot?: string; engine?: string } = {}): EvalsCrossCheck {
   const toolkit = runToolkitEvals({ repoRoot: opts.repoRoot, engine: opts.engine });
-  const report = runRickEvals();
+  const report = runRubricSelfCheck();
   const builtinCases = report.areas.flatMap((a) => a.cases).length;
   return { toolkit, builtinOk: report.ok, builtinCases, agree: toolkit.ok === report.ok };
 }
