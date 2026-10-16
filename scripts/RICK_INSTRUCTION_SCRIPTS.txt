@@ -21,6 +21,10 @@ rick-evals-run.mts
 rick-evals-before-model-switch.mts
 rick-cost-efficiency-record.mts
 rick-cost-efficiency-monthly.mts
+rick-research-marketing-trend-radar.mts
+rick-research-marketing-teardown-init.mts
+rick-research-marketing-scorecard.mts
+rick-research-marketing-record-post.mts
 rick-product-buyer-bars.mts
 rick-close-landed-jobs.mts
 rick-reconcile-workers.mts
