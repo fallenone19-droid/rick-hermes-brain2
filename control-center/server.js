@@ -63,6 +63,8 @@ import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { approveNightShiftBulk, currentNightShiftReport, readNightShiftConfig, writeNightShiftConfig } from "./lib/night-shift-batch.js";
 import { nightShiftPageHtml } from "./lib/night-shift-page.js";
+import { createStudioJob, gpuStatus, listStudioJobs, studioGallery, studioResultFile } from "./lib/studio.js";
+import { studioPageHtml } from "./lib/studio-page.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
 import { readRebootRecoveryStatus } from "./lib/reboot-recovery.js";
@@ -807,6 +809,11 @@ function nightShiftPage(req, res, flash = "") {
   const env = process.env;
   const report = currentNightShiftReport(env);
   page(req, res, "Night Shift", nightShiftPageHtml(report, { csrf: getCsrf(req), cfg: readNightShiftConfig(env) }), flash);
+}
+
+function studioPage(req, res, flash = "") {
+  const env = process.env;
+  page(req, res, "Studio", studioPageHtml({ jobs: listStudioJobs(env), gallery: studioGallery(env), gpu: gpuStatus(env), csrf: getCsrf(req), editorUrl: env.RICK_STUDIO_EDITOR_URL || "", notice: flash }), "");
 }
 
 function inboxPage(req, res, flash) {
@@ -2856,6 +2863,22 @@ const server = http.createServer(async (req, res) => {
   if (p === "/human-gate-policy" && method !== "GET") {
     send(res, 405, "Human-Gate Policy is read-only");
     return;
+  }
+  if (p === "/studio" && method === "GET") return studioPage(req, res);
+  if (p === "/studio/create" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const kind = body.kind === "image" ? "image" : "video";
+    const out = createStudioJob({ kind, prompt: body.prompt, mode: body.mode, size: kind === "image" ? body.size_image : body.size_video, seconds: body.seconds, requestedBy: "michael" }, process.env);
+    if (!out.ok) return studioPage(req, res, out.error);
+    writeAudit({ actor: "michael", action: "STUDIO_JOB_CREATE", target: out.job.id, detail: `${out.job.kind}/${out.job.mode}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    return studioPage(req, res, out.job.status === "waiting_for_gpu" ? "Saved. It is waiting for the GPU PC and will run as soon as it is ready." : "Added to the line.");
+  }
+  if (p.startsWith("/studio/file/") && method === "GET") {
+    const f = studioResultFile(decodeURIComponent(p.slice("/studio/file/".length)), process.env);
+    if (!f) return send(res, 404, "Not found");
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}"`, "Cache-Control": "no-store" });
+    return res.end(readFileSync(f.path));
   }
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
   if (p === "/night-shift/approve-bulk" && method === "POST") {

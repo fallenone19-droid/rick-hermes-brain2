@@ -23,6 +23,7 @@ import { countWaitingApprovals } from "./approvals-inbox.js";
 import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
+import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
 import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -1324,6 +1325,30 @@ async function executeRickChatRoutes(ctx) {
     });
     return completeOk({
       ok: fix.ok,
+      connection: chatConnectionStatus().status,
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      localAction: true,
+    });
+  }
+
+  // "make me a 5-second video of ..." / "make an image of ...": queue it in Studio (private, never published)
+  const studioReq = parseStudioRequest(text);
+  if (studioReq) {
+    const made = createStudioJob({ ...studioReq, requestedBy: "chat" });
+    const reply = made.ok ? studioChatReply(made.job) : `I could not queue that: ${made.error}`;
+    const msg = insertAssistantReply(reply, {
+      studioJobId: made.ok ? made.job.id : null,
+      localAction: true,
+      grantsAuthority: false,
+      executedSensitive: false,
+      arbitraryShell: false,
+      chatRequestId: lifecycleCtx.chatRequestId,
+    });
+    if (made.ok) recordActivity({ kind: "chat_studio_job", summary: `Rick queued a Studio ${made.job.kind} for Michael from chat (${made.job.id}). Private, not published.` });
+    return completeOk({
+      ok: made.ok,
       connection: chatConnectionStatus().status,
       reply: msg,
       fabricated: false,
