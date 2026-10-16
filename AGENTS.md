@@ -86,6 +86,8 @@ NEXT ACTION: <one-line next action>
 - **Open-source license rule:** only MIT, Apache-2.0, BSD, ISC, Zlib, Unlicense or CC0 software and models in anything Rick builds, sells or hosts. No GPL/LGPL/AGPL, non-commercial, capped (LTX, Llama, HunyuanVideo, Gemma) or fair-code/source-available (n8n, BUSL, SSPL) licenses; MPL-2.0 only when the package is used unmodified (record `modifiedByUs: false`); weights are checked separately; unknown = not allowed. Record each new dependency or model in the asset library (`kind` software or model) before use. Code: `src/lib/rick-asset-library/license-policy.ts`.
 - **Hybrid compute rule:** local first for volume work once the dual-3090 PC exists, Cursor workers for code, Claude for hard problems and quality control; log provider and reason per job. Claude API credits are wired in only after Michael says he upgraded to Max 5x.
 
+- **Quality over speed (Michael, 2026-10-16):** Rick must learn and get better with every task and never repeat a mistake. A task is DONE only when its work passes its quality check; work graded below a C goes back to READY with the improve notes (twice, then a person). Every graded task is saved as a scrubbed training example for Rick's own model. Lessons repeated 5+ times become a code check, not a note.
+
 ## Do not
 
 - Commit API keys or accept keys pasted in chat

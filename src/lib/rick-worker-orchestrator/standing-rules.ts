@@ -13,3 +13,11 @@ export const WORKER_HYBRID_COMPUTE_RULE = [
   "When the local models exist, a request leaves local only for one of five reasons, always logged with the reason: the task type (loop changes and security go to Claude, big refactors and code to Cursor), size (more than 80% of the local window), two local failures, a low local score (retry once in the cloud), or high stakes (customer-facing, money or public: local drafts and a cloud model reviews before Michael sees it). Policy code: src/lib/rick-compute-routing. A monthly cloud cap warns at 80% and stops escalation at 100%.",
   "Until the 3090 PC exists nothing changes. Every job logs which provider ran it and why. Do not wire Claude API credits into Rick until Michael says he upgraded to Max 5x.",
 ].join("\n");
+
+/**
+ * Michael's standing rule (2026-10-16): quality over speed. Rick must learn from every task and never make the same mistake twice.
+ */
+export const WORKER_QUALITY_RULE = [
+  "Quality rule (Michael, standing): quality over speed. A task is DONE only when its work really does what the task asked and passes its quality check: real tests that can fail, an honest self-check, nothing placeholder, nothing unrelated, and for products the buyer-level bar.",
+  "After it lands, Rick grades the work A to F. Below a C it goes back to READY with notes and does not count as finished. Read the lessons and report-card notes in this prompt first and do not repeat a mistake they name. In the pull request description say how you checked the work.",
+].join("\n");

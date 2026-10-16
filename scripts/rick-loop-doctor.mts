@@ -26,6 +26,8 @@ import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statu
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
+import { runReportCard } from "../src/lib/rick-report-card/run";
+import { lessonFixTasks } from "../src/lib/rick-lessons/repeat-rule";
 import { recordJobTrace } from "../src/lib/rick-toolkit/loop-hooks";
 import { planStaleFailedJobs } from "../src/lib/rick-loop-doctor/stale-failed-jobs";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
@@ -851,6 +853,49 @@ async function relaunchOrCloseStaleFailedJobs(rows: GateRow[], now: Date) {
   }
 }
 
+/**
+ * Rick's report card, every pass: grade newly landed work, save its training example (outside the repo), put the card on its task,
+ * and apply the quality rule: a task whose landed work graded below a C is not done, it goes back to READY with notes (twice, then a
+ * person). The first run only backfills and never reopens anything.
+ */
+async function gradeNewLandings(now: Date) {
+  try {
+    const summary = await runReportCard({
+      hermesHome: hermes,
+      vaultDir: process.env.RICK_VAULT_REPORT_CARDS || "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/03 Lessons/report-cards",
+      gateDir: process.env.RICK_DISCORD_HUMAN_GATE_DIR || path.join(hermes, "rick-discord-human-gates"),
+      describe: (pr) => readPrDescription(pr),
+      allowReopen: true,
+      maxNew: 10,
+      cwd: repo,
+      now,
+    });
+    if (summary.graded) say(`Report card: graded ${summary.graded} newly landed pull request(s), saved ${summary.examples} training example(s)${summary.refusals ? ` (${summary.refusals} not saved: the scrub was not sure)` : ""}.`);
+    for (const item of summary.reopened) say(`Quality check failed for ${item}: its landed work graded below a C, so it goes back to READY with notes.`);
+    for (const item of summary.escalated) say(`Quality check failed again for ${item}: escalated to a person.`);
+  } catch (error) {
+    say(`Report card was not updated: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+}
+
+/** A lesson that repeated 5+ times becomes a code-fix task (a check or test), once. A note alone did not stop it. */
+async function queueLessonFixTasks() {
+  try {
+    const hitsFile = path.join(logDir, "lessons-hits.json");
+    if (!existsSync(hitsFile)) return;
+    const hits = (JSON.parse(readFileSync(hitsFile, "utf8").replace(/^\uFEFF/, "")).hits || {}) as Record<string, { count: number; lastSeen: string; repeats: number }>;
+    const lessons = loadLessons();
+    const ledger = await loadTaskLedger();
+    const existingKeys = new Set(ledger.tasks.map((t) => String(t.idempotency_key || "")).filter(Boolean));
+    for (const t of lessonFixTasks({ lessons, hits, existingKeys })) {
+      await createRoadmapTask({ roadmap_item: t.roadmap_item, title: t.title, priority: 60, idempotency_key: t.idempotency_key, added_by: "report-card" });
+      say(`Lesson ${t.lessonId} repeated ${t.repeats} times, so it now has a fix task (${t.roadmap_item}): a check in code, not just a note.`);
+    }
+  } catch (error) {
+    say(`Lesson fix tasks were not checked: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+}
+
 /** The facts the next-action report and the 60-minute idle alert both judge by. */
 function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): LoopContext {
   const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
@@ -1595,6 +1640,8 @@ async function doctorPass() {
   }
   await orderQueue();
   await pickUpRoadmapInbox(state, now);
+  await queueLessonFixTasks();
+  await gradeNewLandings(now);
   const beforeRefresh = await loadTaskLedger();
   const refreshed = await refreshDependencyStates();
   const unblocked = refreshed.filter((task) => {

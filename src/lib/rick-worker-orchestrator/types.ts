@@ -66,6 +66,10 @@ export type RoadmapTask = {
   added_by?: string | null;
   added_at?: string | null;
   inbox_id?: string | null;
+  /** Rick's report card for the landed work (grade A-F and two plain lines). Written by the report-card backfill and the doctor. */
+  /** How many times the task went back to READY because its landed work graded below a C. */
+  quality_redos?: number | null;
+  report_card?: { pr: number; grade: string; score: number; did_well: string; improve: string; at: string } | null;
 };
 
 export type WorkerJob = {

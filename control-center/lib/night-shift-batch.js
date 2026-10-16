@@ -8,6 +8,7 @@
  *
  * Switched OFF by default (RICK_NIGHT_SHIFT.json, "enabled": false). While it is off, nothing changes.
  */
+import { readReportCard } from "./report-card-health.js";
 import { currentMichaelTime } from "./michael-time.js";
 import { existsSync, readFileSync } from "node:fs";
 import { inQuietWindow, windowFor, readNightShiftConfig, NIGHT_SHIFT_DEFAULTS } from "./night-shift-config.js";
@@ -125,6 +126,7 @@ export function buildNightShiftReport(src, now, cfg) {
     skipped,
     launches: { count: launches, failedLaunches, cap: cfg.dailyLaunchCap },
     lessons,
+    reportCard: src.reportCard || null,
     michaelTime: src.michaelTime || null,
   };
 }
@@ -138,7 +140,7 @@ export function loadNightShiftInputs(env = process.env, { fresh = false } = {}) 
   } catch {
     /* the report still works without it */
   }
-  return { gates, jobs: ledger.jobs || [], tasks: ledger.tasks || [], lessons: readLessons(env), michaelTime };
+  return { gates, jobs: ledger.jobs || [], tasks: ledger.tasks || [], lessons: readLessons(env), reportCard: readReportCard(env), michaelTime };
 }
 
 /** Lessons seen overnight, once the lessons file exists. Missing file = none. */
