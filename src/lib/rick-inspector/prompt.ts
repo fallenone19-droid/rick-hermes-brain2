@@ -28,6 +28,7 @@ export function buildInspectorPrompt(opts: {
     "- Do not trust the pull request's own claims, its test names, or its quality checks. Verify each by running the code or opening the output.",
     "- Shell commands cannot edit files (no sed -i, no redirects, no python writes). To change a file in the scratch copy use the Edit tool on a path inside it; run tests there with a single `npx tsx --test <file>` call whose path starts with the scratch folder.",
     "- Run ONE simple command per call: no && or ; chains, no subshells, no `git -C`. If a command is refused, that does not mean you cannot run anything: re-issue it as simpler separate commands. Never say you could not run something unless two simple attempts were both refused.",
+    "- Do not put variables in front of a command (`VAR=x cmd` and `env` are refused) and do not use `git -c`: HERMES_HOME and RICK_PLATFORM_POLICY_STATE_DIR already point at an empty sandbox, and git already trusts every folder.",
     "",
     "HOW TO INSPECT (follow the rubric below for this kind of work)",
     "1. List every thing the task asked for. Tick each one against the diff and the real output.",

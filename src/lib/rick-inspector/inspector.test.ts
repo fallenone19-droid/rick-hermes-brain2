@@ -108,7 +108,7 @@ describe("the prompt and the runner are locked down", () => {
     const env = inspectorEnv({ PATH: "/bin", HOME: "/h", OPENAI_API_KEY: "x", CURSOR_API_KEY: "x", GITHUB_TOKEN: "x", HERMES_HOME: "/hermes", DISCORD_TOKEN: "x", ANTHROPIC_API_KEY: "keep" } as NodeJS.ProcessEnv);
     for (const k of ["OPENAI_API_KEY", "CURSOR_API_KEY", "GITHUB_TOKEN", "HERMES_HOME", "DISCORD_TOKEN"]) assert.equal(env[k], undefined, k);
     assert.equal(env.ANTHROPIC_API_KEY, "keep");
-    assert.equal(env.GIT_CONFIG_COUNT, "1", "git reads the push override only when the count is set");
+    assert.equal(env.GIT_CONFIG_COUNT, "2", "git reads the push override only when the count is set");
     assert.equal(env.GIT_CONFIG_KEY_0, "remote.origin.pushurl");
     assert.match(String(env.GIT_CONFIG_VALUE_0), /disabled/);
   });
@@ -405,6 +405,17 @@ describe("an inspection that could not run things is retried, not graded (found 
     assert.equal(readInspections(hermes).size, 0);
     assert.equal(readQueue(hermes)[0].reason, "ERROR");
   });
+  it("scripts the inspector runs write to an empty sandbox, and git is trusted without git -c", () => {
+    const env = inspectorEnv({ PATH: "/bin", HOME: "/home/x", HERMES_HOME: "/real/hermes", LOCALAPPDATA: "/real/local" }, "/cfg", "/tmp/sandbox");
+    assert.equal(env.HERMES_HOME, "/tmp/sandbox");
+    assert.equal(env.LOCALAPPDATA, "/tmp/sandbox");
+    assert.equal(env.RICK_PLATFORM_POLICY_STATE_DIR, "/tmp/sandbox");
+    assert.equal(env.GIT_CONFIG_KEY_1, "safe.directory");
+    assert.equal(env.GIT_CONFIG_VALUE_0, "disabled://inspector-cannot-push", "pushing stays disabled");
+    assert.equal(inspectorEnv({ HERMES_HOME: "/real/hermes" }, "/cfg").HERMES_HOME, undefined, "without a sandbox the real folder is never passed on");
+    assert.match(buildInspectorPrompt({ prNumber: 1, branch: "b", roadmapItem: "r", taskText: "t", prDescription: "d", changedFiles: [], rubric: "r", lessons: [] }), /Do not put variables in front of a command/);
+  });
+
   it("the prompt tells the inspector to use one simple command per call and not to give up after one refusal", () => {
     const p = buildInspectorPrompt({ prNumber: 1, branch: "b", roadmapItem: "i", taskText: "t", prDescription: "d", changedFiles: [], rubric: "r", lessons: [] });
     assert.match(p, /ONE simple command per call: no && or ; chains/);

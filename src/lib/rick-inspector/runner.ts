@@ -64,7 +64,7 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
 }
 
 /** The environment the inspector gets: no keys for any other service, pushing disabled, no prompts. */
-export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string): NodeJS.ProcessEnv {
+export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string): NodeJS.ProcessEnv {
   const keep = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "SHELL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
   const env = {} as NodeJS.ProcessEnv;
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k];
@@ -73,9 +73,19 @@ export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: 
   env.GIT_TERMINAL_PROMPT = "0";
   env.CI = "1";
   // Any `git push` from this process goes nowhere.
-  env.GIT_CONFIG_COUNT = "1";
+  // The checkout is owned by another user id on some set-ups, so git is trusted for every folder (the inspector may not pass `git -c`).
+  env.GIT_CONFIG_COUNT = "2";
   env.GIT_CONFIG_KEY_0 = "remote.origin.pushurl";
   env.GIT_CONFIG_VALUE_0 = "disabled://inspector-cannot-push";
+  env.GIT_CONFIG_KEY_1 = "safe.directory";
+  env.GIT_CONFIG_VALUE_1 = "*";
+  // Scripts the inspector runs write their state into an empty sandbox, never into the real Hermes folder. A command line cannot set
+  // variables (VAR=x cmd is refused), so they are set here.
+  if (sandboxDir) {
+    env.HERMES_HOME = sandboxDir;
+    env.LOCALAPPDATA = sandboxDir;
+    env.RICK_PLATFORM_POLICY_STATE_DIR = sandboxDir;
+  }
   return env;
 }
 
@@ -112,7 +122,8 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
     run: ({ prompt, cwd, scratchDir, timeoutMs }) =>
       new Promise<RunnerResult>((resolve) => {
         const cfg = makeInspectorConfigDir();
-        const child = spawn(opts.bin ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir), stdio: ["ignore", "pipe", "pipe"] });
+        const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
+        const child = spawn(opts.bin ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
         let done = false;
@@ -121,6 +132,7 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
           done = true;
           clearTimeout(timer);
           cfg?.cleanUp();
+          rmSync(sandbox, { recursive: true, force: true });
           resolve(r);
         };
         const timer = setTimeout(() => {
