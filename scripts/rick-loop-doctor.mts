@@ -745,7 +745,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       if (outcome.kind === "verdict") throw new Error(`SUPERVISOR_BLOCKED: ${outcome.decision}: ${outcome.summary}`);
       throw new Error(`NO_GATE:${kind}`);
     }
-    say(`Published a Discord gate for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
+    say(`Published an approval gate (approve in the Rick app) for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
     return gate;
   } finally {
     git(["worktree", "remove", "--force", wt]);

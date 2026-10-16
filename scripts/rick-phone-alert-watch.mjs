@@ -115,6 +115,8 @@ export async function postDiscordAlert({
   if (dryRun) return { ok: false, reason: "DRY_RUN" };
   if (!token) return { ok: false, reason: "NO_TOKEN" };
   if (!/^\d{5,22}$/.test(String(channelId || ""))) return { ok: false, reason: "BAD_CHANNEL" };
+  // Discord is retired: the real network send needs RICK_DISCORD_ENABLED=1 (tests inject their own fetch).
+  if (fetchImpl === globalThis.fetch && process.env.RICK_DISCORD_ENABLED !== "1") return { ok: false, reason: "DISCORD_RETIRED" };
   const res = await fetchImpl(`https://discord.com/api/v10/channels/${channelId}/messages`, {
     method: "POST",
     headers: {

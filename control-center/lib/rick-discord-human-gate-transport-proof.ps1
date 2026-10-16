@@ -96,6 +96,10 @@ DETAILS / DENY / APPROVE on this message do not authorize real work until mapped
 
 $body = @{ content = $content } | ConvertTo-Json
 try {
+  if ($env:RICK_DISCORD_ENABLED -ne "1") {
+    Write-Output "TRANSPORT_PROOF=SKIPPED_DISCORD_RETIRED"
+    exit 0
+  }
   $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body
 } catch {
   Write-Output "MESSAGE_DELIVERY=FAIL"

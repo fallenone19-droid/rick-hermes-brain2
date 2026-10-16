@@ -100,6 +100,10 @@ function Send-RickStatusMessage {
     Write-Output "---- END_DISCORD_STATUS_BODY ----"
     return "DRY_RUN"
   }
+  if ($env:RICK_DISCORD_ENABLED -ne "1") {
+    Write-Output "DISCORD_STATUS_POST=DISCORD_RETIRED"
+    return "DISCORD_RETIRED"
+  }
   $token = Get-RickStatusBotToken -HermesHome $HermesHome
   if (-not $token) {
     Write-Output "DISCORD_STATUS_POST=FAIL_NO_TOKEN"
