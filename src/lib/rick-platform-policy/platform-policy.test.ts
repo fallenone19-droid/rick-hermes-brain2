@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { runPlatformPolicyPreSubmit } from "./check";
 import { listStaleRuleIds, loadPolicyCatalog, resetPolicyCatalogCache } from "./catalog";
 import { patchPlatformPolicySkillNote } from "./skill-note";
 import { runPlatformPolicyWatch } from "./watch";
+
+const made: string[] = [];
+const tmpDir = (prefix: string) => {
+  const d = mkdtempSync(path.join(tmpdir(), prefix));
+  made.push(d);
+  return d;
+};
+after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 test("pre-submit blocks multi-account evasion signal", () => {
   const r = runPlatformPolicyPreSubmit({
@@ -40,7 +48,7 @@ test("pre-submit blocks regulated advice patterns on YouTube", () => {
 });
 
 test("watch pass writes state in temp dir", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pp-watch-"));
+  const dir = tmpDir("pp-watch-");
   const statePath = path.join(dir, "state.json");
   const report = await runPlatformPolicyWatch({
     mode: "fixture",
@@ -53,7 +61,7 @@ test("watch pass writes state in temp dir", async () => {
 
 test("skill note patch inserts rule table", () => {
   resetPolicyCatalogCache();
-  const dir = mkdtempSync(path.join(tmpdir(), "pp-note-"));
+  const dir = tmpDir("pp-note-");
   const notePath = path.join(dir, "platform-policy.md");
   writeFileSync(
     notePath,
@@ -76,4 +84,114 @@ test("skill note patch inserts rule table", () => {
 test("stale rules detected when checked date is old", () => {
   const stale = listStaleRuleIds(new Date("2027-02-01T12:00:00.000Z"));
   assert.ok(stale.length >= 1);
+});
+
+test("facts become signals: the KDP daily cap, TikTok and Reels clips, and app-store labels now fire", () => {
+  const now = new Date("2026-10-16T12:00:00.000Z");
+  const kdp = (n: number) => runPlatformPolicyPreSubmit({ platform: "amazon_kdp", title: "Puzzle book", facts: { kdpTitlesSubmittedLast24h: n }, now });
+  assert.equal(kdp(2).status, "PASS");
+  assert.equal(kdp(3).status, "REVIEW_REQUIRED");
+  assert.ok(kdp(3).hits.some((h) => h.ruleId === "kdp-new-title-cap"));
+  const clip = runPlatformPolicyPreSubmit({ platform: "tiktok", title: "Funny clip", facts: { hasForeignWatermark: true, isRepostOfOthersClip: true }, now });
+  assert.equal(clip.status, "BLOCKED");
+  const reel = runPlatformPolicyPreSubmit({ platform: "meta_reels", title: "Dance", facts: { usesCommercialMusic: true, musicLicenceRecorded: false }, now });
+  assert.equal(reel.status, "REVIEW_REQUIRED");
+  assert.equal(runPlatformPolicyPreSubmit({ platform: "meta_reels", title: "Dance", facts: { usesCommercialMusic: true, musicLicenceRecorded: true }, now }).status, "PASS");
+  const app = runPlatformPolicyPreSubmit({ platform: "apple_app_store", title: "App", facts: { dataTypesCollected: ["email", "location"], dataTypesDeclared: ["email"] }, now });
+  assert.equal(app.status, "REVIEW_REQUIRED");
+  assert.equal(runPlatformPolicyPreSubmit({ platform: "google_play", title: "App", facts: { dataTypesCollected: ["email"], dataTypesDeclared: ["Email"] }, now }).status, "PASS");
+});
+
+const PAGE = (extra: string) => `<html><head><style>x{}</style><script>var a=1</script></head><body><p>${"Sellers must not reuse content that is not their own work. ".repeat(20)}${extra}</p></body></html>`;
+const fakeFetch = (pages: Record<string, string | number>) => async (url: string) => {
+  const v = pages[url];
+  if (typeof v === "number") return { ok: false, status: v, text: async () => "" };
+  return { ok: true, status: 200, text: async () => v ?? "" };
+};
+
+test("live watch really fetches the rule pages, remembers their text, and flags a page whose text changed", async () => {
+  const dir = tmpDir("pp-live-");
+  const statePath = path.join(dir, "state.json");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  assert.ok(urls.length >= 5);
+  const pages = Object.fromEntries(urls.map((u) => [u, PAGE("v1")]));
+  const first = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-16T12:00:00.000Z") });
+  assert.equal(first.pageChecks.length, urls.length);
+  assert.ok(first.pageChecks.every((p) => p.status === "FIRST_SEEN" && p.textHash));
+  const second = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-17T12:00:00.000Z") });
+  assert.ok(second.pageChecks.every((p) => p.status === "UNCHANGED"));
+  assert.deepEqual(second.changedRuleIds, []);
+  // one page changes its rule text; one is blocked
+  const changed = { ...pages, [urls[0]]: PAGE("v2 - new rule: no AI art"), [urls[1]]: 403 };
+  const third = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-18T12:00:00.000Z") });
+  assert.equal(third.pageChecks.find((p) => p.url === urls[0])?.status, "CHANGED");
+  assert.equal(third.pageChecks.find((p) => p.url === urls[1])?.status, "UNREADABLE");
+  assert.ok(third.changedRuleIds.length >= 1);
+  assert.match(third.note, /CHANGED rule pages/);
+  // the blocked page keeps its last good hash, so the next good fetch is compared with a real earlier copy
+  const fourth = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed && { ...changed, [urls[1]]: PAGE("v1") }), now: new Date("2026-10-19T12:00:00.000Z") });
+  assert.equal(fourth.pageChecks.find((p) => p.url === urls[1])?.status, "UNCHANGED");
+});
+
+test("fixture watch says plainly that nothing was fetched", async () => {
+  const dir = tmpDir("pp-fix-");
+  const r = await runPlatformPolicyWatch({ mode: "fixture", statePath: path.join(dir, "s.json"), now: new Date("2026-10-16T12:00:00.000Z") });
+  assert.deepEqual(r.pageChecks, []);
+  assert.match(r.note, /nothing was fetched/);
+});
+
+test("a fixture pass does not wipe what the live pass learned, and a change stays pending until a person re-reads the rule", async () => {
+  const dir = tmpDir("pp-keep-");
+  const statePath = path.join(dir, "state.json");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  const pages = Object.fromEntries(urls.map((u) => [u, PAGE("v1")]));
+  await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(pages), now: new Date("2026-10-17T12:00:00.000Z") });
+  // a fixture pass in between fetches nothing and must keep the hashes
+  const fixture = await runPlatformPolicyWatch({ mode: "fixture", statePath, now: new Date("2026-10-18T12:00:00.000Z") });
+  assert.equal(fixture.pageChecks.length, urls.length);
+  // the next live pass sees one page changed: it is CHANGED (not FIRST_SEEN)
+  const changed = { ...pages, [urls[0]]: PAGE("v2 - new rule") };
+  const live = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-19T12:00:00.000Z") });
+  assert.equal(live.pageChecks.find((p) => p.url === urls[0])?.status, "CHANGED");
+  assert.ok(live.pendingReview.length >= 1);
+  // the next live pass: the page text is now the same as the last run, but nobody has re-read the rule, so it is STILL pending
+  const again = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: fakeFetch(changed), now: new Date("2026-10-20T12:00:00.000Z") });
+  assert.equal(again.pageChecks.find((p) => p.url === urls[0])?.status, "UNCHANGED");
+  assert.deepEqual(again.changedRuleIds, live.changedRuleIds);
+  // a fixture pass also keeps reporting it
+  assert.deepEqual((await runPlatformPolicyWatch({ mode: "fixture", statePath, now: new Date("2026-10-21T12:00:00.000Z") })).changedRuleIds, live.changedRuleIds);
+});
+
+test("the skill note says which rules only a person can re-read", async () => {
+  const { pageCheckLabel } = await import("./skill-note");
+  assert.match(pageCheckLabel({ id: "a", source: "Roadmap note" }, []), /manual re-read only/);
+  assert.match(pageCheckLabel({ id: "a", source: "https://x.test/p" }, [{ url: "https://x.test/p", ruleIds: ["a"], status: "UNREADABLE", textHash: null, chars: 0, fetchedAt: "" }]), /manual re-read only/);
+  assert.equal(pageCheckLabel({ id: "a", source: "https://x.test/p" }, [{ url: "https://x.test/p", ruleIds: ["a"], status: "UNCHANGED", textHash: "h", chars: 900, fetchedAt: "" }]), "unchanged");
+});
+
+test("a page whose text differs on every load is UNSTABLE, never a false CHANGED, and a same-day change stays pending", async () => {
+  const dir = tmpDir("pp-unstable-");
+  const statePath = path.join(dir, "state.json");
+  const url = loadPolicyCatalog().rules.map((r) => r.source).find((s) => s.startsWith("https://"))!;
+  let n = 0;
+  const noisy = async () => ({ ok: true, status: 200, text: async () => PAGE(`session token ${n++}`) });
+  const stable = async () => ({ ok: true, status: 200, text: async () => PAGE("stable") });
+  const first = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: stable as never, now: new Date("2026-10-17T12:00:00.000Z") });
+  assert.equal(first.pageChecks.find((p) => p.url === url)?.status, "FIRST_SEEN");
+  for (const day of ["2026-10-18", "2026-10-19"]) {
+    const r = await runPlatformPolicyWatch({ mode: "live", statePath, fetchImpl: noisy as never, now: new Date(`${day}T12:00:00.000Z`) });
+    const c = r.pageChecks.find((p) => p.url === url)!;
+    assert.equal(c.status, "UNSTABLE");
+    assert.equal(c.textHash, first.pageChecks.find((p) => p.url === url)!.textHash, "the last good copy is kept");
+    assert.deepEqual(r.changedRuleIds, []);
+  }
+  // a real change on a rule whose last human re-read is the same day it is found is still reported
+  const rule = loadPolicyCatalog().rules.find((r) => r.source === url)!;
+  const sameDay = new Date(`${rule.dateChecked}T20:00:00.000Z`);
+  const dir2 = tmpDir("pp-sameday-");
+  const sp2 = path.join(dir2, "s.json");
+  await runPlatformPolicyWatch({ mode: "live", statePath: sp2, fetchImpl: stable as never, now: sameDay });
+  const changed = async () => ({ ok: true, status: 200, text: async () => PAGE("a new rule appeared") });
+  const r2 = await runPlatformPolicyWatch({ mode: "live", statePath: sp2, fetchImpl: changed as never, now: sameDay });
+  assert.ok(r2.changedRuleIds.includes(rule.id));
 });

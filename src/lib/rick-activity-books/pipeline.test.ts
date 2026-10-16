@@ -119,3 +119,26 @@ test("buyer bar: a book with too few puzzles for its kind cannot pass, and the d
   const thin = DEFAULT_DRAFT_SPECS.map((s) => ({ ...s, puzzleCount: 12 }));
   assert.throws(() => runActivityBookPipeline({ outputRoot: dir, specs: thin }), /buyer_bar[\s\S]*puzzle_count/);
 });
+
+test("KDP daily new-title cap: a second batch the same day is refused, and the gate itself counts titles from the cap rule", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "abk-cap-"));
+  const now = new Date("2026-10-16T13:00:00.000Z");
+  runActivityBookPipeline({ outputRoot: dir, now });
+  assert.throws(() => runActivityBookPipeline({ outputRoot: dir, now: new Date("2026-10-16T20:00:00.000Z") }), /kdp_daily_title_cap/);
+  // a day later the cap has reset
+  const later = runActivityBookPipeline({ outputRoot: dir, now: new Date("2026-10-17T14:00:00.000Z") });
+  assert.equal(later.drafts.length, 3);
+});
+
+test("the quality gate hands the count of titles already submitted to the platform policy, so the cap check can fail", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "abk-cap2-"));
+  const run = runActivityBookPipeline({ outputRoot: dir, now: new Date("2026-10-16T12:00:00.000Z") });
+  const d = run.drafts[0];
+  const { quality: _q, ...partial } = d;
+  const root = path.join(dir, "drafts", d.draftId);
+  const interior = readFileSync(path.join(root, d.interiorPdfRelPath));
+  const cover = readFileSync(path.join(root, d.coverPdfRelPath));
+  const at = (n: number) => runActivityQualityCheck({ draft: partial, interiorPdf: interior, coverPdf: cover, kdpTitlesSubmittedLast24h: n }).checks.find((c) => c.id === "kdp_daily_title_cap")!;
+  assert.equal(at(2).pass, true);
+  assert.equal(at(3).pass, false);
+});

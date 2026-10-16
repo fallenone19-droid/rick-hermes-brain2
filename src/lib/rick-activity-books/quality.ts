@@ -50,6 +50,8 @@ export function runActivityQualityCheck(opts: {
   interiorPdf: Buffer;
   coverPdf: Buffer;
   now?: Date;
+  /** Titles already submitted to KDP in the last 24 hours, when known (feeds the daily new-title cap rule). */
+  kdpTitlesSubmittedLast24h?: number;
 }): ActivityQualityCheck {
   const { draft } = opts;
   const checks: ActivityQualityCheck["checks"] = [];
@@ -66,12 +68,21 @@ export function runActivityQualityCheck(opts: {
     description: draft.subtitle ?? "",
     usesAiContent: usesAi,
     aiDisclosurePresent: draft.aiDisclosure.disclosureStatement.trim().length >= 40,
+    facts: { kdpTitlesSubmittedLast24h: opts.kdpTitlesSubmittedLast24h },
     now: opts.now,
   });
   push(
     "platform_policy_not_blocked",
     policy.status !== "BLOCKED",
     `platform_policy=${policy.status}${policy.hits.length ? ` hits=${policy.hits.map((h) => h.ruleId).join(",")}` : ""}`,
+  );
+
+  push(
+    "kdp_daily_title_cap",
+    !policy.hits.some((h) => h.ruleId === "kdp-new-title-cap"),
+    policy.hits.some((h) => h.ruleId === "kdp-new-title-cap")
+      ? "this would be more than 3 new KDP titles in 24 hours (the daily new-title cap); hold it until tomorrow"
+      : "within the KDP daily new-title cap",
   );
 
   checks.push(

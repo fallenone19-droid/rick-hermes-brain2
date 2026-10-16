@@ -16,6 +16,7 @@ import { buildActivityBookDraftReviewBatch, newActivityGateId } from "./batch-ga
 import { buildCoverPdf, buildInteriorPdf } from "./pdf";
 import { buildDraftPages } from "./puzzle-pages";
 import { coverSvg } from "./front-matter";
+import { recordTitle, titlesInLast24h } from "./kdp-title-ledger";
 import { runActivityQualityCheck } from "./quality";
 import { writeDraftPackage, writePipelineRun } from "./persistence";
 import { runTrademarkScreen } from "./trademark";
@@ -37,6 +38,8 @@ function newDraftId(theme: string): string {
 }
 
 export function buildSingleDraft(opts: {
+  /** Titles this run already produced before this one: counted against the KDP daily new-title cap. */
+  titlesAlreadyThisRun?: number;
   spec: DefaultDraftSpec;
   now?: Date;
 }): {
@@ -94,7 +97,7 @@ export function buildSingleDraft(opts: {
     gateId,
     createdAt: (opts.now || new Date()).toISOString(),
   };
-  const quality = runActivityQualityCheck({ draft: partial, interiorPdf, coverPdf, now: opts.now });
+  const quality = runActivityQualityCheck({ draft: partial, interiorPdf, coverPdf, now: opts.now, kdpTitlesSubmittedLast24h: opts.titlesAlreadyThisRun });
   const draft: ActivityBookDraft = { ...partial, quality };
   return { draft, interiorPdf, coverPdf, pageSvgs };
 }
@@ -115,14 +118,17 @@ export function runActivityBookPipeline(
   }
 
   const drafts: ActivityBookDraft[] = [];
-  for (const spec of slice) {
-    const built = buildSingleDraft({ spec, now });
+  // Earlier runs the same day count against the KDP daily new-title cap, not just the position in this batch.
+  const alreadyToday = titlesInLast24h(opts.outputRoot, now);
+  for (const [index, spec] of slice.entries()) {
+    const built = buildSingleDraft({ spec, now, titlesAlreadyThisRun: alreadyToday + index });
     if (built.draft.quality.status !== "PASS") {
       throw new Error(
         `Quality check FAIL for draft ${built.draft.draftId}: ${JSON.stringify(built.draft.quality.checks.filter((c) => !c.pass))}`,
       );
     }
     drafts.push(built.draft);
+    recordTitle(opts.outputRoot, built.draft.draftId, now);
     writeDraftPackage(opts.outputRoot, built.draft, {
       interiorPdf: built.interiorPdf,
       coverPdf: built.coverPdf,
