@@ -126,8 +126,9 @@ test("quality gate fails when a question page prints the answer words, or a page
   const pack = readFileSync(path.join(root, "printable-pack.pdf"));
   const packA4 = readFileSync(path.join(root, "printable-pack-a4.pdf"));
   const cover = readFileSync(path.join(root, "cover-preview.pdf"));
+  const wrap = readFileSync(path.join(root, "cover-wrap.pdf"));
   const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
-  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, printablePdfA4: packA4, coverPreviewPdf: cover };
+  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, printablePdfA4: packA4, coverPreviewPdf: cover, coverWrapPdf: wrap };
   assert.equal(runQualityCheck({ ...base, pageSvgs: svgs }).status, "PASS");
   // The old bug: the number word printed under the box.
   const counting = d.pages.find((p) => p.kind === "counting")!;
@@ -167,9 +168,49 @@ test("buyer bar: the pack ships US Letter and A4 (centred, not stretched), and a
   const { quality: _q, ...partial } = d;
   const pack = readFileSync(path.join(root, "printable-pack.pdf"));
   const cover = readFileSync(path.join(root, "cover-preview.pdf"));
+  const wrap = readFileSync(path.join(root, "cover-wrap.pdf"));
   const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
-  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover, pageSvgs: svgs };
+  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover, coverWrapPdf: wrap, pageSvgs: svgs };
   const noA4 = runQualityCheck(base).checks.find((c) => c.id === "buyer_bar")!;
   assert.equal(noA4.pass, false);
   assert.match(noA4.detail, /paper_sizes/);
+});
+
+test("the three packs are really different from each other, not the same pages with new titles", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kpp-diff-"));
+  const run = runKidsPrintablesPipeline({ outputRoot: dir, now: new Date("2026-10-16T13:00:00.000Z") });
+  const sig = (d: (typeof run.drafts)[number]) => {
+    const root = path.join(dir, "drafts", d.draftId);
+    const title = d.theme.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return d.pages.filter((p) => p.pipeline !== "answer_key").map((p) => readFileSync(path.join(root, p.svgRelPath), "utf8").split(title).join(""));
+  };
+  const [a, b, c] = run.drafts.map(sig);
+  const shared = (x: string[], y: string[]) => x.filter((p) => y.includes(p)).length;
+  for (const [x, y] of [[a, b], [a, c], [b, c]]) assert.ok(shared(x, y) <= 1, `${shared(x, y)} identical pages shared between two packs`);
+  // each pack has its own mix of page kinds
+  const kinds = (d: (typeof run.drafts)[number]) => [...new Set(d.pages.map((p) => p.kind))].sort().join(",");
+  assert.equal(new Set(run.drafts.map(kinds)).size, 3);
+});
+
+test("the cover wrap has a back, a spine and a front on one wide page, and a flat cover fails the gate", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kpp-wrap-"));
+  const run = runKidsPrintablesPipeline({ outputRoot: dir, now: new Date("2026-10-16T13:00:00.000Z") });
+  for (const d of run.drafts) {
+    const wrap = readFileSync(path.join(dir, "drafts", d.draftId, "cover-wrap.pdf"));
+    assert.match(wrap.toString("latin1"), /\/MediaBox \[0 0 1264 792\]/);
+    const svg = readFileSync(path.join(dir, "drafts", d.draftId, "pages", "cover-wrap.svg"), "utf8");
+    assert.match(svg, /What is inside/);
+    assert.match(svg, /answer key page/);
+  }
+  const d = run.drafts[0];
+  const root = path.join(dir, "drafts", d.draftId);
+  const { quality: _q, ...partial } = d;
+  const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
+  const flat = readFileSync(path.join(root, "cover-preview.pdf"));
+  const r = runQualityCheck({
+    draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12,
+    printablePdf: readFileSync(path.join(root, "printable-pack.pdf")), printablePdfA4: readFileSync(path.join(root, "printable-pack-a4.pdf")),
+    coverPreviewPdf: flat, coverWrapPdf: flat, pageSvgs: svgs,
+  });
+  assert.equal(r.checks.find((c) => c.id === "cover_has_back_and_spine")?.pass, false);
 });

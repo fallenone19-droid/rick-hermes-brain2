@@ -25,11 +25,13 @@ import {
   type KeyItem,
   defaultPageProvenance,
   kidsCoverSvg,
+  kidsCoverWrapSvg,
+  COVER_WRAP_SIZE,
   svgSha256,
   worksheetKindForIndex,
   worksheetPage,
 } from "./pages";
-import { buildCoverPreviewPdf, buildPrintablePdf, buildPrintablePdfA4 } from "./pdf";
+import { buildCoverWrapPdf, buildCoverPreviewPdf, buildPrintablePdf, buildPrintablePdfA4 } from "./pdf";
 import { runTrademarkScreen } from "./trademark";
 import { runQualityCheck } from "./quality";
 import {
@@ -65,6 +67,20 @@ function newDraftId(theme: string): string {
   return `kpd_${theme}_${randomBytes(6).toString("hex")}`;
 }
 
+/** The back cover lists what is really in the pack, counted from the pages that were built. */
+function packContents(pages: { kind: string; pipeline: string }[]): string[] {
+  const count = (pred: (p: { kind: string; pipeline: string }) => boolean) => pages.filter(pred).length;
+  const labels: Record<string, string> = { counting: "counting", tracing: "letter tracing", matching: "number matching", letter_match: "letter matching", maze: "maze", connect_dots: "connect-the-dots", spot_pair: "spot-the-pair" };
+  const out: string[] = [];
+  for (const [kind, label] of Object.entries(labels)) {
+    const n = count((p) => p.kind === kind);
+    if (n) out.push(`${n} ${label} page${n === 1 ? "" : "s"}`);
+  }
+  out.push(`${count((p) => p.pipeline === "answer_key")} answer key page${count((p) => p.pipeline === "answer_key") === 1 ? "" : "s"}`);
+  out.push("US Letter and A4 files");
+  return out;
+}
+
 export function buildSingleDraft(opts: {
   spec: DefaultPackSpec;
   now?: Date;
@@ -73,6 +89,7 @@ export function buildSingleDraft(opts: {
   printablePdf: Buffer;
   printablePdfA4: Buffer;
   coverPreviewPdf: Buffer;
+  coverWrapPdf: Buffer;
   pageSvgs: { relPath: string; content: string }[];
   etsyListing: ReturnType<typeof buildEtsyListingDraft>;
   tptListing: ReturnType<typeof buildTptListingDraft>;
@@ -105,7 +122,7 @@ export function buildSingleDraft(opts: {
 
   for (let w = 0; w < opts.spec.worksheetPages; w++) {
     pageNumber += 1;
-    const kind = worksheetKindForIndex(w);
+    const kind = worksheetKindForIndex(w, opts.spec.theme);
     const page = worksheetPage({ theme: opts.spec.theme, pageIndex: w, pageNumber, kind });
     if (page.key) keyItems.push({ key: page.key });
     addPage("worksheet", kind, `pages/worksheet-${String(pageNumber).padStart(3, "0")}.svg`, page.svg, page.verification.ok, page.summary);
@@ -113,7 +130,7 @@ export function buildSingleDraft(opts: {
 
   for (let a = 0; a < opts.spec.activityPages; a++) {
     pageNumber += 1;
-    const kind = activityKindForIndex(a);
+    const kind = activityKindForIndex(a, opts.spec.theme);
     const page = activityPage({ theme: opts.spec.theme, pageIndex: a, pageNumber, kind });
     if (page.key) keyItems.push({ key: page.key });
     addPage("activity", kind, `pages/activity-${String(pageNumber).padStart(3, "0")}.svg`, page.svg, page.verification.ok, page.summary);
@@ -146,6 +163,7 @@ export function buildSingleDraft(opts: {
   const printablePdfRelPath = "printable-pack.pdf";
   const printablePdfA4RelPath = "printable-pack-a4.pdf";
   const coverPreviewPdfRelPath = "cover-preview.pdf";
+  const coverWrapPdfRelPath = "cover-wrap.pdf";
   const etsyListingRelPath = "etsy/listing-draft.json";
   const tptListingRelPath = "tpt/listing-draft.json";
 
@@ -161,6 +179,7 @@ export function buildSingleDraft(opts: {
     printablePdfRelPath,
     printablePdfA4RelPath,
     coverPreviewPdfRelPath,
+    coverWrapPdfRelPath,
     etsyListingRelPath,
     tptListingRelPath,
     trademark,
@@ -181,6 +200,15 @@ export function buildSingleDraft(opts: {
   });
   pageSvgs.push({ relPath: "pages/cover.svg", content: coverSvg });
   const coverPreviewPdf = buildCoverPreviewPdf(coverSvg, opts.spec.title);
+  const wrapSvg = kidsCoverWrapSvg({
+    title: opts.spec.title,
+    subtitle: opts.spec.subtitle,
+    theme: opts.spec.theme,
+    pageCount: pages.length,
+    contents: packContents(pages),
+  });
+  pageSvgs.push({ relPath: "pages/cover-wrap.svg", content: wrapSvg });
+  const coverWrapPdf = buildCoverWrapPdf(wrapSvg, COVER_WRAP_SIZE, opts.spec.title);
 
   const quality = runQualityCheck({
     draft: partialDraft,
@@ -192,6 +220,7 @@ export function buildSingleDraft(opts: {
     printablePdf,
     printablePdfA4,
     coverPreviewPdf,
+    coverWrapPdf,
     pageSvgs,
     now: opts.now,
   });
@@ -215,6 +244,7 @@ export function buildSingleDraft(opts: {
     printablePdf,
     printablePdfA4,
     coverPreviewPdf,
+    coverWrapPdf,
     pageSvgs,
     etsyListing,
     tptListing,
@@ -251,6 +281,7 @@ export function runKidsPrintablesPipeline(
       printablePdf: built.printablePdf,
       printablePdfA4: built.printablePdfA4,
       coverPreviewPdf: built.coverPreviewPdf,
+      coverWrapPdf: built.coverWrapPdf,
       etsyListing: built.etsyListing,
       tptListing: built.tptListing,
       assetLibrary: built.assetLibrary,

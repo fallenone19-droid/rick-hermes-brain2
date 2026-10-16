@@ -21,6 +21,7 @@ export function runQualityCheck(opts: {
   printablePdf: Buffer;
   printablePdfA4?: Buffer;
   coverPreviewPdf: Buffer;
+  coverWrapPdf: Buffer;
   pageSvgs: { relPath: string; content: string }[];
   now?: Date;
 }): QualityCheck {
@@ -81,6 +82,12 @@ export function runQualityCheck(opts: {
       expectPages: opts.draft.pages.length,
     }),
     ...pdfQualityChecks("cover", opts.coverPreviewPdf, { minPages: 1, expectPages: 1 }),
+    ...pdfQualityChecks("cover_wrap", opts.coverWrapPdf, { minPages: 1, expectPages: 1 }),
+    {
+      id: "cover_has_back_and_spine",
+      pass: wrapIsWide(opts.coverWrapPdf),
+      detail: "the cover file is a wrap (back, spine and front, over 1,200 pt wide), not a flat front only",
+    },
   );
   push(
     "pipeline1_present",
@@ -97,6 +104,7 @@ export function runQualityCheck(opts: {
     { path: opts.draft.printablePdfRelPath, data: opts.printablePdf },
     ...(opts.printablePdfA4 ? [{ path: opts.draft.printablePdfA4RelPath, data: opts.printablePdfA4 }] : []),
     { path: opts.draft.coverPreviewPdfRelPath, data: opts.coverPreviewPdf },
+      { path: opts.draft.coverWrapPdfRelPath, data: opts.coverWrapPdf },
   ];
   const bar = buyerBarCheck(barFiles, "kids_printable_pack", { title: opts.draft.title });
   push(bar.id, bar.pass, bar.detail);
@@ -114,4 +122,9 @@ export function runQualityCheck(opts: {
     checks,
     checkedAt: (opts.now || new Date()).toISOString(),
   };
+}
+
+function wrapIsWide(pdf: Buffer): boolean {
+  const m = /\/MediaBox \[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(pdf.toString("latin1"));
+  return !!m && Number(m[1]) >= 1200;
 }
