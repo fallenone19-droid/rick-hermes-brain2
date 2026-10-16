@@ -78,7 +78,7 @@ export function renderPermanentAiTeamPageHtml(fac) {
         `${orch?.DISPLAY_NAME || "Navigator"} (${orch?.DURABLE_AGENT_ID || "agent_navigator"})`,
       ],
       ["Not durable scheduler", "YES"],
-      ["Manager model", "ollama-cloud glm-5.3"],
+      ["Manager model", "ollama-cloud deepseek-v4-pro:0813 (fallback gpt-oss:120b)"],
       ["Cursor workers", "BUILD_ONLY"],
       ["Worker concurrency limit", String(limit)],
       ["Clean-land streak", `${launcher.clean_land_streak} / ${CLEAN_LANDS_TO_RAISE} to raise (max ${LAUNCHER_CONCURRENCY_ABSOLUTE_MAX})`],

@@ -8,7 +8,10 @@ const INCOME_MANAGER_POLICY = {
   LAUNCHES_WORKERS_DIRECTLY: false as const,
   WORKER_REQUEST_VIA: "Rick" as const,
   PREFERRED_MODEL_PROVIDER: "ollama-cloud" as const,
-  PREFERRED_MODEL_ID: "glm-5.3" as const,
+  /** Chosen by the 2026-10-16 model test (rick-evals, 6 fixed tasks x 3 runs): deepseek-v4-pro:0813 is MIT-licensed, averaged 95.7, never failed a call and is about 3x faster than glm-5.3. */
+  PREFERRED_MODEL_ID: "deepseek-v4-pro:0813" as const,
+  /** Used when the preferred model fails (Apache-2.0; the fastest in the test, average 95.0). */
+  FALLBACK_MODEL_ID: "gpt-oss:120b" as const,
 };
 export type PermanentSpecialistId =
   | "navigator"
@@ -75,12 +78,13 @@ export type PermanentSpecialistDef = {
   STAGE1_ALIAS?: "planner" | "research" | "developer" | "writer" | "visual" | "video" | "qa";
   /** When set, this specialist is the sole manager for that income area (Goals.md). */
   INCOME_AREA_MANAGER_FOR?: string;
-  /** Managers use ollama-cloud glm-5.3; never launch workers directly. */
+  /** Managers use ollama-cloud deepseek-v4-pro:0813 (fallback gpt-oss:120b); never launch workers directly. */
   MANAGER_POLICY?: {
     LAUNCHES_WORKERS_DIRECTLY: false;
     WORKER_REQUEST_VIA: "Rick";
     PREFERRED_MODEL_PROVIDER: "ollama-cloud";
-    PREFERRED_MODEL_ID: "glm-5.3";
+    PREFERRED_MODEL_ID: "deepseek-v4-pro:0813";
+    FALLBACK_MODEL_ID: "gpt-oss:120b";
   };
 };
 

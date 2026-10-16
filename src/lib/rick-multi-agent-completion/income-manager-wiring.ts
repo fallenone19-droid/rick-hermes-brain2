@@ -15,7 +15,9 @@ export const RICK_IS_DURABLE_ORCHESTRATOR = true;
 export const ORCHESTRATOR_AI_DURABLE_ID = "agent_navigator";
 
 export const MANAGER_MODEL_PROVIDER = "ollama-cloud";
-export const MANAGER_MODEL_ID = "glm-5.3";
+export const MANAGER_MODEL_ID = "deepseek-v4-pro:0813";
+/** Used when the preferred manager model fails. */
+export const MANAGER_FALLBACK_MODEL_ID = "gpt-oss:120b";
 
 /** Cursor cloud workers are for building repo changes only. */
 export const CURSOR_WORKER_PURPOSE = "BUILD_ONLY";
@@ -138,6 +140,7 @@ export function managerPolicyForSpecialist(specialistId: PermanentSpecialistId) 
     WORKER_REQUEST_VIA: RICK_ORCHESTRATOR_LABEL,
     PREFERRED_MODEL_PROVIDER: MANAGER_MODEL_PROVIDER,
     PREFERRED_MODEL_ID: MANAGER_MODEL_ID,
+    FALLBACK_MODEL_ID: MANAGER_FALLBACK_MODEL_ID,
     CURSOR_WORKER_PURPOSE,
     MANAGER_DUTIES: [
       "plan and break down area roadmap",
