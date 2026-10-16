@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="robots" content="noindex, nofollow"/>
+  <title>Site guide preview</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="theme-vars.css"/>
+</head>
+<body>
+  <p class="preview-banner" role="status">Fixture preview — not live for any business. Submissions stay in this browser only.</p>
+  <main class="page">
+    <header class="hero">
+      <h1 id="biz-name">Site guide</h1>
+      <p id="biz-tagline" class="muted"></p>
+    </header>
+    <section class="card" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">Customer guide</h2>
+      <p id="disclosure-banner" class="disclosure"></p>
+      <div class="actions" id="flow-actions"></div>
+    </section>
+    <section class="card" id="chat-panel" hidden>
+      <h2 id="panel-title">Chat</h2>
+      <div id="messages" class="messages" role="log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-form">
+        <label class="sr-only" for="chat-input">Message</label>
+        <input id="chat-input" type="text" autocomplete="off" placeholder="Ask a question…"/>
+        <button type="submit" class="btn">Send</button>
+      </form>
+    </section>
+    <section class="card" id="form-panel" hidden>
+      <h2 id="form-title">Form</h2>
+      <form id="intake-form" class="intake-form"></form>
+    </section>
+  </main>
+  <script src="js/widget.js" defer></script>
+</body>
+</html>

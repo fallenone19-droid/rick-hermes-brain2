@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "income-local-cs-core",
+  "clientId": "fixture-hvac-cs-01",
+  "slug": "preview-hvac-cs-a",
+  "builtAt": "2026-10-16T18:55:21.178Z",
+  "safety": {
+    "liveWidget": "DISABLED",
+    "notifyOwner": "DISABLED",
+    "emailFollowUp": "DISABLED",
+    "sms": "DISABLED",
+    "calendarSync": "DISABLED",
+    "contactBusinesses": "DISABLED"
+  },
+  "quality": {
+    "status": "PASS",
+    "checks": [
+      {
+        "id": "disclosure_present",
+        "pass": true,
+        "detail": "disclosure mentions automation and human handoff"
+      },
+      {
+        "id": "no_price_promises",
+        "pass": true,
+        "detail": "no final-price or guarantee language"
+      },
+      {
+        "id": "price_estimates",
+        "pass": true,
+        "detail": "all price ranges labeled as estimates"
+      },
+      {
+        "id": "intake_flows",
+        "pass": true,
+        "detail": "lead, quote, and scheduling flows present"
+      },
+      {
+        "id": "escalation_rules",
+        "pass": true,
+        "detail": "escalation keywords and handoff copy present"
+      },
+      {
+        "id": "followups_draft",
+        "pass": true,
+        "detail": "follow-up templates are draft-only"
+      },
+      {
+        "id": "safety_disabled",
+        "pass": true,
+        "detail": "all outbound paths DISABLED"
+      }
+    ],
+    "checkedAt": "2026-10-16T18:55:21.176Z"
+  },
+  "commercialTerms": {
+    "setupFeeUsd": 750,
+    "monthlyCareFeeUsd": 150,
+    "foundingSetupFeeUsd": 500,
+    "foundingMonthlyCareFeeUsd": 100,
+    "note": "ESTIMATE ONLY — aligns with local-business.md package D; not a client quote."
+  },
+  "confidential": false
+}

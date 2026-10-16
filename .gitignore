@@ -136,3 +136,5 @@ rick/income/local-sites-demos/demos-private/
 rick/income/local-sites-proposals/config/sender.private.json
 rick/income/local-sites-proposals/config/outreach-batch.private.json
 rick/income/local-sites-proposals/generated-private/
+rick/income/local-cs-core/config/clients.private.json
+rick/income/local-cs-core/dist-private/

@@ -125,6 +125,12 @@ Terms: month to month, 30 days' notice, no guarantees of rankings, reviews or sa
 
 **When to pay for a better tool (a proposal to Michael, never a purchase):** if reviews exceed about 15 a week per client, or the client has several locations, propose a review tool; if the AI assistant needs a booking system, propose the client's platform tier that includes calendar booking.
 
+### 3A. Built tooling — `income-local-cs-core` (site guide / CS core)
+
+| Script | What it does | Run | Notes |
+|---|---|---|---|
+| Local CS core (`income-local-cs-core.md`) | Builds a reusable **knowledge pack + static site guide** for FAQ, lead capture, scheduling intake, quote requests, escalation, and **draft** follow-ups. Quality pre-check before output. **Ships switched OFF** — `safety.liveWidget` and outbound notify/SMS/email stay `DISABLED`; Rick does not contact businesses. | `npm run build:local-cs-core`, `npm run smoke:income-local-cs-core` | Fixture output in `rick/income/local-cs-core/dist/<slug>/`. Real client configs in git-ignored `config/clients.private.json` → `dist-private/`. Rules match websites.md **2D** and package **D** pricing (`[ESTIMATE]` only in config). |
+
 ## 4. Platform rules and facts (dated)
 
 ### 4A. What local businesses actually pay (money facts)
@@ -274,6 +280,7 @@ Labels: `[RESEARCH]` from public sources; `[RESULT]` from our own results (none 
 | 2026-10-14 | Claude Code | Sold under Runelock Labs (not incorporated, never an LLC); service area Southern Indiana + Louisville + remote; priority customers contractors, flooring, repair, service, manufacturers, local retailers; barbers and salons removed as examples; open item "local prices" now means Southern Indiana/Louisville; added Runelock outreach rules and hand-offs to websites.md, #17, #18. No prices or research findings changed. | REVIEW.md 19:22 and 19:26 (Michael) |
 | 2026-10-15 | Claude Code (folding worker PR 583) | Checked the 583 research note against this one. Its method for finding outdated-site prospects, price ladder, audit outline and competition table were merged into `websites.md` (2A-1, 2B-2, template 12, 8D), because they are about websites; nothing in it was new for this note. | One source of truth for skill notes (`README.md`). |
 | 2026-10-15 | Cursor worker (income-skills-pass) | Rules 8–9 (Runelock outreach identity, least-privilege workers). | Income-skills-pass queue |
+| 2026-10-16 | Cursor worker (`income-local-cs-core`, rt_0ed23dcd8805) | Section **3A**: built local CS core scripts, fixture dist path, switched-off safety flags, quality gate before build. | Roadmap `income-local-cs-core` |
 
 ---
 
