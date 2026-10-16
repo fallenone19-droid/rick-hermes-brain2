@@ -8,7 +8,7 @@ Three **draft-only** digital-download listings for Michael to review before any 
 | --- | --- |
 | Trademark / brand scan | Completed in each draft — no third-party marks, characters, or sports/league names |
 | Assets | Original layouts and geometry only; no stock photos, no scraped art, no trademarked clip art |
-| Supervisor buyer review | APPROVE on batch 001 fixtures (`reviews/batch-001-listings.json` + `drafts/supervisor-buyer-review-batch-001.md`); live OpenAI ships OFF |
+| Supervisor buyer review | **Listing text only** passed on batch 001 (`reviews/batch-001-listings.json`). No product file was opened (the planner PDF, wall-art files and income log did not exist), so this was NOT a product approval and does not count. Corrected 2026-10-16 after the quality audit; the review now opens the product folder and cannot approve without it. Live OpenAI ships OFF |
 | Etsy AI disclosure | Draft disclosure copy included (listing + shop policy note); Michael confirms final wording at publish |
 | Honesty | No invented reviews, revenue, bestseller claims, or “as seen on TV” language |
 

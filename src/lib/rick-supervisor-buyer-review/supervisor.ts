@@ -57,7 +57,9 @@ function fixtureBuyerResult(
   const verdict = deterministic.suggestedVerdict;
   const summary =
     verdict === "APPROVE"
-      ? "Fixture buyer supervisor: deterministic rubric PASS — would likely earn honest reviews if files match previews."
+      ? deterministic.basis === "product"
+        ? "Fixture buyer supervisor (no OpenAI call): the automated rubric and the hard bars passed on the real product files."
+        : "Fixture buyer supervisor (no OpenAI call): listing text only, no product was opened. NOT a product approval."
       : verdict === "DROP"
         ? "Fixture buyer supervisor: DROP — fix trademark or honesty blockers before any gate."
         : "Fixture buyer supervisor: REVISE — a skeptical buyer would hesitate; address required fixes.";
@@ -77,6 +79,30 @@ function fixtureBuyerResult(
     contentHash,
     reviewedAt: (input.now || new Date()).toISOString(),
     liveOpenAiEnabled: false,
+  };
+}
+
+export function failedLiveReview(
+  opts: ReviewListingAsBuyerOpts,
+  deterministic: ReturnType<typeof runDeterministicBuyerReview>,
+  summary: string,
+  model: string,
+): BuyerSupervisorReviewResult {
+  return {
+    schemaVersion: 1,
+    roadmapItem: ROADMAP_ITEM,
+    productId: opts.input.productId,
+    verdict: "REVISE",
+    summary,
+    shopperConcerns: deterministic.shopperConcerns,
+    requiredFixes: [...deterministic.requiredFixes, "Re-run the buyer review when OpenAI is reachable."],
+    deterministic,
+    reviewId: `unavail_${randomUUID().slice(0, 12)}`,
+    provider: "deterministic-only",
+    model,
+    contentHash: hashBuyerListingContent(opts.input),
+    reviewedAt: (opts.input.now || new Date()).toISOString(),
+    liveOpenAiEnabled: true,
   };
 }
 
@@ -138,26 +164,13 @@ export async function reviewListingAsBuyer(
   });
 
   if (!completion.ok || !completion.content) {
-    const fallback = fixtureBuyerResult(opts.input, deterministic);
-    return {
-      ...fallback,
-      summary: `OpenAI buyer review failed (${completion.status}); fixture fallback.`,
-      provider: "deterministic-only",
-      model: completion.model || model,
-      liveOpenAiEnabled: true,
-    };
+    // Fail closed: when the live review cannot run, the answer is REVISE, never the offline verdict.
+    return failedLiveReview(opts, deterministic, `OpenAI buyer review failed (${completion.status}); nothing was approved.`, completion.model || model);
   }
 
   const parsed = parseVerdictJson(completion.content);
   if (!parsed) {
-    const fallback = fixtureBuyerResult(opts.input, deterministic);
-    return {
-      ...fallback,
-      summary: "OpenAI buyer review returned malformed JSON; fixture fallback.",
-      provider: "deterministic-only",
-      model: completion.model || model,
-      liveOpenAiEnabled: true,
-    };
+    return failedLiveReview(opts, deterministic, "OpenAI buyer review returned malformed JSON; nothing was approved.", completion.model || model);
   }
 
   return {

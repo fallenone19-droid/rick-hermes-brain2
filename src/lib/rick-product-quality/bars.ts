@@ -15,7 +15,8 @@ export type ProductType =
   | "etsy_planner"
   | "etsy_wall_art"
   | "etsy_income_log"
-  | "etsy_stub";
+  | "etsy_stub"
+  | "tpt_resource_pack";
 
 export type ProductFacts = {
   type: ProductType;
@@ -35,6 +36,8 @@ export type ProductFacts = {
   designCount?: number;
   /** Print sizes offered (wall art), e.g. ["8x10 in", "11x14 in"]. */
   printSizes?: string[];
+  /** Preview images delivered with the pack (TPT shows these on the listing). */
+  previewImageCount?: number;
   /** File extensions delivered, lower case without the dot. */
   fileTypes?: string[];
   /** The file-level quality gate result (PDF valid, no label-only pages, puzzles verified). */
@@ -61,7 +64,7 @@ export type Comparable = {
   price: string;
   specs: string;
   /** What we could actually read. Never "top seller": that could not be confirmed. */
-  evidence: "search-result summary";
+  evidence: "search-result summary" | "seller-advice article";
   asOf: string;
 };
 
@@ -88,6 +91,10 @@ export const COMPARABLES: Comparable[] = [
   { niche: "etsy_income_log", name: "The Creator's Tax Book: A Printable Tracker for Freelancers and Consultants", where: "Gumroad", price: "$4.99", specs: "35-page PDF with worksheets and instructions", evidence: "search-result summary", asOf: AS_OF },
   { niche: "etsy_income_log", name: "Printable Budget Tracker for Freelancers and Side Hustlers", where: "Gumroad", price: "EUR 3.99", specs: "5-page A4 PDF: income, expenses, savings, monthly summary", evidence: "search-result summary", asOf: AS_OF },
   { niche: "etsy_income_log", name: "Etsy Seller Planner Printable", where: "Payhip", price: "$7.99", specs: "12-page kit with income and expense section, Etsy fee calculation, net profit summary", evidence: "search-result summary", asOf: AS_OF },
+  { niche: "tpt_resource_pack", name: "How to Create a Complete & Secure Product Preview for TpT", where: "myprimaryparadise.com (seller blog)", price: "not shown", specs: "every product needs a preview so buyers can see sample pages before paying; show part of the product, not all of it", evidence: "seller-advice article", asOf: "2026-10-16" },
+  { niche: "tpt_resource_pack", name: "How to upload worksheets to Teachers Pay Teachers", where: "storyboardthat.com (vendor help page)", price: "not shown", specs: "PDF is the format to upload because it keeps the layout and works on most devices", evidence: "seller-advice article", asOf: "2026-10-16" },
+  { niche: "tpt_resource_pack", name: "Mistakes sellers make on TPT", where: "rhodadesignstudio.com (seller blog)", price: "not shown", specs: "buyers click away from listings that do not show what is included; use a preview of real pages (screenshots, a table of contents, teacher notes), especially for products priced $3 and over", evidence: "seller-advice article", asOf: "2026-10-16" },
+  { niche: "tpt_resource_pack", name: "Kids printable pack comparables (reused: no TPT page could be read)", where: "see kids_printable_pack above (Etsy preschool packs)", price: "not shown", specs: "9 to 243 pages; US Letter and A4 files; the page-count and size bars below are borrowed from these and are PROVISIONAL", evidence: "search-result summary", asOf: AS_OF },
 ];
 
 const gap = (id: string, hard: boolean, detail: string): BarGap => ({ id, hard, detail });
@@ -176,6 +183,25 @@ export const BARS: Record<ProductType, Bar> = {
       ...common(f),
       ...((f.pageCount ?? 0) < 5 ? [gap("page_count", true, `${f.pageCount ?? 0} pages (bar: at least 5)`)] : []),
       ...(has(f.fileTypes, "pdf") || has(f.fileTypes, "xlsx") ? [] : [gap("sellable_file", true, "no PDF or spreadsheet file")]),
+    ],
+  },
+  tpt_resource_pack: {
+    type: "tpt_resource_pack",
+    label: "Teachers Pay Teachers resource pack (PROVISIONAL bar, confirm with Michael)",
+    expectations: [
+      "No TPT best-seller page, price or page count could be read on 2026-10-16 (TPT blocks automated reads and search gave only seller blogs). Nothing here is a confirmed top-seller figure.",
+      "Seller guidance (see comparables): upload a PDF; every product has a preview of real pages (at least 3 images; for products over $3 buyers expect it); the listing shows what is included.",
+      "The pages and paper-size bars are borrowed from comparable preschool printable packs (9 to 243 pages, US Letter and A4) and are provisional until Michael confirms them.",
+      "Teachers expect correct content (answers match the questions), an answer key as its own file when pages have answers, and pages that are usable in a classroom as printed.",
+    ],
+    hard: (f) => [
+      ...common(f),
+      ...(has(f.fileTypes, "pdf") ? [] : [gap("pdf_file", true, "no PDF file (TPT resources are uploaded as PDF)")]),
+      ...((f.contentPages ?? 0) < 12 ? [gap("content_pages", true, `${f.contentPages ?? 0} real content pages (provisional bar: at least 12)`)] : []),
+      ...(has(f.paperSizes, "US Letter") ? [] : [gap("us_letter", true, "no US Letter file; TPT teachers are mostly in the US")]),
+      ...((f.previewImageCount ?? 0) >= 3 ? [] : [gap("preview_images", true, `${f.previewImageCount ?? 0} preview images (bar: at least 3 real pages shown on the listing)`)]),
+      ...(f.hasAnswerKey ? [] : [gap("answer_key", true, "no answer key file")]),
+      ...(f.hasCover ? [] : [gap("cover", true, "no cover or thumbnail")]),
     ],
   },
   etsy_stub: {

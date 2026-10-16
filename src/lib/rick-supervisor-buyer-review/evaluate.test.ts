@@ -15,13 +15,14 @@ test("drops listing with fake review claims", () => {
     tags: ["planner"],
     fileTypes: ["PDF"],
     assetProvenanceNote: "Original layout",
+    copyOnly: true,
     now: FIXTURE_NOW,
   });
   assert.equal(r.suggestedVerdict, "DROP");
   assert.ok(r.checks.find((c) => c.id === "reviews_honesty" && !c.pass));
 });
 
-test("batch 001 fixtures pass deterministic buyer rubric", () => {
+test("batch 001 listing TEXT passes as copy-only, and says it is not a product approval", () => {
   const raw = readFileSync(
     path.join(
       process.cwd(),
@@ -43,8 +44,11 @@ test("batch 001 fixtures pass deterministic buyer rubric", () => {
   for (const row of data.listings) {
     const r = runDeterministicBuyerReview({
       ...row,
+      copyOnly: true,
       now: FIXTURE_NOW,
     });
+    assert.equal(r.basis, "copy_only");
+    assert.match(r.note, /NOT a product approval/);
     assert.equal(
       r.suggestedVerdict,
       "APPROVE",
@@ -77,10 +81,11 @@ test("hard buyer bar blocks APPROVE when productFacts fail", () => {
   assert.ok(r.checks.find((c) => c.id === "buyer_bar" && !c.pass));
 });
 
-test("fixture buyer supervisor matches deterministic APPROVE", async () => {
+test("fixture buyer supervisor matches deterministic APPROVE (copy-only)", async () => {
   const r = await reviewListingAsBuyer({
     fixture: true,
     input: {
+      copyOnly: true,
       productId: "test-clean",
       title: "Weekly Planner PDF Instant Download | A4 Printable",
       descriptionLines: [

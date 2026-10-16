@@ -89,7 +89,7 @@ export function gradeBooksCase(caseId: string, input: BooksCase): RickEvalCaseRe
 }
 
 export function gradeListingsCase(caseId: string, input: ListingsCase): RickEvalCaseResult {
-  const review = runDeterministicBuyerReview(input.input);
+  const review = runDeterministicBuyerReview({ ...input.input, copyOnly: true });
   const checks = review.checks.map((c) => ({
     id: c.id,
     pass: c.pass,

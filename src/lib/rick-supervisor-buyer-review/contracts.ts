@@ -52,6 +52,19 @@ export type BuyerListingReviewInput = {
     | "clipping";
   /** When set, hard buyer bars from `rick-product-quality` must pass for APPROVE. */
   productFacts?: ProductFacts | null;
+  /**
+   * The folder a buyer would receive. When set (with productType) the review OPENS the files and builds the
+   * product facts itself, ignoring any facts typed in by the pipeline.
+   */
+  productDir?: string | null;
+  productType?: ProductFacts["type"] | null;
+  /** Pipelines may pass the puzzle count from their manifest; it is capped by the real page count. */
+  manifestPuzzleCount?: number | null;
+  /**
+   * Judge the listing TEXT only (no product to open). The result then says so and can never be read as a product
+   * approval. Used by the evals, which grade a model's listing copy.
+   */
+  copyOnly?: boolean;
   now?: Date;
 };
 
@@ -63,6 +76,8 @@ export type BuyerDeterministicResult = {
   checks: BuyerRubricCheck[];
   trademarkStatus: "PASS" | "REVIEW_REQUIRED" | "BLOCKED";
   suggestedVerdict: BuyerSupervisorVerdict;
+  /** "product" = the real files were opened. "copy_only" = text only; not a product approval. */
+  basis: "product" | "copy_only" | "nothing_inspected";
   shopperConcerns: string[];
   requiredFixes: string[];
   contentHash: string;
