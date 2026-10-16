@@ -195,3 +195,28 @@ test("a page whose text differs on every load is UNSTABLE, never a false CHANGED
   const r2 = await runPlatformPolicyWatch({ mode: "live", statePath: sp2, fetchImpl: changed as never, now: sameDay });
   assert.ok(r2.changedRuleIds.includes(rule.id));
 });
+
+test("the weekly watch is due only when no live run happened in the last week, runs once, and can be switched off", async () => {
+  const { weeklyWatchDue, runWeeklyWatchIfDue } = await import("./weekly");
+  const now = new Date("2026-10-30T12:00:00.000Z");
+  assert.equal(weeklyWatchDue(null, now), true);
+  assert.equal(weeklyWatchDue("2026-10-25T12:00:00.000Z", now), false);
+  assert.equal(weeklyWatchDue("2026-10-23T12:00:00.000Z", now), true);
+  const home = tmpDir("pp-weekly-");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  const pages = Object.fromEntries(urls.map((u) => [u, PAGE("v1")]));
+  const run = (o: Parameters<typeof runPlatformPolicyWatch>[0]) => runPlatformPolicyWatch({ ...o, fetchImpl: fakeFetch(pages) });
+  const line = await runWeeklyWatchIfDue({ hermesHome: home, now, run });
+  assert.match(line ?? "", /^Weekly platform policy check: fetched \d+ rule pages: 0 unchanged, \d+ first seen/);
+  assert.equal(await runWeeklyWatchIfDue({ hermesHome: home, now: new Date("2026-10-31T12:00:00.000Z"), run }), null, "ran yesterday: not due");
+  const later = await runWeeklyWatchIfDue({ hermesHome: home, now: new Date("2026-11-07T12:00:00.000Z"), run });
+  assert.match(later ?? "", /\d+ unchanged/);
+  writeFileSync(path.join(home, "RICK_POLICY_WATCH.json"), JSON.stringify({ enabled: false }));
+  assert.equal(await runWeeklyWatchIfDue({ hermesHome: home, now: new Date("2026-12-31T12:00:00.000Z"), run }), null, "switched off");
+});
+
+test("wiring: the scheduled doctor calls the weekly watch on every pass (removing the call fails this)", () => {
+  const doctor = readFileSync(path.join(process.cwd(), "scripts", "rick-loop-doctor.mts"), "utf8");
+  assert.match(doctor, /runWeeklyWatchIfDue\(\{ hermesHome: hermes \}\)/);
+  assert.match(doctor, /from "\.\.\/src\/lib\/rick-platform-policy\/weekly"/);
+});

@@ -82,12 +82,16 @@ export async function runPlatformPolicyWatch(
     const previous = new Map((prevState?.pageChecks ?? []).map((p) => [p.url, p.textHash]));
     const byUrl = new Map<string, string[]>();
     for (const r of catalog.rules) if (/^https:\/\//.test(r.source)) byUrl.set(r.source, [...(byUrl.get(r.source) ?? []), r.id]);
-    for (const [url, ruleIds] of byUrl) {
-      const prev = previous.get(url) ?? null;
-      const check = await checkRulePage({ url, ruleIds, previousHash: prev, fetchImpl: opts.fetchImpl, timeoutMs: opts.headTimeoutMs ?? 15_000, now });
-      // An unreadable page keeps the last good hash, so one blocked fetch does not hide a later real change.
-      pageChecks.push((check.status === "UNREADABLE" || check.status === "UNSTABLE") && prev ? { ...check, textHash: prev } : check);
-    }
+    // All pages at once: the scheduled doctor has a hard time limit per pass.
+    const checks = await Promise.all(
+      [...byUrl].map(async ([url, ruleIds]) => {
+        const prev = previous.get(url) ?? null;
+        const check = await checkRulePage({ url, ruleIds, previousHash: prev, fetchImpl: opts.fetchImpl, timeoutMs: opts.headTimeoutMs ?? 15_000, now });
+        // An unreadable page keeps the last good hash, so one blocked fetch does not hide a later real change.
+        return (check.status === "UNREADABLE" || check.status === "UNSTABLE") && prev ? { ...check, textHash: prev } : check;
+      }),
+    );
+    pageChecks.push(...checks);
   }
   // A changed page stays "pending review" every run until a person re-reads the rule and bumps its dateChecked in the catalog.
   const today = now.toISOString().slice(0, 10);
