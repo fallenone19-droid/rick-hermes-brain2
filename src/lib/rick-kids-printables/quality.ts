@@ -2,6 +2,7 @@
  * Draft quality gate — trademark, page counts, safety posture.
  */
 import { pdfQualityChecks } from "../rick-pdf-render";
+import { buyerBarCheck } from "../rick-product-quality/pipeline-check";
 import type { AssetLibraryValidation } from "@/lib/rick-asset-library";
 import type {
   KidsPrintableDraft,
@@ -18,6 +19,7 @@ export function runQualityCheck(opts: {
   minActivityPages: number;
   minTotalPages: number;
   printablePdf: Buffer;
+  printablePdfA4?: Buffer;
   coverPreviewPdf: Buffer;
   pageSvgs: { relPath: string; content: string }[];
   now?: Date;
@@ -90,6 +92,14 @@ export function runQualityCheck(opts: {
     opts.draft.pages.some((p) => p.pipeline === "activity"),
     "at least one activity (pipeline 2) page",
   );
+  // The buyer bar, read from the files themselves: both paper sizes, enough real pages, an answer key, a cover.
+  const barFiles = [
+    { path: opts.draft.printablePdfRelPath, data: opts.printablePdf },
+    ...(opts.printablePdfA4 ? [{ path: opts.draft.printablePdfA4RelPath, data: opts.printablePdfA4 }] : []),
+    { path: opts.draft.coverPreviewPdfRelPath, data: opts.coverPreviewPdf },
+  ];
+  const bar = buyerBarCheck(barFiles, "kids_printable_pack", { title: opts.draft.title });
+  push(bar.id, bar.pass, bar.detail);
   push(
     "listing_safety_disabled",
     opts.draft.safety.liveList === "DISABLED" &&

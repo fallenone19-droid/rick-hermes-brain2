@@ -124,9 +124,10 @@ test("quality gate fails when a question page prints the answer words, or a page
   const { quality: _q, ...partial } = d;
   const root = path.join(dir, "drafts", d.draftId);
   const pack = readFileSync(path.join(root, "printable-pack.pdf"));
+  const packA4 = readFileSync(path.join(root, "printable-pack-a4.pdf"));
   const cover = readFileSync(path.join(root, "cover-preview.pdf"));
   const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
-  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover };
+  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, printablePdfA4: packA4, coverPreviewPdf: cover };
   assert.equal(runQualityCheck({ ...base, pageSvgs: svgs }).status, "PASS");
   // The old bug: the number word printed under the box.
   const counting = d.pages.find((p) => p.kind === "counting")!;
@@ -146,4 +147,29 @@ test("kids mazes are solvable and the answer key carries the solution pictures",
   const spot = activityPage({ theme: "x", pageIndex: 2, pageNumber: 10, kind: "spot_pair" });
   assert.equal(spot.verification.ok, true);
   assert.match(spot.key?.text ?? "", /row \d, column \d and row \d, column \d/);
+});
+
+test("buyer bar: the pack ships US Letter and A4 (centred, not stretched), and a pack missing A4 fails the gate", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kpp-bar-"));
+  const run = runKidsPrintablesPipeline({ outputRoot: dir, now: new Date("2026-10-16T13:00:00.000Z") });
+  const d = run.drafts[0];
+  const root = path.join(dir, "drafts", d.draftId);
+  const letter = readFileSync(path.join(root, "printable-pack.pdf")).toString("latin1");
+  const a4 = readFileSync(path.join(root, "printable-pack-a4.pdf"));
+  assert.match(letter, /\/MediaBox \[0 0 612 792\]/);
+  assert.match(a4.toString("latin1"), /\/MediaBox \[0 0 595 842\]/);
+  assert.equal(inspectPdf(a4).valid, true);
+  assert.equal(inspectPdf(a4).pageCount, inspectPdf(readFileSync(path.join(root, "printable-pack.pdf"))).pageCount);
+  // centred: a 612x792 design on 595x842 scales by 595/612 and sits lower than the top edge (uniform scale, vertical offset)
+  assert.match(a4.toString("latin1"), /0\.97 0 0 0\.97 /);
+  assert.equal(d.quality.checks.find((c) => c.id === "buyer_bar")?.pass, true);
+
+  const { quality: _q, ...partial } = d;
+  const pack = readFileSync(path.join(root, "printable-pack.pdf"));
+  const cover = readFileSync(path.join(root, "cover-preview.pdf"));
+  const svgs = d.pages.map((p) => ({ relPath: p.svgRelPath, content: readFileSync(path.join(root, p.svgRelPath), "utf8") }));
+  const base = { draft: partial, trademark: d.trademark, assetLibraryValidation: { ok: true, issues: [] }, minWorksheetPages: 5, minActivityPages: 4, minTotalPages: 12, printablePdf: pack, coverPreviewPdf: cover, pageSvgs: svgs };
+  const noA4 = runQualityCheck(base).checks.find((c) => c.id === "buyer_bar")!;
+  assert.equal(noA4.pass, false);
+  assert.match(noA4.detail, /paper_sizes/);
 });

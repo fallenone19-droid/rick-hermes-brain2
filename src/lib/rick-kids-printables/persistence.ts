@@ -10,6 +10,7 @@ export function writeDraftPackage(
   files: {
     pageSvgs: { relPath: string; content: string }[];
     printablePdf: Buffer;
+    printablePdfA4: Buffer;
     coverPreviewPdf: Buffer;
     etsyListing: EtsyListingDraft;
     tptListing: TptListingDraft;
@@ -25,6 +26,7 @@ export function writeDraftPackage(
     writeFileSync(path.join(dir, p.relPath), p.content, "utf8");
   }
   writeFileSync(path.join(dir, draft.printablePdfRelPath), files.printablePdf);
+  writeFileSync(path.join(dir, draft.printablePdfA4RelPath), files.printablePdfA4);
   writeFileSync(
     path.join(dir, draft.coverPreviewPdfRelPath),
     files.coverPreviewPdf,

@@ -29,7 +29,7 @@ import {
   worksheetKindForIndex,
   worksheetPage,
 } from "./pages";
-import { buildCoverPreviewPdf, buildPrintablePdf } from "./pdf";
+import { buildCoverPreviewPdf, buildPrintablePdf, buildPrintablePdfA4 } from "./pdf";
 import { runTrademarkScreen } from "./trademark";
 import { runQualityCheck } from "./quality";
 import {
@@ -71,6 +71,7 @@ export function buildSingleDraft(opts: {
 }): {
   draft: KidsPrintableDraft;
   printablePdf: Buffer;
+  printablePdfA4: Buffer;
   coverPreviewPdf: Buffer;
   pageSvgs: { relPath: string; content: string }[];
   etsyListing: ReturnType<typeof buildEtsyListingDraft>;
@@ -143,6 +144,7 @@ export function buildSingleDraft(opts: {
     now: opts.now,
   });
   const printablePdfRelPath = "printable-pack.pdf";
+  const printablePdfA4RelPath = "printable-pack-a4.pdf";
   const coverPreviewPdfRelPath = "cover-preview.pdf";
   const etsyListingRelPath = "etsy/listing-draft.json";
   const tptListingRelPath = "tpt/listing-draft.json";
@@ -157,6 +159,7 @@ export function buildSingleDraft(opts: {
     activityPageCount: opts.spec.activityPages,
     pages,
     printablePdfRelPath,
+    printablePdfA4RelPath,
     coverPreviewPdfRelPath,
     etsyListingRelPath,
     tptListingRelPath,
@@ -167,10 +170,9 @@ export function buildSingleDraft(opts: {
     createdAt: (opts.now || new Date()).toISOString(),
   };
 
-  const printablePdf = buildPrintablePdf(
-    pageSvgs.filter((p) => p.relPath.startsWith("pages/")).map((p) => p.content),
-    opts.spec.title,
-  );
+  const packPages = pageSvgs.filter((p) => p.relPath.startsWith("pages/")).map((p) => p.content);
+  const printablePdf = buildPrintablePdf(packPages, opts.spec.title);
+  const printablePdfA4 = buildPrintablePdfA4(packPages, opts.spec.title);
   const coverSvg = kidsCoverSvg({
     title: opts.spec.title,
     subtitle: opts.spec.subtitle,
@@ -188,6 +190,7 @@ export function buildSingleDraft(opts: {
     minActivityPages: KIDS_MIN_ACTIVITY_PAGES,
     minTotalPages: KIDS_MIN_PACK_PAGES,
     printablePdf,
+    printablePdfA4,
     coverPreviewPdf,
     pageSvgs,
     now: opts.now,
@@ -210,6 +213,7 @@ export function buildSingleDraft(opts: {
   return {
     draft,
     printablePdf,
+    printablePdfA4,
     coverPreviewPdf,
     pageSvgs,
     etsyListing,
@@ -245,6 +249,7 @@ export function runKidsPrintablesPipeline(
     writeDraftPackage(opts.outputRoot, built.draft, {
       pageSvgs: built.pageSvgs,
       printablePdf: built.printablePdf,
+      printablePdfA4: built.printablePdfA4,
       coverPreviewPdf: built.coverPreviewPdf,
       etsyListing: built.etsyListing,
       tptListing: built.tptListing,

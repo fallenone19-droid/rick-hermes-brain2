@@ -1,3 +1,4 @@
+import { DEFAULT_DRAFT_SPECS } from "./contracts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -106,4 +107,15 @@ test("a book with too few puzzles cannot be built", () => {
 
 test("live KDP upload refused", async () => {
   await assert.rejects(() => attemptLiveKdpActivityUpload("x"), /blocked live action/);
+});
+
+test("buyer bar: a book with too few puzzles for its kind cannot pass, and the default books meet the bar", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "abp-bar-"));
+  // default specs meet it (60 / 100 / 60)
+  const run = runActivityBookPipeline({ outputRoot: dir, now: new Date("2026-10-16T13:00:00.000Z") });
+  for (const d of run.drafts) assert.equal(d.quality.checks.find((c) => c.id === "buyer_bar")?.pass, true, d.theme);
+  assert.deepEqual(run.drafts.map((d) => d.puzzleCount), [60, 100, 60]);
+  // the old 12-puzzle books are now refused
+  const thin = DEFAULT_DRAFT_SPECS.map((s) => ({ ...s, puzzleCount: 12 }));
+  assert.throws(() => runActivityBookPipeline({ outputRoot: dir, specs: thin }), /buyer_bar[\s\S]*puzzle_count/);
 });

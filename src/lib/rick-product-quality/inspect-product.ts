@@ -56,15 +56,32 @@ function paperSizesOf(text: string): string[] {
   return [...found];
 }
 
+/** One file of a product: its path inside the product folder, and its bytes when it is a PDF (other files only need a name). */
+export type ProductFile = { path: string; data?: Buffer };
+
 export function inspectProductDir(dir: string, type: ProductType, opts: { title?: string; manifestPuzzleCount?: number | null } = {}): InspectedProduct {
-  const findings: string[] = [];
-  const files = fs.existsSync(dir) ? walk(dir) : [];
+  const abs = fs.existsSync(dir) ? walk(dir) : [];
   const rel = (f: string) => path.relative(dir, f).replace(/\\/g, "/");
+  const files: ProductFile[] = abs.map((f) => ({ path: rel(f), data: path.extname(f).toLowerCase() === ".pdf" ? fs.readFileSync(f) : undefined }));
+  return inspectProductFiles(files, type, { ...opts, where: dir });
+}
+
+/**
+ * The same inspection on files held in memory, so a pipeline can check what it is about to write before it writes it.
+ * Every PDF is opened; names decide the rest (cover, answer key, preview images).
+ */
+export function inspectProductFiles(
+  files: readonly ProductFile[],
+  type: ProductType,
+  opts: { title?: string; manifestPuzzleCount?: number | null; where?: string } = {},
+): InspectedProduct {
+  const findings: string[] = [];
+  const rel = (f: ProductFile) => f.path;
   const filesSeen = files.map(rel);
-  const ext = (f: string) => path.extname(f).slice(1).toLowerCase();
+  const ext = (f: ProductFile) => path.extname(f.path).slice(1).toLowerCase();
   const fileTypes = [...new Set(files.map(ext).filter(Boolean))];
 
-  if (!files.length) findings.push(`No product files found in ${dir}. A listing cannot be approved without the product behind it.`);
+  if (!files.length) findings.push(`No product files found${opts.where ? ` in ${opts.where}` : ""}. A listing cannot be approved without the product behind it.`);
 
   const pdfs = files.filter((f) => ext(f) === "pdf");
   let gate: ProductFacts["qualityGate"] = pdfs.length ? "PASS" : "NOT_RUN";
@@ -73,11 +90,11 @@ export function inspectProductDir(dir: string, type: ProductType, opts: { title?
   let answerPages = false;
   const sizes = new Set<string>();
   for (const f of pdfs) {
-    const buf = fs.readFileSync(f);
+    const buf = f.data ?? Buffer.alloc(0);
     const insp = inspectPdf(buf);
     const text = buf.toString("latin1");
     paperSizesOf(text).forEach((s) => sizes.add(s));
-    const isCoverFile = /cover/i.test(path.basename(f));
+    const isCoverFile = /cover/i.test(path.basename(f.path));
     if (!insp.valid) {
       gate = "FAIL";
       findings.push(`${rel(f)} is not a valid PDF: ${insp.errors.slice(0, 2).join("; ")}`);
@@ -86,7 +103,7 @@ export function inspectProductDir(dir: string, type: ProductType, opts: { title?
       gate = "FAIL";
       findings.push(`${rel(f)} has ${insp.labelOnlyPages.length} label-only or nearly empty page(s): ${insp.labelOnlyPages.slice(0, 5).join(", ")}`);
     }
-    if (/answer/i.test(path.basename(f)) || /\((?:[^)]*\b)?Answers?\b[^)]*\) Tj/i.test(text)) answerPages = true;
+    if (/answer/i.test(path.basename(f.path)) || /\((?:[^)]*\b)?Answers?\b[^)]*\) Tj/i.test(text)) answerPages = true;
     if (!isCoverFile && insp.pageCount > interiorPages) {
       interiorPages = insp.pageCount;
       contentPages = insp.pages.filter((p) => !p.labelOnly && p.substance >= CONTENT_PAGE_SUBSTANCE).length;
@@ -95,7 +112,7 @@ export function inspectProductDir(dir: string, type: ProductType, opts: { title?
 
   const images = files.filter((f) => ["png", "jpg", "jpeg"].includes(ext(f)));
   const previewImageCount = images.filter((f) => /preview|thumb|mock/i.test(rel(f))).length || (images.length >= 3 ? images.length : 0);
-  const hasCover = files.some((f) => /cover/i.test(path.basename(f)) && ["pdf", "png", "jpg", "jpeg"].includes(ext(f)));
+  const hasCover = files.some((f) => /cover/i.test(path.basename(f.path)) && ["pdf", "png", "jpg", "jpeg"].includes(ext(f)));
   const hasAnswerKey = answerPages || files.some((f) => /answer/i.test(rel(f)));
 
   const notes: string[] = [];
@@ -111,7 +128,7 @@ export function inspectProductDir(dir: string, type: ProductType, opts: { title?
 
   const facts: ProductFacts = {
     type,
-    title: opts.title || path.basename(dir),
+    title: opts.title || (opts.where ? path.basename(opts.where) : "product"),
     pageCount: interiorPages,
     contentPages,
     puzzleCount,
