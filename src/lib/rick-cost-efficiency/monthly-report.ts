@@ -19,8 +19,39 @@ function filterMonth(
 
 function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
   const proposals: SavingsProposal[] = [];
+  const workers = lines.filter((l) => l.source === "worker_job");
+  const wasted = workers.filter((l) => l.jobState && l.jobState !== "SUCCEEDED");
+  if (wasted.length > 0) {
+    const mins = wasted.reduce((a, l) => a + (l.workerMinutes ?? 0), 0);
+    const byState = new Map<string, number>();
+    for (const l of wasted) byState.set(l.jobState!, (byState.get(l.jobState!) ?? 0) + 1);
+    proposals.push({
+      id: "failed-or-cancelled-worker-runs",
+      priority: wasted.length >= 5 ? "high" : "medium",
+      title: "Find out why worker runs end cancelled or failed",
+      detail: `${wasted.length} of ${workers.length} worker runs did not succeed (${[...byState].map(([s, n]) => `${n} ${s}`).join(", ")}); they ran ${Math.round(mins)} minutes of wall-clock time in total (time stuck waiting is included, so read it as an upper bound).`,
+      evidence: `worker_jobs=${workers.length} not_succeeded=${wasted.length} minutes=${Math.round(mins)}`,
+    });
+  }
+  const perItem = new Map<string, { runs: number; minutes: number }>();
+  for (const l of workers) {
+    const e = perItem.get(l.productKind) ?? { runs: 0, minutes: 0 };
+    e.runs += 1;
+    e.minutes += l.workerMinutes ?? 0;
+    perItem.set(l.productKind, e);
+  }
+  const repeated = [...perItem].filter(([, e]) => e.runs >= 3).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 3);
+  if (repeated.length) {
+    proposals.push({
+      id: "roadmap-items-needing-many-runs",
+      priority: "medium",
+      title: "Roadmap items that needed three or more worker runs",
+      detail: repeated.map(([item, e]) => `${item}: ${e.runs} runs, ${Math.round(e.minutes)} min`).join("; ") + ". Each repeat is a task that did not land the first time: check the task text and the lesson list for it.",
+      evidence: `items_with_3plus_runs=${repeated.length}`,
+    });
+  }
   const cloudSteps = lines.flatMap((l) =>
-    l.modelSteps.filter((s) => s.location === "cloud" && !s.premiumRequested),
+    l.modelSteps.filter((s) => s.location === "cloud" && s.premiumRequested === false),
   );
   if (cloudSteps.length >= 3) {
     proposals.push({
@@ -32,7 +63,7 @@ function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
     });
   }
 
-  const oneOffs = lines.filter((l) => l.oneOffScript);
+  const oneOffs = lines.filter((l) => l.oneOffScript === true);
   if (oneOffs.length > 0) {
     proposals.push({
       id: "promote-one-offs-to-pipelines",
@@ -43,29 +74,29 @@ function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
     });
   }
 
-  const noCache = lines.filter((l) => !l.promptCacheReuse);
+  const noCache = lines.filter((l) => l.promptCacheReuse === false);
   if (noCache.length >= 2) {
     proposals.push({
       id: "prompt-cache-prefix",
       priority: "medium",
       title: "Enable prompt caching on stable prefixes",
-      detail: `${noCache.length} products did not record prompt cache reuse — split static playbook prefix from variable tail.`,
+      detail: `${noCache.length} products recorded no prompt cache reuse — split static playbook prefix from variable tail.`,
       evidence: `no_cache_count=${noCache.length}`,
     });
   }
 
-  const dayHeavy = lines.filter((l) => !l.scheduledNightBatch && l.units >= 5);
+  const dayHeavy = lines.filter((l) => l.scheduledNightBatch === false && l.units >= 5);
   if (dayHeavy.length > 0) {
     proposals.push({
       id: "night-batch-heavy",
       priority: "low",
       title: "Batch heavy units overnight",
-      detail: `${dayHeavy.length} multi-unit products ran without night-batch flag — queue on Night Shift.`,
+      detail: `${dayHeavy.length} multi-unit products were recorded as not run on the night batch — queue on Night Shift.`,
       evidence: `daytime_bulk=${dayHeavy.length}`,
     });
   }
 
-  const missingUsd = lines.filter((l) => l.estimatedUsd == null);
+  const missingUsd = lines.filter((l) => l.estimatedUsd == null && l.source !== "worker_job" && l.source !== "inspector");
   if (missingUsd.length > 0 && lines.length > 0) {
     proposals.push({
       id: "track-finished-product-usd",
@@ -100,9 +131,22 @@ export function buildMonthlyReport(opts: {
   const estimatedUsdKnown =
     known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
 
+  const workers = lines.filter((l) => l.source === "worker_job");
+  const wasted = workers.filter((l) => l.jobState && l.jobState !== "SUCCEEDED");
+  const inspections = lines.filter((l) => l.source === "inspector");
+  const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((a, b) => a + (typeof b === "number" && Number.isFinite(b) ? b : 0), 0);
   return {
     schemaVersion: 1,
     kind: REPORT_KIND,
+    realTotals: {
+      workerRuns: workers.length,
+      workerMinutes: Math.round(sum(workers.map((l) => l.workerMinutes)) * 10) / 10,
+      failedOrCancelledRuns: wasted.length,
+      failedOrCancelledMinutes: Math.round(sum(wasted.map((l) => l.workerMinutes)) * 10) / 10,
+      inspections: inspections.length,
+      inspectorUsdListPrice: Math.round(sum(inspections.map((l) => l.inspectorUsd)) * 100) / 100,
+      inspectorTokens: sum(inspections.map((l) => l.inspectorTokens)),
+    },
     roadmapItem: ROADMAP_ITEM,
     month: opts.month,
     generatedAt: (opts.now ?? new Date()).toISOString(),
@@ -113,7 +157,7 @@ export function buildMonthlyReport(opts: {
     note:
       lines.length === 0
         ? "No ledger lines this month — run rick-cost-efficiency-record after each finished product."
-        : "Concrete proposals only — no invented dollar totals.",
+        : "Totals come from real worker job and inspection records; flags nobody recorded are left out, and no dollar total is invented.",
   };
 }
 

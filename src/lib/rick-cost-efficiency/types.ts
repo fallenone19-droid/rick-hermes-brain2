@@ -18,18 +18,30 @@ export type FinishedProductCostLine = {
     humanMinutes: number | null;
     notes: string;
   };
+  /** Only steps that really ran. Empty when nothing recorded which model was used. */
   modelSteps: {
     step: string;
     model: string;
     location: "local" | "cloud";
-    costTier: CostTier;
-    premiumRequested: boolean;
+    /** null = not known (never filled in from a guess) */
+    costTier: CostTier | null;
+    premiumRequested: boolean | null;
   }[];
   pipelineId: string | null;
-  oneOffScript: boolean;
-  usedFreeTools: string[];
-  promptCacheReuse: boolean;
-  scheduledNightBatch: boolean;
+  /** These four are null unless a person or a real record said so; a missing flag is "not recorded", not "no". */
+  oneOffScript: boolean | null;
+  usedFreeTools: string[] | null;
+  promptCacheReuse: boolean | null;
+  scheduledNightBatch: boolean | null;
+  /** Where the line came from: a real worker job record, a real inspection, or typed in by a person. */
+  source?: "worker_job" | "inspector" | "manual";
+  /** Real minutes the worker run took (finished_at minus started_at). */
+  workerMinutes?: number | null;
+  /** Final state of the worker job (SUCCEEDED, CANCELLED, FAILED_TERMINAL, ...). */
+  jobState?: string;
+  /** Real Claude usage of an inspection, at list price (the plan is flat-rate, so this is not a bill). */
+  inspectorUsd?: number | null;
+  inspectorTokens?: number | null;
 };
 
 export type SavingsProposal = {
@@ -49,11 +61,15 @@ export type MonthlyCostEfficiencyReport = {
   linesRead: number;
   productsTracked: number;
   estimatedUsdKnown: number | null;
+  /** Totals read from real records (worker job times, inspection usage). Null parts are left out, never estimated. */
+  realTotals: { workerRuns: number; workerMinutes: number; failedOrCancelledRuns: number; failedOrCancelledMinutes: number; inspections: number; inspectorUsdListPrice: number; inspectorTokens: number };
   proposals: SavingsProposal[];
   note: string;
 };
 
+/** ADVICE ONLY: nothing in routing calls this; it answers "what would be the cheapest adequate model for this step". */
 export type StepModelRecommendation = {
+  advisoryOnly: true;
   model: string;
   modelId: string;
   location: "local" | "cloud";
