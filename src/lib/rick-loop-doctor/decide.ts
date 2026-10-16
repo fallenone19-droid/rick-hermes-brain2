@@ -327,6 +327,8 @@ export function planDoctorPass(opts: {
   /** Night shift raises these overnight. Left out, the plain constants apply. */
   caps?: { dailyLaunch?: number; waitingGate?: number };
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
+  /** Michael's pause switch (RICK_PAUSE.json): no new worker starts, whatever else is true. Reason in plain words. */
+  pausedReason?: string | null;
   spendCapReached?: boolean;
   /** How many workers may run at once (the launcher limit). Left out: 1. */
   maxWorkers?: number;
@@ -408,7 +410,9 @@ export function planDoctorPass(opts: {
     opts.nextRoadmapItem && launchBlockedByArea(opts.runningAreas || [], opts.nextRoadmapItem),
   );
   // Why nothing starts, in the order the rules apply. Empty: a worker may start.
-  const blockedBecause = opts.spendCapReached
+  const blockedBecause = opts.pausedReason
+    ? `Rick is paused (${opts.pausedReason})`
+    : opts.spendCapReached
     ? "the monthly Cursor spend cap is reached"
     : opts.launchesToday >= dailyCap
       ? `today's launch limit (${dailyCap}) is used up`

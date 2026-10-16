@@ -11,6 +11,7 @@ import { brandMarkSvg, isNavActive, navIconSvg, partitionNavForComingSoon } from
 import { runtimeIdentityFooterHtml } from "./runtime-identity.js";
 import { buildHomeModel, readHomeSources } from "./home-data.js";
 import { loadTheme } from "./theme.js";
+import { readPause } from "./rick-pause.js";
 
 /** Unknown system state never counts as healthy. */
 export const UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY = false;
@@ -266,6 +267,17 @@ function statusHtml(s) {
   </section>`;
 }
 
+/** Shown on every page (Home and Roadmap included) while Michael's pause switch is on. */
+export function pauseBannerHtml(env = process.env) {
+  try {
+    const p = readPause(env);
+    if (!p.paused) return "";
+    return `<aside class="attention" role="status" data-rick-paused="1"><strong>Paused for quality audit</strong> <span>${escapeHtml(p.reason)}. Rick starts no new work; jobs already running finish, and approved changes still land.</span></aside>`;
+  } catch {
+    return "";
+  }
+}
+
 function attentionHtml() {
   try {
     const snap = loadDevelopmentSnapshot();
@@ -339,6 +351,7 @@ export function renderShellDocument({
         <div class="walls" title="Permanent safety walls">${walls}</div>
       </div>
     </header>
+    ${pauseBannerHtml(env)}
     ${attentionHtml()}
     ${flash ? `<div class="flash" role="status">${escapeHtml(flash)}</div>` : ""}
     <main class="content${inner ? " inner" : ""}">${body}</main>
