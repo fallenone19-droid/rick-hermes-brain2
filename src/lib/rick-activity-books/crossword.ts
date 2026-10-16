@@ -3,6 +3,7 @@
  * and touch nothing else. `verifyCrossword` re-reads the finished grid: every run of two or more
  * letters, across or down, must be exactly one placed word, and every word must cross another.
  */
+import { ADULT_EXTRA, KIDS_EXTRA, MAX_USES_PER_BOOK } from "./crossword-banks";
 import { seededRng, shuffled, verification, type SeededRng, type Verification } from "./rng";
 
 export type ClueWord = { word: string; clue: string };
@@ -213,8 +214,22 @@ export function verifyCrossword(grid: string[][], entries: Entry[]): Verificatio
   ]);
 }
 
-export function generateCrossword(seed: string, audience: "kids" | "family" | "adults"): Crossword {
-  const bank = audience === "kids" ? KIDS_BANK : audience === "adults" ? ADULT_BANK : [...KIDS_BANK.filter((w) => w.word.length >= 4), ...ADULT_BANK.filter((w) => w.word.length <= 6)];
+/** All kids words (the original bank plus the extra clue words). */
+export const KIDS_ALL: ClueWord[] = [...KIDS_BANK, ...KIDS_EXTRA];
+export const ADULT_ALL: ClueWord[] = [...ADULT_BANK, ...ADULT_EXTRA];
+
+/** The words a crossword for this audience may use. */
+export function crosswordBank(audience: "kids" | "family" | "adults"): ClueWord[] {
+  return audience === "kids" ? KIDS_ALL : audience === "adults" ? ADULT_ALL : [...KIDS_ALL.filter((w) => w.word.length >= 4), ...ADULT_ALL.filter((w) => w.word.length <= 6)];
+}
+
+/**
+ * `used` counts, for the whole book so far, in how many crosswords each answer already appeared. A word that reached
+ * MAX_USES_PER_BOOK is left out, so a book of many crosswords is not the same few words again and again (audit 695). The caller
+ * records the new answers with `recordCrosswordUse`.
+ */
+export function generateCrossword(seed: string, audience: "kids" | "family" | "adults", used?: ReadonlyMap<string, number>): Crossword {
+  const bank = crosswordBank(audience).filter((w) => (used?.get(w.word) ?? 0) < MAX_USES_PER_BOOK);
   const target = audience === "kids" ? 8 : 10;
   for (let salt = 0; salt < 60; salt++) {
     const placed = build(bank, target, seededRng(`${seed}:cw:${salt}`));
@@ -272,4 +287,9 @@ export function crosswordShapes(cw: Crossword, answer: boolean): string[] {
   column("Across", across, 60);
   column("Down", down, 330);
   return out;
+}
+
+/** Count the answers of a finished crossword into the book's running tally. */
+export function recordCrosswordUse(used: Map<string, number>, cw: Crossword): void {
+  for (const e of cw.entries) used.set(e.word, (used.get(e.word) ?? 0) + 1);
 }

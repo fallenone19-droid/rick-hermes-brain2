@@ -45,6 +45,8 @@ export type PuzzlePageAsset = {
   verified: boolean;
   /** What was verified, in plain words. */
   verification: string;
+  /** What makes this puzzle different from the others in the book (word list, crossword answers, picture). Compared by the quality gate. */
+  variety?: string[];
 };
 
 export type TrademarkCheckStatus = "PASS" | "REVIEW_REQUIRED" | "BLOCKED";

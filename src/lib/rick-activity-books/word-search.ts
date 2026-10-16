@@ -3,33 +3,14 @@
  * `verifyWordSearch` re-finds every listed word in the finished grid with a separate scan.
  */
 import { seededRng, shuffled, verification, type SeededRng, type Verification } from "./rng";
+import { ADULT_THEMES, FAMILY_THEMES, KIDS_THEMES, WORDS_PER_PUZZLE, maxRounds, wordsForRound, type WordTheme } from "./word-pools";
 
 export type Dir = [number, number];
 const ALL_DIRS: Dir[] = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
 const EASY_DIRS: Dir[] = [[0, 1], [1, 0]];
 const MEDIUM_DIRS: Dir[] = [[0, 1], [1, 0], [1, 1]];
 
-export const WORD_THEMES: Record<"kids" | "family" | "adults", { name: string; words: string[] }[]> = {
-  kids: [
-    { name: "Animals", words: ["CAT", "DOG", "FISH", "BIRD", "FROG", "DUCK", "BEAR", "LION"] },
-    { name: "Colors", words: ["RED", "BLUE", "GREEN", "PINK", "GOLD", "GRAY", "BLACK", "WHITE"] },
-    { name: "Food", words: ["CAKE", "MILK", "PIZZA", "APPLE", "BREAD", "PEAR", "PLUM", "RICE"] },
-    { name: "Nature", words: ["TREE", "LEAF", "RAIN", "SNOW", "CLOUD", "STAR", "MOON", "SUN"] },
-    { name: "At Home", words: ["BED", "DOOR", "LAMP", "CHAIR", "TABLE", "BOOK", "CLOCK", "SOFA"] },
-  ],
-  family: [
-    { name: "Garden", words: ["GARDEN", "FLOWER", "TULIP", "DAISY", "SPROUT", "MEADOW", "HARVEST", "POLLEN", "BLOSSOM"] },
-    { name: "Weather", words: ["THUNDER", "SUNSHINE", "BREEZE", "DRIZZLE", "FROST", "RAINBOW", "STORM", "CLOUDY", "HUMID"] },
-    { name: "Travel", words: ["JOURNEY", "COMPASS", "ISLAND", "HARBOR", "TICKET", "PASSPORT", "VOYAGE", "CAMPING", "MAP"] },
-    { name: "Music", words: ["MELODY", "RHYTHM", "GUITAR", "PIANO", "VIOLIN", "CHORUS", "TEMPO", "HARMONY", "DRUMS"] },
-  ],
-  adults: [
-    { name: "Kitchen", words: ["KETTLE", "SPATULA", "WHISK", "SKILLET", "COLANDER", "OVEN", "TOASTER", "BLENDER", "LADLE", "GRATER"] },
-    { name: "Outdoors", words: ["FOREST", "MOUNTAIN", "RIVER", "VALLEY", "DESERT", "CANYON", "SUNRISE", "ORCHARD", "LANTERN", "MEADOW"] },
-    { name: "Reading", words: ["LIBRARY", "CHAPTER", "AUTHOR", "NOVEL", "STORY", "POETRY", "BOOKMARK", "PUBLISHER", "VERSE", "SHELF"] },
-    { name: "Calm", words: ["BREATHE", "QUIET", "STILLNESS", "GENTLE", "PEACE", "BALANCE", "REST", "SERENE", "RELAX", "MINDFUL"] },
-  ],
-};
+export const WORD_THEMES: Record<"kids" | "family" | "adults", WordTheme[]> = { kids: KIDS_THEMES, family: FAMILY_THEMES, adults: ADULT_THEMES };
 
 export type Placement = { word: string; row: number; col: number; dir: Dir };
 
@@ -99,7 +80,14 @@ export function verifyWordSearch(grid: string[][], words: string[], placements: 
 
 export function generateWordSearch(seed: string, audience: "kids" | "family" | "adults", variant = 0): WordSearch {
   const themes = WORD_THEMES[audience];
-  const theme = themes[variant % themes.length];
+  const baseTheme = themes[variant % themes.length];
+  // The nth word search of a book takes the next window of its theme's pool; windows share at most half their words.
+  const round = Math.floor(variant / themes.length);
+  const perPuzzle = WORDS_PER_PUZZLE[audience];
+  if (round >= maxRounds(baseTheme.words.length, perPuzzle)) {
+    throw new Error(`Word search ${variant + 1} needs more variety than the word pool for "${baseTheme.name}" allows (${maxRounds(baseTheme.words.length, perPuzzle)} per theme)`);
+  }
+  const theme = { name: baseTheme.name, words: wordsForRound(baseTheme.words, round, perPuzzle, baseTheme.name) };
   const size = audience === "kids" ? 11 : audience === "family" ? 13 : 15;
   const dirs = audience === "kids" ? EASY_DIRS : audience === "family" ? MEDIUM_DIRS : ALL_DIRS;
   for (let salt = 0; salt < 40; salt++) {

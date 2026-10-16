@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import type { PuzzleKind } from "./contracts";
-import { crosswordShapes, generateCrossword } from "./crossword";
+import { crosswordShapes, generateCrossword, recordCrosswordUse } from "./crossword";
 import { dotToDotShapes, generateDotToDot } from "./dot-to-dot";
 import { generateMaze, mazeShapes, verifyMaze } from "./maze";
 import { seededRng, type Verification } from "./rng";
@@ -38,7 +38,15 @@ export type BuiltPuzzle = {
   verification: Verification;
   /** Short plain description of what was verified, for the draft record. */
   summary: string;
+  /**
+   * What makes this puzzle different from the others in the book: the word list of a word search, the answers of a crossword, the
+   * picture of a dot-to-dot. The quality gate compares these across the book (a book may not repeat itself to reach its count).
+   */
+  variety: string[];
 };
+
+/** Running tally for one book, so puzzles can avoid repeating each other. */
+export type BookContext = { crosswordUse: Map<string, number> };
 
 function toAudience(a: string): Audience {
   return a === "kids" ? "kids" : a === "adults" ? "adults" : "family";
@@ -57,7 +65,7 @@ const SUDOKU_CLUES: Record<Audience, { clues: number; level: string }> = {
 };
 
 /** `variant` is the nth puzzle of this kind in the book, so themes and pictures do not repeat. */
-export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string, variant = 0): BuiltPuzzle {
+export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string, variant = 0, book?: BookContext): BuiltPuzzle {
   const audience = toAudience(audienceRaw);
   switch (kind) {
     case "maze": {
@@ -70,6 +78,7 @@ export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string,
         answerSvg: page("Maze: Answer", "The route is shown in red.", mazeShapes(maze, lay, { solution: true })),
         verification: verifyMaze(maze),
         summary: `${sz.cols}x${sz.rows} maze, solvable, exactly one route`,
+        variety: [`maze:${seed}`],
       };
     }
     case "sudoku": {
@@ -80,6 +89,7 @@ export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string,
         answerSvg: page(`Sudoku (${lvl.level}): Answer`, "The numbers you had to find are shown in red.", sudokuShapes(s.solution, { answerFrom: s.puzzle })),
         verification: s.verification,
         summary: `sudoku with ${s.clues} clues, verified unique solution`,
+        variety: [`sudoku:${seed}`],
       };
     }
     case "word_search": {
@@ -89,6 +99,7 @@ export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string,
         answerSvg: page(`Word Search: ${ws.theme}, Answer`, "Every word is highlighted.", wordSearchShapes(ws, true)),
         verification: ws.verification,
         summary: `${ws.words.length} words, each found by a separate scan`,
+        variety: [...ws.words].sort(),
       };
     }
     case "dot_to_dot": {
@@ -98,15 +109,18 @@ export function buildPuzzle(kind: PuzzleKind, seed: string, audienceRaw: string,
         answerSvg: page(`Dot-to-Dot: ${pic.label}`, "The finished picture.", dotToDotShapes(pic, true)),
         verification: pic.verification,
         summary: `${pic.label} with ${pic.dots.length} dots, outline does not cross itself`,
+        variety: [`picture:${pic.name}`],
       };
     }
     case "crossword": {
-      const cw = generateCrossword(seed, audience);
+      const cw = generateCrossword(seed, audience, book?.crosswordUse);
+      if (book) recordCrosswordUse(book.crosswordUse, cw);
       return {
         puzzleSvg: page("Crossword", "Use the clues to fill the grid.", crosswordShapes(cw, false)),
         answerSvg: page("Crossword: Answer", "The finished grid.", crosswordShapes(cw, true)),
         verification: cw.verification,
         summary: `${cw.entries.length} interlocking words, every run in the grid is a clued word`,
+        variety: cw.entries.map((e) => e.word).sort(),
       };
     }
     default:
