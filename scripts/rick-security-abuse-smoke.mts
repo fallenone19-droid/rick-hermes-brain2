@@ -1,3 +1,4 @@
+import { WORKER_SECRETS_POLICY } from "../src/lib/rick-security/worker-secrets-policy";
 import assert from "node:assert/strict";
 import { inspectExternalContent, wrapExternalContent } from "../src/lib/rick-security/external-content";
 import { scanForSecrets } from "../src/lib/rick-security/secret-scan";
@@ -47,5 +48,7 @@ assert.equal(workerMay("contact"), false);
 assert.equal(providerCredentialEnvVarsAreDistinct(), true);
 const publishDenied = toolDeniedByLeastPrivilege("worker", "ad_spend");
 assert.equal(publishDenied.denied, true);
+
+assert.match(WORKER_SECRETS_POLICY, /rick-sec-secrets/);
 
 console.log("RICK_SECURITY_ABUSE_SMOKE=PASS");

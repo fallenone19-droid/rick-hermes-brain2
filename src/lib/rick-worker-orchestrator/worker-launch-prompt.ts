@@ -10,6 +10,7 @@ import { WORKER_LEAST_PRIVILEGE_POLICY } from "../rick-security/worker-least-pri
 import { WORKER_MCP_FIRST_POLICY } from "../rick-security/worker-mcp-first-policy";
 import { WORKER_COST_CONTROL_POLICY } from "../rick-security/worker-cost-control-policy";
 import { WORKER_COST_EFFICIENCY_POLICY } from "../rick-security/worker-cost-efficiency-policy";
+import { WORKER_SECRETS_POLICY } from "../rick-security/worker-secrets-policy";
 import { WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY } from "../rick-security/worker-research-marketing-excellence-policy";
 
 export type WorkerLaunchTask = {
@@ -32,5 +33,5 @@ function lessonsSection(): string {
 
 /** Default Cursor / Claude worker launch text (scheduler + tests). */
 export function buildWorkerLaunchPrompt(task: WorkerLaunchTask): string {
-  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${WORKER_MCP_FIRST_POLICY}\n${WORKER_COST_CONTROL_POLICY}\n${WORKER_COST_EFFICIENCY_POLICY}\n${WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}\n\n${WORKER_LICENSE_RULE}\n\n${WORKER_HYBRID_COMPUTE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}`;
+  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${WORKER_SECRETS_POLICY}\n${WORKER_MCP_FIRST_POLICY}\n${WORKER_COST_CONTROL_POLICY}\n${WORKER_COST_EFFICIENCY_POLICY}\n${WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}\n\n${WORKER_LICENSE_RULE}\n\n${WORKER_HYBRID_COMPUTE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}`;
 }

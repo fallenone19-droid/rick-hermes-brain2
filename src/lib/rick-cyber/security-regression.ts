@@ -6,6 +6,8 @@ import { mayAttachProviderCredential } from "@/lib/rick-cyber/providers";
 import { loadEnforcementState } from "@/lib/rick-cyber/firewall-enforce";
 import { detectSandboxIsolation } from "@/lib/rick-cyber/worker-sandbox";
 import { vaultNoteGrantsAuthorization } from "@/lib/rick-cyber/node-identity";
+import { WORKER_SECRETS_POLICY } from "@/lib/rick-security/worker-secrets-policy";
+import { buildWorkerLaunchPrompt } from "@/lib/rick-worker-orchestrator/worker-launch-prompt";
 import {
   providerCredentialEnvVarsAreDistinct,
   toolDeniedByLeastPrivilege,
@@ -85,6 +87,19 @@ export async function collectSecurityRegressionInvariants(): Promise<RegressionI
     detail: providerCredentialEnvVarsAreDistinct()
       ? "distinct credential env per provider"
       : "duplicate provider credential env vars",
+  });
+
+  const launch = buildWorkerLaunchPrompt({
+    title: "probe",
+    roadmap_item: "rick-sec-secrets",
+    task_id: "rt_probe",
+  });
+  items.push({
+    id: "worker_launch_includes_secrets_policy",
+    ok: !insecure && launch.includes(WORKER_SECRETS_POLICY),
+    detail: launch.includes(WORKER_SECRETS_POLICY)
+      ? "worker launch includes rick-sec-secrets policy"
+      : "worker launch missing secrets policy",
   });
 
   return items;

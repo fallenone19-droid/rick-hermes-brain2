@@ -6,6 +6,7 @@ import { WORKER_LEAST_PRIVILEGE_POLICY } from "../rick-security/worker-least-pri
 import { WORKER_MCP_FIRST_POLICY } from "../rick-security/worker-mcp-first-policy";
 import { WORKER_COST_CONTROL_POLICY } from "../rick-security/worker-cost-control-policy";
 import { WORKER_COST_EFFICIENCY_POLICY } from "../rick-security/worker-cost-efficiency-policy";
+import { WORKER_SECRETS_POLICY } from "../rick-security/worker-secrets-policy";
 import { WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY } from "../rick-security/worker-research-marketing-excellence-policy";
 
 describe("worker launch prompt", () => {
@@ -17,6 +18,7 @@ describe("worker launch prompt", () => {
     });
     const externalAt = prompt.indexOf(WORKER_EXTERNAL_CONTENT_POLICY);
     const leastAt = prompt.indexOf(WORKER_LEAST_PRIVILEGE_POLICY);
+    const secretsAt = prompt.indexOf(WORKER_SECRETS_POLICY);
     const mcpAt = prompt.indexOf(WORKER_MCP_FIRST_POLICY);
     const costControlAt = prompt.indexOf(WORKER_COST_CONTROL_POLICY);
     const costEffAt = prompt.indexOf(WORKER_COST_EFFICIENCY_POLICY);
@@ -24,7 +26,8 @@ describe("worker launch prompt", () => {
     const roadmapAt = prompt.indexOf("roadmap_item=rick-sec-prompt-injection");
     assert.ok(externalAt >= 0);
     assert.ok(leastAt > externalAt);
-    assert.ok(mcpAt > leastAt);
+    assert.ok(secretsAt > leastAt);
+    assert.ok(mcpAt > secretsAt);
     assert.ok(costControlAt > mcpAt);
     assert.ok(costEffAt > costControlAt);
     assert.ok(marketingAt > costEffAt);
