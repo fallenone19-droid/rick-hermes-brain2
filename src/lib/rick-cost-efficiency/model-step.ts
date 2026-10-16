@@ -43,6 +43,7 @@ function cheapestAdequate(
 
 /**
  * Cheapest adequate model for one pipeline step (local/Ollama first).
+ * ADVICE ONLY: no router calls this. It is used by the monthly report's wording and by people asking "what should this step use?".
  */
 export function recommendStepModel(opts: {
   step: string;
@@ -75,6 +76,7 @@ export function recommendStepModel(opts: {
   const cheap = cheapestAdequate(cap, mode !== "cloud", premium);
   if (cheap && !premium) {
     return {
+      advisoryOnly: true,
       model: cheap.name,
       modelId: cheap.id,
       location: cheap.location,
@@ -87,6 +89,7 @@ export function recommendStepModel(opts: {
 
   const primary = DEFAULT_CATALOG.find((m) => m.id === route.modelId);
   return {
+    advisoryOnly: true,
     model: route.model,
     modelId: route.modelId,
     location: route.location,

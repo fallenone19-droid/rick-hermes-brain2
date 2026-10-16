@@ -20,7 +20,7 @@ function filterMonth(
 function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
   const proposals: SavingsProposal[] = [];
   const cloudSteps = lines.flatMap((l) =>
-    l.modelSteps.filter((s) => s.location === "cloud" && !s.premiumRequested),
+    l.modelSteps.filter((s) => s.location === "cloud" && s.premiumRequested === false),
   );
   if (cloudSteps.length >= 3) {
     proposals.push({
@@ -32,7 +32,7 @@ function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
     });
   }
 
-  const oneOffs = lines.filter((l) => l.oneOffScript);
+  const oneOffs = lines.filter((l) => l.oneOffScript === true);
   if (oneOffs.length > 0) {
     proposals.push({
       id: "promote-one-offs-to-pipelines",
@@ -43,29 +43,29 @@ function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
     });
   }
 
-  const noCache = lines.filter((l) => !l.promptCacheReuse);
+  const noCache = lines.filter((l) => l.promptCacheReuse === false);
   if (noCache.length >= 2) {
     proposals.push({
       id: "prompt-cache-prefix",
       priority: "medium",
       title: "Enable prompt caching on stable prefixes",
-      detail: `${noCache.length} products did not record prompt cache reuse — split static playbook prefix from variable tail.`,
+      detail: `${noCache.length} products recorded no prompt cache reuse — split static playbook prefix from variable tail.`,
       evidence: `no_cache_count=${noCache.length}`,
     });
   }
 
-  const dayHeavy = lines.filter((l) => !l.scheduledNightBatch && l.units >= 5);
+  const dayHeavy = lines.filter((l) => l.scheduledNightBatch === false && l.units >= 5);
   if (dayHeavy.length > 0) {
     proposals.push({
       id: "night-batch-heavy",
       priority: "low",
       title: "Batch heavy units overnight",
-      detail: `${dayHeavy.length} multi-unit products ran without night-batch flag — queue on Night Shift.`,
+      detail: `${dayHeavy.length} multi-unit products were recorded as not run on the night batch — queue on Night Shift.`,
       evidence: `daytime_bulk=${dayHeavy.length}`,
     });
   }
 
-  const missingUsd = lines.filter((l) => l.estimatedUsd == null);
+  const missingUsd = lines.filter((l) => l.estimatedUsd == null && l.source !== "worker_job" && l.source !== "inspector");
   if (missingUsd.length > 0 && lines.length > 0) {
     proposals.push({
       id: "track-finished-product-usd",
@@ -100,9 +100,19 @@ export function buildMonthlyReport(opts: {
   const estimatedUsdKnown =
     known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
 
+  const workers = lines.filter((l) => l.source === "worker_job");
+  const inspections = lines.filter((l) => l.source === "inspector");
+  const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((a, b) => a + (typeof b === "number" && Number.isFinite(b) ? b : 0), 0);
   return {
     schemaVersion: 1,
     kind: REPORT_KIND,
+    realTotals: {
+      workerRuns: workers.length,
+      workerMinutes: Math.round(sum(workers.map((l) => l.workerMinutes)) * 10) / 10,
+      inspections: inspections.length,
+      inspectorUsdListPrice: Math.round(sum(inspections.map((l) => l.inspectorUsd)) * 100) / 100,
+      inspectorTokens: sum(inspections.map((l) => l.inspectorTokens)),
+    },
     roadmapItem: ROADMAP_ITEM,
     month: opts.month,
     generatedAt: (opts.now ?? new Date()).toISOString(),
@@ -113,7 +123,7 @@ export function buildMonthlyReport(opts: {
     note:
       lines.length === 0
         ? "No ledger lines this month — run rick-cost-efficiency-record after each finished product."
-        : "Concrete proposals only — no invented dollar totals.",
+        : "Totals come from real worker job and inspection records; flags nobody recorded are left out, and no dollar total is invented.",
   };
 }
 
