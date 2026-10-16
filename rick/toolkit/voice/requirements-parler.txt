@@ -1,0 +1,8 @@
+# rick-voice engine "parler". Python 3.12 venv ~/.rick-toolkit/venvs/voice-parler, CPU-only torch.
+#   uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
+#     --index-strategy unsafe-best-match -r requirements-parler.txt
+#   uv pip uninstall soxr        # LGPL-2.1; not used for speech, so it is removed (see ASSETS.json ast_tk_parler_tts)
+parler-tts @ git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68
+torch==2.14.1
+transformers==4.46.1
+soundfile==0.14.0
