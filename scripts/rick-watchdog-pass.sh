@@ -158,6 +158,40 @@ prune_old_trees() {
   timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree prune >/dev/null 2>&1 || true
 }
 
+# The doctor's own repo checkout (rick-dev) was 344 commits behind main (2026-10-16) because nothing ever advanced it: the doctor tree
+# is built from origin/main, but files the doctor reads from the checkout itself (scripts to copy, the rubric, handoff files) were
+# stale. After each fetch the checkout is fast-forwarded when that is safe (branch main, no changes to tracked files).
+sync_repo_checkout() {
+  [ "${RICK_SYNC_REPO_CHECKOUT:-1}" = 1 ] || return 0
+  [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ] || return 0
+  local behind
+  behind="$(git -C "$REPO" rev-list --count HEAD..origin/main 2>/dev/null || echo 0)"
+  [ "${behind:-0}" -gt 0 ] 2>/dev/null || return 0
+  if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -1)" ]; then
+    log_line "The doctor's repo checkout is $behind commits behind main and has local changes, so it was not brought up to date"
+    return 0
+  fi
+  if timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" merge --ff-only --quiet origin/main >/dev/null 2>&1; then
+    log_line "The doctor's repo checkout was brought up to date with main ($behind commits)"
+  else
+    log_line "The doctor's repo checkout is $behind commits behind main and could not be brought up to date"
+  fi
+}
+
+# One plain record for Health and the doctor log: how far behind main the code the doctor uses is. Above 0 after a sync is an alert.
+write_code_freshness() {
+  local repo_behind tree_behind tree_head
+  repo_behind="$(git -C "$REPO" rev-list --count HEAD..origin/main 2>/dev/null || echo unknown)"
+  tree_behind="$(git -C "$RUN" rev-list --count HEAD..origin/main 2>/dev/null || echo unknown)"
+  tree_head="$(git -C "$RUN" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  mkdir -p "$HERMES_DIR/rick-loop-doctor" 2>/dev/null || true
+  printf '{"checked_at":"%s","repo_checkout_behind_main":"%s","doctor_tree_behind_main":"%s","doctor_tree_commit":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$repo_behind" "$tree_behind" "$tree_head" > "$HERMES_DIR/rick-loop-doctor/code-freshness.json" 2>/dev/null || true
+  if [ "$tree_behind" != "0" ] || [ "$repo_behind" != "0" ]; then
+    log_line "Doctor code is behind main: doctor copy $tree_behind commits, repo checkout $repo_behind commits"
+    phone_alert "Rick alert: the loop doctor's code is behind main (doctor copy $tree_behind, repo checkout $repo_behind commits)." doctor-code-behind </dev/null 9>&- || true
+  fi
+}
+
 if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
   stop_orphan_doctors
   # Every outside call has a limit: a hung fetch used to hold the lock and freeze the pass.
@@ -199,6 +233,8 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
     fi
   fi
   prune_old_trees "$RUN"
+  sync_repo_checkout
+  write_code_freshness
 fi
 MIRROR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-linux-mirror"
 mkdir -p "$MIRROR"

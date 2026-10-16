@@ -27,6 +27,8 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
 import { inspectBeforeGate, waitingLine } from "../src/lib/rick-inspector/gate";
 import { claudeHeadlessRunner } from "../src/lib/rick-inspector/runner";
+import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
+import { readConfig as readInspectorConfig } from "../src/lib/rick-inspector/store";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { runReportCard } from "../src/lib/rick-report-card/run";
 import { lessonFixTasks } from "../src/lib/rick-lessons/repeat-rule";
@@ -1516,6 +1518,16 @@ async function doctorPass() {
   await stopDuplicateWork();
   const transport = createCursorApiTransport();
   await auditFalseCloses(transport, env);
+  // Every pass: when the Inspector is on, say plainly whether it can start Claude Code from THIS (scheduled) environment.
+  if (readInspectorConfig(hermes).enabled) {
+    try {
+      const readiness = inspectorReadiness();
+      writeReadiness(hermes, readiness);
+      say(readiness.line);
+    } catch (error) {
+      say(`Inspector readiness could not be checked: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
+    }
+  }
   const rows = gates();
   const unlanded: Array<{ key: string; reason: string }> = [];
   try {

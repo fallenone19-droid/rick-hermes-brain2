@@ -561,6 +561,19 @@
       "rule": "Every claim gets a link and a date, or it is marked Unverified. Never invent a score. If a page cannot be read, say so and do not fill the gap with a guess.",
       "worker_prompt": true,
       "source": "RickVault/03 Lessons/audit-2026-10-16/AUDIT.md and AUDIT-part2.md"
+    },
+    {
+      "id": "L-044",
+      "title": "Works in my shell, fails in the scheduled doctor",
+      "area": "loop",
+      "signature": "(?!)",
+      "root_cause": "The Inspector was proven by hand runs from an interactive shell, where claude is on PATH. The scheduled doctor has a bare PATH, so every pass failed with spawn claude ENOENT and three PRs were stuck for hours. Same family as the OPENAI_API_KEY that only exists in bash -ic. The doctor also read files from a repo checkout that was 344 commits behind main.",
+      "fix": "Find tools by absolute path (claude-bin.ts), build the PATH the child needs, check readiness once per pass with a plain log line, and keep the doctor's repo checkout fast-forwarded with a freshness record.",
+      "fixed_in": "doctor-claude-path",
+      "fixed_at": "2026-10-16T23:59:00Z",
+      "rule": "A new tool, key or file the loop depends on must be proven from the SCHEDULED environment (bare PATH, no interactive profile), with its verdict in the doctor log, not from your own shell. Never assume PATH, HOME or a checkout is current.",
+      "worker_prompt": true,
+      "source": "REVIEW.md 19:36 and 19:41"
     }
   ]
 }
