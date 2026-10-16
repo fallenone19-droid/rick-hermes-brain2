@@ -418,6 +418,7 @@
     "smoke:income-activity-book-pipeline": "npx tsx scripts/rick-income-activity-book-pipeline-smoke.ts",
     "smoke:asset-library": "node node_modules/tsx/dist/cli.mjs scripts/rick-asset-library-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-asset-library/asset-library.test.ts",
     "smoke:income-kids-printables": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-printables-smoke.ts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-kids-printables/pipeline.test.ts && node --test control-center/test/income-kids-printables.test.js",
+    "smoke:income-tpt-samples": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-tpt-samples-smoke.ts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-tpt-samples/pipeline.test.ts && node --test control-center/test/income-tpt-samples.test.js",
     "smoke:income-etsy-gate": "npx tsx scripts/rick-income-etsy-gate-smoke.ts",
     "build:kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-build.mts",
     "smoke:income-kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-smoke.mts",

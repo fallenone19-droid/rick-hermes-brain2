@@ -31,6 +31,7 @@ rick-income-owned-audience-build.mts
 rick-income-owned-audience-smoke.mts
 rick-income-local-cs-core-build.mts
 rick-income-local-cs-core-smoke.mts
+rick-income-tpt-samples-smoke.ts
 rick-close-landed-jobs.mts
 rick-reconcile-workers.mts
 rick-land-cursor-loop.mts

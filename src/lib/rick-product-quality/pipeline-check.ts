@@ -8,7 +8,7 @@ import { inspectProductFiles, type ProductFile } from "./inspect-product";
 
 export type BarCheck = { id: "buyer_bar"; pass: boolean; detail: string };
 
-export function buyerBarCheck(files: readonly ProductFile[], type: ProductType, opts: { title?: string; manifestPuzzleCount?: number | null } = {}): BarCheck {
+export function buyerBarCheck(files: readonly ProductFile[], type: ProductType, opts: { title?: string; manifestPuzzleCount?: number | null; answersApply?: boolean } = {}): BarCheck {
   const inspected = inspectProductFiles(files, type, opts);
   const hard = evaluateBar(inspected.facts).filter((g) => g.hard);
   return {
