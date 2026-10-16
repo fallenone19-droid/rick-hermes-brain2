@@ -56,7 +56,7 @@ export function speak(opts: { text: string; out: string; repoRoot?: string; mock
       out: opts.out,
       voice: opts.voice ?? cap.settings?.voice ?? "af_heart",
       description: cap.settings?.parlerDescription,
-      seed: cap.settings?.parlerSeed,
+      seed: Number(cap.settings?.parlerSeed ?? 42),
       model: cap.settings?.parlerModel,
     },
   });

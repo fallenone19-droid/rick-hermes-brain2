@@ -64,7 +64,7 @@ test("rick-voice uses Parler-TTS (Apache-2.0 code and weights) with a fixed spea
   assert.equal(cfg.engines.parler.license, "Apache-2.0");
   assert.equal(cfg.engines.parler.blocked, undefined);
   assert.match(String(cfg.settings?.parlerDescription), /^Jon's voice/);
-  assert.equal(cfg.settings?.parlerSeed, 42);
+  assert.equal(cfg.settings?.parlerSeed, "42");
   const assets = JSON.parse(fs.readFileSync(path.join(repoRoot, "rick/toolkit/ASSETS.json"), "utf8")).assets as Array<{ assetId: string; notes: string }>;
   const row = assets.find((a) => a.assetId === "ast_tk_parler_tts")!;
   assert.match(row.notes, /soxr/);

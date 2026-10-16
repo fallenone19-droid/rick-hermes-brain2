@@ -56,7 +56,7 @@
       "settings": {
         "voice": "af_heart",
         "parlerDescription": "Jon's voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise.",
-        "parlerSeed": 42,
+        "parlerSeed": "42",
         "parlerModel": "parler-tts/parler-tts-mini-v1"
       },
       "engines": {
