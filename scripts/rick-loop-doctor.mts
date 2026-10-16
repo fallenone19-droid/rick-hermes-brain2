@@ -17,7 +17,7 @@ import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/ad
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
-import { monthlySpendStatus, spendCapLine } from "../src/lib/rick-loop-doctor/spend-cap";
+import { monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
@@ -793,6 +793,27 @@ function cursorRenewalDate(): string | null {
   }
 }
 
+/** A one-off credit period with its own cap ("specialPeriod" in CURSOR_CREDITS.json), or null. */
+function cursorSpecialPeriod(): SpendPeriodConfig["specialPeriod"] {
+  try {
+    const sp = JSON.parse(readFileSync(path.join(hermes, "CURSOR_CREDITS.json"), "utf8").replace(/^\uFEFF/, "")).specialPeriod;
+    return sp && sp.start && sp.end && Number(sp.capUsd) > 0 ? { start: String(sp.start), end: String(sp.end), capUsd: Number(sp.capUsd) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Health reads this file: estimated spend against the cap for the current credit period. */
+function writeSpendStatus(spend: ReturnType<typeof monthlySpendStatus>, costPerLaunchUsd?: number) {
+  try {
+    const dir = path.join(hermes, "rick-spend");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "STATUS.json"), `${JSON.stringify({ ...spend, estimated_cost_per_launch_usd: costPerLaunchUsd || 0.5, updated_at: new Date().toISOString() })}\n`, "utf8");
+  } catch {
+    /* Health just shows "not reported yet" */
+  }
+}
+
 /** The facts the next-action report and the 60-minute idle alert both judge by. */
 function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): LoopContext {
   const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
@@ -1565,8 +1586,10 @@ async function doctorPass() {
     renewsOn: cursorRenewalDate(),
     capUsd: launcherState.spend_cap_usd,
     costPerLaunchUsd: launcherState.estimated_cost_per_launch_usd,
+    specialPeriod: cursorSpecialPeriod(),
   });
   say(spendCapLine(spend));
+  writeSpendStatus(spend, launcherState.estimated_cost_per_launch_usd);
   const actions = planDoctorPass({
     spendCapReached: spend.reached,
     caps: nightShiftCaps(nsCfg, now),

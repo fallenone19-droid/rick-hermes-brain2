@@ -21,7 +21,28 @@ export function creditPeriodStart(now: Date, renewsOn: string | null): Date {
   return start;
 }
 
-export type SpendStatus = { launches: number; estimatedUsd: number; capUsd: number; reached: boolean; periodStart: string };
+/** Settings from CURSOR_CREDITS.json: the monthly reset (renewsOn) and an optional one-off period with its own cap. */
+export type SpendPeriodConfig = {
+  renewsOn: string | null;
+  specialPeriod?: { start: string; end: string; capUsd: number } | null;
+};
+
+/** The period that applies now: the one-off period while it lasts (its own cap), otherwise the monthly period at the plan cap. */
+export function resolveSpendPeriod(now: Date, cfg: SpendPeriodConfig, planCapUsd: number): { start: Date; end: Date | null; capUsd: number } {
+  const sp = cfg.specialPeriod;
+  const spStart = sp ? new Date(sp.start) : null;
+  const spEnd = sp ? new Date(sp.end) : null;
+  if (sp && spStart && spEnd && !Number.isNaN(spStart.getTime()) && !Number.isNaN(spEnd.getTime())) {
+    if (now.getTime() >= spStart.getTime() && now.getTime() < spEnd.getTime()) return { start: spStart, end: spEnd, capUsd: Number(sp.capUsd) || planCapUsd };
+    const monthly = creditPeriodStart(now, cfg.renewsOn);
+    // After the one-off period ends, its launches do not count against the plan cap.
+    const start = now.getTime() >= spEnd.getTime() && monthly.getTime() < spEnd.getTime() ? spEnd : monthly;
+    return { start, end: null, capUsd: planCapUsd };
+  }
+  return { start: creditPeriodStart(now, cfg.renewsOn), end: null, capUsd: planCapUsd };
+}
+
+export type SpendStatus = { launches: number; estimatedUsd: number; capUsd: number; reached: boolean; periodStart: string; periodEnd?: string | null };
 
 export function monthlySpendStatus(opts: {
   jobs: SpendJob[];
@@ -29,14 +50,17 @@ export function monthlySpendStatus(opts: {
   renewsOn: string | null;
   capUsd: number;
   costPerLaunchUsd?: number;
+  specialPeriod?: SpendPeriodConfig["specialPeriod"];
 }): SpendStatus {
-  const start = creditPeriodStart(opts.now, opts.renewsOn);
+  const period = resolveSpendPeriod(opts.now, { renewsOn: opts.renewsOn, specialPeriod: opts.specialPeriod }, opts.capUsd);
+  const start = period.start;
+  const capUsd = period.capUsd;
   const cost = opts.costPerLaunchUsd && opts.costPerLaunchUsd > 0 ? opts.costPerLaunchUsd : DEFAULT_ESTIMATED_COST_PER_LAUNCH_USD;
   const launches = opts.jobs.filter(
     (j) => j.worker_adapter === "cursor-cloud" && (j.started_at || j.provider_run_id) && new Date(String(j.created_at || "")).getTime() >= start.getTime(),
   ).length;
   const estimatedUsd = Math.round(launches * cost * 100) / 100;
-  return { launches, estimatedUsd, capUsd: opts.capUsd, reached: opts.capUsd > 0 && estimatedUsd >= opts.capUsd, periodStart: start.toISOString() };
+  return { launches, estimatedUsd, capUsd, reached: capUsd > 0 && estimatedUsd >= capUsd, periodStart: start.toISOString(), periodEnd: period.end ? period.end.toISOString() : null };
 }
 
 export function spendCapLine(s: SpendStatus): string {
