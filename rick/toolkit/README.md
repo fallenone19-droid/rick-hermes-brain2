@@ -113,3 +113,12 @@ Each has mock mode (a real placeholder PNG / WAV; video writes a marked `.mp4.mo
 | **axolotl** | **axolotl-contribs-lgpl LGPL** |
 | **chatterbox-tts 0.1.7** | **pykakasi GPL-3.0+** |
 | **kokoro / misaki[en]** | **phonemizer-fork GPL-3.0, espeak-ng GPL-3.0, num2words LGPL** |
+
+## Wiring into Rick (group 8): adapters only, nothing launched
+
+All of it is in `src/lib/rick-toolkit/integration.ts`, tested, and **none of it is called by the loop yet**: calling it from worker launching is a core-loop change (RED gate, a separate loop PR with Michael's approval).
+
+- **#22 routing**: `routeWithToolkit(request)` asks `brainHealth` whether a local model server is answering and feeds that as `localAvailable` into the existing `routeRequest`. A live local server gives `local / LOCAL_DEFAULT`; no server, or a non-local URL, gives the cloud with `NO_LOCAL`. With `hermesHome` and `jobId` it writes a `route` trace line.
+- **rick-trace**: `scripts/rick-toolkit-trace.mts --job <id> --event <name> [--detail k=v]` appends one redacted line. The loop PR will call it per job.
+- **rick-evals**: `evalsCrossCheck()` runs the golden cases through the configured engine and through Rick's in-repo graders and checks they agree (a drift detector for the rubric port). The existing `rick-evals-run` script and Health row are unchanged.
+- **rick-memory**: `indexKnowledge()` reads `lessons/LESSONS.md` and `RickVault/07 Knowledge/Skills/*.md` **read only** (never written; tested with a clean `git status`), chunks them at headings, and stores them in the toolkit's own Chroma folder; `searchKnowledge(query)` finds them. Lexical (hashing) embeddings for now.
