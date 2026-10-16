@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { loadLessons } from "../rick-lessons/lessons";
@@ -30,6 +31,27 @@ export function waitingLine(reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"): string
   return "Inspector could not finish. Nothing passes without inspection; it will try again.";
 }
 
+const RUBRIC_REL = "RickVault/07 Knowledge/Skills/inspection-rubric.md";
+
+/**
+ * The rubric the Inspector grades by. The doctor's own checkout can be far behind main (it was 344 commits behind and had no
+ * rubric, so every inspection was queued), so when the working copy lacks the file it is read from origin/main, never from the
+ * pull request being judged (a pull request must not be able to edit the rubric it is graded by).
+ */
+export function readRubric(repoDir: string): string {
+  try {
+    const t = fs.readFileSync(path.join(repoDir, ...RUBRIC_REL.split("/")), "utf8");
+    if (t.trim()) return t;
+  } catch {
+    /* fall through to origin/main */
+  }
+  try {
+    return execFileSync("git", ["-C", repoDir, "show", `origin/main:${RUBRIC_REL}`], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return "";
+  }
+}
+
 /**
  * The one call the doctor makes before it publishes a gate. OFF (the shipped default) returns "off" and the doctor behaves exactly
  * as before. ON: every worker pull request is inspected first; PASS continues to the Supervisor, FAIL goes back to the worker with
@@ -52,12 +74,7 @@ export async function inspectBeforeGate(opts: {
 }): Promise<GateDecision> {
   const config = readConfig(opts.hermesHome);
   if (!config.enabled) return { kind: "off" };
-  let rubric = "";
-  try {
-    rubric = fs.readFileSync(path.join(opts.repoDir, "RickVault", "07 Knowledge", "Skills", "inspection-rubric.md"), "utf8");
-  } catch {
-    rubric = "";
-  }
+  const rubric = readRubric(opts.repoDir);
   if (!rubric.trim()) return { kind: "queued", reason: "ERROR", detail: "the inspection rubric file is missing, so nothing can be inspected" };
   const lessons = pickLessons({ roadmapItem: opts.roadmapItem, title: opts.taskText, lessons: loadLessons(), hits: {}, max: 8 });
   const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config });

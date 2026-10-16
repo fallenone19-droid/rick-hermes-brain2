@@ -9,7 +9,7 @@ import { readInspections } from "../rick-report-card/inspections";
 import { evaluateBar } from "../rick-product-quality/bars";
 import { inspectProductDir } from "../rick-product-quality/inspect-product";
 import { makePdf } from "../rick-product-quality/test-pdf";
-import { MAX_INSPECTOR_REDOS, afterFail, inspectBeforeGate, waitingLine } from "./gate";
+import { MAX_INSPECTOR_REDOS, afterFail, inspectBeforeGate, readRubric, waitingLine } from "./gate";
 import { inspectPullRequest } from "./inspect";
 import { fixNote, parseVerdict } from "./parse";
 import { buildInspectorPrompt } from "./prompt";
@@ -222,6 +222,16 @@ describe("the gate the doctor calls", () => {
     enable(hermes);
     const r = await inspectBeforeGate(args(dir, head, hermes, scripted(goodJson())));
     assert.equal(r.kind, "queued");
+  });
+
+  it("a stale checkout without the rubric file reads it from origin/main, so inspection still runs", async () => {
+    const { dir, head } = withRubric();
+    execFileSync("git", ["-C", dir, "update-ref", "refs/remotes/origin/main", "HEAD"]);
+    fs.rmSync(path.join(dir, "RickVault"), { recursive: true });
+    const hermes = tmp("insp-hermes-");
+    enable(hermes);
+    assert.match(readRubric(dir), /Auto FAIL: placeholder/);
+    assert.equal((await inspectBeforeGate(args(dir, head, hermes, scripted(goodJson())))).kind, "pass");
   });
 
   it("three unusable answers in a row go to Michael instead of burning more Claude usage", async () => {
