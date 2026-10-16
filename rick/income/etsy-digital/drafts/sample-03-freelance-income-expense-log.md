@@ -17,8 +17,8 @@
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Column layout, categories, formulas | Original printable layout built for this shop | Shop copyright |
-| Instructions PDF | Original text | Same |
+| Column layout and categories | Original printable layout built for this shop | Shop copyright |
+| How-to page inside the PDF | Original text | Same |
 | Clipart / icons | None or self-drawn simple shapes only | — |
 
 ## Product summary
@@ -45,7 +45,7 @@ Printable freelance income and expense log, 19 pages: annual summary, 12 monthly
 
 ## Etsy AI disclosure (draft)
 
-> Listing description and readme were drafted with AI assistance and edited by the seller. The log layout is an original template created for this shop.
+> Listing description was drafted with AI assistance and edited by the seller. The log layout is an original template created for this shop.
 
 ## Honesty guardrails
 
@@ -59,7 +59,7 @@ Printable freelance income and expense log, 19 pages: annual summary, 12 monthly
 | --- | --- |
 | Is this tax software? | Clearly no — template only |
 | File types obvious? | PDF (A4 and US Letter) + CSV in title and Included |
-| Personal data risk explained? | Readme should say buyer hosts their own data (add at production) |
+| Personal data risk explained? | The how-to page says the log is filled in by hand and kept by the buyer |
 | AI | Disclosed |
 
 **Supervisor verdict:** APPROVE (fixture buyer rubric 2026-10-15)
@@ -67,5 +67,5 @@ Printable freelance income and expense log, 19 pages: annual summary, 12 monthly
 ## Mockup plan
 
 - Blurred screenshot of sheet (no real dollar amounts — use round example figures labeled “sample”)
-- Readme cover page
+- Cover page
 - “Works with common spreadsheet apps” line without unlicensed logos
