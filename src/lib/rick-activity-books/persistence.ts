@@ -3,6 +3,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { appendOwnedAudienceCta } from "../rick-income-owned-audience/cta";
 import type { ActivityBookDraft, ActivityBookPipelineRun } from "./contracts";
 
 export function writeDraftPackage(
@@ -39,6 +40,18 @@ export function writeDraftPackage(
     "utf8",
   );
   writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(draft, null, 2), "utf8");
+  const kdpSnippet = appendOwnedAudienceCta(
+    [
+      draft.title,
+      draft.subtitle ? draft.subtitle : "",
+      "",
+      "KDP listing description stub — expand before publish.",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    { productKind: "activity_book", productId: draft.draftId },
+  );
+  writeFileSync(path.join(dir, "kdp-listing-snippet.txt"), kdpSnippet + "\n", "utf8");
 }
 
 export function writePipelineRun(

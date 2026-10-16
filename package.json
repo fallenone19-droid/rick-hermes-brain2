@@ -424,6 +424,8 @@
     "smoke:income-etsy-gate": "npx tsx scripts/rick-income-etsy-gate-smoke.ts",
     "build:kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-build.mts",
     "smoke:income-kids-puzzle-game-template": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-kids-puzzle-smoke.mts",
+    "build:owned-audience": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-owned-audience-build.mts",
+    "smoke:income-owned-audience": "node node_modules/tsx/dist/cli.mjs scripts/rick-income-owned-audience-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-income-owned-audience/owned-audience.test.ts && node --test control-center/test/income-owned-audience.test.js",
     "check:trademark": "node node_modules/tsx/dist/cli.mjs scripts/rick-trademark-check.mts",
     "smoke:trademark-check": "node node_modules/tsx/dist/cli.mjs scripts/rick-trademark-check-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-trademark-check/screen.test.ts",
     "check:buyer-supervisor": "node node_modules/tsx/dist/cli.mjs scripts/rick-supervisor-buyer-review.mts",

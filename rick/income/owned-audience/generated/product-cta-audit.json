@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "pass": true,
+  "rows": [
+    {
+      "productKind": "kids_printables",
+      "productId": "calm_counting",
+      "pass": true,
+      "detail": "Etsy+TPT descriptions include list CTA"
+    },
+    {
+      "productKind": "kids_printables",
+      "productId": "letter_friends",
+      "pass": true,
+      "detail": "Etsy+TPT descriptions include list CTA"
+    },
+    {
+      "productKind": "kids_printables",
+      "productId": "nature_explorers",
+      "pass": true,
+      "detail": "Etsy+TPT descriptions include list CTA"
+    },
+    {
+      "productKind": "etsy_gate",
+      "productId": "seller_fee_profit_sheet",
+      "pass": true,
+      "detail": "Listing outline + README include list CTA"
+    },
+    {
+      "productKind": "etsy_gate",
+      "productId": "listing_experiment_log",
+      "pass": true,
+      "detail": "Listing outline + README include list CTA"
+    },
+    {
+      "productKind": "etsy_gate",
+      "productId": "printable_punch_list",
+      "pass": true,
+      "detail": "Listing outline + README include list CTA"
+    },
+    {
+      "productKind": "kids_puzzle_template",
+      "productId": "sunny_puzzle_garden",
+      "pass": true,
+      "detail": "Store blurb snippet"
+    },
+    {
+      "productKind": "activity_book",
+      "productId": "default_pipeline",
+      "pass": true,
+      "detail": "KDP blurb stub"
+    },
+    {
+      "productKind": "local_site_demo",
+      "productId": "fixture_batch",
+      "pass": true,
+      "detail": "Demo index.html footer includes list CTA"
+    },
+    {
+      "productKind": "local_site_proposal",
+      "productId": "batch_001",
+      "pass": true,
+      "detail": "Proposal markdown includes list CTA"
+    }
+  ],
+  "checkedAt": "2026-10-16T14:48:00.790Z"
+}
