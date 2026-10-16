@@ -26,6 +26,7 @@ rick-loop-doctor.ps1
 rick-loop-doctor.mts
 rick-control-center-keepalive.ps1
 rick-nightly-backup.ps1
+rick-offsite-backup.ps1
 rick-vault-journal.ps1
 set-cc-password.ps1
 set-cc-password.mjs

@@ -246,6 +246,8 @@
     "smoke:nightly-backup": "npx tsx scripts/rick-nightly-backup-smoke.ts",
     "smoke:survive-reboots": "node scripts/rick-survive-reboots-smoke.mjs",
     "rick-nightly-backup": "npx tsx scripts/rick-nightly-backup.ts",
+    "rick-offsite-backup": "npx tsx scripts/rick-offsite-backup.ts",
+    "smoke:offsite-backup": "npx tsx scripts/rick-offsite-backup-smoke.ts",
     "smoke:gates-ref-transport": "npx tsx scripts/rick-gates-ref-transport-smoke.ts",
     "smoke:gates-ref-poll-ps51": "npx tsx scripts/rick-gates-ref-poll-ps51-smoke.ts",
     "smoke:gates-supersede-currency": "npx tsx scripts/rick-gates-supersede-currency-smoke.ts",
