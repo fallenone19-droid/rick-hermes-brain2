@@ -215,8 +215,34 @@ test("the weekly watch is due only when no live run happened in the last week, r
   assert.equal(await runWeeklyWatchIfDue({ hermesHome: home, now: new Date("2026-12-31T12:00:00.000Z"), run }), null, "switched off");
 });
 
-test("wiring: the scheduled doctor calls the weekly watch on every pass (removing the call fails this)", () => {
-  const doctor = readFileSync(path.join(process.cwd(), "scripts", "rick-loop-doctor.mts"), "utf8");
-  assert.match(doctor, /runWeeklyWatchIfDue\(\{ hermesHome: hermes \}\)/);
-  assert.match(doctor, /from "\.\.\/src\/lib\/rick-platform-policy\/weekly"/);
+test("wiring: the scheduled doctor really calls the weekly watch in its pass (a commented-out or moved call fails this)", () => {
+  const raw = readFileSync(path.join(process.cwd(), "scripts", "rick-loop-doctor.mts"), "utf8");
+  const code = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.match(code, /from "\.\.\/src\/lib\/rick-platform-policy\/weekly"/);
+  const call = code.indexOf("runWeeklyWatchIfDue({ hermesHome: hermes })");
+  const before = code.indexOf("inspectorReadiness()");
+  const after = code.indexOf("const rows = gates();");
+  assert.ok(call > before && before > 0 && call < after, "the call sits in the per-pass block between the readiness line and the gates");
+  assert.match(code.slice(call - 80, call), /await Promise\.race/);
+});
+
+test("a fixture pass or a pass with no network does not count as the weekly run, and the weekly state file follows the same folder as the script", async () => {
+  const { runWeeklyWatchIfDue, lastLiveRun, weeklyStatePath } = await import("./weekly");
+  const home = tmpDir("pp-weekly2-");
+  const now = new Date("2026-11-01T12:00:00.000Z");
+  const urls = [...new Set(loadPolicyCatalog().rules.map((r) => r.source).filter((s) => s.startsWith("https://")))];
+  const statePath = weeklyStatePath(home, {} as NodeJS.ProcessEnv);
+  assert.equal(statePath, path.join(home, "data", "platform-policy-watch.json"));
+  assert.equal(weeklyStatePath(home, { RICK_PLATFORM_POLICY_STATE_DIR: "/x/state" } as unknown as NodeJS.ProcessEnv), "/x/state/platform-policy-watch.json");
+  // no network: every page unreadable -> not stamped, message says it will be retried
+  const down = (o: Parameters<typeof runPlatformPolicyWatch>[0]) => runPlatformPolicyWatch({ ...o, fetchImpl: fakeFetch(Object.fromEntries(urls.map((u) => [u, 503]))) });
+  assert.match((await runWeeklyWatchIfDue({ hermesHome: home, now, run: down })) ?? "", /no rule page could be fetched.*next pass/);
+  assert.equal(lastLiveRun(statePath), null);
+  // a good live pass stamps it; a later fixture pass keeps the stamp
+  const up = (o: Parameters<typeof runPlatformPolicyWatch>[0]) => runPlatformPolicyWatch({ ...o, fetchImpl: fakeFetch(Object.fromEntries(urls.map((u) => [u, PAGE("v1")]))) });
+  await runWeeklyWatchIfDue({ hermesHome: home, now, run: up });
+  assert.equal(lastLiveRun(statePath), now.toISOString());
+  await runPlatformPolicyWatch({ mode: "fixture", statePath, now: new Date("2026-11-02T12:00:00.000Z") });
+  assert.equal(lastLiveRun(statePath), now.toISOString(), "a fixture pass does not erase the live stamp");
+  assert.equal(await runWeeklyWatchIfDue({ hermesHome: home, now: new Date("2026-11-03T12:00:00.000Z"), run: up }), null, "so the weekly check is not run again early");
 });

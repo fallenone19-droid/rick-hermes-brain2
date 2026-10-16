@@ -26,19 +26,24 @@ export function weeklyWatchDue(lastLiveAt: string | null, now: Date, everyDays =
   return !Number.isFinite(t) || now.getTime() - t >= everyDays * 24 * 3_600_000;
 }
 
-/** The last time a live pass really fetched pages (pageChecks come only from live passes). */
+/** The last time a live pass really fetched at least one page (a fixture pass or a pass with no network does not move it). */
 export function lastLiveRun(statePath: string): string | null {
-  const s = readWatchState(statePath);
-  return s && s.mode === "live" ? s.ranAt : null;
+  return readWatchState(statePath)?.lastLiveAt ?? null;
+}
+
+/** The same state file the manual script uses: RICK_PLATFORM_POLICY_STATE_DIR when set, else the Hermes data folder. */
+export function weeklyStatePath(hermesHome: string, env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(env.RICK_PLATFORM_POLICY_STATE_DIR || path.join(hermesHome, "data"), "platform-policy-watch.json");
 }
 
 export async function runWeeklyWatchIfDue(opts: { hermesHome: string; now?: Date; run?: (o: RunPlatformPolicyWatchOpts) => ReturnType<typeof runPlatformPolicyWatch> }): Promise<string | null> {
   const now = opts.now ?? new Date();
   const cfg = weeklyConfig(opts.hermesHome);
   if (!cfg.enabled) return null;
-  const statePath = path.join(opts.hermesHome, "data", "platform-policy-watch.json");
+  const statePath = weeklyStatePath(opts.hermesHome);
   if (!weeklyWatchDue(lastLiveRun(statePath), now, cfg.everyDays)) return null;
   const report = await (opts.run ?? runPlatformPolicyWatch)({ mode: "live", statePath, now, headTimeoutMs: 10_000 });
+  if (!report.pageChecks.some((p) => p.status !== "UNREADABLE" && p.status !== "UNSTABLE")) return "Weekly platform policy check: no rule page could be fetched (network or the sites blocked it); it will be tried again on the next pass.";
   const n = (s: string) => report.pageChecks.filter((p) => p.status === s).length;
   const manual = n("UNREADABLE") + n("UNSTABLE");
   return `Weekly platform policy check: fetched ${report.pageChecks.length} rule pages: ${n("UNCHANGED")} unchanged, ${n("FIRST_SEEN")} first seen, ${n("CHANGED")} changed, ${manual} that only a person can re-read (blocked or changing text).${report.changedRuleIds.length ? ` Rules waiting for a person to re-read them: ${[...new Set(report.changedRuleIds)].join(", ")}.` : ""}`;

@@ -125,6 +125,7 @@ export async function runPlatformPolicyWatch(
     schemaVersion: 1,
     roadmapItem: ROADMAP_ITEM,
     ranAt: now.toISOString(),
+    lastLiveAt: mode === "live" && pageChecks.some((p) => p.status !== "UNREADABLE" && p.status !== "UNSTABLE") ? now.toISOString() : (prevState?.lastLiveAt ?? null),
     mode,
     catalogId: catalog.catalogId,
     rulesTotal: catalog.rules.length,

@@ -1531,7 +1531,7 @@ async function doctorPass() {
   }
   // Once a week the doctor reads the official platform rule pages (read-only; RICK_POLICY_WATCH.json {"enabled": false} stops it).
   try {
-    const weekly = await Promise.race([runWeeklyWatchIfDue({ hermesHome: hermes }), new Promise<string>((resolve) => setTimeout(() => resolve("Weekly platform policy check did not finish in 60 seconds and will be tried again."), 60_000).unref())]);
+    const weekly = await Promise.race([runWeeklyWatchIfDue({ hermesHome: hermes }), new Promise<string>((resolve) => setTimeout(() => resolve("Weekly platform policy check did not finish in 60 seconds; it stops with this pass and is tried again on the next one."), 60_000).unref())]);
     if (weekly) say(weekly);
   } catch (error) {
     say(`Weekly platform policy check failed: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
