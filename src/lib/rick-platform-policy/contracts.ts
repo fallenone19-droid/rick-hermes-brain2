@@ -87,8 +87,8 @@ export type PlatformPolicyPreSubmitResult = {
 export type PolicyPageCheck = {
   url: string;
   ruleIds: string[];
-  /** FIRST_SEEN: no earlier copy to compare. UNCHANGED/CHANGED: text hash against the last run. UNREADABLE: blocked, error or nearly empty. */
-  status: "FIRST_SEEN" | "UNCHANGED" | "CHANGED" | "UNREADABLE";
+  /** FIRST_SEEN: no earlier copy to compare. UNCHANGED/CHANGED: text hash against the last run. UNREADABLE: blocked, error or nearly empty. UNSTABLE: two fetches a moment apart gave different text (ads, timestamps, tokens), so the page cannot be compared; a person must re-read it. */
+  status: "FIRST_SEEN" | "UNCHANGED" | "CHANGED" | "UNREADABLE" | "UNSTABLE";
   textHash: string | null;
   chars: number;
   fetchedAt: string;

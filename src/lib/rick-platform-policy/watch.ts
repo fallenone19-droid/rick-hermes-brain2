@@ -19,24 +19,35 @@ export function visibleText(html: string): string {
 
 export type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
-/** Really fetches one rule page and compares its text with the hash from the last run. */
-export async function checkRulePage(opts: { url: string; ruleIds: string[]; previousHash: string | null; fetchImpl?: FetchLike; timeoutMs: number; now: Date }): Promise<PolicyPageCheck> {
-  const base = { url: opts.url, ruleIds: opts.ruleIds, fetchedAt: opts.now.toISOString() };
+async function fetchTextHash(opts: { url: string; fetchImpl?: FetchLike; timeoutMs: number }): Promise<{ hash: string; chars: number } | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), opts.timeoutMs);
   try {
     const res = await (opts.fetchImpl ?? (fetch as unknown as FetchLike))(opts.url, { signal: ctrl.signal, headers: { "user-agent": "Mozilla/5.0 (compatible; RickPolicyWatch/2)", accept: "text/html" } });
-    if (!res.ok) return { ...base, status: "UNREADABLE", textHash: null, chars: 0 };
+    if (!res.ok) return null;
     const text = visibleText(await res.text());
-    if (text.length < MIN_READABLE_CHARS) return { ...base, status: "UNREADABLE", textHash: null, chars: text.length };
-    const textHash = createHash("sha256").update(text).digest("hex");
-    const status = opts.previousHash == null ? "FIRST_SEEN" : opts.previousHash === textHash ? "UNCHANGED" : "CHANGED";
-    return { ...base, status, textHash, chars: text.length };
+    if (text.length < MIN_READABLE_CHARS) return { hash: "", chars: text.length };
+    return { hash: createHash("sha256").update(text).digest("hex"), chars: text.length };
   } catch {
-    return { ...base, status: "UNREADABLE", textHash: null, chars: 0 };
+    return null;
   } finally {
     clearTimeout(t);
   }
+}
+
+/**
+ * Really fetches one rule page and compares its text with the hash from the last run. The page is fetched TWICE in a row: if the two
+ * copies differ from each other (timestamps, tokens, rotating text) the page is UNSTABLE and cannot be compared, which is reported
+ * instead of a false "CHANGED" on every run.
+ */
+export async function checkRulePage(opts: { url: string; ruleIds: string[]; previousHash: string | null; fetchImpl?: FetchLike; timeoutMs: number; now: Date }): Promise<PolicyPageCheck> {
+  const base = { url: opts.url, ruleIds: opts.ruleIds, fetchedAt: opts.now.toISOString() };
+  const first = await fetchTextHash(opts);
+  if (!first || !first.hash) return { ...base, status: "UNREADABLE", textHash: null, chars: first?.chars ?? 0 };
+  const second = await fetchTextHash(opts);
+  if (!second || second.hash !== first.hash) return { ...base, status: "UNSTABLE", textHash: null, chars: first.chars };
+  const status = opts.previousHash == null ? "FIRST_SEEN" : opts.previousHash === first.hash ? "UNCHANGED" : "CHANGED";
+  return { ...base, status, textHash: first.hash, chars: first.chars };
 }
 
 export type RunPlatformPolicyWatchOpts = {
@@ -75,7 +86,7 @@ export async function runPlatformPolicyWatch(
       const prev = previous.get(url) ?? null;
       const check = await checkRulePage({ url, ruleIds, previousHash: prev, fetchImpl: opts.fetchImpl, timeoutMs: opts.headTimeoutMs ?? 15_000, now });
       // An unreadable page keeps the last good hash, so one blocked fetch does not hide a later real change.
-      pageChecks.push(check.status === "UNREADABLE" && prev ? { ...check, textHash: prev } : check);
+      pageChecks.push((check.status === "UNREADABLE" || check.status === "UNSTABLE") && prev ? { ...check, textHash: prev } : check);
     }
   }
   // A changed page stays "pending review" every run until a person re-reads the rule and bumps its dateChecked in the catalog.
@@ -84,10 +95,10 @@ export async function runPlatformPolicyWatch(
   const pendingMap = new Map((prevState?.pendingReview ?? []).map((p) => [p.ruleId, p.since]));
   for (const id of newlyChanged) if (!pendingMap.has(id)) pendingMap.set(id, today);
   const dateChecked = new Map(catalog.rules.map((r) => [r.id, r.dateChecked]));
-  const pendingReview = [...pendingMap].filter(([id, since]) => (dateChecked.get(id) ?? "") < since).map(([ruleId, since]) => ({ ruleId, since }));
+  const pendingReview = [...pendingMap].filter(([id, since]) => (dateChecked.get(id) ?? "") <= since).map(([ruleId, since]) => ({ ruleId, since }));
   const changedRuleIds = pendingReview.map((p) => p.ruleId);
   const count = (s: PolicyPageCheck["status"]) => pageChecks.filter((p) => p.status === s).length;
-  const liveNote = `Live pass: fetched ${pageChecks.length} official rule page(s): ${count("UNCHANGED")} unchanged, ${count("CHANGED")} CHANGED, ${count("FIRST_SEEN")} first seen, ${count("UNREADABLE")} unreadable (blocked or empty). Rules cite pages only when the source is a link; the check compares page text with the last run, it does not understand the rules. A CHANGED page means a person must re-read the rule.`;
+  const liveNote = `Live pass: fetched ${pageChecks.length} official rule page(s): ${count("UNCHANGED")} unchanged, ${count("CHANGED")} CHANGED, ${count("FIRST_SEEN")} first seen, ${count("UNREADABLE")} unreadable (blocked or empty), ${count("UNSTABLE")} unstable (text differs between two fetches; manual re-read). Rules cite pages only when the source is a link; the check compares page text with the last run, it does not understand the rules. A CHANGED page means a person must re-read the rule.`;
 
   let skillNoteWritten = false;
   if (opts.writeSkillNote) {

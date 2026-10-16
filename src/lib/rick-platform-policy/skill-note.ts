@@ -15,6 +15,7 @@ export function pageCheckLabel(rule: { id: string; source: string }, pageChecks:
   if (!/^https:\/\//.test(rule.source)) return "no link: manual re-read only";
   const hit = pageChecks.find((p) => p.url === rule.source);
   if (!hit) return "not fetched yet";
+  if (hit.status === "UNSTABLE") return "page text changes on every load: manual re-read only";
   if (hit.status === "UNREADABLE") return "page not readable by the check: manual re-read only";
   return hit.status === "FIRST_SEEN" ? "fetched once" : hit.status.toLowerCase();
 }
