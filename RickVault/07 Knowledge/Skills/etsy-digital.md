@@ -377,7 +377,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 
 ## 12. Hand-offs
 - **Feeds:** `income-keep-or-drop` (the first Etsy bet), `income-unit-economics` (real payout per sale versus time and tokens), `rick-weekly-learned-card`.
-- **Depends on:** `research-method.md`, `platform-policy.md` (its Etsy section should link to 4B), `rick-platform-policy-watch` (re-checks Etsy rules every 90 days), `omni-business-setup-before-first-sale`, `income-sales-distribution-expert` (where other traffic could come from), `rick-evals` (a fixed set to test title/tag/description quality).
+- **Depends on:** `research-method.md`, `platform-policy.md` (its Etsy section should link to 4B), `rick-platform-policy-watch` (re-checks Etsy rules every 90 days), `omni-business-setup-before-first-sale`, `sales-distribution.md` (listing SEO lint and launch playbooks), `rick-evals` (a fixed set to test title/tag/description quality).
 - **Repo hooks:** `etsy-experiments.md` (append scale / improve / kill decisions), `.hermes/skills/rick-etsy/SKILL.md` (stage gates; never auto-publish), `src/lib/rick-market/etsy.ts` (when a live API exists its keyword scoring can replace the 2C heuristics).
 - **Related notes:** `digital-products.md`, `amazon-kdp.md`, `video-editing.md`; future `print-on-demand.md`, `gumroad-payhip.md`, `stock-content.md` when researched.
 - **Command Center numbers it reads:** none yet. The Etsy sales connector is single-shop and not called by Sync Now, and `ETSY_RESEARCH` has no source, so marketplace demand is `UNKNOWN` in code (`market-analysis.md`): this note is the only demand evidence until a legitimate data feed exists.
@@ -386,6 +386,7 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 ## Update log
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-16 | Cursor worker (sales-distribution cc64d1) | Hand-off depends link → `sales-distribution.md`. | New cross-lane distribution playbook |
 | 2026-10-14 | Claude Code | First full version, written to the local-business.md standard; the 8-line stub was replaced. Research at $0 beyond the subscription (no paid tools, no logins; Etsy and Canva blocked automated reading and we did not try to get around it). Self-reviewed against the template checklist: front block real and under 90 days; facts sourced and dated; estimates labelled with method; cheapest route first; no unsafe step; Experiments log empty; rules labelled `[RESEARCH]`. | Roadmap #30, Michael's plan answers 2026-10-14 |
 | 2026-10-15 | Claude Code (merging worker PR 605) | Added section 2C (income ÷ effort niche ranking, first experiments, kill rule), rule 10 and the repo hooks from the worker's `income-etsy-research` note; the worker's separate file is replaced by this one. | One source of truth for skill notes (`README.md` in this folder); worker findings merge into the gold-standard note, labelled low-confidence. |
 | 2026-10-15 | Claude Code (folding the income-* task notes) | Added 7A: the three draft pipelines built so far (Etsy gate, kids printables, KDP activity books) with their commands, art policy and disabled-publish walls. The task notes stay as short run guides. | One source of truth for skill notes (`README.md`). |
