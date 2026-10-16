@@ -18,6 +18,7 @@ import { readPhoneStatus } from "./app-reports.js";
 import { readUsageByProvider } from "./usage-by-provider.js";
 import { readRickEvalsHealth, renderRickEvalsHealthHtml } from "./rick-evals-health.js";
 import { readReportCard, renderReportCardHtml } from "./report-card-health.js";
+import { readInspectorHealth, renderInspectorHealthHtml } from "./inspector-health.js";
 import {
   readRickCostEfficiencyHealth,
   renderRickCostEfficiencyHealthHtml,
@@ -164,6 +165,7 @@ export function readHealthOps(env = process.env, now = new Date()) {
     usage: readUsageByProvider(env, now),
     rickEvals: readRickEvalsHealth(env, now),
     reportCard: readReportCard(env),
+    inspector: readInspectorHealth(env),
     rickCostEfficiency: readRickCostEfficiencyHealth(env, now),
     rickResearchMarketing: readRickResearchMarketingHealth(env, now),
     logTail: readLogTail(env),
@@ -237,6 +239,7 @@ export function renderHealthOpsHtml(ops, csrf) {
     }</p>
     ${renderRickEvalsHealthHtml(ops.rickEvals || readRickEvalsHealth())}
     ${renderReportCardHtml(ops.reportCard || readReportCard())}
+    ${renderInspectorHealthHtml(ops.inspector || readInspectorHealth())}
     ${renderRickCostEfficiencyHealthHtml(
       ops.rickCostEfficiency || readRickCostEfficiencyHealth(),
     )}

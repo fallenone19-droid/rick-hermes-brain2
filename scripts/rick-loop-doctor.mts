@@ -24,7 +24,9 @@ import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/l
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
-import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
+import { inspectBeforeGate, waitingLine } from "../src/lib/rick-inspector/gate";
+import { claudeHeadlessRunner } from "../src/lib/rick-inspector/runner";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { runReportCard } from "../src/lib/rick-report-card/run";
 import { lessonFixTasks } from "../src/lib/rick-lessons/repeat-rule";
@@ -701,6 +703,28 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     throw new Error("LOOP_FREEZE");
   }
   const prepared = preparePr(opts.pr, opts.branch);
+  // The Inspector comes BEFORE the Supervisor gate and before Michael sees anything. Ships OFF (RICK_INSPECTOR.json): when off this
+  // returns "off" and nothing here changes. When on, a worker PR that fails inspection never reaches a gate.
+  {
+    const task = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === opts.roadmapItem);
+    const decision = await inspectBeforeGate({
+      hermesHome: hermes,
+      repoDir: repo,
+      headSha: prepared.head,
+      pr: opts.pr,
+      branch: opts.branch,
+      roadmapItem: opts.roadmapItem,
+      taskText: task?.title ?? opts.roadmapItem,
+      prDescription: readPrDescription(opts.pr),
+      changedFiles: names,
+      redosSoFar: task?.quality_redos ?? 0,
+      runner: claudeHeadlessRunner(),
+    });
+    if (decision.kind === "queued") throw new Error(`INSPECTOR_QUEUED:${decision.reason}: ${waitingLine(decision.reason)} ${decision.detail}`.slice(0, 400));
+    if (decision.kind === "send_back") throw new Error(`INSPECTOR_FAIL: ${decision.notes}`);
+    if (decision.kind === "escalate") throw new Error(`INSPECTOR_ESCALATE: ${decision.notes}`);
+    if (decision.kind === "pass") say(`The Inspector passed pull request ${opts.pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`);
+  }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   git(["worktree", "add", "--detach", wt, prepared.head]);
   try {
@@ -1770,6 +1794,43 @@ async function doctorPass() {
           } catch {
             say(`Could not close pull request ${action.prNumber}.`);
           }
+        }
+        if (message.startsWith("INSPECTOR_QUEUED")) {
+          // Claude cannot be used right now (limit, not signed in, or an unreadable answer). Nothing passes uninspected: the PR waits
+          // and the next pass tries again. One plain alert per reason.
+          const reason = message.replace(/^INSPECTOR_QUEUED:\s*/, "").slice(0, 300);
+          say(`Pull request ${action.prNumber} is waiting for the Inspector. ${reason}`);
+          const qKey = `inspector-queued:${/^[A-Z_]+/.exec(reason)?.[0] ?? "x"}`;
+          if (!state.infraAlerted[qKey]) {
+            state.infraAlerted[qKey] = true;
+            await phone(env, "Rick alert", `Rick alert: ${scrubText(reason).slice(0, 220)}`, "urgent");
+          }
+          continue;
+        }
+        if (message.startsWith("INSPECTOR_FAIL") || message.startsWith("INSPECTOR_ESCALATE")) {
+          // A real verdict: the work was inspected and is below a B. Send it back to a worker with the exact fix notes (twice), then Michael.
+          const notes = message.replace(/^INSPECTOR_(FAIL|ESCALATE):\s*/, "");
+          const inspectedTask = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === action.roadmapItem);
+          const sent = inspectedTask ? await sendBackAfterInspection(inspectedTask.task_id, notes) : { task: null, escalated: true };
+          try {
+            closePullRequest(action.prNumber, "INSPECTOR_FAIL", `Closed by the Inspector gate (the branch is kept; \`origin pr reopen ${action.prNumber}\` brings it back):\n\n${notes}`.slice(0, 3000));
+          } catch {
+            say(`Could not close pull request ${action.prNumber}.`);
+          }
+          if (action.kind === "publish_gate" && action.jobId) {
+            const job = jobs.find((j) => j.worker_job_id === action.jobId);
+            await ingestWorkerObservation({
+              worker_job_id: action.jobId,
+              observe: { ok: true, worker_agent_id: job?.worker_agent_id || null, provider_run_id: job?.provider_run_id || null, provider_status: "FINISHED", terminal: true, succeeded: false, error_type: "INSPECTOR_FAIL", error_message: notes.slice(0, 240), metadata: { source: "loop_doctor", pr_number: action.prNumber } },
+            });
+          }
+          if (sent.escalated || message.startsWith("INSPECTOR_ESCALATE")) {
+            say(`Pull request ${action.prNumber} failed inspection too many times. It needs Michael.`);
+            await phone(env, "Rick alert", `Rick alert: ${action.roadmapItem} failed its inspection ${(sent.task?.quality_redos ?? 2) + 1} times, so it needs you. ${scrubText(notes).slice(0, 160)}`, "urgent");
+          } else {
+            say(`The Inspector failed pull request ${action.prNumber}; the task goes back to a worker with exact fix notes (try ${sent.task?.quality_redos ?? 1} of 2).`);
+          }
+          continue;
         }
         if (message.startsWith("SUPERVISOR_UNAVAILABLE") || message.startsWith("PLAIN_CARD_FAILED")) {
           // Not a verdict. Pause gate publishing for 30 minutes and say the real reason once.

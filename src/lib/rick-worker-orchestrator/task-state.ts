@@ -220,6 +220,31 @@ export async function reopenForQuality(taskId: string, notes: string, action: "r
   return task;
 }
 
+/**
+ * The Inspector failed this task's pull request before it was gated. Put the task back to READY with the exact fix notes (they
+ * become part of the worker's task text), counting the redo; after `maxRedos` sends-back the task goes to ESCALATED for a person.
+ * Works from any state a task can be in while its pull request waits for a gate.
+ */
+export async function sendBackAfterInspection(taskId: string, notes: string, maxRedos = 2): Promise<{ task: RoadmapTask | null; escalated: boolean }> {
+  const ledger = await loadTaskLedger();
+  const task = ledger.tasks.find((t) => t.task_id === taskId);
+  if (!task || task.last_error === "SUPERSEDED") return { task: task || null, escalated: false };
+  const now = new Date().toISOString();
+  const before = task.quality_redos ?? 0;
+  const escalated = before >= maxRedos;
+  task.quality_redos = before + (escalated ? 0 : 1);
+  task.state = escalated ? "ESCALATED" : "READY";
+  task.finished_at = escalated ? now : null;
+  task.active_worker_job_id = null;
+  task.blocked_reason = null;
+  task.last_error = `INSPECTOR_${escalated ? "ESCALATED" : "FAIL"}: ${notes.replace(/\s+/g, " ").slice(0, 200)}`;
+  if (!escalated) task.title = `${task.title.replace(/\n\nINSPECTOR FAIL[\s\S]*$/, "")}\n\n${notes}`;
+  task.updated_at = now;
+  ledger.updated_at = now;
+  await saveTaskLedger(ledger);
+  return { task, escalated };
+}
+
 /** The native app replaced this work. Leave it finished so the queue does not launch it. */
 export async function markSuperseded(taskId: string): Promise<RoadmapTask | null> {
   const ledger = await loadTaskLedger();
