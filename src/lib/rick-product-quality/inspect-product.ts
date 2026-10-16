@@ -115,6 +115,10 @@ export function inspectProductFiles(
   const hasCover = files.some((f) => /cover/i.test(path.basename(f.path)) && ["pdf", "png", "jpg", "jpeg"].includes(ext(f)));
   const hasAnswerKey = answerPages || files.some((f) => /answer/i.test(rel(f)));
 
+  // Wall-art sets: designs and print sizes are read from the file names (design-1-..., ...-8x10.pdf).
+  const designCount = new Set(files.map((f) => /design-(\d+)/i.exec(f.path)?.[1]).filter(Boolean)).size || undefined;
+  const printSizes = [...new Set(files.map((f) => /(\d+)x(\d+)/i.exec(path.basename(f.path))).filter(Boolean).map((m) => `${m![1]}x${m![2]} in`))];
+
   const notes: string[] = [];
   let puzzleCount: number | undefined;
   if (opts.manifestPuzzleCount != null && Number.isFinite(opts.manifestPuzzleCount)) {
@@ -136,6 +140,8 @@ export function inspectProductFiles(
     hasCover,
     paperSizes: [...sizes],
     previewImageCount,
+    designCount,
+    printSizes: printSizes.length ? printSizes : undefined,
     fileTypes,
     qualityGate: gate,
     notes: [...notes, ...findings],
