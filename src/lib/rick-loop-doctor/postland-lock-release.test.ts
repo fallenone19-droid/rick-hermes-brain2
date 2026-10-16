@@ -65,16 +65,19 @@ test("the drain removes the lock of a sync it had to kill, and leaves a lock tha
     const row = { request_id: "paas_test", status: "QUEUED", pr_number: 1, merge_commit: "b".repeat(40), gate_id: "dhg_00000000000000aa" };
     fs.writeFileSync(path.join(q, "LATEST_QUEUED.json"), JSON.stringify(row));
     fs.writeFileSync(path.join(q, "paas_test.json"), JSON.stringify(row));
-    const r = ps(["-File", toWin(path.join(dir, "rick-post-land-drain.ps1")), "-HermesHome", toWin(home), "-LimitMinutes", "0"], { RICK_WINDOWS_RUNTIME: toWin(empty) });
-    return { q, out: `${r.stdout}\n${r.stderr}`, lock: path.join(q, "RUNNING.json") };
+    const r = ps(["-File", toWin(path.join(dir, "rick-post-land-drain.ps1")), "-HermesHome", toWin(home), "-LimitSeconds", "8"], { RICK_WINDOWS_RUNTIME: toWin(empty) });
+    return { q, out: `${r.stdout}\n${r.stderr}`, lock: path.join(q, "RUNNING.json"), wroteLock: fs.existsSync(path.join(q, "WROTE_LOCK")) };
   };
   // a "sync" that writes its lock and then hangs until the drain kills it
-  const hang = scenario(`param([string]$ExpectedCommit="",[string]$GateId="",[string]$PrNumber="")\n$d = Split-Path -Parent $PSCommandPath\n$q = Join-Path $d "hermes\\rick-post-approve-auto-sync"\n[System.IO.File]::WriteAllText((Join-Path $q "RUNNING.json"), ('{"pid":' + $PID + ',"commit":"x"}'))\nStart-Sleep -Seconds 120\n`);
+  const hang = scenario(`param([string]$ExpectedCommit="",[string]$GateId="",[string]$PrNumber="")\n$d = Split-Path -Parent $PSCommandPath\n$q = Join-Path $d "hermes\\rick-post-approve-auto-sync"\n[System.IO.File]::WriteAllText((Join-Path $q "RUNNING.json"), ('{"pid":' + $PID + ',"commit":"x"}'))\n[System.IO.File]::WriteAllText((Join-Path $q "WROTE_LOCK"), "1")\nStart-Sleep -Seconds 120\n`);
   assert.match(hang.out, /POST_LAND_DRAIN=TIMEOUT/);
+  // Non-vacuous: the fake sync really wrote its lock before the drain killed it, so "gone" means the drain removed it.
+  assert.equal(hang.wroteLock, true, "the fake sync never wrote its lock (the test would pass for the wrong reason)");
   assert.equal(fs.existsSync(hang.lock), false, "a killed sync's lock must be removed by the drain");
   // a "sync" whose lock belongs to some other process: not ours to remove
-  const other = scenario(`param([string]$ExpectedCommit="",[string]$GateId="",[string]$PrNumber="")\n$d = Split-Path -Parent $PSCommandPath\n$q = Join-Path $d "hermes\\rick-post-approve-auto-sync"\n[System.IO.File]::WriteAllText((Join-Path $q "RUNNING.json"), '{"pid":4,"commit":"newer"}')\nStart-Sleep -Seconds 120\n`);
+  const other = scenario(`param([string]$ExpectedCommit="",[string]$GateId="",[string]$PrNumber="")\n$d = Split-Path -Parent $PSCommandPath\n$q = Join-Path $d "hermes\\rick-post-approve-auto-sync"\n[System.IO.File]::WriteAllText((Join-Path $q "RUNNING.json"), '{"pid":4,"commit":"newer"}')\n[System.IO.File]::WriteAllText((Join-Path $q "WROTE_LOCK"), "1")\nStart-Sleep -Seconds 120\n`);
   assert.match(other.out, /POST_LAND_DRAIN=TIMEOUT/);
+  assert.equal(other.wroteLock, true, "the fake sync never wrote its lock");
   assert.equal(fs.existsSync(other.lock), true, "a lock owned by another process must stay");
 });
 

@@ -3,7 +3,9 @@
 # Non-admin only. Kills the sync after -LimitMinutes. Writes the result into the queue row.
 param(
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
-  [int]$LimitMinutes = 25
+  [int]$LimitMinutes = 25,
+  # Test hook: when above 0 it replaces the minutes limit, so a test can let a fake sync write its lock before it is killed.
+  [int]$LimitSeconds = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -87,7 +89,8 @@ if ($req.pr_number) { $syncArgs += @("-PrNumber", [string]$req.pr_number) }
 $p = Start-Process -FilePath "powershell.exe" -ArgumentList $syncArgs -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput $out -RedirectStandardError $err
 $null = $p.Handle
-if ($p.WaitForExit($LimitMinutes * 60 * 1000)) {
+$limitMs = if ($LimitSeconds -gt 0) { $LimitSeconds * 1000 } else { $LimitMinutes * 60 * 1000 }
+if ($p.WaitForExit($limitMs)) {
   $code = $p.ExitCode
   $status = if ($code -eq 0) { "PASS" } else { "FAIL" }
   $detail = "exit=" + $code
@@ -101,7 +104,7 @@ if ($p.WaitForExit($LimitMinutes * 60 * 1000)) {
   & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null
   $ErrorActionPreference = $prev
   $status = "TIMEOUT"
-  $detail = "killed after " + $LimitMinutes + " min"
+  $detail = if ($LimitSeconds -gt 0) { "killed after " + $LimitSeconds + " s" } else { "killed after " + $LimitMinutes + " min" }
 }
 
 # Backstop: if the sync was killed (timeout) or died, its lock is still there. Remove it, but only if it is the
