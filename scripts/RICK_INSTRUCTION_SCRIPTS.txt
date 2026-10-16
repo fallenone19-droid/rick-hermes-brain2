@@ -19,6 +19,8 @@ rick-platform-policy-check.mts
 rick-supervisor-buyer-review.mts
 rick-evals-run.mts
 rick-evals-before-model-switch.mts
+rick-cost-efficiency-record.mts
+rick-cost-efficiency-monthly.mts
 rick-close-landed-jobs.mts
 rick-reconcile-workers.mts
 rick-land-cursor-loop.mts
