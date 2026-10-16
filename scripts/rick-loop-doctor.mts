@@ -8,7 +8,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
-import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
@@ -861,7 +861,7 @@ function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState
     cursorRenewsOn: cursorRenewalDate(),
     launchesToday: facts.launchesToday,
     dailyLaunchCap: caps.dailyLaunch,
-    waitingGates: gatesWaitingOnMichael(rows).length,
+    waitingGates: countWorkerGatesWaiting(rows as GateRow[]),
     waitingGateCap: caps.waitingGate,
     areaClash: Boolean(facts.nextReadyItem && launchBlockedByArea(running, facts.nextReadyItem)),
     launchProblem: state.launchProblem,
@@ -1602,7 +1602,7 @@ async function doctorPass() {
   if (unblocked.length) say(`Unblocked ${unblocked.map((task) => task.roadmap_item).join(", ")} because their dependencies are done.`);
   const ledger = { ...beforeRefresh, tasks: refreshed };
   const runnable = ledger.tasks.filter((t) => ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"].includes(t.state)).length;
-  const waiting = gatesWaitingOnMichael(rows).length;
+  const waiting = countWorkerGatesWaiting(rows as GateRow[]);
   if (runnable < 3) {
     const goalsPath = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/01 Human/Goals.md";
     if (existsSync(goalsPath)) {
@@ -1648,7 +1648,7 @@ async function doctorPass() {
 
   if (!actions.length) {
     const holding = gatesWaitingOnMichael(rows).length > 0;
-    say(holding ? "No change. A worker is running or a gate is waiting." : "No change. No pending approval is waiting on Michael.");
+    say(holding ? `No change. ${views.length} worker(s) running; ${gatesWaitingOnMichael(rows).length} approval(s) waiting on Michael (they only block tasks that touch the same files).` : "No change. No pending approval is waiting on Michael.");
   }
 
   for (const action of actions) {
@@ -1930,9 +1930,10 @@ async function doctorPass() {
       const outcome = await tickWorkerOrchestratorScheduler({
         allowMockFallback: false,
         allowLocalProcess: false,
-        taskFilter: nightModeNow(nsCfg, now) ? nightLaunchFilter(openWork, (c) => nightClashes.push(c)) : undefined,
+        // Day and night alike: a waiting approval or a running job only blocks a task that touches the same files.
+        taskFilter: nightLaunchFilter(openWork, (c) => nightClashes.push(c)),
       });
-      for (const c of nightClashes.slice(0, 6)) say(`Night shift skipped a task: ${describeClash(c)}`);
+      for (const c of nightClashes.slice(0, 6)) say(`Skipped a task: ${describeClash(c)}`);
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
       const step = launchOutcomeStep(
@@ -1979,6 +1980,8 @@ async function doctorPass() {
           await phone(env, "Rick alert", `Rick alert: no ready task while work is still queued. ${why}`, "urgent");
         }
       }
+    } else if (action.kind === "no_launch") {
+      say(`No new worker started: ${action.reason}.`);
     } else if (action.kind === "alert_idle") {
       state.idleAlertOpen = true;
       // A known, calm cause (Cursor out of credits, daily limit, approvals waiting, night shift) is logged, not phoned.
