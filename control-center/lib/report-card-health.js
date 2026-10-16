@@ -36,8 +36,9 @@ export function readReportCard(env = process.env) {
     const lines = rollup.map(
       (r) => `${r.area}: ${r.grade} (${r.average}/100 over ${r.count} tasks, ${TREND[r.trend] || r.trend})${(r.topProblems || []).length ? `. Top problems: ${r.topProblems.map((x) => `${x.why} (${x.count}x)`).join("; ")}` : ""}`,
     );
+    const weekly = (Array.isArray(p.weekly) ? p.weekly : []).map((w) => `${w.area}: this week ${w.thisGrade ? `${w.thisGrade} (${w.thisWeek})` : "no landings"}, last week ${w.lastGrade ? `${w.lastGrade} (${w.lastWeek})` : "no landings"}, ${w.change === "better" ? "getting better" : w.change === "worse" ? "getting worse" : w.change === "steady" ? "steady" : "not enough data to compare"}`);
     const recent = [...cards].sort((a, b) => String(b.landedAt).localeCompare(String(a.landedAt))).slice(0, 5);
-    return { ok: true, training, updatedAt: p.updatedAt || null, rollup, lines, recent, label: `${cards.length} landed pull requests graded` };
+    return { ok: true, training, updatedAt: p.updatedAt || null, rollup, lines, weekly, recent, label: `${cards.length} landed pull requests graded` };
   } catch {
     return empty;
   }
@@ -56,6 +57,7 @@ export function renderReportCardHtml(rc) {
     <p data-health-report-card="1">${esc(rc.label)}. A is clean (95 and up); the cards come from the approval gates, the doctor log and the job records.</p>
     <table class="kv" data-health-report-card-table="1"><thead><tr><th>Area</th><th>Grade</th><th>Trend</th><th>Top problems</th></tr></thead><tbody>${rows}</tbody></table>
     <p data-health-training-dataset="1">Training data for Rick's own model: ${esc(rc.training.good)} good and ${esc(rc.training.negative)} negative examples, ${esc(rc.training.kb)} KB (scrubbed, kept outside the repo).</p>
+    <h3>This week against last week</h3><ul data-health-report-card-weekly="1">${(rc.weekly || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li>Not enough landed work yet.</li>"}</ul>
     <h3>Latest landed work</h3><ul>${recent}</ul>`;
 }
 

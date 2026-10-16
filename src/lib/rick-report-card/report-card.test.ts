@@ -75,3 +75,15 @@ test("rollup gives each area an average, a trend and its three most common probl
   assert.equal(r[0]!.topProblems[0]!.count, 2);
   assert.equal(r[0]!.topProblems[0]!.why, "its approval went stale and was redone");
 });
+
+test("this week against last week, per area", async () => {
+  const { weeklyChange } = await import("./grade");
+  const now = new Date("2026-10-20T00:00:00Z");
+  const mk = (pr: number, score: number, at: string) => ({ pr, roadmapItem: "i", area: "loop" as const, grade: letter(score), score, didWell: "", improve: "", deductions: [], landedAt: at });
+  const w = weeklyChange([mk(1, 100, "2026-10-19T00:00:00Z"), mk(2, 80, "2026-10-12T00:00:00Z"), mk(3, 80, "2026-10-13T00:00:00Z")], now);
+  assert.equal(w.length, 1);
+  assert.equal(w[0]!.change, "better");
+  assert.equal(w[0]!.thisWeek, 100);
+  assert.equal(w[0]!.lastWeek, 80);
+  assert.equal(weeklyChange([mk(1, 90, "2026-10-19T00:00:00Z")], now)[0]!.change, "no data");
+});

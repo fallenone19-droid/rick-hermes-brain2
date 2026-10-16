@@ -137,3 +137,19 @@ export function median(xs: readonly number[]): number | null {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
+
+export type WeeklyChange = { area: Area; thisWeek: number | null; lastWeek: number | null; thisGrade: Grade | null; lastGrade: Grade | null; change: "better" | "worse" | "steady" | "no data" };
+
+/** This week's average score per area against last week's (7-day windows ending at `now`). */
+export function weeklyChange(cards: readonly ReportCard[], now: Date): WeeklyChange[] {
+  const day = 86400000;
+  const t = now.getTime();
+  const avg = (xs: ReportCard[]) => (xs.length ? xs.reduce((n, c) => n + c.score, 0) / xs.length : null);
+  return AREAS.map((area) => {
+    const mine = cards.filter((c) => c.area === area);
+    const within = (from: number, to: number) => mine.filter((c) => { const x = Date.parse(c.landedAt); return x > t - to * day && x <= t - from * day; });
+    const a = avg(within(0, 7)), b = avg(within(7, 14));
+    const change: WeeklyChange["change"] = a === null || b === null ? "no data" : a - b >= 3 ? "better" : b - a >= 3 ? "worse" : "steady";
+    return { area, thisWeek: a === null ? null : Math.round(a), lastWeek: b === null ? null : Math.round(b), thisGrade: a === null ? null : letter(a), lastGrade: b === null ? null : letter(b), change };
+  }).filter((w) => w.thisWeek !== null || w.lastWeek !== null);
+}

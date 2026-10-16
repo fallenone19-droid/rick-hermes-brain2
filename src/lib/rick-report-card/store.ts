@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { AREAS, GRADE_POINTS, rollupByArea, type AreaRollup, type ReportCard } from "./grade";
+import { AREAS, GRADE_POINTS, rollupByArea, weeklyChange, type AreaRollup, type ReportCard } from "./grade";
 
 export function cardsDir(hermesHome: string): string {
   return path.join(hermesHome, "rick-report-cards");
@@ -27,7 +27,7 @@ export function writeCards(hermesHome: string, cards: readonly ReportCard[], now
   fs.mkdirSync(dir, { recursive: true });
   const rollup = rollupByArea(cards);
   const tmp = path.join(dir, `cards.json.${process.pid}.tmp`);
-  fs.writeFileSync(tmp, `${JSON.stringify({ updatedAt: now.toISOString(), cards, rollup }, null, 1)}\n`, "utf8");
+  fs.writeFileSync(tmp, `${JSON.stringify({ updatedAt: now.toISOString(), cards, rollup, weekly: weeklyChange(cards, now) }, null, 1)}\n`, "utf8");
   fs.renameSync(tmp, path.join(dir, "cards.json"));
   return rollup;
 }
