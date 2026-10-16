@@ -1,3 +1,4 @@
+import { assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -156,6 +157,7 @@ export function buildLocalSiteProposals(options: {
       if (!prospect) throw new Error(`unknown prospectId in batch: ${target.prospectId}`);
       const proposalMd = renderProposalMarkdown(prospect, target, matrix);
       const proposalFile = path.join(proposalsDir, `${target.prospectId}.md`);
+      assertNoFixtureSignupUrl(`proposal:${target.prospectId}`, proposalMd);
       fs.writeFileSync(proposalFile, proposalMd, "utf8");
       built.push(`proposals/${target.prospectId}.md`);
 

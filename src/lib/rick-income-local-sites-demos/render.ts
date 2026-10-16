@@ -1,7 +1,5 @@
-import {
-  DEFAULT_FIXTURE_LIST,
-  OWNED_AUDIENCE_CTA_MARKER,
-} from "../rick-income-owned-audience/contracts";
+import { OWNED_AUDIENCE_CTA_MARKER } from "../rick-income-owned-audience/contracts";
+import { activeOwnedAudienceList } from "../rick-income-owned-audience/cta";
 import type { LocalSiteProspect } from "./types.js";
 
 export function escapeHtml(text: string): string {
@@ -204,7 +202,10 @@ export function renderIndexHtml(p: LocalSiteProspect): string {
     </section>
     <footer>
       <p>${name} — confidential design preview. Prospect id ${escapeHtml(p.prospectId)}.</p>
-      <p class="list-cta">Sign up: <a href="${escapeHtml(DEFAULT_FIXTURE_LIST.signupUrl)}">${escapeHtml(DEFAULT_FIXTURE_LIST.displayName)}</a> · ${OWNED_AUDIENCE_CTA_MARKER}</p>
+      ${(() => {
+        const list = activeOwnedAudienceList();
+        return list ? `<p class="list-cta">Sign up: <a href="${escapeHtml(list.signupUrl)}">${escapeHtml(list.displayName)}</a> · ${OWNED_AUDIENCE_CTA_MARKER}</p>` : "";
+      })()}
     </footer>
   </div>
 </body>

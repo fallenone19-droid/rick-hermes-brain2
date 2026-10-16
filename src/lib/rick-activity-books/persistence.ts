@@ -3,7 +3,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { appendOwnedAudienceCta } from "../rick-income-owned-audience/cta";
+import { appendOwnedAudienceCta, assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import type { ActivityBookDraft, ActivityBookPipelineRun } from "./contracts";
 
 export function writeDraftPackage(
@@ -51,6 +51,7 @@ export function writeDraftPackage(
       .join("\n"),
     { productKind: "activity_book", productId: draft.draftId },
   );
+  assertNoFixtureSignupUrl(`activity_book:${draft.draftId}`, kdpSnippet);
   writeFileSync(path.join(dir, "kdp-listing-snippet.txt"), kdpSnippet + "\n", "utf8");
 }
 

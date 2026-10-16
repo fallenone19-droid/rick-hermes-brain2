@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import path from "node:path";
 import type { EtsyDigitalDraft, EtsyGatePipelineRun } from "./contracts";
 
@@ -10,6 +11,7 @@ export function writeDraftPackage(
   const dir = path.join(outputRoot, "drafts", draft.draftId);
   mkdirSync(dir, { recursive: true });
   for (const f of files) {
+    assertNoFixtureSignupUrl(`etsy_gate:${f.relPath}`, f.content);
     writeFileSync(path.join(dir, f.relPath), f.content, "utf8");
   }
   writeFileSync(

@@ -1,3 +1,4 @@
+import { assertNoFixtureSignupUrl } from "../rick-income-owned-audience/cta";
 import fs from "node:fs";
 import path from "node:path";
 import type { BuildDemosResult, LocalSitesResearchBundle } from "./types.js";
@@ -84,6 +85,7 @@ export function buildLocalSiteDemos(options: {
       const html = renderIndexHtml(prospect);
       const css = renderStyles(prospect);
       assertDemoHtmlPolicy(html, prospect.demoSlug);
+      assertNoFixtureSignupUrl(`demo:${prospect.demoSlug}`, html);
       fs.writeFileSync(path.join(siteDir, "index.html"), html, "utf8");
       fs.writeFileSync(path.join(siteDir, "styles.css"), css, "utf8");
       built.push(prospect.demoSlug);
