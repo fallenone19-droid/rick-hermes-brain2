@@ -24,24 +24,35 @@ has_real_results: no
 - Rick Studio makes short videos by generating clips with an open video model (Wan 2.2) and cutting them together in our own editor (a rebranded OpenReel Video fork, MIT). Customers are YouTube/Shorts/TikTok audiences and, later, Runelock Labs clients who want video.
 - Cost per clip on our own GPU is electricity only. No money number exists yet: `unknown` until the dual-3090 PC runs a real batch. Milestone served: first $100, then recurring income, through the video lanes in `video-editing.md`.
 
-## 2. The playbook (stage A to B)
-1. **Script and shot list** (local model). Done = numbered shots, each with prompt, length (about 5 s), and a start image.
-2. **Start image per shot** for consistency (self-made or licensed only; no real people, no copyrighted characters).
-3. **Wan 2.2 image-to-video** through Hugging Face `diffusers`, not ComfyUI (ComfyUI is GPL-3.0, refused by the license rule). One clip per GPU, night-shift batches.
-4. **Upscale/interpolate** with MIT/Apache tools only (check each).
-5. **Assemble in Rick Studio** (cuts, captions, voice, music) through the control layer; **export** per platform preset.
-6. **Review** with the eval rubric (`docs/RICK-STUDIO-PLAN.md` in the rick-studio repo). Publishing is a RED gate for Michael.
-Stage A (now): this note, the plan, the editor fork. Stage B starts when Michael says the 3090 PC is built or picks cloud GPU credits.
+## 2. The playbook (default "quality + speed" pipeline, Michael approved 2026-10-16)
+1. **Shot list** (local model). Done = numbered shots, each with prompt, length (about 5 s) and size.
+2. **Start image per shot** with FLUX.1 schnell, the same character and look across shots (reuse the seed and a short style line).
+3. **Three fast drafts per shot** at 480p with a few-step LoRA (Wan2.2-Lightning, 4 steps).
+4. **Score the drafts** with the video eval rubric (`docs/RICK-STUDIO-PLAN.md` in the rick-studio repo); keep the best. Fail closed: if scoring is unavailable nothing is kept as "best".
+5. **Final render of the winner**: more steps, 720p.
+6. **Upscale** (Real-ESRGAN) and **interpolate** 16 to 30/60 fps (RIFE).
+7. **Edit in Rick Studio**: cuts, color, stabilization, captions, voice (Kokoro or Chatterbox), music (ACE-Step). Export per platform. Publishing is a RED gate.
+- **Quick** (Create panel, chat default) = steps 2 and 3, one draft, no scoring or final: seconds, not minutes. **Best** = all seven steps.
+- Speed levers: few-step LoRAs, generate low then upscale, one clip per 3090 in parallel, night-shift batches, draft then final. The RTX 3090 (Ampere) has no FP8 compute, so quantization saves memory, not much speed.
+- Quality levers: image-to-video from a strong start frame, best of three drafts, interpolation and upscaling, our own style LoRA, and the prompts and settings that score best saved here every week.
+- Personal Studio jobs (Command Center Studio tab, Rick chat) use the same pipeline, are private and never published. Until the 3090 PC exists they wait with status "waiting for GPU".
+Stage A (now): this note, the plan, the editor fork, the control layer, the mocked Wan client. Stage B starts when Michael says the 3090 PC is built or picks cloud GPU credits.
 
-## 3. Tools and cost per unit
-| Step | Tool | Free or paid | Cost per unit | Notes |
+## 3. Tools and cost per unit (licenses read from the primary source, checked 2026-10-16)
+| Step | Component | License | Source of the check | Notes |
 |---|---|---|---|---|
-| Video model | Wan 2.2 (TI2V-5B first; A14B later) | free | electricity | Apache-2.0 per secondhand sources |
-| Backup model | Mochi 1 | free | electricity | Apache-2.0 (Diffusers docs) |
-| Runner | Hugging Face `diffusers` | free | none | `WanPipeline`; Wan-AI/Wan2.2-TI2V-5B-Diffusers |
-| Editor | Rick Studio (OpenReel fork, MIT) | free | none | see license audit in that repo |
-| LoRA training | ai-toolkit (MIT), DiffSynth-Studio (Apache-2.0); musubi-tuner and diffusion-pipe: license NOT verified | free | GPU time | do not use until the LICENSE file is read |
-Cost target: under $0.10 per finished 30 s video once local. `unknown` how close we get.
+| Video model | Wan 2.2 (TI2V-5B first; A14B later) | Apache-2.0 | Hugging Face API card for Wan-AI/Wan2.2-TI2V-5B-Diffusers | runs through `diffusers`, not ComfyUI |
+| Backup video model | Mochi 1 | Apache-2.0 | Hugging Face card genmo/mochi-1-preview | |
+| Few-step LoRA | Wan2.2-Lightning (lightx2v) | Apache-2.0 | Hugging Face card lightx2v/Wan2.2-Lightning | official diffusers pipelines did not load these LoRAs when last checked: re-test at stage B |
+| Start images | FLUX.1 schnell | Apache-2.0 | Hugging Face card black-forest-labs/FLUX.1-schnell (access is "gated: auto", accept the conditions once) | NOT FLUX.1 dev (non-commercial) |
+| Upscale | Real-ESRGAN | BSD-3-Clause | LICENSE file in xinntao/Real-ESRGAN | no separate weights license is stated; keep the notice |
+| Interpolation | Practical-RIFE | MIT (code and trained models) | LICENSE and README in hzwer/Practical-RIFE | README: trained models are under the same MIT license |
+| Voice | Kokoro-82M | Apache-2.0 | Hugging Face card hexgrad/Kokoro-82M, LICENSE in hexgrad/kokoro | |
+| Voice | Chatterbox | MIT | LICENSE in resemble-ai/chatterbox | |
+| Music | ACE-Step v1 (Apache-2.0) and v1.5 (MIT) | permissive | LICENSE files in ace-step/ACE-Step and ace-step/ACE-Step-1.5 | the roadmap said Apache for all; v1.5 is MIT, both are allowed |
+| Editor | Rick Studio (OpenReel fork) | MIT | LICENSE | dependency problems: see `docs/LICENSE-AUDIT.md` in the rick-studio repo |
+| LoRA training | ai-toolkit (MIT), DiffSynth-Studio (Apache-2.0) | | third-party docs, repo LICENSE files still to read | musubi-tuner and diffusion-pipe: not verified, do not use yet |
+Rule reminder: record each of these in the asset library (kind `model` or `software`, `weightsLicenseName`) before first use. Cost target: under $0.10 per finished 30 s video once local; `unknown` how close we get.
 
 ## 4. Platform rules (dated)
 | Platform | Rule | Source | Checked | Status |
@@ -70,7 +81,7 @@ Empty on purpose (no GPU, no clips yet). `has_real_results: no`.
 - `[RESEARCH]` LoRA training for Wan 2.2: ai-toolkit baseline about 24 GB with quantization, 48 GB comfortable; musubi-tuner recommends 24 GB or more for video. (source: RunComfy guides, third-party docs, checked 2026-10-16; confidence low)
 
 ## 11. Unverified and open questions
-1. Read the official Hugging Face model cards for Wan-AI/Wan2.2-TI2V-5B-Diffusers and the A14B repos and copy the exact license text (the Apache-2.0 claim is secondhand). Who: Rick, stage A. 
+1. ~~Wan license~~ Done 2026-10-16: the Hugging Face card for Wan2.2-TI2V-5B-Diffusers says Apache-2.0. Still to read for the A14B repos before downloading them.
 2. Exact VRAM and speed on dual RTX 3090 (24 GB each, no NVLink assumed): measure at stage B.
 3. LICENSE files of musubi-tuner and diffusion-pipe.
 4. Allowed upscaler/interpolator (check licenses of RIFE, Real-ESRGAN variants).
@@ -83,4 +94,5 @@ Feeds `video-editing.md` (editing and publishing), `short-videos`/`long-form-you
 ## Update log
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-16 | Claude Code | Default quality+speed pipeline and verified component licenses (primary sources); Quick/Best modes | Michael approved the pipeline 09:50 |
 | 2026-10-16 | Claude Code | First draft from web research; models limited to Wan 2.2 and Mochi 1 by the 10-15 license rule | Rick Studio stage A |
