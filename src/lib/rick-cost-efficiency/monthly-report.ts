@@ -19,6 +19,37 @@ function filterMonth(
 
 function buildProposals(lines: FinishedProductCostLine[]): SavingsProposal[] {
   const proposals: SavingsProposal[] = [];
+  const workers = lines.filter((l) => l.source === "worker_job");
+  const wasted = workers.filter((l) => l.jobState && l.jobState !== "SUCCEEDED");
+  if (wasted.length > 0) {
+    const mins = wasted.reduce((a, l) => a + (l.workerMinutes ?? 0), 0);
+    const byState = new Map<string, number>();
+    for (const l of wasted) byState.set(l.jobState!, (byState.get(l.jobState!) ?? 0) + 1);
+    proposals.push({
+      id: "failed-or-cancelled-worker-runs",
+      priority: wasted.length >= 5 ? "high" : "medium",
+      title: "Find out why worker runs end cancelled or failed",
+      detail: `${wasted.length} of ${workers.length} worker runs did not succeed (${[...byState].map(([s, n]) => `${n} ${s}`).join(", ")}); they ran ${Math.round(mins)} minutes of wall-clock time in total (time stuck waiting is included, so read it as an upper bound).`,
+      evidence: `worker_jobs=${workers.length} not_succeeded=${wasted.length} minutes=${Math.round(mins)}`,
+    });
+  }
+  const perItem = new Map<string, { runs: number; minutes: number }>();
+  for (const l of workers) {
+    const e = perItem.get(l.productKind) ?? { runs: 0, minutes: 0 };
+    e.runs += 1;
+    e.minutes += l.workerMinutes ?? 0;
+    perItem.set(l.productKind, e);
+  }
+  const repeated = [...perItem].filter(([, e]) => e.runs >= 3).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 3);
+  if (repeated.length) {
+    proposals.push({
+      id: "roadmap-items-needing-many-runs",
+      priority: "medium",
+      title: "Roadmap items that needed three or more worker runs",
+      detail: repeated.map(([item, e]) => `${item}: ${e.runs} runs, ${Math.round(e.minutes)} min`).join("; ") + ". Each repeat is a task that did not land the first time: check the task text and the lesson list for it.",
+      evidence: `items_with_3plus_runs=${repeated.length}`,
+    });
+  }
   const cloudSteps = lines.flatMap((l) =>
     l.modelSteps.filter((s) => s.location === "cloud" && s.premiumRequested === false),
   );
@@ -101,6 +132,7 @@ export function buildMonthlyReport(opts: {
     known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
 
   const workers = lines.filter((l) => l.source === "worker_job");
+  const wasted = workers.filter((l) => l.jobState && l.jobState !== "SUCCEEDED");
   const inspections = lines.filter((l) => l.source === "inspector");
   const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((a, b) => a + (typeof b === "number" && Number.isFinite(b) ? b : 0), 0);
   return {
@@ -109,6 +141,8 @@ export function buildMonthlyReport(opts: {
     realTotals: {
       workerRuns: workers.length,
       workerMinutes: Math.round(sum(workers.map((l) => l.workerMinutes)) * 10) / 10,
+      failedOrCancelledRuns: wasted.length,
+      failedOrCancelledMinutes: Math.round(sum(wasted.map((l) => l.workerMinutes)) * 10) / 10,
       inspections: inspections.length,
       inspectorUsdListPrice: Math.round(sum(inspections.map((l) => l.inspectorUsd)) * 100) / 100,
       inspectorTokens: sum(inspections.map((l) => l.inspectorTokens)),

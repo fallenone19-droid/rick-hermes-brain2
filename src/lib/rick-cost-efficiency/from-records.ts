@@ -15,6 +15,7 @@ type WorkerJob = {
   state?: string;
   started_at?: string | null;
   finished_at?: string | null;
+  attempt?: number;
   result_metadata?: { cursor_model?: string; pr_number?: number } | null;
 };
 
@@ -51,7 +52,8 @@ export function syncLedgerFromRealRecords(opts: { hermesHome: string; jobsDir: s
   const result: SyncResult = { workerLinesAdded: 0, inspectorLinesAdded: 0, alreadyRecorded: 0 };
 
   for (const job of readJobs(opts.jobsDir)) {
-    if (job.state !== "SUCCEEDED" || !job.worker_job_id) continue;
+    // Failed and cancelled runs are recorded too: the time they used is the clearest waste.
+    if (!job.worker_job_id || !job.state || !/^(SUCCEEDED|CANCELLED|FAILED_TERMINAL|FAILED_RETRYABLE)$/.test(job.state)) continue;
     const id = `worker:${job.worker_job_id}`;
     if (have.has(id)) {
       result.alreadyRecorded += 1;
@@ -73,6 +75,7 @@ export function syncLedgerFromRealRecords(opts: { hermesHome: string; jobsDir: s
       promptCacheReuse: null,
       scheduledNightBatch: null,
       source: "worker_job",
+      jobState: job.state,
       workerMinutes: minutesBetween(job.started_at, job.finished_at),
     });
     have.add(id);

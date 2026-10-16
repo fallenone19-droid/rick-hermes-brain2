@@ -10,6 +10,7 @@
  */
 import { ROADMAP_ITEM } from "../src/lib/rick-cost-efficiency/contracts.ts";
 import { appendFinishedProductCost } from "../src/lib/rick-cost-efficiency/ledger.ts";
+import { resolveWorkerJobsDir } from "../src/lib/rick-worker-orchestrator/hermes-fac-paths.ts";
 import { syncLedgerFromRealRecords } from "../src/lib/rick-cost-efficiency/from-records.ts";
 
 function argOne(name: string): string | null {
@@ -38,11 +39,7 @@ function main() {
   }
   if (flag("--sync-real")) {
     // Fill the ledger from real worker job records and inspection usage (nothing typed in).
-    const jobsDir = argOne("--jobs-dir") || process.env.RICK_WORKER_JOBS_DIR || "";
-    if (!jobsDir) {
-      console.error("FAIL: --sync-real needs --jobs-dir (or RICK_WORKER_JOBS_DIR)");
-      process.exit(1);
-    }
+    const jobsDir = argOne("--jobs-dir") || resolveWorkerJobsDir();
     console.log(JSON.stringify(syncLedgerFromRealRecords({ hermesHome: hermes, jobsDir })));
     return;
   }

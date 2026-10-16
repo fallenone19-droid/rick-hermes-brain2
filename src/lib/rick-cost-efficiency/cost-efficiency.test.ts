@@ -91,11 +91,11 @@ describe("rick-cost-efficiency", () => {
     fs.mkdirSync(jobs);
     const job = (id: string, state: string) => ({ worker_job_id: id, roadmap_item: "income-x", state, started_at: "2026-10-16T01:00:00.000Z", finished_at: "2026-10-16T01:12:30.000Z", result_metadata: { cursor_model: "composer-2.5", pr_number: 630 } });
     fs.writeFileSync(path.join(jobs, "a.json"), JSON.stringify(job("wj_a", "SUCCEEDED")));
-    fs.writeFileSync(path.join(jobs, "b.json"), JSON.stringify(job("wj_b", "FAILED")));
+    fs.writeFileSync(path.join(jobs, "b.json"), JSON.stringify({ ...job("wj_b", "CANCELLED"), finished_at: "2026-10-16T01:30:00.000Z" }));
     fs.mkdirSync(path.join(home, "rick-inspections"));
     fs.writeFileSync(path.join(home, "rick-inspections", "usage.jsonl"), `${JSON.stringify({ pr: 630, model: "claude-opus", tokensIn: 1000, tokensOut: 500, costUsd: 0.42, inspectedAt: "2026-10-16T02:00:00.000Z", verdict: "PASS", grade: "B" })}\n`);
     const first = syncLedgerFromRealRecords({ hermesHome: home, jobsDir: jobs });
-    assert.deepEqual(first, { workerLinesAdded: 1, inspectorLinesAdded: 1, alreadyRecorded: 0 });
+    assert.deepEqual(first, { workerLinesAdded: 2, inspectorLinesAdded: 1, alreadyRecorded: 0 });
     assert.equal(syncLedgerFromRealRecords({ hermesHome: home, jobsDir: jobs }).workerLinesAdded, 0);
     const lines = readLedgerLines(home);
     const w = lines.find((l) => l.source === "worker_job")!;
@@ -106,7 +106,10 @@ describe("rick-cost-efficiency", () => {
     assert.equal(w.promptCacheReuse, null);
     assert.equal(w.estimatedUsd, null);
     const report = buildMonthlyReport({ hermesHome: home, month: "2026-10" });
-    assert.deepEqual(report.realTotals, { workerRuns: 1, workerMinutes: 12.5, inspections: 1, inspectorUsdListPrice: 0.42, inspectorTokens: 1500 });
+    assert.deepEqual(report.realTotals, { workerRuns: 2, workerMinutes: 42.5, failedOrCancelledRuns: 1, failedOrCancelledMinutes: 30, inspections: 1, inspectorUsdListPrice: 0.42, inspectorTokens: 1500 });
+    // real proposals come from real records: the cancelled run shows up with its minutes
+    const waste = report.proposals.find((p) => p.id === "failed-or-cancelled-worker-runs")!;
+    assert.match(waste.detail, /1 of 2 worker runs did not succeed \(1 CANCELLED\).*30 minutes/);
     // unrecorded flags raise no savings proposals
     assert.ok(!report.proposals.some((p) => ["promote-one-offs-to-pipelines", "prompt-cache-prefix", "night-batch-heavy", "track-finished-product-usd"].includes(p.id)));
   });

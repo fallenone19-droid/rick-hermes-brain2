@@ -37,6 +37,8 @@ export type FinishedProductCostLine = {
   source?: "worker_job" | "inspector" | "manual";
   /** Real minutes the worker run took (finished_at minus started_at). */
   workerMinutes?: number | null;
+  /** Final state of the worker job (SUCCEEDED, CANCELLED, FAILED_TERMINAL, ...). */
+  jobState?: string;
   /** Real Claude usage of an inspection, at list price (the plan is flat-rate, so this is not a bill). */
   inspectorUsd?: number | null;
   inspectorTokens?: number | null;
@@ -60,7 +62,7 @@ export type MonthlyCostEfficiencyReport = {
   productsTracked: number;
   estimatedUsdKnown: number | null;
   /** Totals read from real records (worker job times, inspection usage). Null parts are left out, never estimated. */
-  realTotals: { workerRuns: number; workerMinutes: number; inspections: number; inspectorUsdListPrice: number; inspectorTokens: number };
+  realTotals: { workerRuns: number; workerMinutes: number; failedOrCancelledRuns: number; failedOrCancelledMinutes: number; inspections: number; inspectorUsdListPrice: number; inspectorTokens: number };
   proposals: SavingsProposal[];
   note: string;
 };

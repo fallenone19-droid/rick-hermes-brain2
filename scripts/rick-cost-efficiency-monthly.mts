@@ -8,6 +8,8 @@
  *   npx tsx scripts/rick-cost-efficiency-monthly.mts --month 2026-10
  */
 import { ROADMAP_ITEM } from "../src/lib/rick-cost-efficiency/contracts.ts";
+import { syncLedgerFromRealRecords } from "../src/lib/rick-cost-efficiency/from-records.ts";
+import { resolveWorkerJobsDir } from "../src/lib/rick-worker-orchestrator/hermes-fac-paths.ts";
 import {
   buildMonthlyReport,
   writeMonthlyReport,
@@ -27,6 +29,12 @@ function main() {
   }
   const month =
     argOne("--month") || new Date().toISOString().slice(0, 7);
+  // Fill the ledger from the real worker job records and inspections first, so the report is never built from an empty ledger.
+  try {
+    console.log(`sync=${JSON.stringify(syncLedgerFromRealRecords({ hermesHome: hermes, jobsDir: resolveWorkerJobsDir() }))}`);
+  } catch (e) {
+    console.log(`sync=SKIPPED (${e instanceof Error ? e.message : String(e)})`);
+  }
   const report = buildMonthlyReport({ hermesHome: hermes, month });
   const out = writeMonthlyReport(hermes, report);
 
