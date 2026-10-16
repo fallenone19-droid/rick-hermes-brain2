@@ -27,23 +27,23 @@ No third-party stock, no NFT pulls, no scraped Pinterest boards.
 
 ## Product summary
 
-Three minimal black-and-neutral geometric prints for home office or rental-friendly decor. High-resolution PNG plus print-ready PDF per design.
+Three original Bauhaus-style geometric prints in warm earth tones (clay, green, gold, blue, sand) for home office or rental-friendly decor. Each design comes as a print-ready PDF and a 300 DPI PNG in 8x10, 11x14 and 16x20 in (18 files).
 
 ## Listing draft (not live)
 
 **Title:**  
-`Geometric Wall Art Printable Set of 3 | Neutral Minimal Poster | Digital Download PNG PDF`
+`Geometric Wall Art Printable Set of 3 | Bauhaus Style Poster | Digital Download PNG PDF 8x10 11x14 16x20`
 
 **Description outline:**
 
 1. **What it is:** Three coordinated geometric prints as digital files.
 2. **Who it’s for:** Renters and minimal-decor fans who want quick printable art.
-3. **Included:** 3 PNG (300 DPI at 8×10 in equivalent) + 3 matching PDFs; readme with bleed-safe printing notes.
+3. **Included:** 3 designs, each as a print-ready PDF and a 300 DPI PNG in 3 sizes (8x10, 11x14, 16x20 in) = 18 files; license file.
 4. **How to use:** Download → print at home or local print shop → frame.
 5. **Not included:** Physical prints shipped, custom color commissions, commercial license (personal display unless extended).
 
 **Tags:**  
-`geometric wall art`, `minimalist printable`, `neutral decor`, `digital download`, `set of 3`, `office wall art`, `instant download`, `printable poster`, `modern wall decor`, `black and white art`, `pdf wall art`, `png printable`, `home office decor`
+`geometric wall art`, `minimalist printable`, `earth tone decor`, `digital download`, `set of 3`, `office wall art`, `instant download`, `printable poster`, `modern wall decor`, `bauhaus art`, `pdf wall art`, `png printable`, `home office decor`
 
 **Price band (placeholder):** Low–mid single-digit USD bundle — set from comps (no revenue claims).
 

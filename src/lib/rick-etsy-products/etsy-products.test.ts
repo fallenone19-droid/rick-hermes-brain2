@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import fs, { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { inspectPdf } from "../rick-pdf-render";
 import { evaluateBar } from "../rick-product-quality/bars";
 import { inspectProductDir } from "../rick-product-quality/inspect-product";
+import { buyerBarCheck } from "../rick-product-quality/pipeline-check";
+import { makePdf } from "../rick-product-quality/test-pdf";
+import { reviewListingAsBuyer } from "../rick-supervisor-buyer-review/supervisor";
 import { buildEtsyProducts } from "./build";
 import { plannerPages } from "./planner";
 import { incomeLogPages } from "./income-log";
 
 const root = mkdtempSync(path.join(tmpdir(), "etsy-products-"));
-after(() => rmSync(root, { recursive: true, force: true }));
+const made: string[] = [root];
+after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
 
 describe("the three Etsy products are real files", async () => {
@@ -76,15 +80,76 @@ describe("the three Etsy products are real files", async () => {
     assert.match(readFileSync(path.join(d, "starter-log.csv"), "utf8"), /^date,type,/);
   });
 
-  it("the bar really bites: remove the A4 planner, or a design, or a print size, and that product fails", () => {
-    const d = dir("undated-weekly-planner");
-    const facts = inspectProductDir(d, "etsy_planner").facts;
-    assert.deepEqual([...(facts.paperSizes ?? [])].sort(), ["A4", "US Letter"]);
-    const noA4 = { ...facts, paperSizes: ["US Letter"] };
-    assert.ok(evaluateBar(noA4).some((g) => g.id === "paper_sizes" && g.hard));
-    const art = inspectProductDir(dir("geometric-wall-art-set"), "etsy_wall_art").facts;
-    assert.ok(evaluateBar({ ...art, designCount: 2 }).some((g) => g.id === "design_count"));
-    assert.ok(evaluateBar({ ...art, printSizes: ["8x10 in"] }).some((g) => g.id === "print_sizes"));
+  it("the bar really bites on REAL bad folders: Letter only, label-only pages, a thin planner, three copies of one design", () => {
+    const copyDir = (key: string, drop: (f: string) => boolean = () => false) => {
+      const to = mkdtempSync(path.join(tmpdir(), "etsy-bad-"));
+      made.push(to);
+      for (const f of readdirSync(dir(key))) if (!drop(f)) fs.copyFileSync(path.join(dir(key), f), path.join(to, f));
+      return to;
+    };
+    const bar = (d: string, type: "etsy_planner" | "etsy_wall_art" | "etsy_income_log") => buyerBarCheck(inspectProductDir(d, type).facts ? readFiles(d) : [], type);
+    const readFiles = (d: string) => readdirSync(d).map((f) => ({ path: f, data: f.endsWith(".pdf") ? readFileSync(path.join(d, f)) : undefined }));
+    // only the Letter planner
+    const letterOnly = copyDir("undated-weekly-planner", (f) => f.includes("a4"));
+    assert.match(bar(letterOnly, "etsy_planner").detail, /paper_sizes/);
+    // the 10-15 kind of file: a planner whose pages are labels
+    const labels = copyDir("undated-weekly-planner", (f) => f.endsWith(".pdf"));
+    fs.writeFileSync(path.join(labels, "planner-us-letter.pdf"), makePdf(75, { label: true }));
+    fs.writeFileSync(path.join(labels, "planner-a4.pdf"), makePdf(75, { label: true, box: [595, 842] }));
+    assert.match(bar(labels, "etsy_planner").detail, /file_quality_gate/);
+    // a 5-page "planner" in both sizes
+    const thin = copyDir("undated-weekly-planner", (f) => f.endsWith(".pdf"));
+    fs.writeFileSync(path.join(thin, "planner-us-letter.pdf"), makePdf(5));
+    fs.writeFileSync(path.join(thin, "planner-a4.pdf"), makePdf(5, { box: [595, 842] }));
+    const thinBar = bar(thin, "etsy_planner");
+    assert.equal(thinBar.pass, false);
+    assert.match(thinBar.detail, /content_pages.*at least 60/);
+    // one design copied three times under three names
+    const dup = copyDir("geometric-wall-art-set", (f) => /design-[23]/.test(f));
+    for (const size of ["8x10", "11x14", "16x20"]) for (const n of [2, 3]) fs.copyFileSync(path.join(dup, `design-1-bauhaus-sun-${size}.pdf`), path.join(dup, `design-${n}-copy-${size}.pdf`));
+    const dupFacts = inspectProductDir(dup, "etsy_wall_art").facts;
+    assert.equal(dupFacts.designCount, 1, "three copies of one design are one design");
+    assert.match(bar(dup, "etsy_wall_art").detail, /design_count/);
+    // the real set is 3 designs
+    assert.equal(inspectProductDir(dir("geometric-wall-art-set"), "etsy_wall_art").facts.designCount, 3);
+    // a log with the A4 file removed
+    const logNoA4 = copyDir("freelancer-income-expense-log", (f) => f.includes("a4"));
+    assert.match(bar(logNoA4, "etsy_income_log").detail, /paper_sizes/);
+  });
+
+  it("wall art ships 300 DPI PNGs: 2400x3000, 3300x4200 and 4800x6000 pixels", async () => {
+    const sharp = (await import("sharp")).default;
+    const d = dir("geometric-wall-art-set");
+    const pngs = readdirSync(d).filter((f) => f.endsWith("-300dpi.png"));
+    assert.equal(pngs.length, 9);
+    const want: Record<string, [number, number]> = { "8x10": [2400, 3000], "11x14": [3300, 4200], "16x20": [4800, 6000] };
+    for (const f of pngs) {
+      const size = /(\d+x\d+)-300dpi/.exec(f)![1];
+      const m = await sharp(path.join(d, f)).metadata();
+      assert.deepEqual([m.width, m.height, m.density], [...want[size], 300], f);
+    }
+  });
+
+  it("the listings promise only what is built, and the buyer review opens these very files (batch 001)", async () => {
+    const batch = JSON.parse(readFileSync(path.join(process.cwd(), "rick/income/etsy-digital/reviews/batch-001-listings.json"), "utf8")) as { listings: Array<Record<string, unknown> & { productKey: string; productType: never; title: string; descriptionLines: string[]; fileTypes: string[] }> };
+    assert.equal(batch.listings.length, 3);
+    for (const row of batch.listings) {
+      const built = readdirSync(dir(row.productKey));
+      const text = `${row.title} ${row.descriptionLines.join(" ")}`;
+      assert.equal(/xlsx/i.test(text) && !built.some((f) => f.endsWith(".xlsx")), false, `${row.productKey}: promises an XLSX that is not built`);
+      assert.equal(/300 DPI/i.test(text) && !built.some((f) => f.endsWith("-300dpi.png")), false, `${row.productKey}: promises 300 DPI PNGs that are not built`);
+      assert.equal(/appointments|meals/i.test(text), false, `${row.productKey}: promises sections that are not drawn`);
+      for (const t of row.fileTypes) {
+        const ext = t.replace(/ readme/i, "").toLowerCase();
+        if (["pdf", "png", "csv", "xlsx"].includes(ext)) assert.ok(built.some((f) => f.toLowerCase().endsWith(`.${ext}`)), `${row.productKey}: lists ${t} but no such file`);
+      }
+      // with the product folder the review can approve; without it, never
+      const withProduct = await reviewListingAsBuyer({ fixture: true, input: { ...(row as never), productDir: dir(row.productKey), productType: row.productType, now: new Date("2026-10-16T12:00:00Z") } });
+      assert.equal(withProduct.verdict, "APPROVE", `${row.productKey}: ${withProduct.requiredFixes.join("; ")}`);
+      assert.equal(withProduct.deterministic.basis, "product");
+      const without = await reviewListingAsBuyer({ fixture: true, input: { ...(row as never), now: new Date("2026-10-16T12:00:00Z") } });
+      assert.notEqual(without.verdict, "APPROVE", `${row.productKey}: approved from text alone`);
+    }
   });
 
   it("no placeholder text: no page is label-only and none carries a fixture or TODO marker", () => {

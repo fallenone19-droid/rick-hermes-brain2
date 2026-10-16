@@ -7,7 +7,8 @@
  *
  * Usage:
  *   npx tsx scripts/rick-supervisor-buyer-review.mts --product-id x --title "..." --line "desc" --tag t --product-dir <folder a buyer receives> --product-type tpt_resource_pack --proof-dir ./proof
- *   (without --product-dir the review cannot approve; --copy-only judges the listing text only and says so)
+ *   npx tsx scripts/rick-supervisor-buyer-review.mts --batch-json rick/income/etsy-digital/reviews/batch-001-listings.json --products-root <folder the products were built into>
+ *   (without --product-dir or --products-root the review cannot approve; --copy-only judges the listing text only and says so)
  *   npx tsx scripts/rick-supervisor-buyer-review.mts --batch-json rick/income/etsy-digital/reviews/batch-001-listings.json --proof-dir ./proof
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -84,6 +85,13 @@ function worstExit(verdict: string, current: number): number {
 
 /** The review OPENS the product folder; without one (or --copy-only) it cannot approve anything. */
 function withProduct(input: BuyerListingReviewInput): BuyerListingReviewInput {
+  // A batch row can name its product (productKey + productType); --products-root is the folder the products were built into
+  // (npx tsx src/lib/rick-etsy-products/cli.ts <folder>). The review then opens THOSE files.
+  const root = argOne("--products-root");
+  const row = input as BuyerListingReviewInput & { productKey?: string | null };
+  if (root && row.productKey && row.productType && !argOne("--product-dir")) {
+    return { ...input, productDir: path.resolve(root, row.productKey), ...(hasFlag("--copy-only") ? { copyOnly: true } : {}) };
+  }
   const dir = argOne("--product-dir");
   const type = argOne("--product-type");
   return {
