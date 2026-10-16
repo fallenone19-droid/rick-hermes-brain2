@@ -55,6 +55,7 @@ import {
   BATCH_APPROVALS_APPROVE_ALL_ENABLED,
 } from "./approvals-inbox.js";
 import { listPendingMichaelGates } from "./discord-gate-inbox.js";
+import { approvalSecurityAuditSectionHtml } from "./approval-security-view.js";
 import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
 import { buildSyncRepairView, statusCardProbeMetaHtml } from "./sync-components.js";
@@ -1337,6 +1338,7 @@ export function approvalsInboxPageHtml(opts = {}) {
     </form>
   </details>
   ${cardsHtml}
+  ${approvalSecurityAuditSectionHtml()}
 </div>`;
 }
 

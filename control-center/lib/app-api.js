@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { send, readBody } from "./http.js";
 import { tryLogin, issueAppToken, sessionFromRequest } from "./auth.js";
+import { approverActorFromCcSession } from "./approval-security-integrity.js";
 import {
   decideDiscordGate,
   listDiscordGateRecords,
@@ -272,7 +273,7 @@ export async function handleAppApi(req, res, ctx) {
     const result = decideDiscordGate({
       gateId: decision[1],
       decision: body.decision,
-      actor: "michael",
+      actor: approverActorFromCcSession(session),
       env,
     });
     if (!result.ok) {
@@ -298,7 +299,7 @@ export async function handleAppApi(req, res, ctx) {
     return true;
   }
   if (p === "/api/app/v1/night-shift/approve-bulk" && method === "POST") {
-    const out = approveNightShiftBulk({ env });
+    const out = approveNightShiftBulk({ env, actor: approverActorFromCcSession(session) });
     json(res, 200, { ok: true, approved: out.approved, refused: out.results.filter((r) => !r.ok).length, redLeft: out.skippedRed });
     return true;
   }

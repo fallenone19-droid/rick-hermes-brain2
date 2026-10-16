@@ -3,6 +3,11 @@
  * Same store the poll reads. Decisions update that file. They do not merge.
  */
 import { builtBy, cardFromGate, cardHeader } from "./plain-card-view.js";
+import { appendApprovalSecurityAudit } from "./approval-security-audit.js";
+import {
+  canonicalGateApprovedBy,
+  evaluateHumanGateDecision,
+} from "./approval-security-integrity.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -212,6 +217,28 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
   if (status === "STALE") return { ok: false, reason: "GATE_STALE" };
   if (status === "CANCELLED") return { ok: false, reason: "GATE_CANCELLED" };
   if (status === "DENIED") return { ok: false, reason: "GATE_DENIED" };
+  const integrity = evaluateHumanGateDecision({
+    gate: g,
+    actor,
+    decision: choice,
+  });
+  if (!integrity.allow) {
+    const audit = appendApprovalSecurityAudit(
+      {
+        event: "DISCORD_GATE_DECISION",
+        actor: actor || null,
+        gate_id: id,
+        pr_number: g.pr_number ?? null,
+        bound_head: g.bound_head ?? null,
+        decision: choice,
+        outcome: "refused",
+        reason: integrity.reason,
+      },
+      env,
+    );
+    if (audit.refused) return { ok: false, reason: audit.reason };
+    return { ok: false, reason: integrity.reason };
+  }
   const now = new Date().toISOString();
   if (choice === "DENY") {
     if (status !== "PENDING" && status !== "APPROVED") {
@@ -219,9 +246,23 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     }
     g.status = "DENIED";
     g.denied_at = now;
-    g.approved_by = actor || "michael";
+    g.approved_by = canonicalGateApprovedBy(actor);
     g.approved_at = null;
     writeGate(row.file, g);
+    const denyAudit = appendApprovalSecurityAudit(
+      {
+        event: "DISCORD_GATE_DECISION",
+        actor: actor || null,
+        gate_id: id,
+        pr_number: g.pr_number ?? null,
+        bound_head: g.bound_head ?? null,
+        decision: "DENY",
+        outcome: "ok",
+        reason: null,
+      },
+      env,
+    );
+    if (denyAudit.refused) return { ok: false, reason: denyAudit.reason };
     return { ok: true, status: "DENIED", gateId: id };
   }
   if (status === "APPROVED") return { ok: true, status: "APPROVED", gateId: id };
@@ -234,9 +275,23 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     return { ok: false, reason: "GATE_EXPIRED" };
   }
   g.status = "APPROVED";
-  g.approved_by = actor || "michael";
+  g.approved_by = canonicalGateApprovedBy(actor);
   g.approved_at = now;
   writeGate(row.file, g);
+  const approveAudit = appendApprovalSecurityAudit(
+    {
+      event: "DISCORD_GATE_DECISION",
+      actor: actor || null,
+      gate_id: id,
+      pr_number: g.pr_number ?? null,
+      bound_head: g.bound_head ?? null,
+      decision: "APPROVE",
+      outcome: "ok",
+      reason: null,
+    },
+    env,
+  );
+  if (approveAudit.refused) return { ok: false, reason: approveAudit.reason };
   try {
     const inbox = env.RICK_CONTROLLER_WAKE_INBOX || process.env.RICK_CONTROLLER_WAKE_INBOX;
     if (inbox) {

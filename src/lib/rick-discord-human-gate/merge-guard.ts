@@ -5,36 +5,14 @@
  */
 import { listApprovedUnconsumedGates } from "./gate-store";
 import { runOrigin } from "./origin-bin";
+import {
+  michaelMergeGuard,
+  type MergeGuardGate,
+  type MergeGuardResult,
+} from "@/lib/rick-security/gate-bind";
 
-export type MergeGuardGate = {
-  gate_id?: string | null;
-  status?: string | null;
-  approved_by?: string | null;
-  bound_head?: string | null;
-  pr_number?: number | null;
-};
-
-export type MergeGuardResult = { ok: true } | { ok: false; reason: string };
-
-export function michaelMergeGuard(
-  gate: MergeGuardGate | null,
-  livePrHead: string | null | undefined,
-): MergeGuardResult {
-  if (!gate) return { ok: false, reason: "MERGE_REFUSED_NO_GATE" };
-  if (gate.status !== "APPROVED") {
-    return { ok: false, reason: `MERGE_REFUSED_GATE_${gate.status || "UNKNOWN"}` };
-  }
-  if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
-    return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY" };
-  }
-  const bound = (gate.bound_head || "").trim().toLowerCase();
-  const live = (livePrHead || "").trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(live)) return { ok: false, reason: "MERGE_REFUSED_NO_LIVE_HEAD" };
-  if (bound !== live) {
-    return { ok: false, reason: `MERGE_REFUSED_HEAD_MISMATCH bound=${bound || "none"} live=${live}` };
-  }
-  return { ok: true };
-}
+export type { MergeGuardGate, MergeGuardResult };
+export { michaelMergeGuard };
 
 /** Re-read the gate store (Hermes first) and the live PR head, then apply the guard. */
 export async function guardPrMerge(opts: {

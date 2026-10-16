@@ -8,6 +8,7 @@ import { WORKER_COST_CONTROL_POLICY } from "../rick-security/worker-cost-control
 import { WORKER_COST_EFFICIENCY_POLICY } from "../rick-security/worker-cost-efficiency-policy";
 import { WORKER_SECRETS_POLICY } from "../rick-security/worker-secrets-policy";
 import { WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY } from "../rick-security/worker-research-marketing-excellence-policy";
+import { WORKER_APPROVALS_POLICY } from "../rick-security/worker-approvals-policy";
 
 describe("worker launch prompt", () => {
   it("includes external-content policy before task metadata", () => {
@@ -23,6 +24,7 @@ describe("worker launch prompt", () => {
     const costControlAt = prompt.indexOf(WORKER_COST_CONTROL_POLICY);
     const costEffAt = prompt.indexOf(WORKER_COST_EFFICIENCY_POLICY);
     const marketingAt = prompt.indexOf(WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY);
+    const approvalsAt = prompt.indexOf(WORKER_APPROVALS_POLICY);
     const roadmapAt = prompt.indexOf("roadmap_item=rick-sec-prompt-injection");
     assert.ok(externalAt >= 0);
     assert.ok(leastAt > externalAt);
@@ -31,7 +33,8 @@ describe("worker launch prompt", () => {
     assert.ok(costControlAt > mcpAt);
     assert.ok(costEffAt > costControlAt);
     assert.ok(marketingAt > costEffAt);
-    assert.ok(roadmapAt > marketingAt);
+    assert.ok(approvalsAt > marketingAt);
+    assert.ok(roadmapAt > approvalsAt);
     assert.match(prompt, /## Files in this PR/);
     assert.match(prompt, /Protected paths:/);
   });
