@@ -1,5 +1,6 @@
 import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
 import { loadLessons, workerLessonsPrompt } from "../rick-lessons/lessons";
+import { loadFeedbackSection } from "../rick-report-card/feed";
 import { WORKER_PR_FILES_RULE } from "../rick-development-supervisor/files-in-pr";
 import { workerLoopFreezeRule } from "./loop-freeze-rule";
 import { WORKER_SHARED_FILES_RULE } from "./shared-files-rule";
@@ -33,5 +34,5 @@ function lessonsSection(): string {
 
 /** Default Cursor / Claude worker launch text (scheduler + tests). */
 export function buildWorkerLaunchPrompt(task: WorkerLaunchTask): string {
-  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${WORKER_SECRETS_POLICY}\n${WORKER_MCP_FIRST_POLICY}\n${WORKER_COST_CONTROL_POLICY}\n${WORKER_COST_EFFICIENCY_POLICY}\n${WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}\n\n${WORKER_LICENSE_RULE}\n\n${WORKER_HYBRID_COMPUTE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}`;
+  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${WORKER_SECRETS_POLICY}\n${WORKER_MCP_FIRST_POLICY}\n${WORKER_COST_CONTROL_POLICY}\n${WORKER_COST_EFFICIENCY_POLICY}\n${WORKER_RESEARCH_MARKETING_EXCELLENCE_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}\n\n${WORKER_LICENSE_RULE}\n\n${WORKER_HYBRID_COMPUTE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}${loadFeedbackSection(task)}`;
 }
