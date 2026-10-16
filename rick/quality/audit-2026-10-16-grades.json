@@ -1,0 +1,662 @@
+{
+ "audit": "2026-10-16",
+ "rubric": "RickVault/07 Knowledge/Skills/inspection-rubric.md (v2)",
+ "note": "Work grades from fresh-reviewer inspection (ran or opened the work, mutation-tested). Source of truth for the report card until the Inspector writes its own.",
+ "grades": [
+  {
+   "pr": 540,
+   "grade": "B",
+   "pattern": "age rule can free a live lock"
+  },
+  {
+   "pr": 541,
+   "grade": "A",
+   "pattern": "none material"
+  },
+  {
+   "pr": 542,
+   "grade": "B",
+   "pattern": "handoff file overwritten; source-grep proof"
+  },
+  {
+   "pr": 543,
+   "grade": "C",
+   "pattern": "install-list fix tested by text only"
+  },
+  {
+   "pr": 544,
+   "grade": "B",
+   "pattern": "doctor wiring has no test"
+  },
+  {
+   "pr": 545,
+   "grade": "B",
+   "pattern": "handoff file overwritten; source-grep proof"
+  },
+  {
+   "pr": 546,
+   "grade": "C",
+   "pattern": "lock test vacuous, red on main"
+  },
+  {
+   "pr": 547,
+   "grade": "C",
+   "pattern": "docs wiring, zero real data"
+  },
+  {
+   "pr": 548,
+   "grade": "C",
+   "pattern": "tests destroyed live tree; sweep partial"
+  },
+  {
+   "pr": 550,
+   "grade": "C",
+   "pattern": "RED check accepts the exact bad wording"
+  },
+  {
+   "pr": 551,
+   "grade": "B",
+   "pattern": "fixed one of three causes"
+  },
+  {
+   "pr": 552,
+   "grade": "B",
+   "pattern": "fixed one of three causes"
+  },
+  {
+   "pr": 553,
+   "grade": "C",
+   "pattern": "known cause excuses a real stall"
+  },
+  {
+   "pr": 554,
+   "grade": "C",
+   "pattern": "lock test vacuous, red on main"
+  },
+  {
+   "pr": 555,
+   "grade": "C",
+   "pattern": "tests destroyed live tree; sweep partial"
+  },
+  {
+   "pr": 556,
+   "grade": "C",
+   "pattern": "note written, not enforced"
+  },
+  {
+   "pr": 557,
+   "grade": "C",
+   "pattern": "known cause excuses a real stall"
+  },
+  {
+   "pr": 558,
+   "grade": "C",
+   "pattern": "caps shown, not enforced"
+  },
+  {
+   "pr": 559,
+   "grade": "C",
+   "pattern": "known cause excuses a real stall"
+  },
+  {
+   "pr": 560,
+   "grade": "C",
+   "pattern": "key rule has no test"
+  },
+  {
+   "pr": 561,
+   "grade": "C",
+   "pattern": "scores from hardcoded constants"
+  },
+  {
+   "pr": 562,
+   "grade": "C",
+   "pattern": "install-list fix tested by text only"
+  },
+  {
+   "pr": 563,
+   "grade": "C",
+   "pattern": "install-list fix tested by text only"
+  },
+  {
+   "pr": 564,
+   "grade": "C",
+   "pattern": "RED check accepts the exact bad wording"
+  },
+  {
+   "pr": 565,
+   "grade": "B",
+   "pattern": "wiring points untested"
+  },
+  {
+   "pr": 566,
+   "grade": "B",
+   "pattern": "wiring points untested"
+  },
+  {
+   "pr": 567,
+   "grade": "C",
+   "pattern": "RED check accepts the exact bad wording"
+  },
+  {
+   "pr": 568,
+   "grade": "B",
+   "pattern": "plain English stops at the card edge"
+  },
+  {
+   "pr": 569,
+   "grade": "C",
+   "pattern": "redundant fix; one rule untested"
+  },
+  {
+   "pr": 570,
+   "grade": "B",
+   "pattern": "plain English stops at the card edge"
+  },
+  {
+   "pr": 571,
+   "grade": "B",
+   "pattern": "plain English stops at the card edge"
+  },
+  {
+   "pr": 572,
+   "grade": "C",
+   "pattern": "redundant fix; one rule untested"
+  },
+  {
+   "pr": 573,
+   "grade": "C",
+   "pattern": "redundant fix; one rule untested"
+  },
+  {
+   "pr": 574,
+   "grade": "C",
+   "pattern": "redundant fix; one rule untested"
+  },
+  {
+   "pr": 575,
+   "grade": "C",
+   "pattern": "sweep wiring never tested"
+  },
+  {
+   "pr": 576,
+   "grade": "C",
+   "pattern": "sweep wiring never tested"
+  },
+  {
+   "pr": 577,
+   "grade": "D",
+   "pattern": "fix tested with the wrong example"
+  },
+  {
+   "pr": 578,
+   "grade": "C",
+   "pattern": "sweep wiring never tested"
+  },
+  {
+   "pr": 579,
+   "grade": "C",
+   "pattern": "note written, not enforced"
+  },
+  {
+   "pr": 581,
+   "grade": "C",
+   "pattern": "sweep wiring never tested"
+  },
+  {
+   "pr": 582,
+   "grade": "D",
+   "pattern": "unsourced invented research scores"
+  },
+  {
+   "pr": 583,
+   "grade": "D",
+   "pattern": "parallel note, no real research"
+  },
+  {
+   "pr": 584,
+   "grade": "D",
+   "pattern": "fixture stubs instead of demos"
+  },
+  {
+   "pr": 585,
+   "grade": "B",
+   "pattern": "only test went stale"
+  },
+  {
+   "pr": 586,
+   "grade": "B",
+   "pattern": "only test went stale"
+  },
+  {
+   "pr": 587,
+   "grade": "B",
+   "pattern": "spend is estimated, not measured"
+  },
+  {
+   "pr": 589,
+   "grade": "B",
+   "pattern": "clean"
+  },
+  {
+   "pr": 590,
+   "grade": "B",
+   "pattern": "handoff file overwritten; source-grep proof"
+  },
+  {
+   "pr": 591,
+   "grade": "C",
+   "pattern": "soft self-check, placeholder batch"
+  },
+  {
+   "pr": 592,
+   "grade": "F",
+   "pattern": "label-only PDF, soft quality gate"
+  },
+  {
+   "pr": 593,
+   "grade": "F",
+   "pattern": "label PDF, three-page quality bar"
+  },
+  {
+   "pr": 594,
+   "grade": "B",
+   "pattern": "label wrong, wiring untested"
+  },
+  {
+   "pr": 595,
+   "grade": "B",
+   "pattern": "label wrong, wiring untested"
+  },
+  {
+   "pr": 596,
+   "grade": "B",
+   "pattern": "label wrong, wiring untested"
+  },
+  {
+   "pr": 597,
+   "grade": "B",
+   "pattern": "policy tests only, gameplay untested"
+  },
+  {
+   "pr": 598,
+   "grade": "D",
+   "pattern": "edited protected loop files"
+  },
+  {
+   "pr": 599,
+   "grade": "C",
+   "pattern": "policy applied to one path only"
+  },
+  {
+   "pr": 600,
+   "grade": "B",
+   "pattern": "label wrong, wiring untested"
+  },
+  {
+   "pr": 601,
+   "grade": "B",
+   "pattern": "label wrong, wiring untested"
+  },
+  {
+   "pr": 602,
+   "grade": "B",
+   "pattern": "only test went stale"
+  },
+  {
+   "pr": 603,
+   "grade": "B",
+   "pattern": "enforcement wiring left untested"
+  },
+  {
+   "pr": 604,
+   "grade": "B",
+   "pattern": "atomicity claim not tested"
+  },
+  {
+   "pr": 605,
+   "grade": "C",
+   "pattern": "unlinked sources, parallel skill note"
+  },
+  {
+   "pr": 606,
+   "grade": "F",
+   "pattern": "listings without actual product files"
+  },
+  {
+   "pr": 607,
+   "grade": "B",
+   "pattern": "atomicity claim not tested"
+  },
+  {
+   "pr": 608,
+   "grade": "F",
+   "pattern": "stub fixtures as product files"
+  },
+  {
+   "pr": 609,
+   "grade": "B",
+   "pattern": "atomicity claim not tested"
+  },
+  {
+   "pr": 610,
+   "grade": "C",
+   "pattern": "unsourced internal playbooks"
+  },
+  {
+   "pr": 611,
+   "grade": "B",
+   "pattern": "atomicity claim not tested"
+  },
+  {
+   "pr": 612,
+   "grade": "C",
+   "pattern": "gate counts fields, not content"
+  },
+  {
+   "pr": 613,
+   "grade": "C",
+   "pattern": "fail-open matching, unsourced lists"
+  },
+  {
+   "pr": 614,
+   "grade": "B",
+   "pattern": "prices not test-pinned"
+  },
+  {
+   "pr": 615,
+   "grade": "C",
+   "pattern": "self-declared proof, circular check"
+  },
+  {
+   "pr": 616,
+   "grade": "B",
+   "pattern": "soft substance bar; Letter only"
+  },
+  {
+   "pr": 617,
+   "grade": "D",
+   "pattern": "validators check generator, not output"
+  },
+  {
+   "pr": 618,
+   "grade": "D",
+   "pattern": "approves from text, not product"
+  },
+  {
+   "pr": 619,
+   "grade": "C",
+   "pattern": "filler playbook, no outside evidence"
+  },
+  {
+   "pr": 620,
+   "grade": "B",
+   "pattern": "correct but too small"
+  },
+  {
+   "pr": 621,
+   "grade": "C",
+   "pattern": "unsourced internal playbooks"
+  },
+  {
+   "pr": 622,
+   "grade": "C",
+   "pattern": "self-attested provenance; unwired"
+  },
+  {
+   "pr": 623,
+   "grade": "B",
+   "pattern": "spend is estimated, not measured"
+  },
+  {
+   "pr": 624,
+   "grade": "C",
+   "pattern": "tests destroyed live tree; sweep partial"
+  },
+  {
+   "pr": 625,
+   "grade": "C",
+   "pattern": "data feed wiring untested"
+  },
+  {
+   "pr": 626,
+   "grade": "B",
+   "pattern": "bars not wired to drafts"
+  },
+  {
+   "pr": 627,
+   "grade": "D",
+   "pattern": "self-graded fixtures, no model tested"
+  },
+  {
+   "pr": 628,
+   "grade": "C",
+   "pattern": "staleness clock, rules not re-checked"
+  },
+  {
+   "pr": 629,
+   "grade": "B",
+   "pattern": "real code, encryption tests too thin"
+  },
+  {
+   "pr": 630,
+   "grade": "D",
+   "pattern": "built for an invented file format"
+  },
+  {
+   "pr": 631,
+   "grade": "B",
+   "pattern": "rule is text, not enforced"
+  },
+  {
+   "pr": 632,
+   "grade": "C",
+   "pattern": "ledger fields stamped, not measured"
+  },
+  {
+   "pr": 633,
+   "grade": "D",
+   "pattern": "thin tests, constant-only assertions"
+  },
+  {
+   "pr": 634,
+   "grade": "D",
+   "pattern": "bars built, never called"
+  },
+  {
+   "pr": 635,
+   "grade": "B",
+   "pattern": "fails open; protection list gaps"
+  },
+  {
+   "pr": 636,
+   "grade": "B",
+   "pattern": "fails open; protection list gaps"
+  },
+  {
+   "pr": 637,
+   "grade": "D",
+   "pattern": "self-cited evidence, untested rules"
+  },
+  {
+   "pr": 638,
+   "grade": "B",
+   "pattern": "compound-licence hole"
+  },
+  {
+   "pr": 639,
+   "grade": "B",
+   "pattern": "compound-licence hole"
+  },
+  {
+   "pr": 640,
+   "grade": "B",
+   "pattern": "fails open; protection list gaps"
+  },
+  {
+   "pr": 641,
+   "grade": "C",
+   "pattern": "tooling without real research"
+  },
+  {
+   "pr": 643,
+   "grade": "B",
+   "pattern": "fails open; protection list gaps"
+  },
+  {
+   "pr": 644,
+   "grade": "B",
+   "pattern": "compound-licence hole"
+  },
+  {
+   "pr": 645,
+   "grade": "D",
+   "pattern": "scanner built, never wired into gate"
+  },
+  {
+   "pr": 647,
+   "grade": "C",
+   "pattern": "identity check is a tautology"
+  },
+  {
+   "pr": 648,
+   "grade": "B",
+   "pattern": "fails open; protection list gaps"
+  },
+  {
+   "pr": 649,
+   "grade": "B",
+   "pattern": "editor launch is text only"
+  },
+  {
+   "pr": 650,
+   "grade": "C",
+   "pattern": "tooling without real research"
+  },
+  {
+   "pr": 651,
+   "grade": "D",
+   "pattern": "modern keys missed, scan never called by gate"
+  },
+  {
+   "pr": 652,
+   "grade": "B",
+   "pattern": "compound-licence hole"
+  },
+  {
+   "pr": 653,
+   "grade": "D",
+   "pattern": "audit checks its own output"
+  },
+  {
+   "pr": 654,
+   "grade": "B",
+   "pattern": "manual input, silent zero default"
+  },
+  {
+   "pr": 656,
+   "grade": "D",
+   "pattern": "self-checking audit, fixture link"
+  },
+  {
+   "pr": 661,
+   "grade": "B",
+   "pattern": "spend is estimated, not measured"
+  },
+  {
+   "pr": 667,
+   "grade": "C",
+   "pattern": "redundant fix; one rule untested"
+  },
+  {
+   "pr": 668,
+   "grade": "C",
+   "pattern": "real runs, fail-open edges"
+  },
+  {
+   "pr": 669,
+   "grade": "C",
+   "pattern": "one install script is a stub"
+  },
+  {
+   "pr": 670,
+   "grade": "B",
+   "pattern": "soft agreement check"
+  },
+  {
+   "pr": 671,
+   "grade": "B",
+   "pattern": "merged result never parsed"
+  },
+  {
+   "pr": 672,
+   "grade": "B",
+   "pattern": "merged result never parsed"
+  },
+  {
+   "pr": 673,
+   "grade": "B",
+   "pattern": "merged result never parsed"
+  },
+  {
+   "pr": 674,
+   "grade": "B",
+   "pattern": "merged result never parsed"
+  },
+  {
+   "pr": 675,
+   "grade": "B",
+   "pattern": "merged result never parsed"
+  },
+  {
+   "pr": 676,
+   "grade": "B",
+   "pattern": "voice run unproven in PR"
+  },
+  {
+   "pr": 677,
+   "grade": "B",
+   "pattern": "voice run unproven in PR"
+  },
+  {
+   "pr": 678,
+   "grade": "C",
+   "pattern": "silent failure, no live proof"
+  },
+  {
+   "pr": 679,
+   "grade": "C",
+   "pattern": "silent failure, no live proof"
+  },
+  {
+   "pr": 680,
+   "grade": "C",
+   "pattern": "silent failure, no live proof"
+  },
+  {
+   "pr": 681,
+   "grade": "C",
+   "pattern": "silent failure, no live proof"
+  },
+  {
+   "pr": 682,
+   "grade": "C",
+   "pattern": "silent failure, no live proof"
+  },
+  {
+   "pr": 683,
+   "grade": "B",
+   "pattern": "quality gate never shown failing"
+  },
+  {
+   "pr": 687,
+   "grade": "D",
+   "pattern": "structure-only gate passes weak product"
+  },
+  {
+   "pr": 689,
+   "grade": "D",
+   "pattern": "grades process, not the work"
+  }
+ ]
+}

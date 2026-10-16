@@ -1,5 +1,6 @@
 import { buildCards, type CommitLike, type GateLike } from "./build";
 import { belowC, type ReportCard } from "./grade";
+import type { WorkInspection } from "./inspections";
 import { buildExample, type TrainingExample } from "./training";
 
 export const MAX_QUALITY_REDOS = 2;
@@ -20,7 +21,7 @@ export type LandingPlan = {
 
 /** Notes a worker gets when its task goes back: what was wrong and how to do better, in the card's own words. */
 export function redoNotes(card: ReportCard, round: number): string {
-  const wrong = card.deductions.filter((d) => ["denied", "defect", "refused"].includes(d.kind)).map((d) => d.why);
+  const wrong = card.workPattern ? [`the inspector ran and opened the work and found: ${card.workPattern}`] : card.deductions.filter((d) => ["denied", "defect"].includes(d.kind)).map((d) => d.why);
   return `QUALITY REDO, round ${round} of ${MAX_QUALITY_REDOS}: pull request ${card.pr} was graded ${card.qualityGrade ?? card.grade} for quality, below a C, so it does not count as done. What was wrong: ${wrong.join("; ") || card.improve}. ${card.improve} Fix the cause, not the symptom, and show in the pull request description how you checked it.`;
 }
 
@@ -34,7 +35,10 @@ export function planLandings(opts: {
   logLines: readonly string[];
   attemptsByItem: ReadonlyMap<string, number>;
   commits: readonly CommitLike[];
+  inspections?: ReadonlyMap<number, WorkInspection>;
   storedPrs: ReadonlySet<number>;
+  /** PRs whose stored card already carries a work grade. A stored process-only card is re-graded when an inspection arrives. */
+  storedWorkPrs?: ReadonlySet<number>;
   tasks: readonly TaskLike[];
   describe: (pr: number) => string;
   allowReopen: boolean;
@@ -42,8 +46,8 @@ export function planLandings(opts: {
   maxNew?: number;
   now?: Date;
 }): LandingPlan {
-  const cards = buildCards({ gates: opts.gates, logLines: opts.logLines, attemptsByItem: opts.attemptsByItem, commits: opts.commits, from: opts.from, to: undefined })
-    .filter((c) => !opts.storedPrs.has(c.pr))
+  const cards = buildCards({ gates: opts.gates, logLines: opts.logLines, attemptsByItem: opts.attemptsByItem, commits: opts.commits, inspections: opts.inspections, from: opts.from, to: undefined })
+    .filter((c) => !opts.storedPrs.has(c.pr) || (c.basis === "work" && !(opts.storedWorkPrs ?? new Set<number>()).has(c.pr)))
     .slice(0, opts.maxNew ?? Number.MAX_SAFE_INTEGER);
   const plan: LandingPlan = { newCards: cards, examples: [], exampleRefusals: [], quality: [] };
   for (const card of cards) {
@@ -62,7 +66,9 @@ export function planLandings(opts: {
     });
     if (built.ok) plan.examples.push(built.example);
     else plan.exampleRefusals.push({ pr: card.pr, reason: built.reason });
-    if (opts.allowReopen && task && task.state === "DONE" && task.last_error !== "SUPERSEDED" && belowC(card)) {
+    // Re-grading an old card from the audit is a backfill: it never reopens history. Only a new landing, or a live Inspector verdict, can send work back.
+    const mayReopen = !opts.storedPrs.has(card.pr) || card.workSource === "inspector";
+    if (opts.allowReopen && mayReopen && task && task.state === "DONE" && task.last_error !== "SUPERSEDED" && belowC(card)) {
       const redos = task.quality_redos ?? 0;
       plan.quality.push(
         redos >= MAX_QUALITY_REDOS

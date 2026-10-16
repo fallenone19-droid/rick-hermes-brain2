@@ -1,4 +1,5 @@
 import { areaFor, gradeCard, median, type CardFacts, type ReportCard } from "./grade";
+import type { WorkInspection } from "./inspections";
 
 export type GateLike = {
   pr_number?: number | string | null;
@@ -24,6 +25,8 @@ export function buildCards(opts: {
   /** roadmap_item -> number of worker launches. Missing: no job record (Claude Code's own work). */
   attemptsByItem: ReadonlyMap<string, number>;
   commits: readonly CommitLike[];
+  /** Work grades from inspections (the audit, later the Inspector), by PR number. A PR without one gets a provisional process-only grade. */
+  inspections?: ReadonlyMap<number, WorkInspection>;
   from?: number;
   to?: number;
 }): ReportCard[] {
@@ -78,6 +81,7 @@ export function buildCards(opts: {
         workerAttempts: opts.attemptsByItem.has(item) ? opts.attemptsByItem.get(item)! : null,
         followUpFixPr: follow ? Number(/\(#(\d+)\)\s*$/.exec(follow.subject)![1]) : null,
         landedAt,
+        inspection: opts.inspections?.get(pr) ? { grade: opts.inspections.get(pr)!.grade, pattern: opts.inspections.get(pr)!.pattern, source: opts.inspections.get(pr)!.source } : null,
       };
       return gradeCard(facts);
     })

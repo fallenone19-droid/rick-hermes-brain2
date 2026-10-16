@@ -6,6 +6,7 @@
  * task in the roadmap ledger. A backfill never sends a task back to READY (the doctor does that for new landings only).
  */
 import { execFileSync } from "node:child_process";
+import { parseInspections, readInspections, writeInspections } from "../src/lib/rick-report-card/inspections";
 import { readCards, rollupLines } from "../src/lib/rick-report-card/store";
 import { buildCards } from "../src/lib/rick-report-card/build";
 import { readCommits, readGates, runReportCard } from "../src/lib/rick-report-card/run";
@@ -28,12 +29,22 @@ const describe = (pr: number): string => {
   }
 };
 
+// --seed-audit <file>: store the work grades from the 2026-10-16 audit (rick/quality/audit-2026-10-16-grades.json) so the cards are
+// graded on the work. Old process-only cards are re-graded; history is never reopened.
+const seedAt = process.argv.indexOf("--seed-audit");
+if (seedAt >= 0) {
+  const file = process.argv[seedAt + 1] || "rick/quality/audit-2026-10-16-grades.json";
+  const rows = parseInspections(JSON.parse(readFileSync(file, "utf8")), "audit-2026-10-16");
+  if (process.argv.includes("--write")) console.log(`Seeded ${rows.length} work grades into ${writeInspections(hermes, rows)}`);
+  else console.log(`Would seed ${rows.length} work grades (add --write).`);
+}
+
 const from = arg("--from", 540), to = arg("--to", 681);
 if (!process.argv.includes("--write")) {
   const attempts = new Map<string, number>();
   for (const j of await listWorkerJobs()) attempts.set(j.roadmap_item, (attempts.get(j.roadmap_item) ?? 0) + 1);
   const logFile = path.join(hermes, "rick-loop-doctor", "LOG.txt");
-  const cards = buildCards({ gates: readGates(path.join(hermes, "rick-discord-human-gates")), logLines: existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n") : [], attemptsByItem: attempts, commits: readCommits(), from, to });
+  const cards = buildCards({ gates: readGates(path.join(hermes, "rick-discord-human-gates")), logLines: existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n") : [], attemptsByItem: attempts, commits: readCommits(), inspections: readInspections(hermes), from, to });
   const dist: Record<string, number> = {};
   for (const c of cards) dist[c.grade] = (dist[c.grade] ?? 0) + 1;
   console.log(`Graded ${cards.length} landed pull requests (${from}-${to}):`, JSON.stringify(dist));

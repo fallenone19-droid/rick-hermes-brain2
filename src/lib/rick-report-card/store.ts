@@ -36,7 +36,7 @@ const TREND: Record<AreaRollup["trend"], string> = { up: "getting better", down:
 
 /** The one-line-per-area text for Health and the morning summary. */
 export function rollupLines(rollup: readonly AreaRollup[]): string[] {
-  return rollup.map((r) => `${r.area}: ${r.grade} (${r.average}/100 over ${r.count} tasks, ${TREND[r.trend]})${r.topProblems.length ? `. Top problems: ${r.topProblems.map((p) => `${p.why} (${p.count}x)`).join("; ")}` : ""}`);
+  return rollup.map((r) => `${r.area}: ${r.grade} (${r.average}/100 over ${r.count} tasks, ${r.inspected} inspected on the work, ${TREND[r.trend]})${r.topProblems.length ? `. Top problems: ${r.topProblems.map((p) => `${p.why} (${p.count}x)`).join("; ")}` : ""}`);
 }
 
 /** Human page for RickVault/03 Lessons/report-cards/<yyyy-mm>.md */
@@ -46,7 +46,7 @@ export function monthMarkdown(month: string, cards: readonly ReportCard[], rollu
   const lines = [
     `# Rick's report card, ${month}`,
     "",
-    `Graded from the approval gates, the doctor log, the worker job records and the landed commits. A fact that was not recorded is left out, not guessed. Grades: A 95+ (clean), B 85+, C 75+, D 65+, F below. ${mine.length} landed pull requests, grade point average ${gpa} of 4.`,
+    `The grade is the grade of the WORK: an inspector ran or opened it and compared it with the task (see 07 Knowledge/Skills/inspection-rubric.md). A card marked provisional has not been inspected; it only reflects how smoothly the paperwork went (approval gates, doctor log, job records, landed commits) and never sends work back. A fact that was not recorded is left out, not guessed. ${mine.length} landed pull requests, grade point average ${gpa} of 4.`,
     "",
     "## By area",
     "",
@@ -56,7 +56,7 @@ export function monthMarkdown(month: string, cards: readonly ReportCard[], rollu
     "",
     "| PR | Area | Grade | Task | Did well / improve |",
     "|---|---|---|---|---|",
-    ...mine.map((c) => `| ${c.pr} | ${c.area} | ${c.grade} (${c.score}) | ${c.roadmapItem} | ${c.didWell} ${c.improve} |`),
+    ...mine.map((c) => `| ${c.pr} | ${c.area} | ${c.grade}${c.basis === "work" ? "" : " (provisional)"} | ${c.roadmapItem} | ${c.didWell} ${c.improve} |`),
     "",
   ];
   return lines.join("\n");
