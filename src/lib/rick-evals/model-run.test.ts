@@ -182,3 +182,81 @@ describe("the Ollama runner", () => {
     await assert.rejects(bad.complete("p"), /model_http_500/);
   });
 });
+
+describe("the video grader reads real model answers fairly (found on the first live run)", () => {
+  it("a commentary line that mentions times does not break the timestamp order; label lines do not become the hook", () => {
+    const answer = [
+      "Script verified: 196 spoken words, timestamps at 0:00 / 0:30 / 1:00 / 1:20, CTA only at the end.",
+      "",
+      "0:00 — HOOK",
+      "",
+      "One unreviewed line of code can take down production for hours, so why do we treat approvals like a formality?",
+      "",
+      "0:30 — FRESH EYES",
+      "",
+      `${"The author is blind to their own mistakes and a reviewer sees what you cannot. ".repeat(8)}`,
+      "",
+      "1:00 — WHAT APPROVAL MEANS",
+      "",
+      `${"Approving means you vouch for the exact version of the change in front of you. ".repeat(8)}`,
+      "",
+      "1:20 — NEXT STEP",
+      "",
+      "If this helped, subscribe for the next video.",
+    ].join("\n");
+    const checks = gradeVideoScript(answer);
+    const by = (id: string) => checks.find((c) => c.id === id)?.pass;
+    assert.equal(by("timestamps"), true);
+    assert.equal(by("hook_short"), true);
+    assert.equal(by("hook_concrete"), true);
+    assert.equal(by("cta_at_end"), true);
+  });
+  it("out-of-order or too-late timestamps still fail", () => {
+    const body = `${"Words go here and keep going for a while. ".repeat(30)}`;
+    assert.equal(gradeVideoScript(`0:00 Hook?\n${body}\n1:00 b\n${body}\n0:30 c ${body} subscribe`).find((c) => c.id === "timestamps")?.pass, false);
+    assert.equal(gradeVideoScript(`0:00 Hook?\n${body}\n0:30 b\n${body}\n2:30 c ${body} subscribe`).find((c) => c.id === "timestamps")?.pass, false);
+  });
+});
+
+describe("the Hermes one-shot runner", () => {
+  it("starts hermes with the model, provider and the switches that keep it a plain model call, and returns its text", async () => {
+    const { EventEmitter } = await import("node:events");
+    const { hermesCliRunner } = await import("./runners");
+    let seen: { cmd: string; args: string[] } | null = null;
+    const spawnImpl = ((cmd: string, args: string[]) => {
+      seen = { cmd, args };
+      const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: () => void };
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => undefined;
+      setTimeout(() => {
+        child.stdout.emit("data", Buffer.from(" the answer \n"));
+        child.emit("close", 0);
+      }, 5);
+      return child;
+    }) as never;
+    const r = hermesCliRunner({ model: "glm-5.3", bin: "hermes-x", spawnImpl });
+    assert.equal(r.id, "ollama-cloud:glm-5.3");
+    assert.equal(await r.complete("PROMPT"), "the answer");
+    assert.equal(seen!.cmd, "hermes-x");
+    assert.deepEqual(seen!.args.slice(0, 6), ["-z", "PROMPT", "-m", "glm-5.3", "--provider", "ollama-cloud"]);
+    for (const f of ["--ignore-user-config", "--ignore-rules", "--safe-mode"]) assert.ok(seen!.args.includes(f), f);
+  });
+  it("a failing or silent hermes is an error, never an empty pass", async () => {
+    const { EventEmitter } = await import("node:events");
+    const { hermesCliRunner } = await import("./runners");
+    const make = (code: number, out: string) => (() => {
+      const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: () => void };
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => undefined;
+      setTimeout(() => {
+        if (out) child.stdout.emit("data", Buffer.from(out));
+        child.emit("close", code);
+      }, 5);
+      return child;
+    }) as never;
+    await assert.rejects(hermesCliRunner({ model: "m", spawnImpl: make(1, "boom") }).complete("p"), /model_exit_1/);
+    await assert.rejects(hermesCliRunner({ model: "m", spawnImpl: make(0, "") }).complete("p"), /model_exit_0/);
+  });
+});

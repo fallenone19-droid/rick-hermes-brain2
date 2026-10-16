@@ -6,12 +6,13 @@
  * Usage:
  *   npx tsx scripts/rick-evals-run.mts --model qwen3:8b            (Ollama on this PC, or OLLAMA_HOST)
  *   npx tsx scripts/rick-evals-run.mts --model glm-5.3 --host https://ollama.com   (key from OLLAMA_API_KEY)
+ *   npx tsx scripts/rick-evals-run.mts --model glm-5.3 --via-hermes   (through Hermes, which already holds the Ollama Cloud login)
  *   npx tsx scripts/rick-evals-run.mts --self-test                 (only proves the graders can tell good from bad)
  */
 import path from "node:path";
 import { graderSelfTest, runModelEvals } from "../src/lib/rick-evals/model-run";
 import { writeRickEvalReport } from "../src/lib/rick-evals/persist";
-import { ollamaRunner } from "../src/lib/rick-evals/runners";
+import { hermesCliRunner, ollamaRunner } from "../src/lib/rick-evals/runners";
 
 function arg(name: string): string | null {
   const i = process.argv.indexOf(name);
@@ -38,7 +39,9 @@ if (!model) {
   process.exit(1);
 }
 const hermes = path.resolve(arg("--hermes") || defaultHermesHome());
-const report = await runModelEvals(ollamaRunner({ model, host: arg("--host") || undefined }));
+const hermesBin = process.env.RICK_HERMES_BIN || "/mnt/c/Users/falle/AppData/Local/hermes/bin/hermes.exe";
+const runner = process.argv.includes("--via-hermes") ? hermesCliRunner({ model, bin: hermesBin, provider: arg("--provider") || undefined }) : ollamaRunner({ model, host: arg("--host") || undefined });
+const report = await runModelEvals(runner);
 const latestPath = writeRickEvalReport(hermes, report);
 
 console.log(`RICK_EVALS_MODEL=${report.modelId}`);
