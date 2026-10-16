@@ -1,0 +1,3 @@
+aider-chat==0.86.2
+# Needs Python 3.12 (aider-chat requires <3.13).
+# Run rick/toolkit/license_scan.py in the venv: it must print [].

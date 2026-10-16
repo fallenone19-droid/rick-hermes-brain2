@@ -1,0 +1,3 @@
+pywhispercpp==1.5.1
+# Bundles whisper.cpp (MIT). No ffmpeg / PyAV needed: the runner reads WAV with the standard library.
+# faster-whisper is NOT used: it needs PyAV, whose wheel bundles LGPL FFmpeg / gnutls / lame libraries.

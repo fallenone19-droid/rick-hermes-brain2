@@ -1,0 +1,209 @@
+{
+  "schema": "rick-toolkit-config-v1",
+  "note": "One entry per Rick capability. Change `engine` to swap what is behind a name; Rick only ever calls the rick-* name. Versions are pinned. Licenses re-read at adoption (see rick/open-source-toolkit/TOOLKIT.json).",
+  "capabilities": {
+    "rick-evals": {
+      "engine": "promptfoo",
+      "fallback": [
+        "deepeval",
+        "builtin"
+      ],
+      "engines": {
+        "promptfoo": {
+          "pinned": "0.123.1",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "rick/toolkit/evals/node_modules/promptfoo"
+        },
+        "deepeval": {
+          "pinned": "4.2.7",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/evals/bin/python"
+        },
+        "builtin": {
+          "pinned": "in-repo",
+          "license": "own",
+          "needsGpu": false
+        }
+      }
+    },
+    "rick-hear": {
+      "engine": "whispercpp",
+      "fallback": [],
+      "settings": {
+        "model": "base.en"
+      },
+      "engines": {
+        "whispercpp": {
+          "pinned": "pywhispercpp 1.5.1",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/hear/bin/python"
+        },
+        "faster-whisper": {
+          "pinned": "1.2.1",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/hear-fw/bin/python",
+          "blocked": "needs PyAV, whose wheel bundles LGPL FFmpeg, gnutls and lame libraries"
+        }
+      }
+    },
+    "rick-voice": {
+      "engine": "kokoro",
+      "fallback": [],
+      "settings": {
+        "voice": "af_heart"
+      },
+      "engines": {
+        "kokoro": {
+          "pinned": "0.9.4",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/voice/bin/python",
+          "blocked": "kokoro imports misaki.espeak at startup, which needs phonemizer-fork (GPL-3.0) and espeak-ng (GPL-3.0); misaki also needs num2words (LGPL). Confirmed: it does not start without them"
+        },
+        "chatterbox": {
+          "pinned": "unpinned until the 3090 PC",
+          "license": "MIT",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/chatterbox/bin/python"
+        }
+      }
+    },
+    "rick-memory": {
+      "engine": "chroma",
+      "fallback": [],
+      "settings": {
+        "collectionPrefix": "rick-"
+      },
+      "engines": {
+        "chroma": {
+          "pinned": "1.5.9",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/memory/bin/python"
+        },
+        "qdrant": {
+          "pinned": "unpinned until the 3090 PC",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/qdrant/qdrant",
+          "unavailable": "framework only: needs a server binary or Docker (none on this PC); swap in on the 3090 PC after a license scan"
+        }
+      }
+    },
+    "rick-trace": {
+      "engine": "jsonl",
+      "fallback": [],
+      "engines": {
+        "jsonl": {
+          "pinned": "in-repo",
+          "license": "own",
+          "needsGpu": false
+        },
+        "langfuse": {
+          "pinned": "unpinned until Docker exists",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/langfuse/docker-compose.yml",
+          "unavailable": "framework only: self-hosting needs Docker (none on this PC). Core MIT only, never the ee/ folders"
+        }
+      }
+    },
+    "rick-research": {
+      "engine": "playwright",
+      "fallback": [],
+      "settings": {
+        "weeklyCapUsd": "5",
+        "browsersPath": "~/.rick-toolkit/browsers",
+        "systemLibsPath": "~/.rick-toolkit/syslibs"
+      },
+      "engines": {
+        "playwright": {
+          "pinned": "1.64.0",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/research/bin/python"
+        },
+        "browser-use": {
+          "pinned": "0.13.11",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/research/bin/python"
+        }
+      }
+    },
+    "rick-code": {
+      "engine": "aider",
+      "fallback": [],
+      "settings": {
+        "model": "ollama/qwen2.5-coder:7b"
+      },
+      "engines": {
+        "aider": {
+          "pinned": "0.86.2",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/code/bin/aider"
+        },
+        "openhands": {
+          "pinned": "unpinned until the 3090 PC",
+          "license": "MIT",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/openhands/bin/python",
+          "unavailable": "framework only: needs Docker (none on this PC) and a local model; its dependency tree must pass the license scan first"
+        },
+        "cline": {
+          "pinned": "VS Code extension",
+          "license": "Apache-2.0",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/cline/none",
+          "unavailable": "a VS Code extension, not a command-line engine; framework only"
+        }
+      }
+    },
+    "rick-games": {
+      "engine": "phaser",
+      "fallback": [],
+      "engines": {
+        "phaser": {
+          "pinned": "4.2.1",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "rick/toolkit/games/phaser-starter/node_modules/phaser"
+        },
+        "godot": {
+          "pinned": "4.7.2-stable",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/Tools/Godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe"
+        }
+      }
+    },
+    "rick-upscale": {
+      "engine": "rife",
+      "fallback": [],
+      "settings": {
+        "rifeModel": "rife-v4.6",
+        "stagingDir": "/mnt/c/Users/falle/Tools/tmp"
+      },
+      "engines": {
+        "rife": {
+          "pinned": "rife-ncnn-vulkan 20221029 + rife-v4.6",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/Tools/RIFE/20221029/rife-ncnn-vulkan.exe"
+        },
+        "realesrgan": {
+          "pinned": "realesrgan-ncnn-vulkan v0.2.0 (code) + models from release 20220424",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/Tools/RealESRGAN/none",
+          "unavailable": "waiting for Michael: the code is MIT (and the repo BSD-3-Clause), but the pretrained model weights have no license statement of their own. Weights are checked separately (rule), so none are downloaded"
+        }
+      }
+    }
+  }
+}

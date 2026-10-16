@@ -1,0 +1,10 @@
+{
+  "name": "rick-toolkit-evals",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pinned promptfoo for rick-evals. Installed with --ignore-scripts.",
+  "dependencies": {
+    "@libsql/linux-x64-gnu": "0.5.29",
+    "promptfoo": "0.123.1"
+  }
+}
