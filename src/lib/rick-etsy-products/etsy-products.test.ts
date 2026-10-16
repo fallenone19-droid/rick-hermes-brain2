@@ -161,3 +161,46 @@ describe("the three Etsy products are real files", async () => {
     }
   });
 });
+
+describe("the review SCRIPT really opens the built products (wiring, L-040)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const run = await buildEtsyProducts(mkdtempSync(path.join(tmpdir(), "etsy-wire-")));
+  made.push(run.outputRoot);
+  const script = path.join(process.cwd(), "scripts", "rick-supervisor-buyer-review.mts");
+  const batch = path.join(process.cwd(), "rick/income/etsy-digital/reviews/batch-001-listings.json");
+  const review = (extra: string[]) => spawnSync("npx", ["tsx", script, "--batch-json", batch, "--fixture", ...extra], { encoding: "utf8", cwd: process.cwd(), timeout: 120_000 });
+
+  it("with --products-root all three listings are APPROVED from the real files; without it none is", () => {
+    const withRoot = review(["--products-root", run.outputRoot]);
+    assert.equal(withRoot.status, 0, withRoot.stdout + withRoot.stderr);
+    assert.equal((withRoot.stdout.match(/verdict=APPROVE/g) ?? []).length, 3);
+    assert.match(withRoot.stdout, /OK: buyer supervisor batch APPROVE/);
+    const without = review([]);
+    assert.notEqual(without.status, 0);
+    assert.equal((without.stdout.match(/verdict=REVISE/g) ?? []).length, 3);
+    assert.match(without.stdout, /No product files were inspected/);
+  });
+
+  it("a products folder with one product damaged (the planner's A4 file removed) fails that listing", () => {
+    const broken = mkdtempSync(path.join(tmpdir(), "etsy-wire-broken-"));
+    made.push(broken);
+    fs.cpSync(run.outputRoot, broken, { recursive: true });
+    fs.rmSync(path.join(broken, "undated-weekly-planner", "planner-a4.pdf"));
+    const out = review(["--products-root", broken]);
+    assert.notEqual(out.status, 0);
+    assert.match(out.stdout, /paper_sizes/);
+    assert.equal((out.stdout.match(/verdict=APPROVE/g) ?? []).length, 2);
+  });
+
+  it("no listing, draft or review note claims an XLSX or a spreadsheet product that is not built", () => {
+    const root = path.join(process.cwd(), "rick/income/etsy-digital");
+    const files = [path.join(root, "etsy-digital.md"), path.join(root, "reviews/batch-001-listings.json"), ...readdirSync(path.join(root, "drafts")).map((f) => path.join(root, "drafts", f))];
+    const built = run.products.flatMap((p) => readdirSync(p.dir));
+    assert.equal(built.some((f) => f.endsWith(".xlsx")), false);
+    for (const f of files) {
+      const text = readFileSync(f, "utf8");
+      assert.equal(/\bxlsx\b/i.test(text), false, `${path.basename(f)} still mentions XLSX`);
+      assert.equal(/\b(freelance|budget) spreadsheet\b/i.test(text), false, `${path.basename(f)} still sells a spreadsheet`);
+    }
+  });
+});

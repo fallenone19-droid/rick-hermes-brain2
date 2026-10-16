@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | `undated-weekly-planner-a4` | APPROVE | Fixture buyer supervisor (deterministic rubric + fixture OpenAI OFF) 2026-10-15 — formats clear, honest scope, disclosure present |
 | `neutral-geometric-wall-art-3pack` | APPROVE | Same — set of 3 + PNG/PDF specs stated; no fake social proof |
-| `freelance-income-expense-log` | APPROVE | Same — not tax software; CSV/XLSX in title; buyer-hosted data noted in listing JSON |
+| `freelance-income-expense-log` | APPROVE | Same — not tax software; PDF (A4 and US Letter) and CSV in title; the buyer review now opens the built files (see the review script's --products-root) |
 
 ## Batch verdict
 

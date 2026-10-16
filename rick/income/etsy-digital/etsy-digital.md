@@ -30,7 +30,7 @@ Each product is checked against its hard buyer bar by opening the files. Prices 
 | --- | --- | --- | --- |
 | 1 | `undated-weekly-planner-a4` | [drafts/sample-01-undated-weekly-planner.md](drafts/sample-01-undated-weekly-planner.md) | Printable PDF (A4 + US Letter) |
 | 2 | `neutral-geometric-wall-art-3pack` | [drafts/sample-02-neutral-geometric-wall-art.md](drafts/sample-02-neutral-geometric-wall-art.md) | Printable PNG/PDF (3 designs) |
-| 3 | `freelance-income-expense-log` | [drafts/sample-03-freelance-income-expense-log.md](drafts/sample-03-freelance-income-expense-log.md) | Spreadsheet (CSV/XLSX) + optional PDF summary |
+| 3 | `freelance-income-expense-log` | [drafts/sample-03-freelance-income-expense-log.md](drafts/sample-03-freelance-income-expense-log.md) | Printable PDF (US Letter + A4, 19 pages) + starter CSV |
 
 Preview assets (self-made, committed): `previews/` — simple SVG geometry for sample 2 mockup planning only.
 

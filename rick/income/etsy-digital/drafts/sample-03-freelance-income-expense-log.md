@@ -1,4 +1,4 @@
-# Sample 03 — Freelance income & expense log (spreadsheet)
+# Sample 03 — Freelance income & expense log (printable PDF + starter CSV)
 
 **Status:** DRAFT — DO NOT PUBLISH  
 **ID:** `freelance-income-expense-log`
@@ -17,7 +17,7 @@
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Column layout, categories, formulas | Original spreadsheet built for this shop | Shop copyright |
+| Column layout, categories, formulas | Original printable layout built for this shop | Shop copyright |
 | Instructions PDF | Original text | Same |
 | Clipart / icons | None or self-drawn simple shapes only | — |
 
@@ -39,13 +39,13 @@ Printable freelance income and expense log, 19 pages: annual summary, 12 monthly
 5. **Not included:** Tax filing, CPA advice, automatic bank sync, Etsy/Shopify API integration.
 
 **Tags:**  
-`expense tracker`, `income tracker`, `freelance spreadsheet`, `digital download`, `small business`, `self employed`, `bookkeeping template`, `printable log`, `instant download`, `side hustle`, `budget spreadsheet`, `annual log`, `sole proprietor`
+`expense tracker`, `income tracker`, `printable expense log`, `digital download`, `small business`, `self employed`, `bookkeeping template`, `printable log`, `instant download`, `side hustle`, `income log pdf`, `annual log`, `sole proprietor`
 
 **Price band (placeholder):** Low single-digit USD — set after value comp scan (no invented MRR).
 
 ## Etsy AI disclosure (draft)
 
-> Listing description and readme were drafted with AI assistance and edited by the seller. The spreadsheet structure is an original template created for this shop.
+> Listing description and readme were drafted with AI assistance and edited by the seller. The log layout is an original template created for this shop.
 
 ## Honesty guardrails
 
