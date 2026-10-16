@@ -1,4 +1,5 @@
 /** The Night shift page: one report for the whole night, a bulk button for GREEN and AMBER, one tap each for the rest. */
+import { renderReportCardSectionHtml } from "./report-card-health.js";
 import { michaelTimeLine } from "./michael-time.js";
 import { escapeHtml as esc } from "./html.js";
 import { plainCardHtml } from "./plain-card-view.js";
@@ -51,6 +52,7 @@ export function nightShiftPageHtml(report, opts = {}) {
     ? `<section class="dash-card"><h2>What failed or was skipped, and why</h2><ul>${report.failures.map((f) => `<li><strong>${esc(f.roadmapItem)}</strong>${f.count > 1 ? ` (${esc(f.count)} tries)` : ""}: ${esc(f.reason)}</li>`).join("")}${report.skipped.map((s) => `<li><strong>${esc(s.roadmapItem)}</strong> was stopped: ${esc(s.reason)}</li>`).join("")}</ul></section>`
     : `<section class="dash-card"><h2>What failed or was skipped</h2><p>Nothing failed.</p></section>`;
   const lessons = `<section class="dash-card"><h2>Lessons learned</h2>${report.lessons.length ? `<ul>${report.lessons.map((l) => `<li><strong>${esc(l.title)}</strong>${l.rule ? `: ${esc(l.rule)}` : ""}</li>`).join("")}</ul>` : "<p>None recorded yet.</p>"}</section>`;
+  const reportCard = report.reportCard ? renderReportCardSectionHtml(report.reportCard) : "";
   const l = report.launches;
   const launches = `<p class="ns-meta">Cursor launches this night: ${esc(l.count)} of ${esc(l.cap)} allowed per day${l.failedLaunches ? ` (${esc(l.failedLaunches)} more failed to start)` : ""}. The limit can be raised.</p>`;
   const earlier = report.earlier.length
@@ -69,5 +71,6 @@ export function nightShiftPageHtml(report, opts = {}) {
     <section><h2>Built overnight</h2>${report.items.length ? report.items.map((i) => itemHtml(i, csrf)).join("") : "<p>Nothing was built overnight.</p>"}</section>
     ${earlier}
     ${failures}
-    ${lessons}`;
+    ${lessons}
+    ${reportCard}`;
 }
