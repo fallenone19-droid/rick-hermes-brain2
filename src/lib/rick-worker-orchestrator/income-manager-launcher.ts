@@ -22,8 +22,19 @@ export type LauncherConcurrencyState = {
   spend_cap_usd: number;
   /** Optional. Spend is estimated as launches x this (see rick-loop-doctor/spend-cap.ts). */
   estimated_cost_per_launch_usd?: number;
+  /** While now is before this time the limit is 1, whatever worker_concurrency_limit says (the first 24 hours after a restart). */
+  concurrency_hold_until?: string | null;
+  /** Why the hold is on, in plain words (shown on the Permanent AI Team page). */
+  concurrency_hold_reason?: string | null;
+  /** false = Rick never raises the limit by himself (clean landings no longer add a worker); a person raises it. Default true. */
+  auto_raise?: boolean;
   updated_at: string;
 };
+
+export function concurrencyHoldActive(state: Pick<LauncherConcurrencyState, "concurrency_hold_until">, now = new Date()): boolean {
+  const until = Date.parse(String(state.concurrency_hold_until ?? ""));
+  return Number.isFinite(until) && now.getTime() < until;
+}
 
 export function launcherStatePath(env: NodeJS.ProcessEnv = process.env): string {
   if (env.RICK_INCOME_MANAGER_LAUNCHER_STATE) {
@@ -73,8 +84,10 @@ export function concurrencyBlockedReason(
 export function effectiveWorkerConcurrencyLimit(
   state: LauncherConcurrencyState,
   enforced?: { daily: boolean; monthlySpend: boolean },
+  now = new Date(),
 ): number {
   if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
+  if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;
   return Math.min(
     LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
@@ -99,6 +112,9 @@ export function readLauncherConcurrencyStateSync(
       daily_launch_cap:
         Number(parsed.daily_launch_cap) || LAND_LOOP_DAILY_LAUNCH_CAP,
       spend_cap_usd: Number(parsed.spend_cap_usd) || LAND_LOOP_SPEND_CAP_USD,
+      concurrency_hold_until: typeof parsed.concurrency_hold_until === "string" ? parsed.concurrency_hold_until : null,
+      concurrency_hold_reason: typeof parsed.concurrency_hold_reason === "string" ? parsed.concurrency_hold_reason : null,
+      auto_raise: parsed.auto_raise !== false,
       updated_at: String(parsed.updated_at || new Date().toISOString()),
     };
   } catch {
@@ -119,10 +135,13 @@ export function applyCleanLand(
   state: LauncherConcurrencyState,
   now = new Date(),
 ): LauncherConcurrencyState {
-  const limit = effectiveWorkerConcurrencyLimit(state);
+  const limit = effectiveWorkerConcurrencyLimit(state, undefined, now);
   let streak = state.clean_land_streak + 1;
-  let nextLimit = limit;
+  // Stored limit stays as it is while a hold is on or auto-raise is off: only a person raises it then.
+  let nextLimit = concurrencyHoldActive(state, now) || state.auto_raise === false ? Math.max(LAUNCHER_CONCURRENCY_INITIAL, Math.floor(state.worker_concurrency_limit)) : limit;
   if (
+    state.auto_raise !== false &&
+    !concurrencyHoldActive(state, now) &&
     streak >= CLEAN_LANDS_TO_RAISE_CONCURRENCY &&
     limit < LAUNCHER_CONCURRENCY_ABSOLUTE_MAX
   ) {

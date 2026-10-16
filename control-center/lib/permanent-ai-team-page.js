@@ -7,6 +7,7 @@ import { agentRecentActivity, readPermanentAgentRoster } from "./multi-agent.js"
 import {
   INCOME_MANAGER_AREAS,
   readLauncherConcurrencyState,
+  concurrencyHoldActive,
   effectiveWorkerConcurrencyLimit,
   concurrencyBlockedReason,
   CLEAN_LANDS_TO_RAISE,
@@ -80,7 +81,7 @@ export function renderPermanentAiTeamPageHtml(fac) {
       ["Not durable scheduler", "YES"],
       ["Manager model", "ollama-cloud deepseek-v4-pro:0813 (fallback gpt-oss:120b)"],
       ["Cursor workers", "BUILD_ONLY"],
-      ["Worker concurrency limit", String(limit)],
+      ["Worker concurrency limit", `${limit}${concurrencyHoldActive(launcher) ? ` (held at 1 until ${String(launcher.concurrency_hold_until).slice(0, 16).replace("T", " ")} UTC: ${launcher.concurrency_hold_reason || "hold"})` : ""}${launcher.auto_raise === false ? "; Rick does not raise it by himself" : ""}`],
       ["Clean-land streak", `${launcher.clean_land_streak} / ${CLEAN_LANDS_TO_RAISE} to raise (max ${LAUNCHER_CONCURRENCY_ABSOLUTE_MAX})`],
       ["More than 1 worker", concurrencyBlockedReason() ? `blocked: ${concurrencyBlockedReason()}` : "allowed (both caps enforced)"],
       ["Daily launch cap", String(launcher.daily_launch_cap)],

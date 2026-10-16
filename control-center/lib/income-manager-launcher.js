@@ -66,6 +66,9 @@ export function readLauncherConcurrencyState(env = process.env) {
       clean_land_streak: Number(parsed.clean_land_streak) || 0,
       daily_launch_cap: Number(parsed.daily_launch_cap) || base.daily_launch_cap,
       spend_cap_usd: Number(parsed.spend_cap_usd) || base.spend_cap_usd,
+      concurrency_hold_until: typeof parsed.concurrency_hold_until === "string" ? parsed.concurrency_hold_until : null,
+      concurrency_hold_reason: typeof parsed.concurrency_hold_reason === "string" ? parsed.concurrency_hold_reason : null,
+      auto_raise: parsed.auto_raise !== false,
     };
   } catch {
     return defaultLauncherState();
@@ -82,8 +85,14 @@ export function concurrencyBlockedReason(enforced = { daily: DAILY_LAUNCH_CAP_EN
   return null;
 }
 
-export function effectiveWorkerConcurrencyLimit(state, enforced) {
+export function concurrencyHoldActive(state, now = new Date()) {
+  const until = Date.parse(String(state?.concurrency_hold_until ?? ""));
+  return Number.isFinite(until) && now.getTime() < until;
+}
+
+export function effectiveWorkerConcurrencyLimit(state, enforced, now = new Date()) {
   if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
+  if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;
   return Math.min(
     LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
