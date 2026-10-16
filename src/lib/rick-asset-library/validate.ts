@@ -6,6 +6,7 @@ import type {
   AssetRecord,
 } from "./contracts";
 import { scanTextForCopyrightedFranchise } from "./copyright-watch";
+import { classifyLicense } from "./license-policy";
 
 const ALLOWED_PROVENANCE: ReadonlySet<AssetProvenance> = new Set([
   "self_made",
@@ -62,6 +63,19 @@ export function validateAssetRecord(
           record.assetId,
         ),
       );
+    }
+  }
+  // Open-source license rule: software and models must carry a positively allowed license (weights checked on their own);
+  // any other kind is refused only when its license is known to be copyleft, non-commercial or capped.
+  const strict = record.kind === "software" || record.kind === "model";
+  const checks: Array<[string, string | null | undefined]> = [["license", record.licenseName]];
+  if (record.kind === "model") checks.push(["weights license", record.weightsLicenseName]);
+  for (const [label, value] of checks) {
+    const verdict = classifyLicense(value);
+    if (verdict === "disallowed") {
+      issues.push(issue("license_not_allowed", `${label} "${value}" is not allowed (only MIT, Apache-2.0, BSD, ISC and similar)`, record.assetId));
+    } else if (strict && verdict === "unknown") {
+      issues.push(issue("license_unknown", `${label} ${value ? `"${value}" is not recognised` : "is missing"}; an unknown license is not allowed`, record.assetId));
     }
   }
   const franchise = scanTextForCopyrightedFranchise(
