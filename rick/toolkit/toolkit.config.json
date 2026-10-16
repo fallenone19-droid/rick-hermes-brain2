@@ -68,7 +68,8 @@
           "pinned": "unpinned until the 3090 PC",
           "license": "MIT",
           "needsGpu": true,
-          "installedAt": "~/.rick-toolkit/venvs/chatterbox/bin/python"
+          "installedAt": "~/.rick-toolkit/venvs/chatterbox/bin/python",
+          "blocked": "chatterbox-tts 0.1.7 needs pykakasi (GPL-3.0-or-later) as a direct dependency; not usable unless that is removed upstream"
         }
       }
     },
@@ -149,11 +150,11 @@
           "installedAt": "~/.rick-toolkit/venvs/code/bin/aider"
         },
         "openhands": {
-          "pinned": "unpinned until the 3090 PC",
+          "pinned": "openhands-ai 1.11.0",
           "license": "MIT",
           "needsGpu": true,
           "installedAt": "~/.rick-toolkit/venvs/openhands/bin/python",
-          "unavailable": "framework only: needs Docker (none on this PC) and a local model; its dependency tree must pass the license scan first"
+          "blocked": "the openhands-ai app needs bashlex (GPL-3.0+), html2text (GPL-3.0+) and pygithub (LGPL)"
         },
         "cline": {
           "pinned": "VS Code extension",
@@ -161,6 +162,13 @@
           "needsGpu": false,
           "installedAt": "~/.rick-toolkit/cline/none",
           "unavailable": "a VS Code extension, not a command-line engine; framework only"
+        },
+        "openhands-sdk": {
+          "pinned": "openhands-sdk 1.55.1 (MIT repo OpenHands/software-agent-sdk)",
+          "license": "MIT",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/openhands-sdk/bin/python",
+          "unavailable": "framework only: needs a local model on the 3090 PC; dependency metadata scanned clean, but agent-client-protocol has no license metadata (read its LICENSE first); not wired into worker launching (core loop, RED gate)"
         }
       }
     },
@@ -218,6 +226,119 @@
           "needsGpu": false,
           "installedAt": "/mnt/c/Users/falle/Tools/RealCUGAN/none",
           "unavailable": "Michael 10-16: no Real-CUGAN (model weights carry no license statement of their own)"
+        }
+      }
+    },
+    "rick-image": {
+      "engine": "flux",
+      "fallback": [],
+      "settings": {
+        "model": "black-forest-labs/FLUX.1-schnell"
+      },
+      "engines": {
+        "flux": {
+          "pinned": "unpinned until the 3090 PC",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/image/bin/python"
+        }
+      }
+    },
+    "rick-music": {
+      "engine": "ace-step",
+      "fallback": [],
+      "engines": {
+        "ace-step": {
+          "pinned": "unpinned until the 3090 PC",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/music/bin/python"
+        }
+      }
+    },
+    "rick-video": {
+      "engine": "wan",
+      "fallback": [
+        "mochi"
+      ],
+      "settings": {
+        "service": "rick-studio services/wan-clip"
+      },
+      "engines": {
+        "wan": {
+          "pinned": "Wan 2.2 via the rick-studio wan-clip service",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/video/wan-clip-ready"
+        },
+        "mochi": {
+          "pinned": "Mochi 1 via diffusers (rick-studio wan-clip)",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/video/mochi-ready"
+        }
+      }
+    },
+    "rick-brain": {
+      "engine": "vllm",
+      "fallback": [
+        "ollama",
+        "exllamav2"
+      ],
+      "settings": {
+        "model": "Qwen/Qwen3-32B",
+        "altModel": "Qwen/Qwen3-30B-A3B",
+        "vllmBaseUrl": "http://127.0.0.1:8000/v1",
+        "ollamaBaseUrl": "http://127.0.0.1:11434/v1",
+        "ollamaModel": "qwen2.5-coder:7b"
+      },
+      "engines": {
+        "vllm": {
+          "pinned": "0.30.0 (resolved 2026-10-16, not yet run)",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/brain/bin/python"
+        },
+        "ollama": {
+          "pinned": "Windows app already installed; not reachable from WSL",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "/mnt/c/Users/falle/AppData/Local/Programs/Ollama/ollama.exe"
+        },
+        "exllamav2": {
+          "pinned": "0.3.2 (only if single-user speed matters)",
+          "license": "MIT",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/exllamav2/bin/python"
+        }
+      }
+    },
+    "rick-train": {
+      "engine": "trl",
+      "fallback": [],
+      "settings": {
+        "allowedBaseModels": "Qwen/Qwen3-32B,Qwen/Qwen3-30B-A3B,Qwen/Qwen3-8B,Qwen/Qwen3-Coder-30B-A3B-Instruct"
+      },
+      "engines": {
+        "trl": {
+          "pinned": "unpinned until the 3090 PC (TRL + PEFT, Apache-2.0)",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/train/bin/python"
+        },
+        "unsloth": {
+          "pinned": "2026.9.14",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/unsloth/bin/python",
+          "blocked": "the pip package needs unsloth_zoo (LGPL-3.0-or-later); the studio/ app is AGPL-3.0"
+        },
+        "axolotl": {
+          "pinned": "0.20.0",
+          "license": "Apache-2.0",
+          "needsGpu": true,
+          "installedAt": "~/.rick-toolkit/venvs/axolotl/bin/python",
+          "blocked": "the pip package needs axolotl-contribs-lgpl (LGPL), and src/axolotl/integrations/ is under the Axolotl Community License"
         }
       }
     }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -124,4 +124,39 @@ test("a doctor left running by an earlier pass is stopped; a person's --gate-pr 
   const log = readFileSync(path.join(f.root, "hermes", "rick-loop-doctor", "LOG.txt"), "utf8");
   assert.match(log, /Stopped a loop doctor left over from an earlier pass/);
   assert.equal(r.code, 0, r.out);
+});
+
+test("a new doctor copy that does not parse is not used: the last good copy keeps running, and a fixed one takes over", async () => {
+  const f = fixture();
+  // The syntax check needs the typescript package that the real repo has.
+  const { symlinkSync } = await import("node:fs");
+  symlinkSync(path.join(process.cwd(), "node_modules", "typescript"), path.join(f.repo, "node_modules", "typescript"));
+  mkdirSync(path.join(f.repo, "scripts"), { recursive: true });
+  copyFileSync(path.join(process.cwd(), "scripts", "rick-app-alerts.mjs"), path.join(f.repo, "scripts", "rick-app-alerts.mjs"));
+  writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function ok() {\n  return 1;\n}\n");
+  git(f.repo, "add", "-A");
+  git(f.repo, "commit", "-q", "-m", "doctor");
+  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  const a = await pass(f.env);
+  assert.equal(a.code, 0, a.out);
+  const good = readlinkSync(f.link);
+
+  writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function broken() {\n  return 1;\n");
+  git(f.repo, "commit", "-q", "-am", "break it");
+  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  const b = await pass(f.env);
+  assert.match(b.out, /DOCTOR_TREE_SYNTAX_ERROR=scripts\/rick-loop-doctor\.mts/);
+  assert.equal(readlinkSync(f.link), good, "the link still names the last good copy");
+  const lines = readFileSync(f.seen, "utf8").trim().split("\n");
+  assert.ok(lines[lines.length - 1].startsWith(good), "the doctor ran from the last good copy");
+  assert.match(readFileSync(path.join(f.env.HERMES_HOME as string, "rick-loop-doctor", "LOG.txt"), "utf8"), /does not parse/);
+  const inbox = readFileSync(path.join(f.env.HERMES_HOME as string, "rick-app-alerts", "inbox.json"), "utf8");
+  assert.match(inbox, /newest loop code does not parse/, "Michael's app inbox got the alert");
+
+  writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function fixed() {\n  return 2;\n}\n");
+  git(f.repo, "commit", "-q", "-am", "fix it");
+  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  const c = await pass(f.env);
+  assert.equal(c.code, 0, c.out);
+  assert.notEqual(readlinkSync(f.link), good, "the fixed copy takes over");
 });
