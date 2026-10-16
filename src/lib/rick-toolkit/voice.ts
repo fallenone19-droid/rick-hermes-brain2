@@ -50,7 +50,15 @@ export function speak(opts: { text: string; out: string; repoRoot?: string; mock
     repoRoot,
     python: engineInstalledPython(repoRoot, "rick-voice", id),
     script: "voice/voice_runner.py",
-    input: { engine: id, text: opts.text, out: opts.out, voice: opts.voice ?? cap.settings?.voice ?? "af_heart" },
+    input: {
+      engine: id,
+      text: opts.text,
+      out: opts.out,
+      voice: opts.voice ?? cap.settings?.voice ?? "af_heart",
+      description: cap.settings?.parlerDescription,
+      seed: Number(cap.settings?.parlerSeed ?? 42),
+      model: cap.settings?.parlerModel,
+    },
   });
   return { capability: "rick-voice", engine: id, mock: false, ...r };
 }
