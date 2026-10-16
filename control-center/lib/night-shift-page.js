@@ -1,4 +1,5 @@
 /** The Night shift page: one report for the whole night, a bulk button for GREEN and AMBER, one tap each for the rest. */
+import { michaelTimeLine } from "./michael-time.js";
 import { escapeHtml as esc } from "./html.js";
 import { plainCardHtml } from "./plain-card-view.js";
 
@@ -62,6 +63,7 @@ export function nightShiftPageHtml(report, opts = {}) {
       <h2>${esc(report.headline)}</h2>
       <p class="ns-meta">${esc(when(report.window.startIso, tz))} to ${esc(when(report.window.endIso, tz))}${report.window.inProgress ? " (the night is still running)" : ""}</p>
       ${launches}
+      ${report.michaelTime ? `<p class="ns-meta" data-michael-time="1">${esc(michaelTimeLine(report.michaelTime))}</p>` : ""}
       ${bulk}
     </section>
     <section><h2>Built overnight</h2>${report.items.length ? report.items.map((i) => itemHtml(i, csrf)).join("") : "<p>Nothing was built overnight.</p>"}</section>

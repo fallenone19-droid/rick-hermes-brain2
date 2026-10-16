@@ -8,6 +8,7 @@
  *
  * Switched OFF by default (RICK_NIGHT_SHIFT.json, "enabled": false). While it is off, nothing changes.
  */
+import { currentMichaelTime } from "./michael-time.js";
 import { existsSync, readFileSync } from "node:fs";
 import { inQuietWindow, windowFor, readNightShiftConfig, NIGHT_SHIFT_DEFAULTS } from "./night-shift-config.js";
 import { readLedger } from "./worker-status.js";
@@ -124,12 +125,20 @@ export function buildNightShiftReport(src, now, cfg) {
     skipped,
     launches: { count: launches, failedLaunches, cap: cfg.dailyLaunchCap },
     lessons,
+    michaelTime: src.michaelTime || null,
   };
 }
 
 export function loadNightShiftInputs(env = process.env, { fresh = false } = {}) {
   const ledger = readLedger(env, { fresh });
-  return { gates: ledger.gates || [], jobs: ledger.jobs || [], tasks: ledger.tasks || [], lessons: readLessons(env) };
+  const gates = ledger.gates || [];
+  let michaelTime = null;
+  try {
+    michaelTime = currentMichaelTime(env, gates);
+  } catch {
+    /* the report still works without it */
+  }
+  return { gates, jobs: ledger.jobs || [], tasks: ledger.tasks || [], lessons: readLessons(env), michaelTime };
 }
 
 /** Lessons seen overnight, once the lessons file exists. Missing file = none. */

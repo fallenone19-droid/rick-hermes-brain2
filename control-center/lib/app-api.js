@@ -291,6 +291,7 @@ export async function handleAppApi(req, res, ctx) {
       counts: report.counts,
       bulkCount: report.bulkIds.length,
       launches: report.launches,
+      michaelTime: report.michaelTime ? { today: report.michaelTime.today, yesterday: report.michaelTime.yesterday, avg7: report.michaelTime.avg7 } : null,
       failures: report.failures.map((f) => ({ item: f.roadmapItem, reason: f.reason })),
       items: report.items.map((i) => ({ gateId: i.gateId, title: i.card ? i.card.what_it_does : null, risk: i.risk, status: i.status, inBulk: i.inBulk })),
     });
