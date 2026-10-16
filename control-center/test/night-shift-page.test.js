@@ -81,7 +81,7 @@ test("the page shows the headline, the bulk button, RED with its own buttons, an
   assert.match(html, /not part of &quot;Approve all&quot;|not part of "Approve all"/);
   assert.match(html, /Lists 3 coloring books on Amazon/);
   assert.match(html, /Cursor is out of credits\./);
-  assert.match(html, /Cursor launches this night: 0 of 3 allowed per day/);
+  assert.match(html, new RegExp(`Cursor launches this night: 0 of ${cfg.dailyLaunchCap} allowed per day`));
   assert.match(html, /Tests must clean up/);
   assert.match(html, /<span class="badge ok">ON<\/span>/);
   // every item, RED included, has its own Approve and Deny
