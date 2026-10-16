@@ -30,8 +30,19 @@ export type PlainCard = {
   model: string | null;
 };
 
-/** Words that make a RED business effect real. */
-const RED_EFFECT = /\$\s?\d|\b(money|pay(s|ing|ment|ments)?|charge[sd]?|price[sd]?|sell(s|ing)?|sales?|refund|publish(es|ed|ing)?|list(s|ed|ing)?|post(s|ed|ing)?|upload(s|ed|ing)?|account|accounts|log ?in|logins|password|keys?|credentials?|customers?|buyers?|subscribers?|emails?|public(ly)?|spend(s|ing)?|bill(s|ed|ing)?|invoice[sd]?)\b/i;
+/**
+ * What makes a RED business effect real: an amount of money, OR an ACTION on something that matters. A page that merely
+ * SHOWS accounts, customers, keys or prices is not RED (audit 577: the old check accepted the bare words "account(s)",
+ * so "shows information about business accounts" passed). The action must be a verb that changes the world, and the thing
+ * it acts on must follow within a few words.
+ */
+const RED_MONEY = /\$\s?\d/;
+const RED_ACTION =
+  /\b(publish(es|ed|ing)?|upload(s|ed|ing)?|post(s|ed|ing)?|send(s|ing)?|sent|e-?mail(s|ed|ing)?|message(s|d)?|charge[sd]?|charging|refund(s|ed|ing)?|sell(s|ing)?|sold|spend(s|ing)?|spent|bill(s|ed|ing)?|invoice[sd]?|pay(s|ing)?|paid|list(s|ed|ing)? (\d+ |[^.]{0,40}\b(on|to|in) (amazon|etsy|ebay|kdp|gumroad|shopify|tpt|youtube)\b)|log(s|ged)? (in|into)|sign(s|ed)? (in|into)|(change|changes|changed|changing|store|stores|stored|storing|save|saves|saved|reset|resets|rotate|rotates|delete|deletes|deleted|expose|exposes|exposed|share|shares|shared) [^.]{0,60}?)\b[^.]{0,80}?\b(money|payments?|prices?|prices|orders?|customers?|buyers?|subscribers?|prospects?|clients?|accounts?|log-?ins?|passwords?|keys?|tokens?|credentials?|listings?|store|shop|public(ly)?|website|site|inbox|mailbox)\b/i;
+
+function hasRealRedEffect(effect: string): boolean {
+  return RED_MONEY.test(effect) || RED_ACTION.test(effect);
+}
 
 const RANK: Record<RiskColor, number> = { GREEN: 0, AMBER: 1, RED: 2 };
 
@@ -234,7 +245,7 @@ export function validatePlainCard(
   // The writer may raise a colour, but RED must be earned: unless the files already put it at RED, the business
   // effect has to name something that really is money, publishing or listing, an account, login or key, a message
   // to customers, or what the public sees. A page that merely SHOWS such things is not RED.
-  if (risk === "RED" && opts.floor !== "RED" && !RED_EFFECT.test(effectRaw)) {
+  if (risk === "RED" && opts.floor !== "RED" && !hasRealRedEffect(effectRaw)) {
     problems.push("the card says RED, but its business effect names no money, publishing or listing, account, login or key, customer message or public change. If this only changes wording, layout or internal behaviour, choose GREEN (AMBER if it changes how Rick runs)");
   }
   let risk_reason = String(card.risk_reason || "");

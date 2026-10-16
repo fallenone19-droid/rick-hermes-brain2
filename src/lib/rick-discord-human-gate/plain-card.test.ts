@@ -161,3 +161,33 @@ test("RED has to be earned: a wording-only change cannot be RED unless the card 
   // AMBER and GREEN are never questioned.
   assert.equal(validatePlainCard({ ...good, risk: "AMBER" }, { floor: "GREEN" }).ok, true);
 });
+
+test("RED has to be earned by an ACTION, not by a noun: the exact 575 sentence is refused (audit 577)", () => {
+  const refuse = (effect: string) => {
+    const r = validatePlainCard({ ...good, risk: "RED", businessEffect: effect }, { floor: "GREEN" });
+    assert.equal(r.ok, false, effect);
+    if (!r.ok) assert.match(r.problems.join(" "), /says RED, but its business effect names no money/, effect);
+  };
+  const accept = (effect: string) => assert.equal(validatePlainCard({ ...good, risk: "RED", businessEffect: effect }, { floor: "GREEN" }).ok, true, effect);
+
+  // the words that used to be enough on their own
+  refuse("the pages show information about business accounts");
+  refuse("Shows your customers and their emails on a new page.");
+  refuse("Displays the price of each product in the list.");
+  refuse("The page lists your keys and passwords for you to read.");
+  // real effects
+  accept("Lists 3 coloring books on Amazon under your account at $6.99 each.");
+  accept("Sends an email to every subscriber on your list each Monday.");
+  accept("Publishes the new listing to your Etsy shop.");
+  accept("Charges the customer's card when the order is placed.");
+  accept("Uploads the files to your store.");
+  accept("Changes how the login key is stored on this PC for every service.");
+});
+
+test("a RED card with a missing or very short business effect is refused", () => {
+  for (const effect of [null, "", "Money.", "Sells things."]) {
+    const r = validatePlainCard({ ...good, risk: "RED", businessEffect: effect }, { floor: "GREEN" });
+    assert.equal(r.ok, false, String(effect));
+    assert.ok(!r.ok && r.problems.some((p) => /exact business effect/.test(p)), String(effect));
+  }
+});
