@@ -203,6 +203,33 @@
       "notes": "Practical-RIFE's README states the model files are under the same MIT license as the project. Only rife-v4.6 (about 17 MB) was extracted; the other models in the zip were not installed."
     },
     {
+      "provenance": "licensed",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "modifiedByUs": false,
+      "recordedAt": "2026-10-16T00:00:00.000Z",
+      "assetId": "ast_tk_ollama",
+      "kind": "software",
+      "displayName": "Ollama 0.40.4 (Windows app, backup model server)",
+      "sourceUrl": "https://github.com/ollama/ollama",
+      "licenseName": "MIT",
+      "notes": "Already installed on this PC (not installed by this work). MIT per TOOLKIT.json. It runs on the Windows side and is not reachable from WSL."
+    },
+    {
+      "provenance": "licensed",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "modifiedByUs": false,
+      "recordedAt": "2026-10-16T00:00:00.000Z",
+      "assetId": "ast_tk_qwen25coder7b",
+      "kind": "model",
+      "displayName": "Qwen2.5-Coder 7B (Ollama qwen2.5-coder:7b), the small test model",
+      "sourceUrl": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct",
+      "licenseName": "Apache-2.0",
+      "weightsLicenseName": "Apache-2.0",
+      "notes": "Model card license read 2026-10-16: apache-2.0 (only the 7B size; some other Qwen2.5-Coder sizes use a different license). Already on this PC. NOTE: the same Ollama also holds llama3 (Llama community license), which the license rule refuses for anything Rick builds, sells or hosts: rick-brain is configured only for Qwen models."
+    },
+    {
       "assetId": "ast_tk_parler_tts",
       "kind": "software",
       "provenance": "licensed",

@@ -94,6 +94,30 @@ tree_complete() {
   [ "${2:-}" = "deleted-only" ] || [ -z "$(git -C "$t" ls-files -m 2>/dev/null | head -1)" ]
 }
 
+# A new copy of the doctor must at least parse before it replaces the one that works (2026-10-16: a merge left a syntax
+# error in the doctor on main; every pass then failed for 35 minutes and nothing landed). Prints the files that do not parse.
+# Skipped when the repo has no typescript package (test fixtures).
+tree_syntax_bad() {
+  local t="$1" files
+  [ -d "$REPO/node_modules/typescript" ] || return 0
+  files=$(cd "$t" && ls scripts/rick-loop-doctor.mts src/lib/rick-loop-doctor/*.ts src/lib/rick-worker-orchestrator/*.ts 2>/dev/null | grep -v '[.]test[.]ts$')
+  [ -n "$files" ] || return 0
+  (cd "$t" && timeout --kill-after=5s 40s node -e 'const ts=require(process.argv[1]+"/node_modules/typescript");const fs=require("fs");const bad=[];for(const f of process.argv.slice(2)){const r=ts.transpileModule(fs.readFileSync(f,"utf8"),{reportDiagnostics:true,fileName:f});if(r.diagnostics.length)bad.push(f)}if(bad.length){console.log(bad.join(" "));process.exit(1)}' "$REPO" $files) 
+}
+
+# Alert for Michael: written to the Rick app's alert inbox (the phone app polls it). ntfy is retired, and the old call here read
+# a topic that this shell never has, so it printed NTFY_ALERT=SKIP on every failed pass and nobody was told (2026-10-16).
+# The same key updates one row instead of stacking.
+phone_alert() {
+  RICK_ALERT_HOME="$HERMES_DIR" RICK_ALERT_KEY="${2:-doctor-failing}" timeout --kill-after=5s 30s node --input-type=module -e '
+import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
+const home = process.env.RICK_ALERT_HOME;
+const inbox = readAppAlertInbox(home);
+writeAppAlertInbox(home, applyAppAlerts(inbox, [{ kind: "alert", key: process.env.RICK_ALERT_KEY, title: "Rick alert", message: process.argv[1] }]));
+console.log("APP_ALERT=WRITTEN key=" + process.env.RICK_ALERT_KEY);
+' "$1" 2>&1 | tail -1 || echo "APP_ALERT=FAILED"
+}
+
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
 # argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
 # and a --gate-pr run by a person is left alone.
@@ -149,10 +173,16 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
       echo "DOCTOR_TREE_INCOMPLETE=restoring missing files"
       git -C "$NEW" checkout -- . >/dev/null 2>&1 || true
     fi
-    if tree_complete "$NEW"; then
+    if tree_complete "$NEW" && BADSYNTAX="$(tree_syntax_bad "$NEW")"; then
       ln -sfn "$NEW" "$LINK.next.$$" && mv -T "$LINK.next.$$" "$LINK"
       RUN="$NEW"
       echo "DOCTOR_TREE=origin/main $NEW"
+    elif [ -n "${BADSYNTAX:-}" ]; then
+      log_line "The new doctor copy does not parse (${BADSYNTAX}); the last good copy keeps running"
+      echo "DOCTOR_TREE_SYNTAX_ERROR=${BADSYNTAX} (last good copy kept)"
+      phone_alert "Rick alert: the newest loop code does not parse (${BADSYNTAX}). Rick keeps running the last good copy until it is fixed." doctor-syntax-error || true
+      timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$NEW" >/dev/null 2>&1 || true
+      rm -rf "$NEW"
     else
       log_line "The doctor's new working copy was incomplete and was not used"
       echo "DOCTOR_TREE_INCOMPLETE=not used"
@@ -239,7 +269,7 @@ if [ "$RESULT" != "PASS" ]; then
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
   if [ "$n" -ge 2 ]; then
-    timeout --kill-after=5s 30s node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
+    phone_alert "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
   fi
 else
   rm -f "$LOGDIR/fail-streak"
