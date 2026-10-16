@@ -53,3 +53,14 @@ export function formatSecretGateError(result: PrSecretScanResult): string {
   const names = result.findings.map((row) => row.name).join(",");
   return `SECRET_IN_DIFF:${names}`;
 }
+
+/**
+ * The gate check. Throws SECRET_IN_DIFF:<names> when the ADDED lines (or an added file path) look like a secret.
+ * Removed lines are ignored on purpose: a PR that deletes a leaked key must not be blocked by it.
+ * Called by the COMPLETE path every gate goes through (complete-auto-submit.ts), so a gate is never published
+ * for a diff that fails it.
+ */
+export function assertPatchHasNoSecrets(unifiedDiff: string): void {
+  const scan = scanUnifiedDiffForSecrets(unifiedDiff);
+  if (!scan.ok) throw new Error(formatSecretGateError(scan));
+}
