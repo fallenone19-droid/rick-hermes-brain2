@@ -26,6 +26,7 @@ import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statu
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
+import { planStaleFailedJobs } from "../src/lib/rick-loop-doctor/stale-failed-jobs";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
@@ -811,6 +812,38 @@ function writeSpendStatus(spend: ReturnType<typeof monthlySpendStatus>, costPerL
     writeFileSync(path.join(dir, "STATUS.json"), `${JSON.stringify({ ...spend, estimated_cost_per_launch_usd: costPerLaunchUsd || 0.5, updated_at: new Date().toISOString() })}\n`, "utf8");
   } catch {
     /* Health just shows "not reported yet" */
+/** Old FAILED_RETRYABLE jobs: relaunch the task or close the record (see stale-failed-jobs.ts). Never deletes anything. */
+async function relaunchOrCloseStaleFailedJobs(rows: GateRow[], now: Date) {
+  try {
+    const ledger = await loadTaskLedger();
+    const landedItems = new Set(rows.filter((g) => g.status === "CONSUMED").map((g) => String(g.roadmap_item || "")).filter(Boolean));
+    const actions = planStaleFailedJobs({
+      jobs: (await listWorkerJobs()).map((j) => ({ worker_job_id: j.worker_job_id, task_id: j.task_id, roadmap_item: j.roadmap_item, state: j.state, created_at: j.created_at, updated_at: j.updated_at })),
+      tasks: ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state })),
+      landedItems,
+      now,
+    });
+    for (const action of actions) {
+      try {
+        if (action.kind === "close_job") {
+          await updateWorkerJob(action.jobId, { state: action.closeAs, failure_metadata: { closed_reason: `Closed by the doctor: ${action.reason}.` } });
+          say(`Closed old failed job for ${action.roadmapItem}: ${action.reason}.`);
+        } else if (action.kind === "mark_task_landed") {
+          await markSuperseded(action.taskId);
+          say(`Marked ${action.roadmapItem} done: its work already landed on main.`);
+        } else if (action.kind === "relaunch_task") {
+          await transitionTask(action.taskId, "READY", { last_error: `RELAUNCH: ${action.reason}`, active_worker_job_id: null });
+          say(`Relaunching ${action.roadmapItem}: ${action.reason}.`);
+        } else if (action.kind === "escalate_task") {
+          await transitionTask(action.taskId, "ESCALATED", { last_error: action.reason, active_worker_job_id: null });
+          say(`Escalated ${action.roadmapItem}: ${action.reason}.`);
+        }
+      } catch (error) {
+        say(`Could not act on old failed job for ${action.roadmapItem}: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
+      }
+    }
+  } catch (error) {
+    say(`Old failed jobs were not checked: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
 }
 
@@ -1545,6 +1578,7 @@ async function doctorPass() {
   }
   const closed = await closeJobsForLandedGates();
   if (closed.length) say(`Closed ${closed.join(", ")} because that job's own pull request already landed.`);
+  await relaunchOrCloseStaleFailedJobs(rows as GateRow[], now);
 
   try {
     const moved = retireStaleLedgers(process.env, now);
