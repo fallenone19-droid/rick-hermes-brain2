@@ -4,6 +4,7 @@ import path from "node:path";
 import { loadTaskLedger, reopenForQuality, saveTaskLedger } from "../rick-worker-orchestrator/task-state";
 import { listWorkerJobs } from "../rick-worker-orchestrator/worker-job-store";
 import type { CommitLike } from "./build";
+import { readInspections } from "./inspections";
 import { planLandings, type GateWithSummary } from "./pipeline";
 import { mergeCards, readCards, writeCards, writeMonthPages } from "./store";
 import { saveExample } from "./training";
@@ -62,7 +63,9 @@ export async function runReportCard(opts: {
     logLines: existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n") : [],
     attemptsByItem,
     commits: readCommits(opts.cwd),
+    inspections: readInspections(opts.hermesHome),
     storedPrs: new Set(stored.map((c) => c.pr)),
+    storedWorkPrs: new Set(stored.filter((c) => c.basis === "work").map((c) => c.pr)),
     tasks: ledger.tasks,
     describe: opts.describe,
     allowReopen: opts.allowReopen && stored.length > 0,

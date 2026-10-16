@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { QUALITY_KINDS, type ReportCard } from "./grade";
+import { scanForSecrets } from "@/lib/rick-security/secret-scan";
+import type { ReportCard } from "./grade";
 
 /**
  * Rick's training data: one scrubbed example per graded task, saved outside the repo (the Hermes folder) for the model
@@ -11,6 +12,11 @@ export type TrainingExample = {
   id: string;
   savedAt: string;
   label: "good" | "negative";
+  /** An A from an inspector that ran the work: the best examples, for training first. */
+  gold: boolean;
+  /** "work" = graded by an inspection of the real work; "process_only" = nobody has inspected it yet. Unjudged work is never saved as good. */
+  gradeBasis: "work" | "process_only";
+  workPattern: string;
   task: string;
   area: string;
   plan: string;
@@ -29,7 +35,15 @@ export type TrainingExample = {
 
 const SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{8,}/g,
-  /\bghp_[A-Za-z0-9]{20,}/g,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+  /https?:\/\/(?:[a-z0-9-]+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\S+/gi,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  /\b[rs]k_live_[A-Za-z0-9]{16,}/g,
+  /\bhf_[A-Za-z0-9]{30,}/g,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+  /\b[A-Za-z0-9_]*(?:secret|token|password|passwd|api_?key|access_?key)[A-Za-z0-9_]*\s*[:=]\s*["']?[^\s"',;]{6,}/gi,
+  /\b(?:the\s+)?password\s+(?:is|was)\s+\S{4,}/gi,
   /\bxox[abp]-[A-Za-z0-9-]{10,}/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /bearer\s+[A-Za-z0-9._-]{12,}/gi,
@@ -43,6 +57,8 @@ const PERSONAL: Array<[RegExp, string]> = [
   [/\/mnt\/c\/Users\/[^/\s"']+/g, "/mnt/c/Users/<user>"],
   [/\/home\/[^/\s"']+/g, "/home/<user>"],
   [/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g, "<ip>"],
+  [/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, "<ip>"],
+  [/\b[0-9a-f]{40}\b/g, "<sha>"],
 ];
 
 export function scrub(text: string): string {
@@ -52,9 +68,20 @@ export function scrub(text: string): string {
   return t;
 }
 
-/** Still looks like a secret after the scrub (a long unbroken token, a key header): then nothing is saved. */
+/**
+ * Still looks like a secret after the scrub: nothing is saved. Any known key shape (the same scanner the gate uses), a key
+ * header, or ANY long unbroken mixed-character token (letters and digits, 24+ characters) that is not a plain word or path.
+ */
 export function looksUnsafe(text: string): boolean {
-  return /-----BEGIN [A-Z ]*PRIVATE KEY/.test(text) || /\b[A-Za-z0-9+/_-]{40,}={0,2}\b/.test(text.replace(/[./\\][A-Za-z0-9_.-]+/g, " "));
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY/.test(text)) return true;
+  if (!scanForSecrets(text).ok) return true;
+  const stripped = text.replace(/[./\\][A-Za-z0-9_.-]+/g, " ");
+  for (const m of stripped.matchAll(/[A-Za-z0-9+/_-]{24,}={0,2}/g)) {
+    const t = m[0];
+    if (/[A-Za-z]/.test(t) && /\d/.test(t) && !/^<[a-z]+>$/.test(t)) return true;
+    if (t.length >= 40) return true;
+  }
+  return false;
 }
 
 function section(body: string, heading: string): string {
@@ -76,11 +103,16 @@ export function buildExample(opts: {
   const tests = section(opts.prDescription, "Test plan").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("- ["));
   const steps = tests.map((l) => l.replace(/^- \[[ x]\]\s*/, "")).filter((l) => /`/.test(l)).slice(0, 8);
   const wrong = c.deductions.map((d) => d.why);
-  const negative = c.deductions.some((d) => QUALITY_KINDS.includes(d.kind)) && (c.qualityScore ?? c.score) < 85;
+  // Judged by the WORK. Work nobody has inspected is never good: it goes to negative/ until an inspection says otherwise.
+  const inspected = c.basis === "work" && Boolean(c.workGrade);
+  const negative = inspected ? !(c.workGrade === "A" || c.workGrade === "B") : true;
   const ex: TrainingExample = {
     id: `pr-${c.pr}`,
     savedAt: (opts.now ?? new Date()).toISOString(),
     label: negative ? "negative" : "good",
+    gold: inspected && c.workGrade === "A",
+    gradeBasis: inspected ? "work" : "process_only",
+    workPattern: scrub(c.workPattern ?? ""),
     task: scrub(`${c.roadmapItem}: ${opts.title}`).slice(0, 1500),
     area: c.area,
     plan: scrub(summary).slice(0, 2500),

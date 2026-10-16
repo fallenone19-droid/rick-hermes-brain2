@@ -31,7 +31,7 @@ test("the stored cards show as per-area grades, trends, top problems and the lat
   }));
   const rc = readReportCard({ HERMES_HOME: h });
   assert.equal(rc.ok, true);
-  assert.equal(rc.lines[0], "loop: B (91/100 over 3 tasks, getting better). Top problems: its approval went stale and was redone (2x)");
+  assert.equal(rc.lines[0], "loop: B (91/100 over 3 tasks, 0 inspected on the work, getting better). Top problems: its approval went stale and was redone (2x)");
   assert.equal(rc.recent[0].pr, 11);
   const html = renderReportCardHtml(rc);
   assert.match(html, /Rick's report card/);

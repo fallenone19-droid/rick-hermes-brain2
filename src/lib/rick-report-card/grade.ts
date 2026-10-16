@@ -5,6 +5,9 @@
 export type Area = "loop" | "income" | "security" | "ui" | "toolkit" | "research" | "other";
 export const AREAS: readonly Area[] = ["loop", "income", "security", "ui", "toolkit", "research", "other"];
 
+/** What an inspector found when it ran or opened the work. This, not the paperwork, decides whether work is good. */
+export type WorkFinding = { grade: Grade; pattern: string; source: string };
+
 export type CardFacts = {
   pr: number;
   roadmapItem: string;
@@ -26,6 +29,8 @@ export type CardFacts = {
   /** A later fix PR within 7 days that names this one: a defect. */
   followUpFixPr: number | null;
   landedAt: string;
+  /** The work grade from an inspection of the real work. Absent = not inspected yet. */
+  inspection?: WorkFinding | null;
 };
 
 export type ProblemKind = "denied" | "defect" | "refused" | "stale" | "retries" | "slow";
@@ -52,15 +57,33 @@ export type ReportCard = {
   /** The grade from quality problems only (denied, defect, refused). Process trouble such as a stale approval does not count: the work itself was fine. */
   qualityScore?: number;
   qualityGrade?: Grade;
+  /**
+   * "work": the grade comes from an inspector that ran or opened the work. "process_only": nobody has inspected the
+   * work yet, so the grade is PROVISIONAL (it only reflects how smoothly the paperwork went) and can never reopen a task.
+   */
+  basis?: "work" | "process_only";
+  workGrade?: Grade;
+  workPattern?: string;
+  workSource?: string;
+  /** How smoothly the paperwork went (stale approvals, conflicts, retries, speed). Shown beside the work grade, never instead of it. */
+  processScore?: number;
   /** Plain-English reasons points were lost, worst first. */
   deductions: Array<{ kind: ProblemKind; points: number; why: string }>;
   landedAt: string;
 };
 
-/** Below a C: the quality grade is a D or an F. */
-export function belowC(c: Pick<ReportCard, "qualityScore" | "score">): boolean {
+/**
+ * Below a C: the WORK is a D or an F. Decided by an inspection of the work when there is one. With no inspection, only a
+ * real quality signal counts (Michael denied it, or a fix was needed within a week); a stale approval, a rebase conflict or a
+ * slow landing says nothing about the work and never sends it back.
+ */
+export function belowC(c: Pick<ReportCard, "qualityScore" | "score" | "workGrade">): boolean {
+  if (c.workGrade) return c.workGrade === "D" || c.workGrade === "F";
   return (c.qualityScore ?? c.score) < 75;
 }
+
+/** The score a work grade stands for in averages. */
+export const WORK_GRADE_SCORE: Record<Grade, number> = { A: 97, B: 88, C: 78, D: 68, F: 45 };
 
 export function letter(score: number): Grade {
   if (score >= 95) return "A";
@@ -71,7 +94,7 @@ export function letter(score: number): Grade {
 }
 
 /** Problems that say the work itself was not good enough. A stale approval or a slow landing says nothing about the work. */
-export const QUALITY_KINDS: readonly ProblemKind[] = ["denied", "defect", "refused"];
+export const QUALITY_KINDS: readonly ProblemKind[] = ["denied", "defect"];
 
 export const GRADE_POINTS: Record<Grade, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
@@ -79,7 +102,7 @@ export function gradeCard(f: CardFacts): ReportCard {
   const d: Array<{ kind: ProblemKind; points: number; why: string }> = [];
   if (f.michaelDenied) d.push({ kind: "denied", points: 25, why: "Michael denied it once, so the first version was not what he wanted" });
   if (f.followUpFixPr) d.push({ kind: "defect", points: 20, why: `a fix pull request (${f.followUpFixPr}) followed within 7 days, so there was a defect` });
-  if (f.gateRefusals > 0) d.push({ kind: "refused", points: Math.min(30, 10 * f.gateRefusals), why: `the gate or Supervisor refused it ${f.gateRefusals} time${f.gateRefusals === 1 ? "" : "s"} first (conflicts or protected files)` });
+  if (f.gateRefusals > 0) d.push({ kind: "refused", points: Math.min(30, 10 * f.gateRefusals), why: `the gate or Supervisor refused it ${f.gateRefusals} time${f.gateRefusals === 1 ? "" : "s"} first (conflicts or protected files; paperwork, not the work)` });
   if (f.staleGates > 0) d.push({ kind: "stale", points: Math.min(24, 8 * f.staleGates), why: `its approval went stale ${f.staleGates} time${f.staleGates === 1 ? "" : "s"} and had to be redone` });
   if (f.workerAttempts !== null && f.workerAttempts > 1) d.push({ kind: "retries", points: Math.min(24, 8 * (f.workerAttempts - 1)), why: `it took ${f.workerAttempts} worker launches` });
   if (f.minutesToLand !== null && f.medianMinutesToLand && f.minutesToLand > 2 * f.medianMinutesToLand && f.minutesToLand > 60)
@@ -96,7 +119,14 @@ export function gradeCard(f: CardFacts): ReportCard {
   const didWell = good.length ? `Did well: ${good.slice(0, 2).join(" and ")}.` : "Did well: it landed.";
   const improve = d.length ? `Improve: ${d[0].why}.` : "Improve: nothing stands out.";
   const qualityScore = Math.max(0, 100 - d.filter((x) => QUALITY_KINDS.includes(x.kind)).reduce((n, x) => n + x.points, 0));
-  return { pr: f.pr, roadmapItem: f.roadmapItem, area: f.area, grade: letter(score), score, qualityScore, qualityGrade: letter(qualityScore), didWell, improve, deductions: d, landedAt: f.landedAt };
+  const w = f.inspection ?? null;
+  if (w) {
+    // The grade is the inspector's grade of the work. The paperwork score is kept beside it.
+    const improveWork = w.grade === "A" || w.grade === "B" ? (d.length ? `Improve: ${d[0].why}.` : "Improve: nothing stands out.") : `Improve: ${w.pattern}.`;
+    const didWorkWell = w.grade === "A" || w.grade === "B" ? `Did well: the inspector ran and opened the work and found it sound (${w.grade}).` : `Did well: ${good.slice(0, 1).join("") || "it landed"}; but the inspector graded the work ${w.grade}.`;
+    return { pr: f.pr, roadmapItem: f.roadmapItem, area: f.area, grade: w.grade, score: WORK_GRADE_SCORE[w.grade], basis: "work", workGrade: w.grade, workPattern: w.pattern, workSource: w.source, processScore: score, qualityScore: WORK_GRADE_SCORE[w.grade], qualityGrade: w.grade, didWell: didWorkWell, improve: improveWork, deductions: d, landedAt: f.landedAt };
+  }
+  return { pr: f.pr, roadmapItem: f.roadmapItem, area: f.area, grade: letter(score), score, basis: "process_only", processScore: score, qualityScore, qualityGrade: letter(qualityScore), didWell: `${didWell} (provisional: the work itself has not been inspected)`, improve, deductions: d, landedAt: f.landedAt };
 }
 
 /** The area a roadmap item belongs to. */
@@ -112,7 +142,7 @@ export function areaFor(roadmapItem: string, branch = ""): Area {
   return "other";
 }
 
-export type AreaRollup = { area: Area; count: number; average: number; grade: Grade; trend: "up" | "down" | "flat" | "new"; topProblems: Array<{ kind: ProblemKind; why: string; count: number }> };
+export type AreaRollup = { area: Area; count: number; inspected: number; average: number; grade: Grade; trend: "up" | "down" | "flat" | "new"; topProblems: Array<{ kind: ProblemKind; why: string; count: number }> };
 
 /** Per-area average grade, trend (latest third against the rest), and the three problems that cost points most often. */
 export function rollupByArea(cards: readonly ReportCard[]): AreaRollup[] {
@@ -127,7 +157,7 @@ export function rollupByArea(cards: readonly ReportCard[]): AreaRollup[] {
     const counts = new Map<ProblemKind, number>();
     for (const c of mine) for (const x of c.deductions) counts.set(x.kind, (counts.get(x.kind) ?? 0) + 1);
     const topProblems = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([kind, count]) => ({ kind, why: PROBLEM_LABEL[kind], count }));
-    return { area, count: mine.length, average: Math.round(avg), grade: mine.length ? letter(avg) : "F", trend, topProblems };
+    return { area, count: mine.length, inspected: mine.filter((c) => c.basis === "work").length, average: Math.round(avg), grade: mine.length ? letter(avg) : "F", trend, topProblems };
   }).filter((r) => r.count > 0);
 }
 
