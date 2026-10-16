@@ -1,4 +1,6 @@
 import { runListingTrademarkCheck } from "@/lib/rick-trademark-check/screen";
+import { runPlatformPolicyPreSubmit } from "@/lib/rick-platform-policy/check";
+import type { PlatformId } from "@/lib/rick-platform-policy/contracts";
 import type {
   BuyerListingReviewInput,
   BuyerRubricCheck,
@@ -45,6 +47,31 @@ function checkScope(input: BuyerListingReviewInput): BuyerRubricCheck {
     detail: pass
       ? "Honest scope / not-included language present."
       : "Missing clear “what’s not included” (physical item, license limits, no tax advice, etc.).",
+  };
+}
+
+function checkPlatformPolicy(input: BuyerListingReviewInput): BuyerRubricCheck {
+  const platform: PlatformId = input.platform ?? "etsy";
+  const blob = [...input.descriptionLines, input.title].join(" ");
+  const mentionsAi = /\b(ai|generative|chatgpt|midjourney|dall-?e)\b/i.test(blob);
+  const pp = runPlatformPolicyPreSubmit({
+    platform,
+    title: input.title,
+    description: blob,
+    tags: input.tags,
+    usesAiContent: mentionsAi || Boolean(input.aiDisclosure?.trim()),
+    aiDisclosurePresent: Boolean((input.aiDisclosure ?? "").trim().length >= 40),
+    now: input.now,
+  });
+  const pass = pp.status === "PASS";
+  return {
+    id: "platform_policy",
+    pass,
+    detail: pass
+      ? pp.note
+      : pp.status === "BLOCKED"
+        ? `Platform policy BLOCKED: ${pp.hits.map((h) => h.ruleId).join(", ") || "rule hit"}`
+        : `Platform policy review required: ${pp.hits.map((h) => h.ruleId).join(", ") || pp.note}`,
   };
 }
 
@@ -136,6 +163,7 @@ export function runBuyerRubricChecks(
   return [
     checkClarity(input),
     checkScope(input),
+    checkPlatformPolicy(input),
     checkTrademark(input),
     checkAssets(input),
     checkAiDisclosure(input),
@@ -159,6 +187,8 @@ export function suggestedVerdictFromChecks(
 ): BuyerSupervisorVerdict {
   const tmStatus = trademarkStatusFromChecks(checks);
   if (tmStatus === "BLOCKED") return "DROP";
+  const pp = checks.find((c) => c.id === "platform_policy");
+  if (pp && !pp.pass && /BLOCKED/i.test(pp.detail)) return "DROP";
   if (!checks.find((c) => c.id === "reviews_honesty")?.pass) return "DROP";
   const failed = checks.filter((c) => !c.pass);
   if (failed.length === 0) return "APPROVE";

@@ -4,6 +4,7 @@
  * a missing answer for any puzzle, or a blocked trademark screen.
  */
 import { pdfQualityChecks } from "../rick-pdf-render";
+import { runPlatformPolicyPreSubmit } from "../rick-platform-policy/check";
 import {
   KDP_MIN_INTERIOR_PAGES,
   type ActivityBookDraft,
@@ -21,6 +22,23 @@ export function runActivityQualityCheck(opts: {
   const push = (id: string, pass: boolean, detail: string) => checks.push({ id, pass, detail });
 
   push("trademark_not_blocked", draft.trademark.status !== "BLOCKED", `trademark=${draft.trademark.status}`);
+
+  const usesAi =
+    draft.aiDisclosure.aiGeneratedImages ||
+    draft.aiDisclosure.aiGeneratedText;
+  const policy = runPlatformPolicyPreSubmit({
+    platform: "amazon_kdp",
+    title: draft.title,
+    description: draft.subtitle ?? "",
+    usesAiContent: usesAi,
+    aiDisclosurePresent: draft.aiDisclosure.disclosureStatement.trim().length >= 40,
+    now: opts.now,
+  });
+  push(
+    "platform_policy_not_blocked",
+    policy.status !== "BLOCKED",
+    `platform_policy=${policy.status}${policy.hits.length ? ` hits=${policy.hits.map((h) => h.ruleId).join(",")}` : ""}`,
+  );
 
   checks.push(
     ...pdfQualityChecks("interior", opts.interiorPdf, {
