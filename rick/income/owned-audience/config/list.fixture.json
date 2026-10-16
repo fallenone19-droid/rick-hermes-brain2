@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "listId": "rick_primary_fixture",
+  "displayName": "Runelock builder updates (fixture)",
+  "signupUrl": "https://example.invalid/rick-owned-audience-signup-fixture",
+  "signupUrlKind": "FIXTURE",
+  "doubleOptIn": true,
+  "physicalAddressPlaceholder": "[Michael's CAN-SPAM postal address — set before live send]",
+  "ctaMarker": "owned-audience-cta-v1"
+}
