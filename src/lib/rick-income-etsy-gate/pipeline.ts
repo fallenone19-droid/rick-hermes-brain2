@@ -13,6 +13,7 @@ import {
   type EtsyGatePipelineRun,
 } from "./contracts";
 import { buildEtsyDraftReviewBatch, newEtsyGateId } from "./batch-gate";
+import { appendOwnedAudienceToDescriptionOutline } from "../rick-income-owned-audience/cta";
 import { buildProductFilesForSpec } from "./product-files";
 import {
   writeBatchApprovalGuide,
@@ -66,6 +67,10 @@ export function buildSingleEtsyDraft(opts: {
   const draftId = newDraftId(opts.spec.nicheKey);
   const gateId = newEtsyGateId();
   const builtFiles = buildProductFilesForSpec(opts.spec);
+  const descriptionOutline = appendOwnedAudienceToDescriptionOutline(
+    opts.spec.listing.descriptionOutline,
+    { productKind: "etsy_gate", productId: opts.spec.nicheKey },
+  );
   const draft: EtsyDigitalDraft = {
     schemaVersion: 1,
     draftId,
@@ -73,7 +78,11 @@ export function buildSingleEtsyDraft(opts: {
     format: opts.spec.format,
     title: opts.spec.title,
     subtitle: opts.spec.subtitle ?? null,
-    listing: { ...opts.spec.listing, format: opts.spec.format },
+    listing: {
+      ...opts.spec.listing,
+      format: opts.spec.format,
+      descriptionOutline,
+    },
     productFiles: builtFiles.map((b) => b.file),
     mockups: defaultMockups(opts.spec),
     safety: ETSY_SAFETY,

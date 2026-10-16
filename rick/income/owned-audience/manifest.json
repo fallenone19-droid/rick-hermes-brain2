@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "roadmapItem": "michael-income-owned-audience-2caff8",
+  "taskId": "rt_d829090e0e92",
+  "extends": "income-newsletter-draft",
+  "safety": {
+    "espSync": "DISABLED",
+    "sendNewsletter": "DISABLED",
+    "liveSignupPage": "DISABLED"
+  }
+}

@@ -1,6 +1,7 @@
 /**
  * Etsy and Teachers Pay Teachers listing draft JSON (not posted).
  */
+import { appendOwnedAudienceCta } from "../rick-income-owned-audience/cta";
 import type { EtsyListingDraft, TptListingDraft } from "./contracts";
 
 export function buildEtsyListingDraft(opts: {
@@ -9,17 +10,20 @@ export function buildEtsyListingDraft(opts: {
   theme: string;
   pageCount: number;
 }): EtsyListingDraft {
-  const desc = [
-    opts.subtitle || "",
-    "",
-    `Digital printable pack (${opts.pageCount} pages).`,
-    "Includes worksheets and activity pages for home or classroom use.",
-    "Personal / classroom license — see final listing terms before publish.",
-    "",
-    "DRAFT — Rick generated; Michael reviews before listing.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const desc = appendOwnedAudienceCta(
+    [
+      opts.subtitle || "",
+      "",
+      `Digital printable pack (${opts.pageCount} pages).`,
+      "Includes worksheets and activity pages for home or classroom use.",
+      "Personal / classroom license — see final listing terms before publish.",
+      "",
+      "DRAFT — Rick generated; Michael reviews before listing.",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    { productKind: "kids_printables", productId: opts.theme },
+  );
   return {
     schemaVersion: 1,
     platform: "etsy",
@@ -45,14 +49,17 @@ export function buildTptListingDraft(opts: {
   theme: string;
   pageCount: number;
 }): TptListingDraft {
-  const desc = [
-    opts.subtitle || "",
-    "",
-    `${opts.pageCount}-page printable pack: worksheets (pipeline 1) and activities (pipeline 2).`,
-    "DRAFT — not uploaded. Michael approves gate batch before any TPT listing.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const desc = appendOwnedAudienceCta(
+    [
+      opts.subtitle || "",
+      "",
+      `${opts.pageCount}-page printable pack: worksheets (pipeline 1) and activities (pipeline 2).`,
+      "DRAFT — not uploaded. Michael approves gate batch before any TPT listing.",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    { productKind: "kids_printables", productId: opts.theme },
+  );
   return {
     schemaVersion: 1,
     platform: "teachers_pay_teachers",

@@ -195,7 +195,12 @@ export function buildSeo(project: EtsyProject): EtsyProject {
 export function buildMarketing(project: EtsyProject): EtsyProject {
   if (!project.seo) throw new Error("Run etsy_seo before etsy_marketing.");
   const marketing: EtsyMarketing = {
-    channels: ["Etsy search", "Pinterest pin", "Short vertical clip", "Email list (later)"],
+    channels: [
+      "Etsy search",
+      "Pinterest pin",
+      "Short vertical clip",
+      "Owned email list (fixture signup until gate)",
+    ],
     angles: [
       "Problem → product in one glance",
       "Series tease (SKU 02 coming)",
