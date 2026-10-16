@@ -59,7 +59,12 @@ export function renderRoadmapListBody({ list, csrf = "", flash = "" } = {}) {
   const options = list.rows.map((r) => `<option value="${escapeHtml(r.item || r.id)}">${r.n}. ${escapeHtml(r.title.slice(0, 80))}</option>`).join("");
   const locked = `<section class="rm-group" data-roadmap-section="locked"><h2>Locked for later</h2><p class="note">${escapeHtml(LOCK_NOTE)}</p><ul class="rm-list">${LOCKED_ROADMAPS.map((r) => `<li class="rm-row"><div class="rm-main"><strong>${escapeHtml(r.name)}</strong><p>${escapeHtml(r.rule)}</p></div></li>`).join("")}</ul></section>`;
   const done = `<details class="rm-done" data-roadmap-section="done"><summary>Done (${list.done.length})</summary><ul class="rm-list">${list.done
-    .map((d) => `<li class="rm-row rm-doneRow"><div class="rm-main"><strong>${escapeHtml(d.title)}</strong><p>${escapeHtml(d.item)}</p></div></li>`)
+    .map((d) => {
+      const weak = d.grade === "D" || d.grade === "F";
+      const badge = d.grade ? ` <span class="rm-badge ${weak ? "tone-escalated" : "tone-ok"}" title="Rick's report card">${weak ? `Done, but graded ${escapeHtml(d.grade)}` : `Graded ${escapeHtml(d.grade)}`}</span>` : "";
+      const why = weak && d.improve ? `<p class="rm-wait">${escapeHtml(String(d.improve).slice(0, 220))}</p>` : "";
+      return `<li class="rm-row rm-doneRow"><div class="rm-main"><strong>${escapeHtml(d.title)}</strong>${badge}<p>${escapeHtml(d.item)}</p>${why}</div></li>`;
+    })
     .join("")}</ul></details>`;
   return `<div data-roadmap-view="2">
     <h1>Roadmap</h1>

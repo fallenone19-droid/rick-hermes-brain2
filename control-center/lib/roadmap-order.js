@@ -213,7 +213,7 @@ export function buildRoadmapList(src) {
   const doneRows = done
     .slice()
     .sort((a, b) => String(b.finished_at || b.updated_at || "").localeCompare(String(a.finished_at || a.updated_at || "")))
-    .map((t) => ({ id: t.task_id, item: t.roadmap_item || "", title: titleOf(t), finishedAt: t.finished_at || t.updated_at || null }));
+    .map((t) => ({ id: t.task_id, item: t.roadmap_item || "", title: titleOf(t), finishedAt: t.finished_at || t.updated_at || null, grade: t.report_card?.grade || null, improve: t.report_card?.improve || null }));
   const taken = new Set((src.tasks || []).map((t) => t.task_id).filter(Boolean));
   const byAdded = (a, b) => String(a.added_at || "").localeCompare(String(b.added_at || ""));
   const rejected = (src.inbox || []).filter((e) => e.status === "rejected" || e.rejected_at).sort(byAdded);
@@ -263,7 +263,7 @@ export function roadmapMarkdown(list) {
   out.push("", "## Locked for later", "", LOCK_NOTE, "");
   for (const r of LOCKED_ROADMAPS) out.push(`- **${r.name}**: ${r.rule} (\`${r.file}\`)`);
   out.push("", `## Done (${list.done.length}, newest first, last ${DONE_SHOWN_IN_MD})`, "");
-  for (const d of list.done.slice(0, DONE_SHOWN_IN_MD)) out.push(`- ${d.title}${d.item ? ` (\`${d.item}\`)` : ""}`);
+  for (const d of list.done.slice(0, DONE_SHOWN_IN_MD)) out.push(`- ${d.title}${d.item ? ` (\`${d.item}\`)` : ""}${d.grade ? ` [graded ${d.grade}]` : ""}`);
   return `${out.join("\n")}\n`;
 }
 

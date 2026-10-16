@@ -49,10 +49,18 @@ export type ReportCard = {
   score: number;
   didWell: string;
   improve: string;
+  /** The grade from quality problems only (denied, defect, refused). Process trouble such as a stale approval does not count: the work itself was fine. */
+  qualityScore?: number;
+  qualityGrade?: Grade;
   /** Plain-English reasons points were lost, worst first. */
   deductions: Array<{ kind: ProblemKind; points: number; why: string }>;
   landedAt: string;
 };
+
+/** Below a C: the quality grade is a D or an F. */
+export function belowC(c: Pick<ReportCard, "qualityScore" | "score">): boolean {
+  return (c.qualityScore ?? c.score) < 75;
+}
 
 export function letter(score: number): Grade {
   if (score >= 95) return "A";
@@ -61,6 +69,9 @@ export function letter(score: number): Grade {
   if (score >= 65) return "D";
   return "F";
 }
+
+/** Problems that say the work itself was not good enough. A stale approval or a slow landing says nothing about the work. */
+export const QUALITY_KINDS: readonly ProblemKind[] = ["denied", "defect", "refused"];
 
 export const GRADE_POINTS: Record<Grade, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
@@ -84,7 +95,8 @@ export function gradeCard(f: CardFacts): ReportCard {
   if (!f.followUpFixPr) good.push("no fix was needed afterwards");
   const didWell = good.length ? `Did well: ${good.slice(0, 2).join(" and ")}.` : "Did well: it landed.";
   const improve = d.length ? `Improve: ${d[0].why}.` : "Improve: nothing stands out.";
-  return { pr: f.pr, roadmapItem: f.roadmapItem, area: f.area, grade: letter(score), score, didWell, improve, deductions: d, landedAt: f.landedAt };
+  const qualityScore = Math.max(0, 100 - d.filter((x) => QUALITY_KINDS.includes(x.kind)).reduce((n, x) => n + x.points, 0));
+  return { pr: f.pr, roadmapItem: f.roadmapItem, area: f.area, grade: letter(score), score, qualityScore, qualityGrade: letter(qualityScore), didWell, improve, deductions: d, landedAt: f.landedAt };
 }
 
 /** The area a roadmap item belongs to. */

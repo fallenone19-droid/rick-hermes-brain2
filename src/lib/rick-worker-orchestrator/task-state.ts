@@ -197,6 +197,29 @@ export async function reopenFalselyClosedTask(taskId: string): Promise<RoadmapTa
   return task;
 }
 
+/**
+ * Quality gate: finished work is only done if it passes its quality check. A task whose landed work graded below a C goes back
+ * to READY with the notes in its title (twice at most); after that it is escalated to a person. Never touches a task that is
+ * not DONE or that was superseded.
+ */
+export async function reopenForQuality(taskId: string, notes: string, action: "reopen" | "escalate"): Promise<RoadmapTask | null> {
+  const ledger = await loadTaskLedger();
+  const task = ledger.tasks.find((t) => t.task_id === taskId);
+  if (!task || task.state !== "DONE" || task.last_error === "SUPERSEDED") return task || null;
+  const now = new Date().toISOString();
+  task.quality_redos = (task.quality_redos ?? 0) + (action === "reopen" ? 1 : 0);
+  task.state = action === "reopen" ? "READY" : "ESCALATED";
+  task.finished_at = action === "reopen" ? null : now;
+  task.active_worker_job_id = null;
+  task.blocked_reason = null;
+  task.last_error = `QUALITY_${action === "reopen" ? "REDO" : "ESCALATED"}: ${notes.slice(0, 200)}`;
+  if (action === "reopen") task.title = `${task.title.replace(/\n\nQUALITY REDO[\s\S]*$/, "")}\n\n${notes}`;
+  task.updated_at = now;
+  ledger.updated_at = now;
+  await saveTaskLedger(ledger);
+  return task;
+}
+
 /** The native app replaced this work. Leave it finished so the queue does not launch it. */
 export async function markSuperseded(taskId: string): Promise<RoadmapTask | null> {
   const ledger = await loadTaskLedger();
