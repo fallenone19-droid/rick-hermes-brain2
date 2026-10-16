@@ -66,10 +66,10 @@ import { classifyLicense } from "./license-policy";
 import { validateAssetRecord } from "./validate";
 
 test("license rule: only MIT/Apache/BSD/ISC-style licenses are allowed; copyleft, non-commercial, capped and unknown are not", () => {
-  for (const ok of ["MIT", "Apache-2.0", "Apache License 2.0", "BSD-3-Clause", "BSD", "ISC", "Zlib", "Unlicense", "CC0-1.0", "(MIT OR Apache-2.0)", "(Apache-2.0 AND MIT)"]) {
+  for (const ok of ["MIT", "Apache-2.0", "Apache License 2.0", "BSD-3-Clause", "BSD", "ISC", "Zlib", "Unlicense", "CC0-1.0", "(MIT OR Apache-2.0)", "(Apache-2.0 AND MIT)", "(MPL-2.0 OR Apache-2.0)", "BlueOak-1.0.0"]) {
     assert.equal(classifyLicense(ok), "allowed", ok);
   }
-  for (const bad of ["GPL-2.0-or-later", "GPL-3.0", "LGPL-2.1", "AGPL-3.0", "CC-BY-NC-4.0", "Non-commercial research only", "LTX-2 community license", "Llama 3 Community License", "Gemma Terms", "BUSL-1.1", "SSPL-1.0", "Sustainable Use License (fair-code)", "MPL-2.0", "Standard 'no charge' license revenue cap"]) {
+  for (const bad of ["GPL-2.0-or-later", "GPL-3.0", "LGPL-2.1", "AGPL-3.0", "CC-BY-NC-4.0", "Non-commercial research only", "LTX-2 community license", "Llama 3 Community License", "Gemma Terms", "BUSL-1.1", "SSPL-1.0", "Sustainable Use License (fair-code)", "MPL-1.1", "Standard 'no charge' license revenue cap"]) {
     assert.equal(classifyLicense(bad), "disallowed", bad);
   }
   for (const unknown of ["", null, "SEE LICENSE IN LICENSE.md", "Proprietary"]) {
@@ -89,4 +89,16 @@ test("software and models need an allowed license (weights separately); other ki
   // fonts, images and music keep working with any purchased or custom license
   assert.deepEqual(codes({ kind: "font", licenseName: "Commercial license purchased 2026" }), []);
   assert.deepEqual(codes({ kind: "image", licenseName: "CC-BY-NC-4.0" }), ["license_not_allowed"]);
+});
+
+test("MPL-2.0 is allowed only when used unmodified", () => {
+  assert.equal(classifyLicense("MPL-2.0"), "allowed_unmodified");
+  assert.equal(classifyLicense("(MPL-2.0 OR Apache-2.0)"), "allowed");
+  assert.equal(classifyLicense("MPL-2.0 AND GPL-3.0"), "disallowed");
+  assert.equal(classifyLicense("PolyForm Shield 1.0.0"), "disallowed");
+  const base = { assetId: "mb", kind: "software" as const, provenance: "licensed" as const, displayName: "mediabunny", licenseName: "MPL-2.0", recordedAt: "2026-10-16T00:00:00Z" };
+  const codes = (r: object) => validateAssetRecord({ ...base, ...r } as never).map((i) => i.code);
+  assert.deepEqual(codes({ modifiedByUs: false }), []);
+  assert.deepEqual(codes({}), ["license_unmodified_required"]);
+  assert.deepEqual(codes({ modifiedByUs: true }), ["license_unmodified_required"]);
 });

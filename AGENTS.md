@@ -83,7 +83,7 @@ NEXT ACTION: <one-line next action>
 
 ## Standing rules (Michael, 2026-10-15)
 
-- **Open-source license rule:** only MIT, Apache-2.0, BSD, ISC, Zlib, Unlicense or CC0 software and models in anything Rick builds, sells or hosts. No GPL/LGPL/AGPL, non-commercial, capped (LTX, Llama, HunyuanVideo, Gemma) or fair-code/source-available (n8n, BUSL, SSPL, MPL) licenses; weights are checked separately; unknown = not allowed. Record each new dependency or model in the asset library (`kind` software or model) before use. Code: `src/lib/rick-asset-library/license-policy.ts`.
+- **Open-source license rule:** only MIT, Apache-2.0, BSD, ISC, Zlib, Unlicense or CC0 software and models in anything Rick builds, sells or hosts. No GPL/LGPL/AGPL, non-commercial, capped (LTX, Llama, HunyuanVideo, Gemma) or fair-code/source-available (n8n, BUSL, SSPL) licenses; MPL-2.0 only when the package is used unmodified (record `modifiedByUs: false`); weights are checked separately; unknown = not allowed. Record each new dependency or model in the asset library (`kind` software or model) before use. Code: `src/lib/rick-asset-library/license-policy.ts`.
 - **Hybrid compute rule:** local first for volume work once the dual-3090 PC exists, Cursor workers for code, Claude for hard problems and quality control; log provider and reason per job. Claude API credits are wired in only after Michael says he upgraded to Max 5x.
 
 ## Do not

@@ -74,6 +74,8 @@ export function validateAssetRecord(
     const verdict = classifyLicense(value);
     if (verdict === "disallowed") {
       issues.push(issue("license_not_allowed", `${label} "${value}" is not allowed (only MIT, Apache-2.0, BSD, ISC and similar)`, record.assetId));
+    } else if (verdict === "allowed_unmodified" && record.modifiedByUs !== false) {
+      issues.push(issue("license_unmodified_required", `${label} "${value}" is allowed only when used unmodified; set modifiedByUs=false`, record.assetId));
     } else if (strict && verdict === "unknown") {
       issues.push(issue("license_unknown", `${label} ${value ? `"${value}" is not recognised` : "is missing"}; an unknown license is not allowed`, record.assetId));
     }

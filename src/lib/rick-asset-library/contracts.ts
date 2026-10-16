@@ -38,6 +38,8 @@ export type AssetRecord = {
   licenseName?: string | null;
   /** Models only: the license of the weights, checked separately from the code. */
   weightsLicenseName?: string | null;
+  /** Software/models: false when we use the package exactly as published. MPL-2.0 is accepted only with modifiedByUs=false. */
+  modifiedByUs?: boolean | null;
   notes?: string | null;
   recordedAt: string;
 };
