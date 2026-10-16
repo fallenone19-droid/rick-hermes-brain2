@@ -38,6 +38,9 @@ export function clearWorkerAdaptersForTests(): void {
   registry.clear();
 }
 
+/** Workers that run a fixed script on this PC and call no AI model. */
+export const SCRIPTED_WORKER_IDS: ReadonlySet<string> = new Set(["local-process", "local-mock"]);
+
 export async function selectCompatibleAdapter(
   req: LaunchRequest,
   preferredIds?: string[],
@@ -53,9 +56,11 @@ export async function selectCompatibleAdapter(
     if (!a || excludeIds?.has(id)) continue;
     if (await a.canHandle(req)) return a;
   }
-  // Fallback: any registered that can handle
+  // Fallback: any registered AI worker that can handle. The scripted stand-ins (local-process, local-mock) do no AI work, so they
+  // are never a fallback: they run only when asked for by name (tests, opt-in). A security task once "ran" on one for an hour.
   for (const a of registry.values()) {
     if (excludeIds?.has(a.id)) continue;
+    if (SCRIPTED_WORKER_IDS.has(a.id) && !(preferredIds || []).includes(a.id)) continue;
     if (await a.canHandle(req)) return a;
   }
   return null;

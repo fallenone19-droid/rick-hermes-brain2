@@ -7,7 +7,7 @@ import path from "node:path";
 import { buildWorkerLaunchPrompt } from "./worker-launch-prompt";
 
 // Launch prompt embeds ${WORKER_PR_FILES_RULE} through buildWorkerLaunchPrompt.
-import { chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
+import { chooseCursorWorkerModel, jobShowsPremiumRefused, taskNeedsRealCoder } from "./cursor-model";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -25,6 +25,7 @@ import {
   listWorkerAdapters,
   registerWorkerAdapter,
   selectCompatibleAdapter,
+  SCRIPTED_WORKER_IDS,
 } from "./worker-adapter";
 import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapter";
 import { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
@@ -408,11 +409,17 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
         );
         return (
           (j.state === "FAILED_RETRYABLE" || j.state === "FAILED_TERMINAL") &&
-          isProviderFallbackError(et)
+          isProviderFallbackError(et) &&
+          // Cursor only refused the premium model: the retry uses the cheap one, so Cursor is not "out".
+          !jobShowsPremiumRefused(j)
         );
       })
       .map((j) => j.worker_adapter),
   );
+  // Security and loop tasks never go to a scripted stand-in (it does no AI work).
+  if (taskNeedsRealCoder(selected.roadmap_item, selected.title)) {
+    for (const id of SCRIPTED_WORKER_IDS) exhaustedProviders.add(id);
+  }
   const preferredFiltered = preferred.filter(
     (id) => !exhaustedProviders.has(id),
   );
