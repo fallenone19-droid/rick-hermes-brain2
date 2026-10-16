@@ -26,6 +26,8 @@ rick-research-marketing-teardown-init.mts
 rick-research-marketing-scorecard.mts
 rick-research-marketing-record-post.mts
 rick-product-buyer-bars.mts
+rick-income-owned-audience-build.mts
+rick-income-owned-audience-smoke.mts
 rick-close-landed-jobs.mts
 rick-reconcile-workers.mts
 rick-land-cursor-loop.mts

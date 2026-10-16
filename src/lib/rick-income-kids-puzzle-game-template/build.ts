@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { appendOwnedAudienceCta } from "../rick-income-owned-audience/cta";
 import type { BuildKidsPuzzleResult, KidsPuzzleReskin } from "./types.js";
 import { assertTemplateTree, validateReskin, walkFiles } from "./validate.js";
 
@@ -111,6 +112,15 @@ export function buildKidsPuzzleTemplate(options: {
       files: walkFiles(outputDir, "").map((f) => path.relative(outputDir, f)),
     };
     fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
+    const listingSnippet = appendOwnedAudienceCta(
+      `${reskin.appTitle} — ${reskin.tagline}\nOffline kids puzzles (fixture store listing stub).`,
+      { productKind: "kids_puzzle_template", productId: "sunny_puzzle_garden" },
+    );
+    fs.writeFileSync(
+      path.join(outputDir, "store-listing-snippet.txt"),
+      listingSnippet + "\n",
+      "utf8",
+    );
 
     return { status: "OK", outputDir, reskinFile: reskinPath };
   } catch (e) {
