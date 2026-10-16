@@ -132,8 +132,12 @@ export function gradeListing(output: string): EvalCheck[] {
 
 export function gradeVideoScript(output: string): EvalCheck[] {
   const n = words(output).length;
-  const firstSentence = output.trim().split(/(?<=[.?!])\s/)[0] || "";
-  const stamps = [...output.matchAll(/(?:^|\s)(\d{1,2}):(\d{2})\b/g)].map((m) => Number(m[1]) * 60 + Number(m[2]));
+  // The hook is the first sentence of spoken text: skip short label lines such as "0:00 - HOOK" or "Hook:" before it.
+  const spoken = output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).filter((l, i, all) => !(words(l).length <= 5 && !/[.?!]$/.test(l) && i < all.length - 1)).join(" ");
+  const firstSentence = spoken.replace(/^[-*>#\[(]*\s*\d{1,2}:\d{2}\s*[-–—:)\]*]*\s*/, "").split(/(?<=[.?!])\s/)[0] || "";
+  // A timestamp counts only when it STARTS a line (after an optional bullet, bracket or bold marks): "0:00 - Hook", "[0:30]", "**1:00**".
+  // A commentary line that merely mentions times ("timestamps at 0:00 / 0:30") is not a section and must not break the order.
+  const stamps = [...output.matchAll(/^[ \t]*[-*>#\[(]*[ \t]*(\d{1,2}):(\d{2})\b/gm)].map((m) => Number(m[1]) * 60 + Number(m[2]));
   const tail = words(output).slice(-35).join(" ");
   const head = words(output).slice(0, 60).join(" ");
   const ctaRe = /\b(subscribe|next video|link in (the )?description)\b/i;
@@ -199,7 +203,7 @@ export const REAL_TASKS: RealTask[] = [
   {
     id: "video-gate",
     area: "video_scripts",
-    prompt: "Write a 90-second YouTube script (150 to 300 words) explaining why a person should approve a code change before it merges. Open with a one-sentence hook of at most 25 words that asks a question or uses a number. Put at least three timestamps like 0:00, 0:30, 1:00 at the start of sections (none past 1:30). Put the call to action (subscribe, next video, or link in the description) only at the very end.",
+    prompt: "Write a 90-second YouTube script (150 to 300 words) explaining why a person should approve a code change before it merges. Open with a one-sentence hook of at most 25 words that asks a question or uses a number. Put at least three timestamps like 0:00, 0:30, 1:00 at the start of sections (none past 1:30). Put the call to action (subscribe, next video, or link in the description) only at the very end. Reply with the script only, no commentary before or after it.",
     grade: gradeVideoScript,
   },
   {
