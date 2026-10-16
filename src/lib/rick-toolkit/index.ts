@@ -9,3 +9,6 @@ export * from "./research";
 export * from "./code";
 export * from "./games";
 export * from "./upscale";
+export * from "./creative";
+export * from "./brain";
+export * from "./train";

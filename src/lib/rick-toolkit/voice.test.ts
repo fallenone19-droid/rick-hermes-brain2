@@ -26,16 +26,10 @@ test("mock voice writes a valid silent WAV and mock hear answers without an engi
   }
 });
 
-test("empty text is refused, and chatterbox waits for the GPU on this PC", () => {
+test("empty text is refused, and Chatterbox is blocked by its GPL dependency", () => {
   assert.throws(() => speak({ text: "  ", out: "/tmp/x.wav", repoRoot }), /empty_text/);
-  const prev = process.env.RICK_TOOLKIT_GPU;
-  process.env.RICK_TOOLKIT_GPU = "0";
-  try {
-    assert.throws(() => speak({ text: "hi", out: "/tmp/x.wav", repoRoot, engine: "chatterbox" }), /waiting_for_gpu/);
-  } finally {
-    if (prev === undefined) delete process.env.RICK_TOOLKIT_GPU;
-    else process.env.RICK_TOOLKIT_GPU = prev;
-  }
+  assert.throws(() => speak({ text: "hi", out: "/tmp/x.wav", repoRoot, engine: "chatterbox" }), /license_blocked:chatterbox/);
+  assert.match(loadToolkitConfig(repoRoot).capabilities["rick-voice"]!.engines.chatterbox.blocked ?? "", /pykakasi/);
 });
 
 test("Kokoro and faster-whisper are blocked by their dependency licenses and show as error rows", () => {

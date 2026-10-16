@@ -1,0 +1,7 @@
+# 3090 PC only. Install torch for the box's CUDA first, then pin everything below to the versions you tested, and run
+# rick/toolkit/license_scan.py in the venv: it must print [] before the engine is switched on.
+diffusers
+transformers
+accelerate
+sentencepiece
+protobuf
