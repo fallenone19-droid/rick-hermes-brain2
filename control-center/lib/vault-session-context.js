@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const CURRENT_STATE_REL = path.join("02 Current State", "Current State.md");
-const REVIEW_MD_REL = path.join("02 Current State", "REVIEW.md");
+const REVIEW_MD_REL = path.join("02 Current State", "Claude Handoff", "REVIEW.md");
 const HUMAN_REL = path.join("01 Human", "User Model.md");
 const MAX_CHARS = 6000;
 const REVIEW_MAX_CHARS = 4000;

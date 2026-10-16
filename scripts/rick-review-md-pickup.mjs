@@ -16,7 +16,8 @@ if (json) {
       present: info.present,
       path: info.path,
       openCount: info.parsed.open.length,
-      next: next ? { line: next.line, text: next.text } : null,
+      reportPath: info.reportPath,
+      next: next ? { line: next.line, text: next.text, stamp: next.stamp } : null,
     }),
   );
   process.exit(0);
