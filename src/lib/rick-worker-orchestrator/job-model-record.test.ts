@@ -39,7 +39,7 @@ test("the 'Launched the next task' line names the provider, the model and where 
     "on Cursor cloud agent, model composer-2.5 (default), billed to the Cursor account",
   );
   assert.equal(workerPhrase({ adapter: "ollama-cloud", model: null }), "on Ollama Cloud, model not recorded, billed to the Ollama plan");
-  assert.equal(workerPhrase({ adapter: "local-process" }), "on a local process on this PC, model not recorded, free (own PC)");
+  assert.equal(workerPhrase({ adapter: "local-process" }), "on a local process on this PC (no AI model is used), free (own PC)");
   assert.match(workerPhrase(null), /unknown provider/);
   const step = launchOutcomeStep(
     { selected_task_id: "rt_3c46", launched_job_id: "wj_1", next_action: "LAUNCHED" },

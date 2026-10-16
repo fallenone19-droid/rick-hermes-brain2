@@ -34,6 +34,8 @@ const BILLED_TO: Record<string, string> = {
 export function workerPhrase(worker: LaunchedWorker | null | undefined): string {
   if (!worker || !worker.adapter) return "on an unknown provider (the job record is missing)";
   const name = PROVIDER_NAMES[worker.adapter] || worker.adapter;
+  // A local process runs a plain script on this PC: no model is called, so naming one (the leftover Cursor choice) would be wrong.
+  if (worker.adapter === "local-process" || worker.adapter === "local-mock") return `on ${name} (no AI model is used), ${BILLED_TO[worker.adapter]}`;
   const model = worker.model ? `model ${worker.model}${worker.reason ? ` (${worker.reason})` : ""}` : "model not recorded";
   return `on ${name}, ${model}, ${BILLED_TO[worker.adapter] || "billing unknown"}`;
 }
