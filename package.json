@@ -268,6 +268,8 @@
     "smoke:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-smoke.ts",
     "audit:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-audit.ts",
     "smoke:rick-research-temporal-validity-stage1": "npx tsx scripts/rick-research-temporal-validity-stage1-smoke.ts",
+    "smoke:rick-evals": "npx tsx scripts/rick-evals-smoke.ts",
+    "rick-evals:run": "npx tsx scripts/rick-evals-run.mts",
     "audit:rick-research-temporal-validity-stage1": "npx tsx scripts/rick-research-temporal-validity-stage1-audit.ts",
     "smoke:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-smoke.ts",
     "audit:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-audit.ts",

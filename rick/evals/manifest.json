@@ -1,0 +1,5 @@
+{
+  "fixtureSetVersion": "2026-10-16",
+  "areas": ["code", "books", "listings", "video_scripts", "research"],
+  "description": "Fixed Rick eval cases — same prompts and rubric every run. Candidate text is graded deterministically (no live model in CI)."
+}

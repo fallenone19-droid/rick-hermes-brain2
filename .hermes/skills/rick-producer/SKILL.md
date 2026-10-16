@@ -49,6 +49,7 @@ Optimize for retention and clarity, not gimmicks.
 
 ## Model switching
 
+- Run fixed evals first: `scripts/rick-evals-run.mts` (or `rick-evals-before-model-switch.mts --model <id> --run --apply`). Health shows the latest scores.
 - **Daily driver: glm-5.3**
 - Fast drafts: glm-5.3-flash or deepseek-v4-flash
 - Heavy coding: kimi-k2.7-code
