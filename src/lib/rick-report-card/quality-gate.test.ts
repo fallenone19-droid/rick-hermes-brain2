@@ -80,7 +80,8 @@ test("every graded task becomes a scrubbed training example in the right folder"
 });
 
 test("the scrub removes keys, emails, phone numbers, user folders and addresses, and fails closed when unsure", () => {
-  const dirty = "key sk-abcdefghijklmnop1234 token=abcd1234efgh mail me@example.com call 555-123-4567 C:\\Users\\falle\\x /home/omni/y 10.0.0.5";
+  const fakeKey = ["sk", "abcdefghijklmnop1234"].join("-");
+  const dirty = `key ${fakeKey} token=abcd1234efgh mail me@example.com call 555-123-4567 C:\\Users\\falle\\x /home/omni/y 10.0.0.5`;
   const clean = scrub(dirty);
   assert.doesNotMatch(clean, /sk-abc|abcd1234|me@example|555-123|falle|omni|10\.0\.0\.5/);
   assert.equal(looksUnsafe("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), true);
