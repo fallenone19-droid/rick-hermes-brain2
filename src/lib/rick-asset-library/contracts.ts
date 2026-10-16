@@ -13,6 +13,8 @@ export type AssetKind =
   | "character"
   | "clip_art"
   | "mockup"
+  | "software"
+  | "model"
   | "other";
 
 /** How we obtained the right to use the asset in a product. */
@@ -34,6 +36,8 @@ export type AssetRecord = {
   licenseProofRelPath?: string | null;
   sourceUrl?: string | null;
   licenseName?: string | null;
+  /** Models only: the license of the weights, checked separately from the code. */
+  weightsLicenseName?: string | null;
   notes?: string | null;
   recordedAt: string;
 };
