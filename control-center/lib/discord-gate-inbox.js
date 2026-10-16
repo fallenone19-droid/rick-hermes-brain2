@@ -5,7 +5,7 @@
 import { builtBy, cardFromGate, cardHeader } from "./plain-card-view.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const VERIFIED_APPROVALS_CHANNEL_ID = "1555002829209600060";
@@ -54,9 +54,41 @@ function readGateFile(file) {
   }
 }
 
+// The gate folder sits on the Windows drive (slow from WSL): reading all ~300 files took ~0.8 s of blocked server per call,
+// and a page asks several times. That froze the whole server (health probe timed out, the window got no answer).
+// So: remember the whole list for a few seconds, and re-read only files whose size or modified time changed.
+const GATE_LIST_TTL_MS = 3000;
+const fileCache = new Map();
+let listCache = null;
+
+export function clearGateRecordCache() {
+  fileCache.clear();
+  listCache = null;
+}
+
+function readGateFileCached(file) {
+  let stamp = "";
+  try {
+    const st = statSync(file);
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    fileCache.delete(file);
+    return null;
+  }
+  const hit = fileCache.get(file);
+  if (hit && hit.stamp === stamp) return hit.row;
+  const row = readGateFile(file);
+  fileCache.set(file, { stamp, row });
+  return row;
+}
+
 export function listDiscordGateRecords(env = process.env) {
+  const dirs = discordGateDirs(env);
+  const key = dirs.join("|");
+  const now = Date.now();
+  if (listCache && listCache.key === key && now - listCache.at < GATE_LIST_TTL_MS) return listCache.records.slice();
   const records = [];
-  for (const dir of discordGateDirs(env)) {
+  for (const dir of dirs) {
     let names = [];
     try {
       names = readdirSync(dir);
@@ -65,14 +97,15 @@ export function listDiscordGateRecords(env = process.env) {
     }
     for (const name of names) {
       if (!name.endsWith(".json")) continue;
-      const row = readGateFile(path.join(dir, name));
+      const row = readGateFileCached(path.join(dir, name));
       if (row) records.push(row);
     }
   }
   records.sort((a, b) =>
     String(b.gate.created_at || "").localeCompare(String(a.gate.created_at || "")),
   );
-  return records;
+  listCache = { key, at: Date.now(), records };
+  return records.slice();
 }
 
 export function discordGateToAttentionItem(gate) {
@@ -149,6 +182,7 @@ function writeGate(file, gate) {
   const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(gate, null, 2)}\n`, "utf8");
   renameSync(tmp, file);
+  clearGateRecordCache();
 }
 
 /**
