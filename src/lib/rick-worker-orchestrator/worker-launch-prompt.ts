@@ -6,6 +6,7 @@ import { WORKER_SHARED_FILES_RULE } from "./shared-files-rule";
 import { WORKER_SKILLS_SOURCE_RULE } from "./skills-source-rule";
 import { WORKER_EXTERNAL_CONTENT_POLICY } from "../rick-security/worker-external-content-policy";
 import { WORKER_LEAST_PRIVILEGE_POLICY } from "../rick-security/worker-least-privilege-policy";
+import { WORKER_MCP_FIRST_POLICY } from "../rick-security/worker-mcp-first-policy";
 
 export type WorkerLaunchTask = {
   title: string;
@@ -27,5 +28,5 @@ function lessonsSection(): string {
 
 /** Default Cursor / Claude worker launch text (scheduler + tests). */
 export function buildWorkerLaunchPrompt(task: WorkerLaunchTask): string {
-  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}`;
+  return `[Rick worker job] ${WORKER_EXTERNAL_CONTENT_POLICY}\n${WORKER_LEAST_PRIVILEGE_POLICY}\n${WORKER_MCP_FIRST_POLICY}\n${task.title}\nroadmap_item=${task.roadmap_item}\ntask_id=${task.task_id}\n${workerProtectedPrompt()}\n\n${WORKER_PR_FILES_RULE}\n\n${WORKER_SHARED_FILES_RULE}\n\n${WORKER_SKILLS_SOURCE_RULE}${loopFreezeSection(task.roadmap_item)}${lessonsSection()}`;
 }
