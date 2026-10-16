@@ -26,3 +26,11 @@ test("the launch prompt carries the rule for ordinary tasks and leaves it out fo
   const loop = buildWorkerLaunchPrompt({ title: "Fix the doctor", roadmap_item: "loop-fix-it", task_id: "rt_2" });
   assert.doesNotMatch(loop, /Loop files rule/);
 });
+
+test("install and sync scripts are loop files, but the instruction-script list stays open to workers", () => {
+  for (const f of ["scripts/rick-canonical-sync.ps1", "scripts/sync-hermes.ps1", "scripts/install-rick.sh"]) {
+    assert.equal(loopEditAllowed("michael-income-x", [f]), false, f);
+    assert.equal(loopEditAllowed("loop-fix", [f]), true, f);
+  }
+  assert.equal(loopEditAllowed("michael-income-x", ["scripts/RICK_INSTRUCTION_SCRIPTS.txt", "scripts/rick-income-x.mts"]), true);
+});

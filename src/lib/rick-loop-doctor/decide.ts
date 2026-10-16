@@ -66,6 +66,14 @@ export const LOOP_FILE_PREFIXES = [
   "scripts/rick-gates-ref-poll.ps1",
   "scripts/rick-post-approve-auto-sync.ps1",
   "scripts/rick-permanent-watchdog.ps1",
+  // Install and sync scripts: a worker added its own script to rick-canonical-sync.ps1 (PR 633). The canonical sync already
+  // picks up everything named in scripts/RICK_INSTRUCTION_SCRIPTS.txt, which workers may still edit, so they never need these.
+  "scripts/rick-canonical-sync.ps1",
+  "scripts/sync-hermes.ps1",
+  "scripts/pull-sync.ps1",
+  "scripts/bootstrap-windows.ps1",
+  "scripts/install-rick.sh",
+  "scripts/rick-canonical-repo-runtime-ps51-native.ps1",
   "src/lib/rick-loop-doctor/",
   "src/lib/rick-discord-human-gate/",
 ];
