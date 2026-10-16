@@ -16,7 +16,8 @@ import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
-import { recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
+import { readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
+import { monthlySpendStatus, spendCapLine } from "../src/lib/rick-loop-doctor/spend-cap";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
@@ -1557,7 +1558,17 @@ async function doctorPass() {
     .filter((task) => task.state === "READY" || task.state === "FAILED_RETRYABLE")
     .sort((a, b) => a.priority - b.priority)[0];
   const nsCfg = readNightShiftConfig(process.env);
+  const launcherState = readLauncherConcurrencyStateSync();
+  const spend = monthlySpendStatus({
+    jobs: await listWorkerJobs(),
+    now,
+    renewsOn: cursorRenewalDate(),
+    capUsd: launcherState.spend_cap_usd,
+    costPerLaunchUsd: launcherState.estimated_cost_per_launch_usd,
+  });
+  say(spendCapLine(spend));
   const actions = planDoctorPass({
+    spendCapReached: spend.reached,
     caps: nightShiftCaps(nsCfg, now),
     now,
     jobs: views,

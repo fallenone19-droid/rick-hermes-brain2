@@ -21,15 +21,15 @@ test("clean land streak raises concurrency at threshold", () => {
   assert.equal(state.clean_land_streak, 0);
 });
 
-test("more than one worker is blocked while the monthly spend cap is not enforced", () => {
+test("more than one worker needs both caps enforced, and the stored limit is then honoured up to the ceiling", () => {
   let state = defaultLauncherState();
   for (let i = 0; i < CLEAN_LANDS_TO_RAISE_CONCURRENCY * 2; i++) state = applyCleanLand(state);
   assert.ok(state.worker_concurrency_limit >= 2, "the stored limit may rise");
-  assert.equal(effectiveWorkerConcurrencyLimit(state), 1, "but the real limit stays 1 today");
-  assert.match(String(concurrencyBlockedReason()), /monthly spend cap is not enforced/);
+  assert.equal(concurrencyBlockedReason(), null, "both caps are enforced in code");
+  assert.equal(effectiveWorkerConcurrencyLimit(state), Math.min(state.worker_concurrency_limit, 3));
+  assert.match(String(concurrencyBlockedReason({ daily: true, monthlySpend: false })), /monthly spend cap is not enforced/);
   assert.equal(effectiveWorkerConcurrencyLimit(state, { daily: true, monthlySpend: false }), 1);
   assert.equal(effectiveWorkerConcurrencyLimit(state, { daily: false, monthlySpend: true }), 1);
-  assert.equal(concurrencyBlockedReason({ daily: true, monthlySpend: true }), null);
 });
 
 test("a failed land resets the clean-land streak to 0", () => {
