@@ -34,6 +34,11 @@ async function preview(svg: string, width = 900): Promise<Buffer> {
   return sharp(Buffer.from(svg)).resize({ width }).png().toBuffer();
 }
 
+/** A print file at 300 DPI: the page is `wIn` x `hIn` inches, so the PNG is wIn*300 x hIn*300 pixels. */
+async function print300(svg: string, wIn: number, hIn: number): Promise<Buffer> {
+  return sharp(Buffer.from(svg), { density: 300 }).resize({ width: wIn * 300, height: hIn * 300, fit: "fill" }).withMetadata({ density: 300 }).png({ compressionLevel: 9 }).toBuffer();
+}
+
 const LICENSE = [
   "Personal use license",
   "",
@@ -87,6 +92,7 @@ export async function buildEtsyProducts(outputRoot: string): Promise<EtsyProduct
       for (const size of PRINT_SIZES) {
         const svg = wallArtSvg(design, size);
         d.files.push({ path: `${design.slug}-${size.name}.pdf`, data: svgPagesToPdf([svg], { width: size.wIn * 72, height: size.hIn * 72 }, { title: `${design.title} ${size.name}` }) });
+        d.files.push({ path: `${design.slug}-${size.name}-300dpi.png`, data: await print300(svg, size.wIn, size.hIn) });
       }
       d.files.push({ path: `preview-${design.slug}.png`, data: await preview(wallArtSvg(design, PRINT_SIZES[0]), 800) });
     }

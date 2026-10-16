@@ -162,6 +162,8 @@ export const BARS: Record<ProductType, Bar> = {
       ...common(f),
       ...(has(f.fileTypes, "pdf") ? [] : [gap("pdf_file", true, "no PDF file")]),
       ...(has(f.paperSizes, "US Letter") && has(f.paperSizes, "A4") ? [] : [gap("paper_sizes", true, "needs both A4 and US Letter")]),
+      // 52 weekly spreads + 12 monthly overviews are what makes it a year planner; a thin file is not one.
+      ...((f.contentPages ?? 0) < 60 ? [gap("content_pages", true, `${f.contentPages ?? 0} real content pages (bar: at least 60: 52 weekly spreads and 12 monthly overviews)`)] : []),
     ],
   },
   etsy_wall_art: {
@@ -181,8 +183,9 @@ export const BARS: Record<ProductType, Bar> = {
     expectations: ["Comparable trackers run 5 to 35 pages at about $4 to $8, with a monthly summary and expense categories."],
     hard: (f) => [
       ...common(f),
-      ...((f.pageCount ?? 0) < 5 ? [gap("page_count", true, `${f.pageCount ?? 0} pages (bar: at least 5)`)] : []),
+      ...((f.contentPages ?? 0) < 15 ? [gap("content_pages", true, `${f.contentPages ?? 0} real content pages (bar: at least 15: a monthly log for every month plus the summary)`)] : []),
       ...(has(f.fileTypes, "pdf") || has(f.fileTypes, "xlsx") ? [] : [gap("sellable_file", true, "no PDF or spreadsheet file")]),
+      ...(f.type === "etsy_income_log" && f.fileTypes?.includes("pdf") && !(has(f.paperSizes, "US Letter") && has(f.paperSizes, "A4")) ? [gap("paper_sizes", true, "a printable log needs both A4 and US Letter")] : []),
     ],
   },
   tpt_resource_pack: {

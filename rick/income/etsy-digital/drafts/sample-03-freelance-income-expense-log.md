@@ -1,4 +1,4 @@
-# Sample 03 — Freelance income & expense log (spreadsheet)
+# Sample 03 — Freelance income & expense log (printable PDF + starter CSV)
 
 **Status:** DRAFT — DO NOT PUBLISH  
 **ID:** `freelance-income-expense-log`
@@ -17,35 +17,35 @@
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Column layout, categories, formulas | Original spreadsheet built for this shop | Shop copyright |
-| Instructions PDF | Original text | Same |
+| Column layout and categories | Original printable layout built for this shop | Shop copyright |
+| How-to page inside the PDF | Original text | Same |
 | Clipart / icons | None or self-drawn simple shapes only | — |
 
 ## Product summary
 
-Simple 12-month freelance ledger: income rows, expense categories, monthly subtotals. Delivered as CSV + XLSX (and optional PDF readme). Not tax software.
+Printable freelance income and expense log, 19 pages: annual summary, 12 monthly income and expense logs, expense categories, mileage log, quarterly worksheet. US Letter and A4 PDFs plus a blank starter CSV. Not tax software.
 
 ## Listing draft (not live)
 
 **Title:**  
-`Freelance Income Expense Tracker Spreadsheet | Digital Download CSV XLSX | Small Business Log`
+`Freelance Income Expense Log Printable PDF | A4 and US Letter | Small Business Bookkeeping Tracker`
 
 **Description outline:**
 
-1. **What it is:** Downloadable spreadsheet template for tracking freelance money in/out.
+1. **What it is:** Printable log for tracking freelance money in and out.
 2. **Who it’s for:** Solo freelancers and side-hustle sellers who outgrow notes apps.
-3. **Included:** XLSX + CSV, annual tabs or sheets, category list, short PDF readme.
-4. **How to use:** Open in your spreadsheet app, duplicate year sheet, enter amounts.
+3. **Included:** 19-page PDF in US Letter and A4 plus a starter CSV; license file.
+4. **How to use:** Print, fill in by hand each month, add up at month end; the CSV is a blank starter for a spreadsheet app.
 5. **Not included:** Tax filing, CPA advice, automatic bank sync, Etsy/Shopify API integration.
 
 **Tags:**  
-`expense tracker`, `income tracker`, `freelance spreadsheet`, `digital download`, `small business`, `self employed`, `bookkeeping template`, `csv xlsx`, `instant download`, `side hustle`, `budget spreadsheet`, `annual log`, `sole proprietor`
+`expense tracker`, `income tracker`, `printable expense log`, `digital download`, `small business`, `self employed`, `bookkeeping template`, `printable log`, `instant download`, `side hustle`, `income log pdf`, `annual log`, `sole proprietor`
 
 **Price band (placeholder):** Low single-digit USD — set after value comp scan (no invented MRR).
 
 ## Etsy AI disclosure (draft)
 
-> Listing description and readme were drafted with AI assistance and edited by the seller. The spreadsheet structure is an original template created for this shop.
+> Listing description was drafted with AI assistance and edited by the seller. The log layout is an original template created for this shop.
 
 ## Honesty guardrails
 
@@ -58,8 +58,8 @@ Simple 12-month freelance ledger: income rows, expense categories, monthly subto
 | Question | Shopper lens |
 | --- | --- |
 | Is this tax software? | Clearly no — template only |
-| File types obvious? | CSV + XLSX in title |
-| Personal data risk explained? | Readme should say buyer hosts their own data (add at production) |
+| File types obvious? | PDF (A4 and US Letter) + CSV in title and Included |
+| Personal data risk explained? | The how-to page says the log is filled in by hand and kept by the buyer |
 | AI | Disclosed |
 
 **Supervisor verdict:** APPROVE (fixture buyer rubric 2026-10-15)
@@ -67,5 +67,5 @@ Simple 12-month freelance ledger: income rows, expense categories, monthly subto
 ## Mockup plan
 
 - Blurred screenshot of sheet (no real dollar amounts — use round example figures labeled “sample”)
-- Readme cover page
+- Cover page
 - “Works with common spreadsheet apps” line without unlicensed logos

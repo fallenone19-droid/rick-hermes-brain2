@@ -51,6 +51,22 @@ try {
   if (noProduct.status === 0 || /OK: buyer supervisor batch APPROVE/.test(noProduct.stdout)) {
     throw new Error("listing without a product folder was approved");
   }
+  // The real flow: build the three Etsy products, then the review OPENS those files (--products-root) and approves from them.
+  const productsDir = path.join(dir, "products");
+  const build = spawnSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "src/lib/rick-etsy-products/cli.ts", productsDir], { encoding: "utf8", cwd: process.cwd() });
+  if (build.status !== 0 || !/ETSY_PRODUCTS=PASS/.test(build.stdout)) {
+    console.error(build.stdout, build.stderr);
+    throw new Error("the Etsy products did not build and pass their bar");
+  }
+  const real = spawnSync(
+    process.execPath,
+    ["node_modules/tsx/dist/cli.mjs", "scripts/rick-supervisor-buyer-review.mts", "--batch-json", batchJson, "--products-root", productsDir, "--fixture"],
+    { encoding: "utf8", cwd: process.cwd() },
+  );
+  if (real.status !== 0 || (real.stdout.match(/verdict=APPROVE/g) ?? []).length !== 3) {
+    console.error(real.stdout, real.stderr);
+    throw new Error("the review did not approve the three listings from the built product files");
+  }
   const tests = spawnSync(
     process.execPath,
     [
@@ -58,6 +74,7 @@ try {
       "--test",
       "src/lib/rick-supervisor-buyer-review/evaluate.test.ts",
       "src/lib/rick-supervisor-buyer-review/real-files.test.ts",
+      "src/lib/rick-etsy-products/etsy-products.test.ts",
     ],
     { encoding: "utf8", cwd: process.cwd() },
   );

@@ -8,7 +8,7 @@
       "descriptionLines": [
         "Instant download of printable weekly planner pages (undated).",
         "For adults who want a simple paper planner without a branded calendar app.",
-        "Included: 2 PDF files (A4, US Letter), same layout; readme with print tips.",
+        "Included: 2 PDF files (US Letter and A4), 75 pages each: cover, how-to, year at a glance, 12 monthly overviews, 52 weekly spreads, notes and dot-grid pages; license file.",
         "Download and print at 100% scale.",
         "Not included: Editable Canva link, physical shipment, tax or legal advice, commercial resale rights (personal use unless license upgraded)."
       ],
@@ -27,67 +27,83 @@
         "instant download",
         "home office"
       ],
-      "fileTypes": ["PDF", "A4", "US Letter"],
+      "fileTypes": [
+        "PDF",
+        "A4",
+        "US Letter"
+      ],
       "aiDisclosure": "This listing's layout and listing description were drafted with AI assistance and reviewed by the seller. The printable PDF layout is an original design created for this shop.",
-      "assetProvenanceNote": "Original vector/PDF layout by shop owner; no stock photos."
+      "assetProvenanceNote": "Original vector/PDF layout by shop owner; no stock photos.",
+      "productKey": "undated-weekly-planner",
+      "productType": "etsy_planner"
     },
     {
       "productId": "neutral-geometric-wall-art-3pack",
-      "title": "Geometric Wall Art Printable Set of 3 | Neutral Minimal Poster | Digital Download PNG PDF",
+      "title": "Geometric Wall Art Printable Set of 3 | Bauhaus Style Poster | Digital Download PNG PDF 8x10 11x14 16x20",
       "descriptionLines": [
         "Three coordinated geometric prints as digital files — instant download.",
         "For renters and minimal-decor fans who want quick printable art.",
-        "Included: 3 PNG (300 DPI at 8×10 in equivalent) + 3 matching PDFs; readme with bleed-safe printing notes.",
+        "Included: 3 designs, each as a print-ready PDF and a 300 DPI PNG in 3 sizes (8x10, 11x14, 16x20 in) = 18 files; license file.",
         "Download and print at home or local print shop.",
         "Not included: Physical prints shipped, custom color commissions, commercial license (personal display unless extended)."
       ],
       "tags": [
         "geometric wall art",
         "minimalist printable",
-        "neutral decor",
+        "earth tone decor",
         "digital download",
         "set of 3",
         "office wall art",
         "instant download",
         "printable poster",
         "modern wall decor",
-        "black and white art",
+        "bauhaus art",
         "pdf wall art",
         "png printable",
         "home office decor"
       ],
-      "fileTypes": ["PNG", "PDF"],
+      "fileTypes": [
+        "PNG",
+        "PDF"
+      ],
       "aiDisclosure": "Listing text was drafted with AI assistance. The geometric artwork is original vector art made for this shop.",
-      "assetProvenanceNote": "Original SVG geometry in previews; no third-party stock."
+      "assetProvenanceNote": "Original geometric artwork drawn for this shop; no third-party stock.",
+      "productKey": "geometric-wall-art-set",
+      "productType": "etsy_wall_art"
     },
     {
       "productId": "freelance-income-expense-log",
-      "title": "Freelance Income Expense Tracker Spreadsheet | Digital Download CSV XLSX | Small Business Log",
+      "title": "Freelance Income Expense Log Printable PDF | A4 and US Letter | Small Business Bookkeeping Tracker",
       "descriptionLines": [
-        "Downloadable spreadsheet template for tracking freelance money in/out — instant digital download.",
+        "Printable log for tracking freelance money in and out - instant digital download.",
         "For solo freelancers and side-hustle sellers who outgrow notes apps.",
-        "Included: XLSX + CSV, annual tabs, category list, short PDF readme.",
-        "Open in your spreadsheet app; buyer stores data locally.",
+        "Included: 19-page PDF in US Letter and A4 (annual summary, 12 monthly income and expense logs, expense categories, mileage log, quarterly worksheet) plus a starter CSV; license file.",
+        "Print at home and fill in by hand; the CSV is a blank starter for a spreadsheet app.",
         "Not included: Tax filing, CPA advice, automatic bank sync, Etsy/Shopify API integration."
       ],
       "tags": [
         "expense tracker",
         "income tracker",
-        "freelance spreadsheet",
+        "printable expense log",
         "digital download",
         "small business",
         "self employed",
         "bookkeeping template",
-        "csv xlsx",
+        "printable log",
         "instant download",
         "side hustle",
-        "budget spreadsheet",
+        "income log pdf",
         "annual log",
         "sole proprietor"
       ],
-      "fileTypes": ["CSV", "XLSX", "PDF readme"],
-      "aiDisclosure": "Listing description and readme were drafted with AI assistance and edited by the seller. The spreadsheet structure is an original template created for this shop.",
-      "assetProvenanceNote": "Original spreadsheet structure; no PLR resale."
+      "fileTypes": [
+        "PDF",
+        "CSV"
+      ],
+      "aiDisclosure": "Listing description was drafted with AI assistance and edited by the seller. The log layout is an original design created for this shop.",
+      "assetProvenanceNote": "Original printable layout made for this shop; no PLR resale.",
+      "productKey": "freelancer-income-expense-log",
+      "productType": "etsy_income_log"
     }
   ]
 }

@@ -24,7 +24,7 @@
 
 ## Product summary
 
-Undated one-page-per-week planner: priorities, appointments, meals, notes. Two PDF sizes (A4, US Letter). No dates pre-filled — buyer prints as needed.
+Undated weekly planner, 75 pages: cover, how-to, year at a glance, 12 monthly overviews, 52 weekly spreads (top 3 priorities, a box per day with three tick lines, notes and wins), notes and dot-grid pages. Two PDF sizes (US Letter, A4). No dates pre-filled — buyer prints as needed.
 
 ## Listing draft (not live)
 
@@ -35,7 +35,7 @@ Undated one-page-per-week planner: priorities, appointments, meals, notes. Two P
 
 1. **What it is:** Instant download of printable weekly planner pages (undated).
 2. **Who it’s for:** Adults who want a simple paper planner without a branded calendar app.
-3. **Included:** 2 PDF files (A4, US Letter), same layout; readme with print tips.
+3. **Included:** 2 PDF files (US Letter and A4), same 75 pages each; license file.
 4. **How to use:** Download → print at 100% scale → punch or bind.
 5. **Not included:** Editable Canva link, physical shipment, tax or legal advice, commercial resale rights (personal use unless license upgraded by Michael).
 

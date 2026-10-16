@@ -55,8 +55,12 @@ test("etsy planner passes with both paper sizes and PDF", () => {
     qualityGate: "PASS",
     paperSizes: ["US Letter", "A4"],
     fileTypes: ["pdf"],
+    contentPages: 64,
   });
   assert.equal(r.pass, true);
+  const thin = evaluateProductBuyerBar({ type: "etsy_planner", title: "Weekly", qualityGate: "PASS", paperSizes: ["US Letter", "A4"], fileTypes: ["pdf"], contentPages: 5 });
+  assert.equal(thin.pass, false, "a 5-page planner is not a year planner");
+  assert.ok(thin.hardGaps.some((g) => g.id === "content_pages"));
   assert.ok(r.provisionalNote.includes(BARS_PROVISIONAL_NOTE.slice(0, 40)));
 });
 

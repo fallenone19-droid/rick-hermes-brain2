@@ -7,7 +7,8 @@
     {
       "id": "undated-weekly-planner-a4",
       "draft": "drafts/sample-01-undated-weekly-planner.md",
-      "format": "pdf-printable"
+      "format": "pdf-printable",
+      "product": "undated-weekly-planner"
     },
     {
       "id": "neutral-geometric-wall-art-3pack",
@@ -17,12 +18,14 @@
         "previews/geometric-a.svg",
         "previews/geometric-b.svg",
         "previews/geometric-c.svg"
-      ]
+      ],
+      "product": "geometric-wall-art-set"
     },
     {
       "id": "freelance-income-expense-log",
       "draft": "drafts/sample-03-freelance-income-expense-log.md",
-      "format": "spreadsheet"
+      "format": "pdf-csv-printable",
+      "product": "freelancer-income-expense-log"
     }
   ],
   "gates": {
@@ -31,5 +34,6 @@
     "supervisor_buyer_review": "drafts/supervisor-buyer-review-batch-001.md",
     "etsy_ai_disclosure": "draft_copy_in_each_sample",
     "misleading_claims": "none_in_fixture_copy"
-  }
+  },
+  "products_built_by": "src/lib/rick-etsy-products (npx tsx src/lib/rick-etsy-products/cli.ts <folder>); the buyer review opens these files"
 }

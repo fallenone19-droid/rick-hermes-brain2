@@ -5,6 +5,7 @@
  * and files are counted by type. Nothing here trusts a manifest except the puzzle count, which cannot be read
  * from a PDF and is capped by the real page count and marked as unverified.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { inspectPdf } from "@/lib/rick-pdf-render/inspect-pdf";
@@ -116,7 +117,19 @@ export function inspectProductFiles(
   const hasAnswerKey = answerPages || files.some((f) => /answer/i.test(rel(f)));
 
   // Wall-art sets: designs and print sizes are read from the file names (design-1-..., ...-8x10.pdf).
-  const designCount = new Set(files.map((f) => /design-(\d+)/i.exec(f.path)?.[1]).filter(Boolean)).size || undefined;
+  // Designs are counted from the CONTENT: at each print size, the number of different files. Three copies of one design named
+  // design-1/2/3 count as one. (Files without bytes, such as PNGs, are counted by name only when no PDF carries the design.)
+  const bySize = new Map<string, Set<string>>();
+  for (const f of files) {
+    const m = /design-(\d+)[^/]*?(\d+x\d+)/i.exec(f.path);
+    if (!m || !f.data) continue;
+    const set = bySize.get(m[2]) ?? new Set<string>();
+    set.add(createHash("sha256").update(f.data).digest("hex"));
+    bySize.set(m[2], set);
+  }
+  const designsByContent = bySize.size ? Math.max(...[...bySize.values()].map((v) => v.size)) : 0;
+  const designsByName = new Set(files.map((f) => /design-(\d+)/i.exec(f.path)?.[1]).filter(Boolean)).size;
+  const designCount = (bySize.size ? designsByContent : designsByName) || undefined;
   const printSizes = [...new Set(files.map((f) => /(\d+)x(\d+)/i.exec(path.basename(f.path))).filter(Boolean).map((m) => `${m![1]}x${m![2]} in`))];
 
   const notes: string[] = [];
