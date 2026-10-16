@@ -14,6 +14,8 @@ rick-market-report.mts
 rick-income-experiment-check.mts
 rick-income-opportunity-weekly.mts
 rick-trademark-check.mts
+rick-platform-policy-watch.mts
+rick-platform-policy-check.mts
 rick-supervisor-buyer-review.mts
 rick-evals-run.mts
 rick-evals-before-model-switch.mts

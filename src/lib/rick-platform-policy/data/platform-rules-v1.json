@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "platform-rules-v1",
+  "snapshotDate": "2026-10-16",
+  "rules": [
+    {
+      "id": "global-no-multi-account-evasion",
+      "platform": "youtube",
+      "summary": "Never use multiple accounts to evade platform limits, strikes, or monetization caps.",
+      "source": "01 Human/Goals.md (Michael policy, paraphrase)",
+      "dateChecked": "2026-10-16",
+      "confidence": "high",
+      "recheckDays": 365,
+      "preSubmit": {
+        "blockSignals": ["multi_account_evade"]
+      }
+    },
+    {
+      "id": "youtube-repetitive-template",
+      "platform": "youtube",
+      "summary": "Repetitive, mass-produced, or template-only videos can be demonetized under reused / low-effort content policies.",
+      "source": "https://support.google.com/youtube/answer/1311392",
+      "dateChecked": "2026-10-13",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "blockSignals": ["template_only_mass_upload", "duplicate_feed_scrape"],
+        "reviewSignals": ["highly_similar_series", "auto_narration_only"]
+      }
+    },
+    {
+      "id": "youtube-ai-regulated-advice",
+      "platform": "youtube",
+      "summary": "AI personas or faceless channels giving finance, health, or legal advice face elevated demonetization and policy risk.",
+      "source": "Roadmap 1 Additions 2026-10-13 (re-check YouTube advertiser-friendly / monetization policies)",
+      "dateChecked": "2026-10-13",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "blockSignals": ["finance_ai_persona", "health_ai_persona", "legal_ai_persona"],
+        "blockPatterns": [
+          "\\b(stock\\s+pick|investment\\s+advice|tax\\s+advice|medical\\s+advice|diagnos(e|is)|legal\\s+advice|lawsuit)\\b"
+        ]
+      }
+    },
+    {
+      "id": "kdp-ai-disclosure",
+      "platform": "amazon_kdp",
+      "summary": "AI-generated or AI-assisted book content must be disclosed in KDP; undisclosed AI-assisted content is a policy violation.",
+      "source": "https://kdp.amazon.com/en_US/help/topic/G202131170",
+      "dateChecked": "2026-10-13",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["uses_ai_undisclosed"]
+      }
+    },
+    {
+      "id": "kdp-new-title-cap",
+      "platform": "amazon_kdp",
+      "summary": "New KDP title creation may be rate-limited (commonly cited 3 titles per day for new accounts); plan publishing cadence accordingly.",
+      "source": "Roadmap 1 Additions 2026-10-13 (verify in KDP help)",
+      "dateChecked": "2026-10-13",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["exceeds_daily_title_cap"]
+      }
+    },
+    {
+      "id": "etsy-ai-disclosure",
+      "platform": "etsy",
+      "summary": "Etsy requires disclosure when listings include AI-generated imagery or text; use the seller disclosure controls and honest copy.",
+      "source": "https://www.etsy.com/legal/policy/sellers/etsy-creativity-standards/10017512284",
+      "dateChecked": "2026-10-15",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["uses_ai_undisclosed"]
+      }
+    },
+    {
+      "id": "etsy-designed-by-seller",
+      "platform": "etsy",
+      "summary": "Digital listings must meet Creativity Standards (designed by seller); resold or purely scraped templates risk removal.",
+      "source": "https://www.etsy.com/legal/policy/sellers/etsy-creativity-standards/10017512284",
+      "dateChecked": "2026-10-15",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "blockSignals": ["resold_template_pack", "scraped_listing_copy"],
+        "reviewSignals": ["minimal_original_work"]
+      }
+    },
+    {
+      "id": "tiktok-originality",
+      "platform": "tiktok",
+      "summary": "TikTok rewards original content; repetitive reposts, watermark-stacked clips, and spammy CTAs risk reduced distribution or strikes.",
+      "source": "https://www.tiktok.com/community-guidelines/en/integrity-authenticity",
+      "dateChecked": "2026-10-16",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["reposted_watermark_stack", "engagement_bait_spam"],
+        "blockSignals": ["scraped_feed_repost"]
+      }
+    },
+    {
+      "id": "meta-reels-music-rights",
+      "platform": "meta_reels",
+      "summary": "Reels/Shorts on Meta need licensed or platform-library music; unlicensed commercial tracks risk muting or takedowns.",
+      "source": "https://www.facebook.com/legal/terms",
+      "dateChecked": "2026-10-16",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["unlicensed_commercial_music"]
+      }
+    },
+    {
+      "id": "merch-pod-ip",
+      "platform": "merch_pod",
+      "summary": "Print-on-demand designs must not use third-party IP, celebrity likeness, or trademarked phrases without a license.",
+      "source": "platform-policy.md + trademark screen (bundled lists)",
+      "dateChecked": "2026-10-16",
+      "confidence": "medium",
+      "recheckDays": 90,
+      "preSubmit": {
+        "blockSignals": ["unlicensed_ip_art"],
+        "reviewSignals": ["pop_culture_reference"]
+      }
+    },
+    {
+      "id": "apple-app-privacy-nutrition",
+      "platform": "apple_app_store",
+      "summary": "App Store apps need accurate privacy nutrition labels and permission strings; misleading data collection claims risk rejection.",
+      "source": "https://developer.apple.com/app-store/review/guidelines/",
+      "dateChecked": "2026-10-16",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["privacy_label_mismatch"]
+      }
+    },
+    {
+      "id": "google-play-data-safety",
+      "platform": "google_play",
+      "summary": "Google Play requires a completed Data safety form matching actual SDK behavior.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10787469",
+      "dateChecked": "2026-10-16",
+      "confidence": "single_source",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["data_safety_mismatch"]
+      }
+    },
+    {
+      "id": "clipping-disclosure",
+      "platform": "clipping",
+      "summary": "Paid clipping / UGC campaigns must disclose sponsorship per FTC; do not fake organic posts.",
+      "source": "https://www.ftc.gov/business-guidance/resources/disclosures-101-social-media-influencers",
+      "dateChecked": "2026-10-14",
+      "confidence": "medium",
+      "recheckDays": 90,
+      "preSubmit": {
+        "reviewSignals": ["paid_clip_undisclosed"],
+        "blockPatterns": ["\\b(#ad|paid\\s+partnership|sponsored)\\b"]
+      }
+    }
+  ]
+}

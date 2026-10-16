@@ -414,7 +414,10 @@
     "check:trademark": "node node_modules/tsx/dist/cli.mjs scripts/rick-trademark-check.mts",
     "smoke:trademark-check": "node node_modules/tsx/dist/cli.mjs scripts/rick-trademark-check-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-trademark-check/screen.test.ts",
     "check:buyer-supervisor": "node node_modules/tsx/dist/cli.mjs scripts/rick-supervisor-buyer-review.mts",
-    "smoke:buyer-supervisor": "node node_modules/tsx/dist/cli.mjs scripts/rick-supervisor-buyer-review-smoke.mts"
+    "smoke:buyer-supervisor": "node node_modules/tsx/dist/cli.mjs scripts/rick-supervisor-buyer-review-smoke.mts",
+    "watch:platform-policy": "node node_modules/tsx/dist/cli.mjs scripts/rick-platform-policy-watch.mts",
+    "check:platform-policy": "node node_modules/tsx/dist/cli.mjs scripts/rick-platform-policy-check.mts",
+    "smoke:platform-policy": "node node_modules/tsx/dist/cli.mjs scripts/rick-platform-policy-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-platform-policy/platform-policy.test.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

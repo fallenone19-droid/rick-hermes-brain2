@@ -13,6 +13,7 @@ export type BuyerSupervisorVerdict = "APPROVE" | "REVISE" | "DROP";
 export type BuyerRubricCheckId =
   | "clarity"
   | "scope"
+  | "platform_policy"
   | "trademark"
   | "assets"
   | "ai_disclosure"
@@ -35,6 +36,17 @@ export type BuyerListingReviewInput = {
   aiDisclosure?: string | null;
   assetProvenanceNote?: string | null;
   niche?: string | null;
+  /** When set, drives platform-policy pre-submit rules (defaults to Etsy). */
+  platform?:
+    | "youtube"
+    | "amazon_kdp"
+    | "etsy"
+    | "tiktok"
+    | "meta_reels"
+    | "merch_pod"
+    | "apple_app_store"
+    | "google_play"
+    | "clipping";
   now?: Date;
 };
 
