@@ -5,6 +5,8 @@
  * Live OpenAI buyer review ships switched OFF unless RICK_BUYER_SUPERVISOR_LIVE=1.
  */
 
+import type { ProductFacts } from "@/lib/rick-product-quality/bars";
+
 export const ROADMAP_ITEM =
   "goal-supervisor-openai-reviews-it-as-a-buyer-would-wo";
 
@@ -18,7 +20,8 @@ export type BuyerRubricCheckId =
   | "assets"
   | "ai_disclosure"
   | "downloads"
-  | "reviews_honesty";
+  | "reviews_honesty"
+  | "buyer_bar";
 
 export type BuyerRubricCheck = {
   id: BuyerRubricCheckId;
@@ -47,6 +50,8 @@ export type BuyerListingReviewInput = {
     | "apple_app_store"
     | "google_play"
     | "clipping";
+  /** When set, hard buyer bars from `rick-product-quality` must pass for APPROVE. */
+  productFacts?: ProductFacts | null;
   now?: Date;
 };
 

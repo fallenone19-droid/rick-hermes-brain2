@@ -53,6 +53,30 @@ test("batch 001 fixtures pass deterministic buyer rubric", () => {
   }
 });
 
+test("hard buyer bar blocks APPROVE when productFacts fail", () => {
+  const r = runDeterministicBuyerReview({
+    productId: "thin-planner",
+    title: "Weekly Planner PDF Instant Download | A4 Printable",
+    descriptionLines: [
+      "Instant digital download.",
+      "Not included: physical item shipped; personal use only.",
+    ],
+    tags: ["weekly planner"],
+    fileTypes: ["PDF"],
+    assetProvenanceNote: "Original PDF layout",
+    productFacts: {
+      type: "etsy_planner",
+      title: "Weekly",
+      qualityGate: "PASS",
+      paperSizes: ["A4"],
+      fileTypes: ["pdf"],
+    },
+    now: FIXTURE_NOW,
+  });
+  assert.equal(r.suggestedVerdict, "REVISE");
+  assert.ok(r.checks.find((c) => c.id === "buyer_bar" && !c.pass));
+});
+
 test("fixture buyer supervisor matches deterministic APPROVE", async () => {
   const r = await reviewListingAsBuyer({
     fixture: true,
