@@ -443,6 +443,8 @@ $archivePaths = @(
   "scripts/rick-supervisor-buyer-review.mts",
   "scripts/rick-evals-run.mts",
   "scripts/rick-evals-before-model-switch.mts",
+  "scripts/rick-cost-efficiency-record.mts",
+  "scripts/rick-cost-efficiency-monthly.mts",
   "scripts/rick-land-cursor-loop.mts",
   "scripts/rick-loop-doctor.ps1",
   "scripts/rick-loop-doctor.mts",
