@@ -29,6 +29,8 @@ export type ProductFacts = {
   /** Worksheet and activity pages, not counting the answer key. */
   contentPages?: number;
   hasAnswerKey?: boolean;
+  /** False when the pages have no answers to key (planners, flashcards). Omitted means answers apply. */
+  answersApply?: boolean;
   hasCover?: boolean;
   /** Paper sizes the buyer receives, e.g. ["US Letter", "A4"]. */
   paperSizes?: string[];
@@ -203,7 +205,7 @@ export const BARS: Record<ProductType, Bar> = {
       ...((f.contentPages ?? 0) < 12 ? [gap("content_pages", true, `${f.contentPages ?? 0} real content pages (provisional bar: at least 12)`)] : []),
       ...(has(f.paperSizes, "US Letter") ? [] : [gap("us_letter", true, "no US Letter file; TPT teachers are mostly in the US")]),
       ...((f.previewImageCount ?? 0) >= 3 ? [] : [gap("preview_images", true, `${f.previewImageCount ?? 0} preview images (bar: at least 3 real pages shown on the listing)`)]),
-      ...(f.hasAnswerKey ? [] : [gap("answer_key", true, "no answer key file")]),
+      ...(f.hasAnswerKey || f.answersApply === false ? [] : [gap("answer_key", true, "no answer key file")]),
       ...(f.hasCover ? [] : [gap("cover", true, "no cover or thumbnail")]),
     ],
   },

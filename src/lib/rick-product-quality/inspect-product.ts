@@ -74,7 +74,7 @@ export function inspectProductDir(dir: string, type: ProductType, opts: { title?
 export function inspectProductFiles(
   files: readonly ProductFile[],
   type: ProductType,
-  opts: { title?: string; manifestPuzzleCount?: number | null; where?: string } = {},
+  opts: { title?: string; manifestPuzzleCount?: number | null; where?: string; answersApply?: boolean } = {},
 ): InspectedProduct {
   const findings: string[] = [];
   const rel = (f: ProductFile) => f.path;
@@ -150,6 +150,7 @@ export function inspectProductFiles(
     contentPages,
     puzzleCount,
     hasAnswerKey,
+    answersApply: opts.answersApply,
     hasCover,
     paperSizes: [...sizes],
     previewImageCount,
