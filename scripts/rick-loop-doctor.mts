@@ -16,7 +16,7 @@ import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
-import { readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
+import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
@@ -1545,6 +1545,8 @@ async function doctorPass() {
       taskId: job.task_id,
       roadmapItem: job.roadmap_item,
       startedAt: job.started_at,
+      createdAt: job.created_at,
+      neverBound: !job.worker_agent_id && !job.started_at,
       doctorRetries: state.retries[job.task_id] || 0,
       runStatus: status,
       prNumber,
@@ -1629,6 +1631,7 @@ async function doctorPass() {
   writeSpendStatus(spend, launcherState.estimated_cost_per_launch_usd);
   const actions = planDoctorPass({
     spendCapReached: spend.reached,
+    maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
     caps: nightShiftCaps(nsCfg, now),
     now,
     jobs: views,

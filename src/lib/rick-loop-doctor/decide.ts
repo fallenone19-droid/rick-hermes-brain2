@@ -93,6 +93,8 @@ export function invariantHolds(opts: { workerRunning: boolean; gateWaiting: bool
 }
 export const DOCTOR_WAITING_GATE_CAP = 3;
 export const DOCTOR_DAILY_LAUNCH_CAP = 10;
+/** A launch with no worker agent after this long never started. */
+export const DOCTOR_LAUNCH_STUCK_MS = 15 * 60 * 1000;
 
 export type DoctorJob = {
   id: string;
@@ -106,6 +108,9 @@ export type DoctorJob = {
   prAlreadyGated: boolean;
   /** The Supervisor already gave a verdict on this pull request that needs Michael (not approved, do not retry). */
   prBlocked?: boolean;
+  /** A launch that never got a worker agent (no agent id, no start). It is not running, whatever its state says. */
+  neverBound?: boolean;
+  createdAt?: string | null;
 };
 
 export type DoctorAction =
@@ -282,6 +287,7 @@ export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reas
     return { publish: true };
   }
   if (status === "FINISHED") return { fail: true, reason: "FINISHED_NO_PR" };
+  if (job.neverBound && ageMs(job.createdAt ?? null, now) >= DOCTOR_LAUNCH_STUCK_MS) return { fail: true, reason: "LAUNCH_NEVER_BOUND" };
   if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
   if (["ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
     return { fail: true, reason: status };
@@ -311,6 +317,8 @@ export function planDoctorPass(opts: {
   caps?: { dailyLaunch?: number; waitingGate?: number };
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
   spendCapReached?: boolean;
+  /** How many workers may run at once (the launcher limit). Left out: 1. */
+  maxWorkers?: number;
 }): DoctorAction[] {
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
@@ -324,7 +332,7 @@ export function planDoctorPass(opts: {
     });
   }
 
-  let stillRunning = false;
+  let runningCount = 0;
   for (const job of opts.jobs) {
     const what = runDisposition(job, opts.now);
     if ("publish" in what) {
@@ -378,11 +386,11 @@ export function planDoctorPass(opts: {
       }
       continue;
     }
-    stillRunning = true;
+    runningCount += 1;
   }
 
   const gateWaiting = opts.waitingGateCount > 0;
-  const busy = stillRunning || actions.some((a) => a.kind === "publish_gate");
+  const busy = runningCount >= Math.max(1, opts.maxWorkers ?? 1) || actions.some((a) => a.kind === "publish_gate");
   const underCaps =
     !opts.spendCapReached &&
     opts.launchesToday < (opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP) &&
