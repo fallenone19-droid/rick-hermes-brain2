@@ -2,6 +2,16 @@
 
 Three **draft-only** digital-download listings for Michael to review before any Hermes gate or Etsy API draft. Rick does **not** publish, price as fact, or claim sales.
 
+## The product files now exist (added 2026-10-16)
+
+Until now these three listings described products whose files did not exist (audit grades F for 606 and 608). The files are now built for real by `src/lib/rick-etsy-products` (run `npx tsx src/lib/rick-etsy-products/cli.ts <folder>`):
+
+- **Undated weekly planner**: 75-page PDF (cover, how-to, year at a glance, 12 monthly overviews, 52 weekly spreads, notes, dot grid) in US Letter and A4, plus 4 preview images.
+- **Geometric wall-art set**: 3 original designs x 3 print sizes (8x10, 11x14, 16x20 in) as print-ready PDFs, plus 3 preview images.
+- **Freelancer income and expense log**: 19-page PDF (cover, how-to, annual summary, 12 monthly logs, categories, mileage log, quarterly worksheet) in US Letter and A4, a starter CSV, plus 3 preview images.
+
+Each product is checked against its hard buyer bar by opening the files. Prices and listing images (mockups on a room photo) are still for Michael; nothing is listed or published.
+
 ## Pre-gate checklist (all three samples)
 
 | Gate | Batch 001 status |
