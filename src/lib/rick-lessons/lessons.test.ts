@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test, { after } from "node:test";
-import { lessonNote, loadLessons, matchLessons, renderLessonsMarkdown, scanLogLines, validateLessons, workerLessonsPrompt, type Lesson } from "./lessons";
+import { WORKER_LESSONS_MAX_CHARS, WORKER_RULE_MAX_CHARS, lessonNote, loadLessons, matchLessons, renderLessonsMarkdown, scanLogLines, validateLessons, workerLessonsPrompt, type Lesson } from "./lessons";
 
 const root = process.cwd();
 const made: string[] = [];
@@ -82,4 +82,27 @@ test("the Health page shows lessons and repeat failures", async () => {
   const s = readLessonsStatus({ HERMES_HOME: home } as never);
   assert.equal(s.count, 23);
   assert.match(s.label, /23 lessons known; 1 came back/);
+});
+
+test("every worker lesson reaches the worker prompt (the old cap of 12 dropped L-026 and six more)", () => {
+  const workerIds = real.filter((l) => l.worker_prompt).map((l) => l.id);
+  assert.ok(workerIds.length > 12, "there are more worker lessons than the old cap");
+  const block = workerLessonsPrompt(real);
+  for (const id of workerIds) assert.match(block, new RegExp(`- ${id}: `), `${id} is missing from the worker prompt`);
+  assert.match(block, /- L-026: /);
+});
+
+test("the worker lessons block stays inside its budget, so a lesson is merged or shortened, never silently dropped", () => {
+  assert.ok(workerLessonsPrompt(real).length <= WORKER_LESSONS_MAX_CHARS, `block is ${workerLessonsPrompt(real).length} characters`);
+  const long = one({ rule: `${"A long sentence that goes on. ".repeat(40)}` });
+  const line = workerLessonsPrompt([long]).split("\n")[1];
+  assert.ok(line.length <= WORKER_RULE_MAX_CHARS + 20, "one rule is cut at a sentence end");
+});
+
+test("the audit lessons exist and none can fire on ordinary log lines (no false repeat counts)", () => {
+  const ids = ["L-036", "L-037", "L-038", "L-039", "L-040", "L-041", "L-042", "L-043"];
+  for (const id of ids) assert.ok(real.find((l) => l.id === id)?.worker_prompt, id);
+  const ordinary = ["2026-10-16T20:00:00.000Z Checked for APPROVED gates: 0 waiting to land.", "2026-10-16T20:00:01.000Z Wrote a stub file and a placeholder note; the label-only page count is 0.", "2026-10-16T20:00:02.000Z Published an approval gate for pull request 700."];
+  for (const line of ordinary) assert.deepEqual(matchLessons(line, real.filter((l) => ids.includes(l.id))).map((l) => l.id), [], line);
+  assert.equal(matchLessons("2026-10-16T17:00:00.000Z /tmp/rick-loop-scheduled/scripts/rick-loop-doctor.mts:512 SyntaxError: Unexpected token", real)[0]?.id, "L-036");
 });

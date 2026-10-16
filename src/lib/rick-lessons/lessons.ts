@@ -85,11 +85,28 @@ export function lessonNote(text: string, lessons: Lesson[]): string {
   return hit ? ` (known problem ${hit.id}: ${hit.rule})` : "";
 }
 
-/** The lessons a worker must read. Always the worker_prompt ones, capped so the prompt stays short. */
-export function workerLessonsPrompt(lessons: Lesson[], max = 12): string {
-  const picked = lessons.filter((l) => l.worker_prompt).slice(0, max);
+/** Longest rule line a worker sees in the always-on list. Longer rules are cut at a sentence end; the full text stays in the lessons file. */
+export const WORKER_RULE_MAX_CHARS = 260;
+/** Hard budget for the always-on lessons block. A test fails if every worker lesson no longer fits, so lessons are merged or shortened, never silently dropped. */
+export const WORKER_LESSONS_MAX_CHARS = 9000;
+
+function compactRule(rule: string): string {
+  const one = rule.replace(/\s+/g, " ").trim();
+  if (one.length <= WORKER_RULE_MAX_CHARS) return one;
+  const cut = one.slice(0, WORKER_RULE_MAX_CHARS);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return end > 80 ? cut.slice(0, end + 1) : `${cut.trimEnd()}...`;
+}
+
+/**
+ * The lessons a worker must read: EVERY worker_prompt lesson, one line each. (It used to take only the first 12, so the newer
+ * lessons, L-026 among them, never reached a worker; audit 2026-10-16.) The task-specific block adds the most relevant ones
+ * in more detail.
+ */
+export function workerLessonsPrompt(lessons: Lesson[]): string {
+  const picked = lessons.filter((l) => l.worker_prompt);
   if (!picked.length) return "";
-  return ["Lessons learned (do not repeat these mistakes):", ...picked.map((l) => `- ${l.id}: ${l.rule}`)].join("\n");
+  return ["Lessons learned (do not repeat these mistakes):", ...picked.map((l) => `- ${l.id}: ${compactRule(l.rule)}`)].join("\n");
 }
 
 const SELF = /known problem L-\d{3}|Repeat of a known problem/i;
