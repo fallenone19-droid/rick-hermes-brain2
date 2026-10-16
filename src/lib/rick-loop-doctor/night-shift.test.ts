@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps, type NightShiftConfig } from "./night-shift";
+import { describeClash, effectiveCaps, nightLaunchFilter, withoutSharedFiles, type NightClash, nightModeNow, nightShiftCaps, type NightShiftConfig } from "./night-shift";
 import { DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, approvedGatesAwaitingLand, planDoctorPass } from "./decide";
 
 const on: NightShiftConfig = { enabled: true, quietStartHour: 22, reportHour: 8, timezone: "America/New_York", waitingGateCap: 12, dailyLaunchCap: 20 };
@@ -54,8 +54,8 @@ test("overnight a task starts only if its files cannot clash with work that is r
   assert.equal(filter({ roadmap_item: "cc-bak-cleanup" }), true);
   // the same item is never started twice
   assert.equal(filter({ roadmap_item: "app-in-app-alerts" }), false);
-  // a task whose files are not listed counts as touching everything while anything is open
-  assert.equal(filter({ roadmap_item: "michael-income-coloring-book-pipeline-55465c" }), false);
+  // a task whose files are not listed cannot be shown to clash, so it starts (it used to block everything)
+  assert.equal(filter({ roadmap_item: "michael-income-coloring-book-pipeline-55465c" }), true);
   // nothing open: everything is allowed
   assert.equal(nightLaunchFilter([])({ roadmap_item: "michael-income-coloring-book-pipeline-55465c" }), true);
   assert.equal(nightLaunchFilter(["", ""])({ roadmap_item: "anything" }), true);
@@ -75,4 +75,29 @@ test("reports name the caps in force: the settings when on (20, not the built-in
   assert.deepEqual(effectiveCaps(on, DAY), { dailyLaunch: 20, waitingGate: DOCTOR_WAITING_GATE_CAP });
   assert.deepEqual(effectiveCaps(on, NIGHT), { dailyLaunch: 20, waitingGate: 12 });
   assert.deepEqual(effectiveCaps(off, DAY), { dailyLaunch: DOCTOR_DAILY_LAUNCH_CAP, waitingGate: DOCTOR_WAITING_GATE_CAP });
+});
+
+test("shared files never clash, and each refusal says which open work and which files caused it", () => {
+  const clashes: NightClash[] = [];
+  // an open gate whose real changes are package.json, the handoff and one Android file
+  const filter = nightLaunchFilter(
+    [{ roadmapItem: "some-income-item", pr: 631, files: ["package.json", "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md", "AGENTS.md", "scripts/ntfy-push.mjs"] }],
+    (c) => clashes.push(c),
+  );
+  // ntfy-phone touches scripts/ntfy-push.mjs: a real clash, named
+  assert.equal(filter({ roadmap_item: "ntfy-phone" }), false);
+  assert.equal(clashes.length, 1);
+  assert.equal(clashes[0].byPr, 631);
+  assert.deepEqual(clashes[0].files, ["scripts/ntfy-push.mjs"]);
+  assert.match(describeClash(clashes[0]), /ntfy-phone waits for PR 631 some-income-item: both touch scripts\/ntfy-push\.mjs/);
+  // cc-bak-cleanup shares nothing: starts
+  assert.equal(filter({ roadmap_item: "cc-bak-cleanup" }), true);
+  // an open gate that only changed shared files blocks nothing
+  const onlyShared = nightLaunchFilter([{ roadmapItem: "x", pr: 1, files: ["package.json", "lessons/LESSONS.md"] }]);
+  assert.equal(onlyShared({ roadmap_item: "ntfy-phone" }), true);
+  assert.deepEqual(withoutSharedFiles(["./package.json", "src/a.ts", "AGENTS.md"]), ["src/a.ts"]);
+  // the same item is named in the log
+  const same: NightClash[] = [];
+  assert.equal(nightLaunchFilter([{ roadmapItem: "y", pr: 9 }], (c) => same.push(c))({ roadmap_item: "y" }), false);
+  assert.match(describeClash(same[0]), /y is already open \(PR 9 y\)/);
 });

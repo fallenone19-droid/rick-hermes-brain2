@@ -35,7 +35,7 @@ import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type 
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
 import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-card-writer";
-import { effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps } from "../src/lib/rick-loop-doctor/night-shift";
+import { describeClash, effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps, type NightClash, type OpenWork } from "../src/lib/rick-loop-doctor/night-shift";
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
@@ -557,6 +557,17 @@ function git(args: string[], cwd = repo): string {
     encoding: "utf8",
     env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" },
   });
+}
+
+/** The files a waiting gate's pull request changes, or undefined when git cannot say (the item's listed files are used then). */
+function nightGateFiles(g: GateRow): string[] | undefined {
+  const ref = String((g as { bound_head?: string }).bound_head || g.branch || "");
+  if (!/^[A-Za-z0-9._\/-]+$/.test(ref)) return undefined;
+  try {
+    return git(["diff", "--name-only", `origin/main...${ref}`]).split("\n").map((l) => l.trim()).filter(Boolean);
+  } catch {
+    return undefined;
+  }
 }
 
 function clearStaleHandoffOnBranch(branch: string, markdown: string): boolean {
@@ -1834,15 +1845,20 @@ async function doctorPass() {
       process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
       await refreshDependencyStates();
       // Night shift ON, during the quiet hours: start only work that cannot clash with what is running or waiting.
-      const openItems = [
-        ...views.filter((job) => job.runStatus !== "FINISHED").map((job) => job.roadmapItem),
-        ...(rows as GateRow[]).filter((g) => ["PENDING", "APPROVED"].includes(String(g.status))).map((g) => String(g.roadmap_item || "")),
+      // A Supervisor-blocked PR waits for Michael and must not hold back unrelated work. A waiting gate counts by the files its PR really changes.
+      const openWork: OpenWork[] = [
+        ...views.filter((job) => job.runStatus !== "FINISHED" && !job.prBlocked).map((job) => ({ roadmapItem: job.roadmapItem, pr: job.prNumber })),
+        ...(rows as GateRow[])
+          .filter((g) => ["PENDING", "APPROVED"].includes(String(g.status)))
+          .map((g) => ({ roadmapItem: String(g.roadmap_item || ""), pr: g.pr_number ?? null, files: nightGateFiles(g) })),
       ];
+      const nightClashes: NightClash[] = [];
       const outcome = await tickWorkerOrchestratorScheduler({
         allowMockFallback: false,
         allowLocalProcess: false,
-        taskFilter: nightModeNow(nsCfg, now) ? nightLaunchFilter(openItems) : undefined,
+        taskFilter: nightModeNow(nsCfg, now) ? nightLaunchFilter(openWork, (c) => nightClashes.push(c)) : undefined,
       });
+      for (const c of nightClashes.slice(0, 6)) say(`Night shift skipped a task: ${describeClash(c)}`);
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
       const step = launchOutcomeStep(
