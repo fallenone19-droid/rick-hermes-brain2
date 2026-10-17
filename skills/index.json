@@ -4,14 +4,83 @@
   "rule": "NO PACK, NO JOB: an item type without a pack stops the job and asks for a rubric first.",
   "types": {
     "activity-book": {
-      "status": "example-awaiting-review",
+      "status": "in-review",
       "title": "KDP activity / puzzle book (draft)",
-      "recognise": ["activity book", "puzzle book", "kdp", "maze", "word search", "sudoku", "crossword", "dot-to-dot"],
-      "roadmapItems": ["michael-income-activity-book-pipeline-a98beb"],
-      "relatedNotes": ["RickVault/07 Knowledge/Skills/income-activity-book-pipeline.md", "RickVault/07 Knowledge/Skills/amazon-kdp.md"],
-      "files": ["skills/activity-book/SKILL.md", "skills/activity-book/RUBRIC.md"],
-      "examples": ["skills/activity-book/examples/gold/README.md", "skills/activity-book/examples/bad/README.md"],
+      "recognise": [
+        "activity book",
+        "puzzle book",
+        "kdp",
+        "maze",
+        "word search",
+        "sudoku",
+        "crossword",
+        "dot-to-dot"
+      ],
+      "roadmapItems": [
+        "michael-income-activity-book-pipeline-a98beb"
+      ],
+      "relatedNotes": [
+        "RickVault/07 Knowledge/Skills/income-activity-book-pipeline.md",
+        "RickVault/07 Knowledge/Skills/amazon-kdp.md"
+      ],
+      "files": [
+        "skills/activity-book/SKILL.md",
+        "skills/activity-book/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/activity-book/examples/gold/README.md",
+        "skills/activity-book/examples/bad/README.md"
+      ],
       "inspectionRubricSection": "RickVault/07 Knowledge/Skills/inspection-rubric.md (section 2, Income product)"
+    },
+    "loop-fix": {
+      "status": "draft-core-manual",
+      "title": "Loop and machinery fix (the core manual)",
+      "recognise": [
+        "loop-",
+        "loop-repair-",
+        "loop-lesson-fix-",
+        "doctor",
+        "launcher",
+        "gate",
+        "merger",
+        "inspector",
+        "sync"
+      ],
+      "route": "claude",
+      "files": [
+        "skills/loop-fix/SKILL.md",
+        "skills/loop-fix/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/loop-fix/examples/gold/README.md",
+        "skills/loop-fix/examples/bad/README.md"
+      ]
+    },
+    "security-fix": {
+      "status": "draft-core-manual",
+      "title": "Security fix",
+      "recognise": [
+        "rick-sec-",
+        "security",
+        "identity",
+        "audit",
+        "approval",
+        "secret",
+        "injection"
+      ],
+      "route": "claude",
+      "requires": [
+        "loop-fix"
+      ],
+      "files": [
+        "skills/security-fix/SKILL.md",
+        "skills/security-fix/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/security-fix/examples/gold/README.md",
+        "skills/security-fix/examples/bad/README.md"
+      ]
     }
   }
 }

@@ -13,6 +13,14 @@ Built 2026-10-17 by the shipped pipeline (`runActivityBookPipeline`, main at 242
 | Quality gate | PASS (interior valid, 122 >= 24 pages, no label-only page, matches manifest, trademark PASS) | PASS | PASS |
 | Publish / upload | blocked, goes to a human gate | same | same |
 
+## Re-scored against the lines Michael added (2026-10-17): this build is now BELOW the B bar
+- Line 7 / 22 area: it makes one answer page per puzzle (60 answer pages for 60 puzzles); KDP prints per page, so answers must be packed 4 to 6 per page. FAIL.
+- Line 22: pages are 8.5 x 11 with a 0.5 in border, plausible for the gutter at this page count, but nothing in the build or the PR checks it against KDP's current guide. NOT SHOWN.
+- Line 23: the kids cover has no age range. FAIL.
+- Line 24: the kids word searches have 6 to 7 words (the bar is about 8 to 12). FAIL.
+- Lines 25 and 26 (research-based niche, royalty math): not present.
+So this is the best build so far but a C against the new rubric. The next build must fix 7, 22, 23, 24 to be a B.
+
 ## Why it is good (copy this)
 - The maze page: one route, START and FINISH marked with arrows, clean thick walls, an instruction line a child can read, page number.
 - The word search: a real grid, a plain word list, the topic in the title ("Animals"), words different on every page.
