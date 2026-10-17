@@ -92,6 +92,13 @@ export function isListed(file: string, listed: string[]): boolean {
   return listed.some((entry) => (entry.endsWith("/") ? f.startsWith(entry) : f === entry));
 }
 
+/** Changed paths the PR description's table does not name (lesson L-026). No table means every path is unlisted. */
+export function findChangedFilesNotNamedInDescription(changedFiles: readonly string[], description: string): string[] {
+  const listed = parseFilesInPr(description);
+  if (!listed.length) return [...changedFiles].filter(Boolean).sort();
+  return changedFiles.filter((file) => file && !isListed(file, listed)).sort();
+}
+
 /** True when a folder on the file's path (not its file name) is named after the task. */
 export function folderNamedAfterTask(file: string, task: Set<string>): boolean {
   const parts = normalizePath(file).split("/").slice(0, -1);

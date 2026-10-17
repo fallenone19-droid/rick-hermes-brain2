@@ -53,6 +53,8 @@ test("a gate made without a card (older callers) still works and has no card", a
 test("freezeAndSubmitComplete is wired to the card writer (source check)", () => {
   const src = fs.readFileSync(path.join(process.cwd(), "src/lib/rick-discord-human-gate/complete-auto-submit.ts"), "utf8");
   assert.match(src, /writePlainCard\(/);
+  const writer = fs.readFileSync(path.join(process.cwd(), "src/lib/rick-development-supervisor/plain-card-writer.ts"), "utf8");
+  assert.match(writer, /findChangedFilesNotNamedInDescription/);
   assert.match(src, /kind: "PLAIN_CARD_FAILED"/);
   assert.match(src, /plain_card: written\.card/);
   assert.equal(typeof freezeAndSubmitComplete, "function");
