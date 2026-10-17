@@ -49,7 +49,7 @@ export async function parkLoopTasksForClaude(now: Date = new Date()): Promise<st
   return parked;
 }
 
-export type ClaudeQueueEntry = { task_id: string; roadmap_item: string; title: string; since: string | null };
+export type ClaudeQueueEntry = { task_id: string; roadmap_item: string; title: string; since: string | null; /** Level 1: the plan Rick wrote for this task, when its file exists in the repo checkout. */ plan?: string; planReady?: boolean };
 
 /** The queue Claude Code reads: every task parked FOR_CLAUDE_CODE, oldest first. */
 export async function readClaudeQueue(): Promise<ClaudeQueueEntry[]> {
@@ -60,8 +60,10 @@ export async function readClaudeQueue(): Promise<ClaudeQueueEntry[]> {
     .sort((a, b) => String(a.since).localeCompare(String(b.since)));
 }
 
-export async function writeClaudeQueueFile(hermesHome: string, now: Date = new Date()): Promise<ClaudeQueueEntry[]> {
+export async function writeClaudeQueueFile(hermesHome: string, now: Date = new Date(), repoRoot?: string): Promise<ClaudeQueueEntry[]> {
   const queue = await readClaudeQueue();
+  // Level 1: point Claude Code at the plan it is meant to build from.
+  if (repoRoot) for (const q of queue) { const rel = `rick/plans/${q.roadmap_item}.md`; q.plan = rel; q.planReady = fs.existsSync(path.join(repoRoot, rel)); }
   const file = path.join(hermesHome, "rick-loop-doctor", "for-claude-code.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), count: queue.length, queue }, null, 1)}\n`, "utf8");
