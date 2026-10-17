@@ -19,4 +19,4 @@ Rules (Skill Packs Plan, 2026-10-17):
 3. Below the bar: do not ship, write the miss to memory, requeue ONCE with the note. Second fail: stop, keep the skill update, tell Michael.
 4. The third time the same miss appears it becomes a RUBRIC line and a bad example here.
 
-Status of the packs is in `index.json`. `activity-book` is the first (an example for Michael and the checker to review before the rest are written).
+Status of the packs is in `index.json`. `activity-book` is the first (reviewed by Michael); `loop-fix` and `security-fix` are the core machinery manuals, in draft, and are written first because loop and security work runs on Claude and must start from the hidden rules. The remaining packs follow.
