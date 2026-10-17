@@ -322,7 +322,10 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     };
   }
 
-  const runnable = selectRunnableTasks(ledger.tasks).filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));
+  // Loop and security tasks are Claude Code's, never a worker's (hybrid rule #22): whatever calls the scheduler, they are not selectable here.
+  const runnable = selectRunnableTasks(ledger.tasks)
+    .filter((task) => !taskNeedsRealCoder(task.roadmap_item, task.title))
+    .filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));
   if (!runnable.length) {
     const waitingFg = ledger.tasks.some(
       (t) => t.state === "WAITING_HUMAN_FOREGROUND",

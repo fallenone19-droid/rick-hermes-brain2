@@ -49,6 +49,7 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
+import { closeLandedClaudeTasks, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
 import { LADDERS } from "../src/lib/rick-worker-orchestrator/model-routing";
@@ -1819,6 +1820,16 @@ async function doctorPass() {
   await pickUpRoadmapInbox(state, now);
   await queueLessonFixTasks();
   await gradeNewLandings(now);
+  // Loop and security tasks are parked for Claude Code (never launched on Cursor) and listed in for-claude-code.json. This runs BEFORE the
+  // ready count, so a parked task is not counted as work a Cursor worker can take.
+  try {
+    for (const done of await closeLandedClaudeTasks(gates() as Array<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null; consumed_at?: string | null; created_at?: string | null }>)) say(`${done.roadmap_item} is done: Claude Code's pull request ${done.pr ?? ""} landed.`);
+    for (const item of await parkLoopTasksForClaude(now)) say(`${item} is loop or security work, so it is parked for Claude Code instead of a Cursor worker.`);
+    const q = await writeClaudeQueueFile(hermes, now);
+    if (q.length) say(`${q.length} task(s) wait for Claude Code (rick-loop-doctor/for-claude-code.json): ${q.slice(0, 4).map((e) => e.roadmap_item).join(", ")}${q.length > 4 ? ", ..." : ""}.`);
+  } catch (error) {
+    say(`Could not route loop tasks to Claude Code: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
   const beforeRefresh = await loadTaskLedger();
   const refreshed = await refreshDependencyStates();
   const unblocked = refreshed.filter((task) => {
@@ -2277,7 +2288,8 @@ async function doctorPass() {
         allowMockFallback: false,
         allowLocalProcess: false,
         // Day and night alike: a waiting approval or a running job only blocks a task that touches the same files.
-        taskFilter: nightLaunchFilter(openWork, (c) => nightClashes.push(c)),
+        // Loop, loop-repair and security tasks never go to a Cursor worker: they are Claude Code's (hybrid rule #22, REVIEW 12:05).
+        taskFilter: routedLaunchFilter(nightLaunchFilter(openWork, (c) => nightClashes.push(c))),
       });
       for (const c of nightClashes.slice(0, 6)) say(`Skipped a task: ${describeClash(c)}`);
       // blocked_by on every waiter, and ONE alert when a single job has blocked the queue for 30 minutes.
