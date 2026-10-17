@@ -31,6 +31,8 @@ import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
+import { checkInspectorLogin, loginGate } from "../src/lib/rick-inspector/auth-breaker";
+import { probeClaudeLogin } from "../src/lib/rick-inspector/runner";
 import { readConfig as readInspectorConfig } from "../src/lib/rick-inspector/store";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { runReportCard } from "../src/lib/rick-report-card/run";
@@ -725,6 +727,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       prDescription: readPrDescription(opts.pr),
       changedFiles: names,
       redosSoFar: task?.quality_redos ?? 0,
+      loginGate: () => (readInspectorConfig(hermes).enabled ? loginGate(hermes) : { ready: true, detail: "ok" }),
       spawnJob: (jobFile) => {
         const jobScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "rick-inspector", "job-main.ts");
         const child = spawnDetached(process.execPath, [...process.execArgv, jobScript, hermes, String(opts.pr)], { detached: true, stdio: "ignore", env: process.env, cwd: process.cwd() });
@@ -1535,6 +1538,19 @@ async function doctorPass() {
   if (readInspectorConfig(hermes).enabled) {
     try {
       const readiness = inspectorReadiness();
+      if (readiness.ready) {
+        // "Ready" needs one real authenticated Claude call within the last 5 minutes, not a login file that may be long expired.
+        const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin() });
+        readiness.ready = login.ready;
+        readiness.line = login.line;
+        if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
+          state.infraAlerted["inspector_auth_lost"] = true;
+          await phone(env, "Rick alert", "Rick alert: the Inspector lost its Claude login. Builds continue; nothing lands uninspected. Fix: in the Ubuntu terminal run `claude auth login`. One alert only; I tell you when it is back.", "urgent");
+        } else if (login.transition === "recovered") {
+          delete state.infraAlerted["inspector_auth_lost"];
+          await phone(env, "Rick loop", "Rick: the Inspector is back (Claude login works). Waiting inspections resume.", "default");
+        }
+      }
       writeReadiness(hermes, readiness);
       say(readiness.line);
     } catch (error) {
@@ -1833,7 +1849,7 @@ async function doctorPass() {
           const reason = message.replace(/^INSPECTOR_QUEUED:\s*/, "").slice(0, 300);
           say(`Pull request ${action.prNumber} is waiting for the Inspector. ${reason}`);
           const qKey = `inspector-queued:${/^[A-Z_]+/.exec(reason)?.[0] ?? "x"}`;
-          if (!state.infraAlerted[qKey]) {
+          if (!state.infraAlerted[qKey] && qKey !== "inspector-queued:NOT_SIGNED_IN") {
             state.infraAlerted[qKey] = true;
             await phone(env, "Rick alert", `Rick alert: ${scrubText(reason).slice(0, 220)}`, "urgent");
           }

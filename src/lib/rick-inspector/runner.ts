@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
@@ -109,6 +109,37 @@ export function claudeArgs(prompt: string, scratchDir?: string): string[] {
     "--add-dir", tmpdir(), ...(scratchDir ? ["--add-dir", scratchDir] : []), "--output-format", "json", "--no-session-persistence", "--permission-mode", "dontAsk", "--allowedTools", ...INSPECTOR_ALLOWED_TOOLS, ...(scratchDir ? scratchRules(scratchDir) : []), "--disallowedTools", ...INSPECTOR_DENIED_TOOLS];
 }
 
+const oauthExpiry = (text: string): number | null => {
+  try {
+    const v = (JSON.parse(text) as { claudeAiOauth?: { expiresAt?: unknown } }).claudeAiOauth?.expiresAt;
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Claude rotates the refresh token every time it refreshes the login. The inspector works on a COPY of the login file, and the copy
+ * was deleted afterwards, so a refresh done inside an inspection was thrown away while the real file still held the old, now
+ * invalid refresh token: the next refresh failed ("OAuth session expired and could not be refreshed") and Inspector was blind.
+ * Now, when the copy holds a LATER login than the real file, the real file is updated (atomic rename, mode 600). Never printed.
+ */
+export function writeBackLogin(srcPath: string, destPath: string): boolean {
+  try {
+    const copy = readFileSync(destPath, "utf8");
+    const copyExp = oauthExpiry(copy);
+    if (copyExp == null) return false;
+    const realExp = existsSync(srcPath) ? oauthExpiry(readFileSync(srcPath, "utf8")) : null;
+    if (realExp != null && realExp >= copyExp) return false;
+    const tmp = `${srcPath}.${process.pid}.tmp`;
+    writeFileSync(tmp, copy, { mode: 0o600 });
+    renameSync(tmp, srcPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A temporary Claude config folder holding only the login file. Returns null when no login exists (the runner then says "not signed in"). */
 export function makeInspectorConfigDir(home: string = process.env.HOME || os.homedir()): { dir: string; cleanUp: () => void } | null {
   const src = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), ".credentials.json");
@@ -117,7 +148,19 @@ export function makeInspectorConfigDir(home: string = process.env.HOME || os.hom
   const dest = path.join(dir, ".credentials.json");
   copyFileSync(src, dest);
   chmodSync(dest, 0o600);
-  return { dir, cleanUp: () => rmSync(dir, { recursive: true, force: true }) };
+  return {
+    dir,
+    cleanUp: () => {
+      writeBackLogin(src, dest);
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** One cheap authenticated Claude call (a few tokens). Ready means this worked just now, in this environment. */
+export async function probeClaudeLogin(runner: InspectorRunner = claudeHeadlessRunner()): Promise<{ ok: true } | { ok: false; reason: "NOT_SIGNED_IN" | "LIMIT" | "ERROR"; detail: string }> {
+  const r = await runner.run({ prompt: "Reply with the single word: ok", cwd: tmpdir(), timeoutMs: 60_000 });
+  return r.kind === "ok" ? { ok: true } : { ok: false, reason: r.reason, detail: r.detail };
 }
 
 /** Claude Code, headless, in the given checkout. */
