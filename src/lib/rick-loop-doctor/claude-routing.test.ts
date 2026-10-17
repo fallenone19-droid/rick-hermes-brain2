@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { completeClaudeTask, cursorMayTake, FOR_CLAUDE_REASON, parkLoopTasksForClaude, readClaudeQueue, routesToClaude, tasksToPark, writeClaudeQueueFile } from "./claude-routing";
-import { createRoadmapTask, loadTaskLedger, transitionTask } from "../rick-worker-orchestrator/task-state";
+import { closeLandedClaudeTasks, completeClaudeTask, cursorMayTake, FOR_CLAUDE_REASON, landedClaudeTasks, parkLoopTasksForClaude, readClaudeQueue, routedLaunchFilter, routesToClaude, tasksToPark, writeClaudeQueueFile } from "./claude-routing";
+import { canTransition, createRoadmapTask, loadTaskLedger, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { tickWorkerOrchestratorScheduler } from "../rick-worker-orchestrator/scheduler";
 
 const made: string[] = [];
@@ -60,5 +60,27 @@ describe("loop and security work goes to Claude Code, not to a Cursor worker", (
     assert.equal((await loadTaskLedger()).tasks.find((x) => x.task_id === a.task_id)!.state, "DONE");
     assert.deepEqual(await readClaudeQueue(), []);
     await transitionTask(income.task_id, "RUNNING", {});
+  });
+
+  it("the doctor's composed launch filter rejects a loop task, still applies the clash rules to the rest, and the parking moves are legal state-machine moves", () => {
+    const clashRefusesIncomeB = (t: { roadmap_item: string }) => t.roadmap_item !== "michael-income-b";
+    const f = routedLaunchFilter(clashRefusesIncomeB);
+    assert.equal(f({ roadmap_item: "loop-x", title: "t" }), false, "a loop task never goes to Cursor");
+    assert.equal(f({ roadmap_item: "michael-income-a", title: "t" }), true);
+    assert.equal(f({ roadmap_item: "michael-income-b", title: "t" }), false, "the clash filter still runs for income tasks");
+    assert.equal(canTransition("READY", "PARKED_AWAITING_HUMAN"), true);
+    assert.equal(canTransition("FAILED_RETRYABLE", "PARKED_AWAITING_HUMAN"), true);
+    assert.equal(canTransition("PARKED_AWAITING_HUMAN", "DONE"), true);
+    assert.equal(canTransition("RUNNING", "PARKED_AWAITING_HUMAN"), false, "running work is never parked");
+  });
+  it("a parked task is closed by the doctor when a gate with its roadmap item has landed (CONSUMED)", async () => {
+    sandbox();
+    const a = await createRoadmapTask({ roadmap_item: "loop-fix-demo", title: "t", priority: 1, state: "READY" });
+    await parkLoopTasksForClaude();
+    const queue = await readClaudeQueue();
+    assert.deepEqual(landedClaudeTasks(queue, [{ roadmap_item: "loop-fix-demo", status: "PENDING", pr_number: 5 }]), [], "a pending gate is not landed");
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5 }]), [{ roadmap_item: "loop-fix-demo", pr: 5 }]);
+    assert.equal((await loadTaskLedger()).tasks.find((x) => x.task_id === a.task_id)!.state, "DONE");
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5 }]), [], "closing twice does nothing");
   });
 });

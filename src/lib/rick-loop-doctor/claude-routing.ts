@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { taskNeedsRealCoder } from "../rick-worker-orchestrator/cursor-model";
-import { loadTaskLedger, saveTaskLedger } from "../rick-worker-orchestrator/task-state";
+import { loadTaskLedger, transitionTask } from "../rick-worker-orchestrator/task-state";
 import type { RoadmapTask } from "../rick-worker-orchestrator/types";
 
 export const FOR_CLAUDE_REASON = "FOR_CLAUDE_CODE: loop and security work is built by Claude Code, not by a Cursor worker";
@@ -32,21 +32,20 @@ export function cursorMayTake(task: Pick<RoadmapTask, "roadmap_item" | "title">)
   return !routesToClaude(task);
 }
 
-/** Parks every such task in the ledger. Returns the roadmap items newly parked (so the doctor can say so once). */
+/** Pure: the launch filter the doctor composes: Cursor never gets a loop or security task; the clash rules still apply to the rest. */
+export function routedLaunchFilter(clash: (task: { roadmap_item: string }) => boolean): (task: { roadmap_item: string; title?: string }) => boolean {
+  return (task) => cursorMayTake({ roadmap_item: task.roadmap_item, title: task.title ?? "" }) && clash(task);
+}
+
+/** Parks every such task in the ledger (through the state machine). Returns the roadmap items newly parked (so the doctor can say so once). */
 export async function parkLoopTasksForClaude(now: Date = new Date()): Promise<string[]> {
   const ledger = await loadTaskLedger();
   const parked: string[] = [];
   for (const t of tasksToPark(ledger.tasks)) {
-    t.state = "PARKED_AWAITING_HUMAN";
-    t.blocked_reason = FOR_CLAUDE_REASON;
-    t.active_worker_job_id = null;
-    t.updated_at = now.toISOString();
+    await transitionTask(t.task_id, "PARKED_AWAITING_HUMAN", { blocked_reason: FOR_CLAUDE_REASON, active_worker_job_id: null });
     parked.push(t.roadmap_item);
   }
-  if (parked.length) {
-    ledger.updated_at = now.toISOString();
-    await saveTaskLedger(ledger);
-  }
+  void now;
   return parked;
 }
 
@@ -74,13 +73,28 @@ export async function completeClaudeTask(taskId: string, note: string, now: Date
   const ledger = await loadTaskLedger();
   const t = ledger.tasks.find((x) => x.task_id === taskId);
   if (!t || t.state !== "PARKED_AWAITING_HUMAN" || !String(t.blocked_reason || "").startsWith("FOR_CLAUDE_CODE")) return false;
-  t.state = "DONE";
-  t.blocked_reason = null;
-  t.last_error = null;
-  t.finished_at = now.toISOString();
-  t.updated_at = now.toISOString();
-  (t as { claude_note?: string }).claude_note = note.slice(0, 200);
-  ledger.updated_at = now.toISOString();
-  await saveTaskLedger(ledger);
+  await transitionTask(taskId, "DONE", { blocked_reason: null, last_error: null, finished_at: now.toISOString(), claude_note: note.slice(0, 200) } as never);
   return true;
+}
+
+/**
+ * Pure: the parked-for-Claude tasks whose Claude Code pull request has LANDED. Claude Code gates its pull request under the task's own roadmap
+ * item (`--gate-pr <n> <branch> <item>`), so a CONSUMED gate with that item means the work landed.
+ */
+export function landedClaudeTasks(queue: ReadonlyArray<{ task_id: string; roadmap_item: string }>, gates: ReadonlyArray<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null }>): Array<{ task_id: string; roadmap_item: string; pr: number | null }> {
+  const out: Array<{ task_id: string; roadmap_item: string; pr: number | null }> = [];
+  for (const q of queue) {
+    const g = gates.find((x) => x.roadmap_item === q.roadmap_item && x.status === "CONSUMED");
+    if (g) out.push({ task_id: q.task_id, roadmap_item: q.roadmap_item, pr: g.pr_number ?? null });
+  }
+  return out;
+}
+
+/** Each pass: close every parked-for-Claude task whose pull request landed. Returns what was closed. */
+export async function closeLandedClaudeTasks(gates: ReadonlyArray<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null }>): Promise<Array<{ roadmap_item: string; pr: number | null }>> {
+  const closed: Array<{ roadmap_item: string; pr: number | null }> = [];
+  for (const l of landedClaudeTasks(await readClaudeQueue(), gates)) {
+    if (await completeClaudeTask(l.task_id, `PR ${l.pr ?? "?"} landed`)) closed.push({ roadmap_item: l.roadmap_item, pr: l.pr });
+  }
+  return closed;
 }
