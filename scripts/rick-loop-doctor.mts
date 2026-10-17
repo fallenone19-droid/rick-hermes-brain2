@@ -27,6 +27,7 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
 import { inspectBeforeGate, waitingLine } from "../src/lib/rick-inspector/gate";
 import { claudeHeadlessRunner } from "../src/lib/rick-inspector/runner";
+import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
 import { readConfig as readInspectorConfig } from "../src/lib/rick-inspector/store";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
@@ -1527,6 +1528,13 @@ async function doctorPass() {
     } catch (error) {
       say(`Inspector readiness could not be checked: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
     }
+  }
+  // Once a week the doctor reads the official platform rule pages (read-only; RICK_POLICY_WATCH.json {"enabled": false} stops it).
+  try {
+    const weekly = await Promise.race([runWeeklyWatchIfDue({ hermesHome: hermes }), new Promise<string>((resolve) => setTimeout(() => resolve("Weekly platform policy check did not finish in 60 seconds; it stops with this pass and is tried again on the next one."), 60_000).unref())]);
+    if (weekly) say(weekly);
+  } catch (error) {
+    say(`Weekly platform policy check failed: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
   const rows = gates();
   const unlanded: Array<{ key: string; reason: string }> = [];
