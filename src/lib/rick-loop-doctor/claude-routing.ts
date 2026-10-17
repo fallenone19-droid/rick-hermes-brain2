@@ -77,21 +77,30 @@ export async function completeClaudeTask(taskId: string, note: string, now: Date
   return true;
 }
 
+export type LandedGate = { roadmap_item?: string | null; status?: string | null; pr_number?: number | null; consumed_at?: string | null; created_at?: string | null };
+
 /**
  * Pure: the parked-for-Claude tasks whose Claude Code pull request has LANDED. Claude Code gates its pull request under the task's own roadmap
- * item (`--gate-pr <n> <branch> <item>`), so a CONSUMED gate with that item means the work landed.
+ * item (`--gate-pr <n> <branch> <item>`), so a CONSUMED gate with that item means the work landed, but ONLY a gate that landed AFTER the task was
+ * parked counts: an earlier landed Cursor PR for the same item (a task the report card reopened after a landed C) must not close it as done.
+ * `since` (the queue entry's parked time) is the cut-off; a gate with no usable landing time never counts.
  */
-export function landedClaudeTasks(queue: ReadonlyArray<{ task_id: string; roadmap_item: string }>, gates: ReadonlyArray<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null }>): Array<{ task_id: string; roadmap_item: string; pr: number | null }> {
+export function landedClaudeTasks(queue: ReadonlyArray<{ task_id: string; roadmap_item: string; since?: string | null }>, gates: ReadonlyArray<LandedGate>): Array<{ task_id: string; roadmap_item: string; pr: number | null }> {
   const out: Array<{ task_id: string; roadmap_item: string; pr: number | null }> = [];
   for (const q of queue) {
-    const g = gates.find((x) => x.roadmap_item === q.roadmap_item && x.status === "CONSUMED");
+    const parkedAt = Date.parse(String(q.since ?? ""));
+    const g = gates.find((x) => {
+      if (x.roadmap_item !== q.roadmap_item || x.status !== "CONSUMED") return false;
+      const landed = Date.parse(String(x.consumed_at ?? x.created_at ?? ""));
+      return Number.isFinite(landed) && Number.isFinite(parkedAt) && landed > parkedAt;
+    });
     if (g) out.push({ task_id: q.task_id, roadmap_item: q.roadmap_item, pr: g.pr_number ?? null });
   }
   return out;
 }
 
 /** Each pass: close every parked-for-Claude task whose pull request landed. Returns what was closed. */
-export async function closeLandedClaudeTasks(gates: ReadonlyArray<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null }>): Promise<Array<{ roadmap_item: string; pr: number | null }>> {
+export async function closeLandedClaudeTasks(gates: ReadonlyArray<LandedGate>): Promise<Array<{ roadmap_item: string; pr: number | null }>> {
   const closed: Array<{ roadmap_item: string; pr: number | null }> = [];
   for (const l of landedClaudeTasks(await readClaudeQueue(), gates)) {
     if (await completeClaudeTask(l.task_id, `PR ${l.pr ?? "?"} landed`)) closed.push({ roadmap_item: l.roadmap_item, pr: l.pr });

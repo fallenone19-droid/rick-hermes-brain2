@@ -1823,7 +1823,7 @@ async function doctorPass() {
   // Loop and security tasks are parked for Claude Code (never launched on Cursor) and listed in for-claude-code.json. This runs BEFORE the
   // ready count, so a parked task is not counted as work a Cursor worker can take.
   try {
-    for (const done of await closeLandedClaudeTasks(gates() as Array<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null }>)) say(`${done.roadmap_item} is done: Claude Code's pull request ${done.pr ?? ""} landed.`);
+    for (const done of await closeLandedClaudeTasks(gates() as Array<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null; consumed_at?: string | null; created_at?: string | null }>)) say(`${done.roadmap_item} is done: Claude Code's pull request ${done.pr ?? ""} landed.`);
     for (const item of await parkLoopTasksForClaude(now)) say(`${item} is loop or security work, so it is parked for Claude Code instead of a Cursor worker.`);
     const q = await writeClaudeQueueFile(hermes, now);
     if (q.length) say(`${q.length} task(s) wait for Claude Code (rick-loop-doctor/for-claude-code.json): ${q.slice(0, 4).map((e) => e.roadmap_item).join(", ")}${q.length > 4 ? ", ..." : ""}.`);

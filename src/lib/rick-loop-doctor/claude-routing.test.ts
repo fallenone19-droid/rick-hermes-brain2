@@ -79,8 +79,22 @@ describe("loop and security work goes to Claude Code, not to a Cursor worker", (
     await parkLoopTasksForClaude();
     const queue = await readClaudeQueue();
     assert.deepEqual(landedClaudeTasks(queue, [{ roadmap_item: "loop-fix-demo", status: "PENDING", pr_number: 5 }]), [], "a pending gate is not landed");
-    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5 }]), [{ roadmap_item: "loop-fix-demo", pr: 5 }]);
+    const later = new Date(Date.now() + 60_000).toISOString();
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5, consumed_at: later }]), [{ roadmap_item: "loop-fix-demo", pr: 5 }]);
     assert.equal((await loadTaskLedger()).tasks.find((x) => x.task_id === a.task_id)!.state, "DONE");
-    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5 }]), [], "closing twice does nothing");
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-fix-demo", status: "CONSUMED", pr_number: 5, consumed_at: later }]), [], "closing twice does nothing");
+  });
+
+  it("a gate that landed BEFORE the task was parked (an earlier Cursor PR, a task the report card reopened) never closes it; one that landed after does", async () => {
+    sandbox();
+    const a = await createRoadmapTask({ roadmap_item: "loop-reopened-demo", title: "t", priority: 1, state: "READY" });
+    await parkLoopTasksForClaude();
+    const parkedAt = (await readClaudeQueue())[0].since!;
+    const before = new Date(Date.parse(parkedAt) - 3_600_000).toISOString();
+    const after = new Date(Date.parse(parkedAt) + 60_000).toISOString();
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-reopened-demo", status: "CONSUMED", pr_number: 700, consumed_at: before }]), [], "an earlier landing does not count");
+    assert.equal((await loadTaskLedger()).tasks.find((x) => x.task_id === a.task_id)!.state, "PARKED_AWAITING_HUMAN", "still parked, waiting for Claude Code");
+    assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-reopened-demo", status: "CONSUMED", pr_number: 700 }]), [], "a landed gate with no landing time never counts");
+    assert.equal((await closeLandedClaudeTasks([{ roadmap_item: "loop-reopened-demo", status: "CONSUMED", pr_number: 701, consumed_at: after }])).length, 1, "a landing after parking closes it");
   });
 });
