@@ -7,6 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AWAITING_INSPECTION_MAX_MS } from "./decide";
+import { transitionTask } from "../rick-worker-orchestrator/task-state";
+import { loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
 
 export type AwaitingEntry = { pr: number; branch: string; roadmapItem: string; taskId: string; jobId: string; since: string; overdueAlerted?: boolean };
 
@@ -79,4 +81,43 @@ export function planAwaiting(entries: AwaitingEntry[], gatedPrs: ReadonlySet<num
     drop,
     overdue: keep.filter((e) => !e.overdueAlerted && now.getTime() - Date.parse(e.since) >= AWAITING_INSPECTION_MAX_MS),
   };
+}
+
+/** Per pass at most this many parked pull requests are retried (inspections are slow; a pass has 150 s). */
+export const AWAITING_RETRIES_PER_PASS = 2;
+
+/** Pure: the publish actions for this pass. Only entries that can run take a slot. */
+export function retryActions(waiting: AwaitingEntry[], limit: number = AWAITING_RETRIES_PER_PASS): Array<{ kind: "publish_gate"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }> {
+  return waiting.filter((e) => e.branch).slice(0, limit).map((e) => ({ kind: "publish_gate" as const, jobId: e.jobId, taskId: e.taskId, roadmapItem: e.roadmapItem, prNumber: e.pr }));
+}
+
+/**
+ * The worker finished and opened its pull request, but the Inspector cannot answer yet. Close the JOB (its slot is free) and move the
+ * TASK to AWAITING_INSPECTION: not running and not done. Returns whether the pull request was newly parked.
+ */
+export async function parkForInspection(opts: { hermesHome: string; jobId: string; taskId: string; pr: number; branch: string; roadmapItem: string; now?: Date }): Promise<boolean> {
+  const now = opts.now ?? new Date();
+  const added = addAwaiting(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, taskId: opts.taskId, jobId: opts.jobId }, now);
+  const job = await loadWorkerJob(opts.jobId);
+  if (job && ["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state)) {
+    await updateWorkerJob(opts.jobId, { state: "SUCCEEDED", finished_at: now.toISOString(), result_metadata: { ...(job.result_metadata ?? {}), source: "loop_doctor", pr_number: opts.pr, awaiting_inspection: true } });
+  }
+  try {
+    await transitionTask(opts.taskId, "AWAITING_INSPECTION", { active_worker_job_id: null, last_error: null });
+  } catch {
+    /* the task is no longer RUNNING (already parked or moved on) */
+  }
+  return added;
+}
+
+/** A parked pull request's gate now exists (published now, or found by a later pass): it leaves the list and ONLY NOW its task is DONE. */
+export async function settleAwaitingGate(hermesHome: string, pr: number, taskId: string): Promise<boolean> {
+  const removed = removeAwaiting(hermesHome, pr);
+  if (!removed) return false;
+  try {
+    await transitionTask(taskId, "DONE", { active_worker_job_id: null, last_error: null });
+  } catch {
+    /* the task was not parked */
+  }
+  return true;
 }

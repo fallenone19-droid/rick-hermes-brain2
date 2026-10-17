@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { AWAITING_INSPECTION_CAP, planDoctorPass, runDisposition, type DoctorJob } from "./decide";
-import { addAwaiting, awaitingEnds, planAwaiting, prStateFromView, readAwaiting, removeAwaiting } from "./awaiting-inspection";
-import { canTransition } from "../rick-worker-orchestrator/task-state";
+import { addAwaiting, awaitingEnds, AWAITING_RETRIES_PER_PASS, parkForInspection, planAwaiting, prStateFromView, readAwaiting, removeAwaiting, retryActions, settleAwaitingGate } from "./awaiting-inspection";
+import { canTransition, createRoadmapTask, loadTaskLedger, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { inspectInBackground } from "../rick-inspector/background";
-import { createWorkerJob, WORKER_JOB_MAX_MINUTES } from "../rick-worker-orchestrator/worker-job-store";
+import { createWorkerJob, loadWorkerJob, updateWorkerJob, WORKER_JOB_MAX_MINUTES } from "../rick-worker-orchestrator/worker-job-store";
 
 const made: string[] = [];
 const tmp = (p: string) => {
@@ -120,6 +120,46 @@ describe("a parked pull request leaves the list when it gets a real answer (foun
     assert.equal(canTransition("AWAITING_INSPECTION", "DONE"), true);
     assert.equal(canTransition("AWAITING_INSPECTION", "ESCALATED"), true);
     assert.equal(canTransition("AWAITING_INSPECTION", "RUNNING"), false);
+  });
+});
+
+describe("parking on the real ledger: the slot is freed, the task is not DONE until its gate exists", () => {
+  async function ledger() {
+    const root = tmp("park-");
+    Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "ROADMAP_TASKS.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_WORKER_WAKE_TRIGGER: "0" });
+    const task = await createRoadmapTask({ roadmap_item: "loop-x", title: "x", priority: 5, state: "READY" });
+    await transitionTask(task.task_id, "RUNNING", {});
+    const job = await createWorkerJob({ task_id: task.task_id, roadmap_item: "loop-x", worker_adapter: "a", worker_provider: "p", idempotency_key: `k-${task.task_id}` });
+    await updateWorkerJob(job.worker_job_id, { state: "RUNNING", started_at: now.toISOString() });
+    const state = async () => (await loadTaskLedger()).tasks.find((t) => t.task_id === task.task_id)!.state;
+    return { hermes: tmp("park-h-"), task, job, state };
+  }
+  it("parkForInspection closes the job (slot free) and the task is AWAITING_INSPECTION, not DONE; leaving the job RUNNING would fail this", async () => {
+    const l = await ledger();
+    assert.equal(await parkForInspection({ hermesHome: l.hermes, jobId: l.job.worker_job_id, taskId: l.task.task_id, pr: 723, branch: "b", roadmapItem: "loop-x", now }), true);
+    assert.equal((await loadWorkerJob(l.job.worker_job_id))!.state, "SUCCEEDED");
+    assert.equal((await loadWorkerJob(l.job.worker_job_id))!.result_metadata?.awaiting_inspection, true);
+    assert.equal(await l.state(), "AWAITING_INSPECTION");
+    assert.equal(readAwaiting(l.hermes).length, 1);
+    // parking twice (the next pass) changes nothing and does not add a second entry
+    assert.equal(await parkForInspection({ hermesHome: l.hermes, jobId: l.job.worker_job_id, taskId: l.task.task_id, pr: 723, branch: "b", roadmapItem: "loop-x", now }), false);
+    assert.equal(readAwaiting(l.hermes).length, 1);
+    assert.equal(await l.state(), "AWAITING_INSPECTION");
+  });
+  it("a published gate (or a gate found by a later pass) makes the task DONE and removes the entry", async () => {
+    const l = await ledger();
+    await parkForInspection({ hermesHome: l.hermes, jobId: l.job.worker_job_id, taskId: l.task.task_id, pr: 724, branch: "b", roadmapItem: "loop-x", now });
+    assert.equal(await settleAwaitingGate(l.hermes, 724, l.task.task_id), true);
+    assert.equal(await l.state(), "DONE");
+    assert.equal(readAwaiting(l.hermes).length, 0);
+    assert.equal(await settleAwaitingGate(l.hermes, 724, l.task.task_id), false);
+  });
+  it("at most 2 retries per pass, only for entries with a branch (limit 0 would fail this)", () => {
+    const e = (pr: number, branch: string) => ({ pr, branch, roadmapItem: "r", taskId: `t${pr}`, jobId: `j${pr}`, since: iso(5) });
+    const acts = retryActions([e(1, ""), e(2, "b"), e(3, "b"), e(4, "b")]);
+    assert.equal(AWAITING_RETRIES_PER_PASS, 2);
+    assert.deepEqual(acts.map((a) => a.prNumber), [2, 3]);
+    assert.ok(acts.every((a) => a.kind === "publish_gate"));
   });
 });
 
