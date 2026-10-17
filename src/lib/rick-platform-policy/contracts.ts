@@ -100,6 +100,8 @@ export type PlatformPolicyWatchReport = {
   ranAt: string;
   /** When a LIVE pass last really fetched at least one page. Fixture passes and passes with no network carry it forward unchanged. */
   lastLiveAt?: string | null;
+  /** When a live pass last TRIED (even if every page was blocked): the weekly check does not retry a failed attempt for 6 hours. */
+  lastAttemptAt?: string | null;
   mode: "fixture" | "live";
   catalogId: string;
   rulesTotal: number;

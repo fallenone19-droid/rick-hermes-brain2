@@ -36,12 +36,17 @@ export function weeklyStatePath(hermesHome: string, env: NodeJS.ProcessEnv = pro
   return path.join(env.RICK_PLATFORM_POLICY_STATE_DIR || path.join(hermesHome, "data"), "platform-policy-watch.json");
 }
 
-export async function runWeeklyWatchIfDue(opts: { hermesHome: string; now?: Date; run?: (o: RunPlatformPolicyWatchOpts) => ReturnType<typeof runPlatformPolicyWatch> }): Promise<string | null> {
+export const RETRY_AFTER_FAILED_MS = 6 * 3_600_000;
+
+export async function runWeeklyWatchIfDue(opts: { hermesHome: string; now?: Date; env?: NodeJS.ProcessEnv; run?: (o: RunPlatformPolicyWatchOpts) => ReturnType<typeof runPlatformPolicyWatch> }): Promise<string | null> {
   const now = opts.now ?? new Date();
   const cfg = weeklyConfig(opts.hermesHome);
   if (!cfg.enabled) return null;
-  const statePath = weeklyStatePath(opts.hermesHome);
+  const statePath = weeklyStatePath(opts.hermesHome, opts.env);
   if (!weeklyWatchDue(lastLiveRun(statePath), now, cfg.everyDays)) return null;
+  // A failed attempt (every page blocked, or no network) is not retried on every pass: at most once in 6 hours.
+  const tried = Date.parse(readWatchState(statePath)?.lastAttemptAt ?? "");
+  if (Number.isFinite(tried) && now.getTime() - tried < RETRY_AFTER_FAILED_MS) return null;
   const report = await (opts.run ?? runPlatformPolicyWatch)({ mode: "live", statePath, now, headTimeoutMs: 10_000 });
   if (!report.pageChecks.some((p) => p.status !== "UNREADABLE" && p.status !== "UNSTABLE")) return "Weekly platform policy check: no rule page could be fetched (network or the sites blocked it); it will be tried again on the next pass.";
   const n = (s: string) => report.pageChecks.filter((p) => p.status === s).length;
