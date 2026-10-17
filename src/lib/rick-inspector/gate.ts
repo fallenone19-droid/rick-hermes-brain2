@@ -5,6 +5,7 @@ import { loadLessons } from "../rick-lessons/lessons";
 import { pickLessons } from "../rick-report-card/feed";
 import { fixNote } from "./parse";
 import { inspectPullRequest } from "./inspect";
+import { cachedPass, patchIdOf, rememberPass } from "./pass-cache";
 import { readConfig, readQueue } from "./store";
 import type { InspectionVerdict, InspectorRunner } from "./types";
 
@@ -74,6 +75,10 @@ export async function inspectBeforeGate(opts: {
 }): Promise<GateDecision> {
   const config = readConfig(opts.hermesHome);
   if (!config.enabled) return { kind: "off" };
+  const now = opts.now ?? new Date();
+  const patchId = patchIdOf(opts.repoDir, opts.headSha);
+  const already = cachedPass(opts.hermesHome, opts.pr, patchId, now);
+  if (already) return { kind: "pass", verdict: already };
   const rubric = readRubric(opts.repoDir);
   if (!rubric.trim()) return { kind: "queued", reason: "ERROR", detail: "the inspection rubric file is missing, so nothing can be inspected" };
   const lessons = pickLessons({ roadmapItem: opts.roadmapItem, title: opts.taskText, lessons: loadLessons(), hits: {}, max: 8 });
@@ -85,7 +90,10 @@ export async function inspectBeforeGate(opts: {
     return { kind: "queued", reason: "ERROR", detail: outcome.detail };
   }
   const v = outcome.verdict;
-  if (v.verdict === "PASS") return { kind: "pass", verdict: v };
+  if (v.verdict === "PASS") {
+    rememberPass(opts.hermesHome, opts.pr, patchId, v, now);
+    return { kind: "pass", verdict: v };
+  }
   const notes = fixNote(v);
   return afterFail(opts.redosSoFar) === "escalate"
     ? { kind: "escalate", verdict: v, notes: `Failed inspection ${opts.redosSoFar + 1} times (latest grade ${v.grade}). ${notes}` }

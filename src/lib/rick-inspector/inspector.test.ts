@@ -206,12 +206,15 @@ describe("the gate the doctor calls", () => {
     const hermes = tmp("insp-hermes-");
     enable(hermes);
     assert.equal((await inspectBeforeGate(args(dir, head, hermes, scripted(goodJson())))).kind, "pass");
-    const first = await inspectBeforeGate(args(dir, head, hermes, scripted(failJson), 0));
+    // (a PASS is remembered by its patch, so the rest of this test uses a fresh Hermes folder)
+    const hermes2 = tmp("insp-hermes-");
+    enable(hermes2);
+    const first = await inspectBeforeGate(args(dir, head, hermes2, scripted(failJson), 0));
     assert.ok(first.kind === "send_back" && /WRONG: pack\.pdf has 14 label-only pages/.test(first.notes) && /FIX: render the real puzzle pages/.test(first.notes));
-    assert.equal((await inspectBeforeGate(args(dir, head, hermes, scripted(failJson), 1))).kind, "send_back");
-    const third = await inspectBeforeGate(args(dir, head, hermes, scripted(failJson), MAX_INSPECTOR_REDOS));
+    assert.equal((await inspectBeforeGate(args(dir, head, hermes2, scripted(failJson), 1))).kind, "send_back");
+    const third = await inspectBeforeGate(args(dir, head, hermes2, scripted(failJson), MAX_INSPECTOR_REDOS));
     assert.equal(third.kind, "escalate");
-    assert.equal((await inspectBeforeGate(args(dir, head, hermes, unavailable("LIMIT")))).kind, "queued");
+    assert.equal((await inspectBeforeGate(args(dir, head, hermes2, unavailable("LIMIT")))).kind, "queued");
     assert.equal(afterFail(0), "send_back");
     assert.equal(afterFail(2), "escalate");
   });
@@ -232,6 +235,29 @@ describe("the gate the doctor calls", () => {
     enable(hermes);
     assert.match(readRubric(dir), /Auto FAIL: placeholder/);
     assert.equal((await inspectBeforeGate(args(dir, head, hermes, scripted(goodJson())))).kind, "pass");
+  });
+
+  it("a PASS is remembered by its patch: the same patch is not inspected again, a changed patch and a FAIL are", async () => {
+    const { dir, head } = withRubric();
+    const hermes = tmp("insp-hermes-");
+    enable(hermes);
+    let runs = 0;
+    const counting = (json: string): InspectorRunner => ({ id: "count", run: async (a) => (runs++, scripted(json).run(a)) });
+    assert.equal((await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())))).kind, "pass");
+    assert.equal(runs, 1);
+    assert.equal((await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())))).kind, "pass");
+    assert.equal(runs, 1, "second pass of the doctor: no new inspection");
+    // a different patch on the same pull request is inspected again
+    fs.writeFileSync(path.join(dir, "a.ts"), "y\n");
+    execFileSync("git", ["-C", dir, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "change"]);
+    const head2 = execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    assert.equal((await inspectBeforeGate(args(dir, head2, hermes, counting(goodJson())))).kind, "pass");
+    assert.equal(runs, 2);
+    // a FAIL is never cached: it runs every time and goes through the send-back counting
+    const { dir: d2, head: h2 } = withRubric();
+    assert.equal((await inspectBeforeGate({ ...args(d2, h2, hermes, counting(failJson)), pr: 901 })).kind, "send_back");
+    assert.equal((await inspectBeforeGate({ ...args(d2, h2, hermes, counting(failJson)), pr: 901 })).kind, "send_back");
+    assert.equal(runs, 4);
   });
 
   it("three unusable answers in a row go to Michael instead of burning more Claude usage", async () => {
