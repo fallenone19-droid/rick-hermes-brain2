@@ -30,6 +30,8 @@ import { inspectInBackground } from "../src/lib/rick-inspector/background";
 import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
+import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
+import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
 import { AWAITING_RETRIES_PER_PASS, awaitingEnds, type AwaitingEntry, markOverdueAlerted, parkForInspection, planAwaiting, prStateFromView, readAwaiting, removeAwaiting, retryActions, settleAwaitingGate } from "../src/lib/rick-loop-doctor/awaiting-inspection";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
 import { checkInspectorLogin, loginGate } from "../src/lib/rick-inspector/auth-breaker";
@@ -86,6 +88,10 @@ type DoctorState = {
   launchProblem: string | null;
   /** While set and in the future, gate publishing is paused because the Supervisor is unavailable. */
   supervisorBackoffUntil: string | null;
+  /** Which job has blocked ready tasks, since when, and whether Michael was told (one alert after 30 minutes). */
+  blockers: BlockerState;
+  /** Failed attempts to confirm that a reaped Cursor agent really stopped (so the retry cannot double-spend). */
+  stopAttempts: Record<string, number>;
 };
 
 function loadState(): DoctorState {
@@ -95,6 +101,8 @@ function loadState(): DoctorState {
       lastProgressAt: parsed.lastProgressAt || null,
       launchProblem: parsed.launchProblem || null,
       supervisorBackoffUntil: parsed.supervisorBackoffUntil || null,
+      blockers: parsed.blockers || {},
+      stopAttempts: parsed.stopAttempts || {},
       idleAlertOpen: Boolean(parsed.idleAlertOpen),
       retries: parsed.retries || {},
       skipAlerted: parsed.skipAlerted || {},
@@ -111,7 +119,7 @@ function loadState(): DoctorState {
       infraAlerted: parsed.infraAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {}, launchProblem: null, supervisorBackoffUntil: null };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {}, launchProblem: null, supervisorBackoffUntil: null, blockers: {}, stopAttempts: {} };
   }
 }
 
@@ -492,6 +500,18 @@ async function stopAgent(agentId: string, runId: string | null): Promise<boolean
     if (res.status >= 200 && res.status < 300) return true;
   }
   return false;
+}
+
+/** The run's status as Cursor reports it right now, or null when it cannot be read. */
+async function fetchRunStatus(agentId: string, runId: string | null): Promise<string | null> {
+  if (!runId) return null;
+  try {
+    const res = await createCursorApiTransport().request({ method: "GET", path: `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}` });
+    if (res.status === 200 && res.json && typeof res.json === "object") return String((res.json as Record<string, unknown>).status || "") || null;
+  } catch {
+    /* unreadable: treated as not confirmed */
+  }
+  return null;
 }
 
 function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: number | null; branch: string } {
@@ -2114,8 +2134,25 @@ async function doctorPass() {
       say(`${action.roadmapItem} finished with pull request ${action.prNumber}; the Supervisor did not approve it, so it waits for Michael and is not retried.`);
     } else if (action.kind === "fail_job") {
       const job = jobs.find((j) => j.worker_job_id === action.jobId);
-      // A run that already ended has nothing to stop. The provider refuses the stop, so close the job anyway.
-      const stopped = !action.runEnded && job?.worker_agent_id ? await stopAgent(job.worker_agent_id, job.provider_run_id) : false;
+      // Stop the agent, then READ the run again: the job is closed (and the task retried) only when the run is really over, so a retry can
+      // never start a second agent while the first still runs and spends.
+      let stopped = false;
+      let confirm = stopDecision({ runEnded: true, statusAfter: null, attempts: 0 });
+      if (!action.runEnded && job?.worker_agent_id) {
+        stopped = await stopAgent(job.worker_agent_id, job.provider_run_id);
+        const after = await fetchRunStatus(job.worker_agent_id, job.provider_run_id);
+        state.stopAttempts[action.jobId] = (state.stopAttempts[action.jobId] || 0) + 1;
+        confirm = stopDecision({ runEnded: false, statusAfter: after, attempts: state.stopAttempts[action.jobId] });
+      }
+      if (confirm.action === "wait") {
+        say(`${action.roadmapItem} is past its limit (${action.reason}) but its Cursor agent is not confirmed stopped (${confirm.why}). Not retried yet, so no second agent can start.`);
+        continue;
+      }
+      if (confirm.action === "give_up") {
+        action.retry = false;
+        say(`${action.roadmapItem}: ${confirm.why}. Closed without a retry; it needs Michael.`);
+        await phone(env, "Rick alert", `Rick alert: the Cursor agent for ${action.roadmapItem} could not be confirmed stopped after ${state.stopAttempts[action.jobId]} tries. It was not retried (no double spend). Check it in Cursor.`, "urgent");
+      }
       await ingestWorkerObservation({
         worker_job_id: action.jobId,
         observe: {
@@ -2156,12 +2193,16 @@ async function doctorPass() {
       await refreshDependencyStates();
       // Night shift ON, during the quiet hours: start only work that cannot clash with what is running or waiting.
       // A Supervisor-blocked PR waits for Michael and must not hold back unrelated work. A waiting gate counts by the files its PR really changes.
-      const openWork: OpenWork[] = [
-        ...views.filter((job) => job.runStatus !== "FINISHED" && !job.prBlocked).map((job) => ({ roadmapItem: job.roadmapItem, pr: job.prNumber })),
-        ...(rows as GateRow[])
-          .filter((g) => ["PENDING", "APPROVED"].includes(String(g.status)))
-          .map((g) => ({ roadmapItem: String(g.roadmap_item || ""), pr: g.pr_number ?? null, files: nightGateFiles(g) })),
-      ];
+      // Reservations, not one broad rule: each open job or waiting gate reserves its item and the files its pull request changes, with an
+      // owner and an expiry. A job past its deadline holds nothing; a waiting gate holds its files for 24 hours. (Reliability plan Fix 4.)
+      const openWork = toOpenWork(
+        liveReservations({
+          now,
+          jobs: views,
+          gates: (rows as GateRow[]).map((g) => ({ gateId: String(g.gate_id), roadmapItem: String(g.roadmap_item || ""), pr: g.pr_number ?? null, status: String(g.status), since: String((g as { created_at?: string }).created_at || now.toISOString()), files: nightGateFiles(g) })),
+          waiting: readAwaiting(hermes).map((e) => ({ jobId: e.jobId, roadmapItem: e.roadmapItem, pr: e.pr, since: e.since, files: e.branch ? nightGateFiles({ branch: e.branch } as GateRow) : undefined })),
+        }),
+      );
       const nightClashes: NightClash[] = [];
       const outcome = await tickWorkerOrchestratorScheduler({
         allowMockFallback: false,
@@ -2170,6 +2211,20 @@ async function doctorPass() {
         taskFilter: nightLaunchFilter(openWork, (c) => nightClashes.push(c)),
       });
       for (const c of nightClashes.slice(0, 6)) say(`Skipped a task: ${describeClash(c)}`);
+      // blocked_by on every waiter, and ONE alert when a single job has blocked the queue for 30 minutes.
+      {
+        const blocked = blockedByOf(nightClashes);
+        const tracked = trackBlockers(state.blockers, blocked, now);
+        state.blockers = tracked.state;
+        try {
+          writeFileSync(path.join(hermes, "rick-loop-doctor", "blocked-by.json"), `${JSON.stringify({ at: now.toISOString(), blocked }, null, 1)}\n`, "utf8");
+        } catch {
+          /* Health reads this file when it exists; a failed write must not stop the pass */
+        }
+        for (const late of tracked.alert) {
+          await phone(env, "Rick alert", `Rick alert: ${late.blocker} has blocked ${late.count} ready task(s) for ${late.minutes} minutes. Look at it before more work piles up behind it.`, "urgent");
+        }
+      }
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
       const step = launchOutcomeStep(
