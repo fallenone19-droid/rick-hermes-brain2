@@ -18,7 +18,7 @@ export type GateDecision =
   | { kind: "pass"; verdict: InspectionVerdict }
   | { kind: "send_back"; verdict: InspectionVerdict; notes: string }
   | { kind: "escalate"; verdict: InspectionVerdict | null; notes: string }
-  | { kind: "queued"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"; detail: string };
+  | { kind: "queued"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR" | "RUNNING"; detail: string };
 
 /** Pure: a failed inspection goes back to a worker twice, then to Michael. */
 export function afterFail(redosSoFar: number): "send_back" | "escalate" {
@@ -26,7 +26,8 @@ export function afterFail(redosSoFar: number): "send_back" | "escalate" {
 }
 
 /** The plain-English line for Health and the doctor log when a job is waiting. */
-export function waitingLine(reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"): string {
+export function waitingLine(reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR" | "RUNNING"): string {
+  if (reason === "RUNNING") return "Inspector is checking this pull request in the background; its answer is used on a later pass. Nothing passes without inspection.";
   if (reason === "LIMIT") return "Inspector waiting for the Claude limit to reset. Nothing passes without inspection.";
   if (reason === "NOT_SIGNED_IN") return "Inspector cannot start: Claude Code is not signed in on this PC. Sign in once (run `claude` in the Ubuntu terminal and log in). Nothing passes without inspection.";
   return "Inspector could not finish. Nothing passes without inspection; it will try again.";

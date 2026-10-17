@@ -25,8 +25,9 @@ import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-rep
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
-import { inspectBeforeGate, waitingLine } from "../src/lib/rick-inspector/gate";
-import { claudeHeadlessRunner } from "../src/lib/rick-inspector/runner";
+import { waitingLine } from "../src/lib/rick-inspector/gate";
+import { inspectInBackground } from "../src/lib/rick-inspector/background";
+import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
@@ -711,7 +712,9 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
   // returns "off" and nothing here changes. When on, a worker PR that fails inspection never reaches a gate.
   {
     const task = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === opts.roadmapItem);
-    const decision = await inspectBeforeGate({
+    // The inspection runs as a detached background process (a pass is limited to 150 s; an inspection of a larger pull request is not).
+    // This pass starts it or picks up its answer; until there is an answer nothing is gated.
+    const decision = await inspectInBackground({
       hermesHome: hermes,
       repoDir: repo,
       headSha: prepared.head,
@@ -722,7 +725,13 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       prDescription: readPrDescription(opts.pr),
       changedFiles: names,
       redosSoFar: task?.quality_redos ?? 0,
-      runner: claudeHeadlessRunner(),
+      spawnJob: (jobFile) => {
+        const jobScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "rick-inspector", "job-main.ts");
+        const child = spawnDetached(process.execPath, [...process.execArgv, jobScript, hermes, String(opts.pr)], { detached: true, stdio: "ignore", env: process.env, cwd: process.cwd() });
+        child.unref();
+        void jobFile;
+        return child.pid ?? null;
+      },
     });
     if (decision.kind === "queued") throw new Error(`INSPECTOR_QUEUED:${decision.reason}: ${waitingLine(decision.reason)} ${decision.detail}`.slice(0, 400));
     if (decision.kind === "send_back") throw new Error(`INSPECTOR_FAIL: ${decision.notes}`);
