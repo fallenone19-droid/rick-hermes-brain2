@@ -88,7 +88,7 @@ test("without rick-app-alerts.mjs the watcher crashes (the old bug); the wrapper
   const dir = fs.mkdtempSync(path.join(winTmp, "wd-alert-"));
   const toWin = (p: string) => spawnSync("wslpath", ["-w", p], { encoding: "utf8" }).stdout.trim();
   fs.copyFileSync(path.join(root, "scripts", "rick-permanent-watchdog.ps1"), path.join(dir, "rick-permanent-watchdog.ps1"));
-  for (const name of ["rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs"]) {
+  for (const name of ["rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-morning-summary-watch.mjs", "rick-phone-alerts.mjs"]) {
     fs.copyFileSync(path.join(root, "scripts", name), path.join(dir, name));
   }
   const runWrapper = () => {

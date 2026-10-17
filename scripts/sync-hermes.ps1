@@ -814,6 +814,7 @@ function Sync-ControlCenterFromStaging {
     "rick-app-alerts.mjs",
     "rick-phone-alerts.mjs",
     "rick-phone-alert-watch.mjs",
+    "rick-morning-summary-watch.mjs",
     "set-healthchecks.ps1",
     "healthchecks-ping.mjs",
     "rick-permanent-watchdog.ps1",
