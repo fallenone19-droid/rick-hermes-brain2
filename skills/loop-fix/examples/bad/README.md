@@ -1,0 +1,19 @@
+# Bad examples: loop-fix (Rick's real misses; Cursor workers on loop tasks, composer-2.5)
+
+## 722 and 723: rick-sec-approvals (C, C; 647 before them was also C)
+- The "verified identity" check did nothing in the real flow: every caller passed the fixed string 'michael' (722). Two copies of the identity check disagreed (JS accepted any DISCORD_ALLOWED_USERS id and 'owner'; TS did not).
+- On a corrupt audit log the gate was written APPROVED first and the refusal came after ("Refused" on screen, APPROVED on disk) (723). The append checked only the last log line. No test drove the real approval routes. Rubric lines 4, 9, 10.
+
+## 743: loop-repair-rick-morning-summary (D)
+- The summary went through a function that refuses unless Discord is enabled; Discord is retired, so it could never deliver. When the send failed the watch printed PASS anyway (a silent PASS on failure, L-001). All "posted" tests injected a fetch that skipped the retired check. Lines 4, 7, 9.
+
+## 745: the same task, second try (C)
+- The installed scheduled copy could never find the library (no search root, no env); the "isolated" smoke removed the wrong file, so the real install failure was never tested; a child-process test accepted two outcomes depending on the clock. Line 12 (scheduled environment).
+
+## 744 and 746: loop-lesson-fix-l-004 (D, C)
+- The done-criterion ("the repeat counter stops growing") was not delivered: the code still logged the counted phrase on correct refusals (744), and the new signature was never written by any code so the counter could not grow (746). The doctor smoke started failing on the change and was not run (L-036). The guard had no test that fails when it is switched off (L-040). `fixed_in` named a roadmap item instead of the PR. Lines 1, 9, 10, 11, 17.
+
+## 673: a syntax error on main (outage)
+- A merge left a syntax error in the doctor; every pass failed for 35 minutes and nothing landed. Now guarded by a parse check and the last-good copy (675). Line 11/12: run the loop's own checks before the gate.
+
+Pattern across all of them: a guard or counter that no real path exercises, tests that read source text or inject around the thing under test, and a smoke or scheduled-environment run skipped.

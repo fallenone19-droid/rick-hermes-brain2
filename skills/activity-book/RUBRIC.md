@@ -13,7 +13,7 @@ Any automatic FAIL from `inspection-rubric.md` (placeholder content, tests that 
 - MUST  4. Interior has at least **24 pages** (KDP minimum), and the page count in the manifest equals the real PDF page count.
 - MUST  5. No page is label-only: every page shows real content (title/how-to pages count).
 - MUST  6. Each puzzle is verified in code from the page itself: maze solvable, exactly one route, START and FINISH marked; sudoku exactly one solution; crossword interlocks and every run is a clued word; every word-search word is found by a separate scan; dot-to-dot outline does not cross itself.
-- MUST  7. One answer page per puzzle, built from the same puzzle (same seed), after the puzzles; the answer solves what the puzzle shows.
+- MUST  7. Answer keys are COMPACT: 4 to 6 answers per page (KDP print cost is per page), placed after the puzzles, each built from the same puzzle (same seed); an answer solves exactly what its puzzle shows. (One answer page per puzzle fails this line.)
 - MUST  8. **Variety:** word-search lists are all different, crossword clues are not repeated across books' puzzles, and dot-to-dot pictures differ. A book sold as N puzzles has N different puzzles.
 - MUST  9. Pages are readable: nothing overlaps or is cut off; puzzle text at least 10 pt; page numbers present.
 - A      10. Difficulty progresses (easy to harder) and the how-to page explains each puzzle kind.
@@ -36,6 +36,14 @@ Note: A4 and Letter pairs are a bar for kids printable packs and TPT packs (thei
 - MUST  19. Only the task's files changed; no protected loop/install/sync file in an ordinary PR; PR has a `## Files in this PR` table.
 - MUST  20. PR text claims only what the diff shows; known limits are stated.
 - A      21. Price or sales claims, if any, cite a source (a competitor listing, a price check) or are labelled provisional.
+
+## Added by Michael (checker review 10:45, applied 2026-10-17)
+- MUST  22. **KDP format is right for the page count:** trim size chosen and stated (for example 8.5 x 11 in), inside (gutter) margin and outside margin meet KDP's current rules for THAT page count, bleed handled, and the PR cites KDP's current guide (URL) with the date checked and the numbers used. Do not copy numbers from memory: KDP's margin and printing-cost pages change (see https://kdp.amazon.com/en_US/help/topic/G201834180 and G201834340).
+- MUST  23. **Kids books:** the age range is printed on the cover (for example "Ages 6 to 8") and the difficulty fits it (maze size, word length, no sudoku above the age).
+- MUST  24. **Word search word count is sensible for the audience:** kids about 8 to 12 words per puzzle, adults about 15 to 25. A count outside the range is a miss with the page named.
+- A      25. **Niche and title come from the research note,** with its sources cited (what sells, competing titles, why this one).
+- A      26. **Royalty math is shown** in the listing notes: list price, KDP print cost (fixed + per page for this page count, from KDP's calculator, date checked), and profit per sale. A book that loses money at a sensible price is a miss.
+- A      27. Applies the same buyer-and-profit thinking as every pack: would a stranger pay this price for these pages, and does Michael make money on a sale?
 
 ## Memory line written by the job (both pass and fail)
 `activity-book | asked | changed | grade + failed lines | one line: what made it good, or what to do differently`.
