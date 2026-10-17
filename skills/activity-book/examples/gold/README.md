@@ -1,0 +1,26 @@
+# Gold example: activity book (best real output so far)
+
+**Honest status: this is the best Rick has produced (a solid B), not yet an A.** It becomes the A reference when a build passes the A lines (10, 11, 13, 21) and beats this one.
+
+Built 2026-10-17 by the shipped pipeline (`runActivityBookPipeline`, main at 24210df7) into a temp folder; three books. Pictures here are real pages from "Kids Puzzle Playground" (`maze-page.png`, `maze-answer-page.png`, `word-search-page.png`, `cover.png`).
+
+## Facts, checked
+| | Kids Puzzle Playground | Family Game Night Puzzles | Adult Puzzle Break |
+|---|---|---|---|
+| Interior pages | 122 | 122 | 202 |
+| Puzzles | 60 (26 mazes, 26 word searches, 8 dot-to-dot) | 60 (13 each of 4 kinds + 8 dot-to-dot) | 100 (34 sudoku, 34 crosswords, 32 word searches) |
+| Distinct word-search lists | 26 of 26 | 13 of 13 | 32 of 32 |
+| Quality gate | PASS (interior valid, 122 >= 24 pages, no label-only page, matches manifest, trademark PASS) | PASS | PASS |
+| Publish / upload | blocked, goes to a human gate | same | same |
+
+## Why it is good (copy this)
+- The maze page: one route, START and FINISH marked with arrows, clean thick walls, an instruction line a child can read, page number.
+- The word search: a real grid, a plain word list, the topic in the title ("Animals"), words different on every page.
+- Every puzzle has an answer page built from the same seed; answer key is after the puzzles.
+- The count the cover promises ("60 puzzles + answer key") is true.
+
+## What keeps it from an A (the next build must fix these)
+1. Cover is procedural (dots and a band), no artwork; no spine or back cover, so it cannot be printed as a KDP paperback yet (rubric 13).
+2. No difficulty progression or per-kind how-to detail (rubric 10).
+3. Pages are plain black line work; a top-seller has more visual character (rubric 11).
+4. No price or competitor evidence in the listing snippet (rubric 21).
