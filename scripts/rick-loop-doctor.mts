@@ -4,7 +4,7 @@
  */
 import "./rick-repo-root-env.mjs";
 import { spawnSync } from "../src/lib/external-call";
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
@@ -47,7 +47,8 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
-import { planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
+import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
+import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
@@ -832,10 +833,35 @@ function readPrDescription(pr: number): string {
 }
 
 /** /tmp is small. Remove folders a killed test run left (our own prefix only), and warn Michael above 80%. */
+let tmpFreedSinceSample = 0;
+
 async function runTmpGuard(env: Record<string, string>, now: Date) {
   try {
+    // Bytes freed are counted BEFORE the folders go, so the sampler can tell cleanups from writes.
+    const freedBytes = dirsBytes(findStaleTestRuns("/tmp", now));
     const removed = removeStaleTestRuns("/tmp", now);
-    if (removed.length) say(`Removed ${removed.length} old test-run folder(s) from the temporary space.`);
+    if (removed.length) say(`Removed ${removed.length} old test-run folder(s) from the temporary space (${Math.round(freedBytes / 1024 / 1024)} MB).`);
+    tmpFreedSinceSample += freedBytes;
+    // Measure: what fills /tmp, every 15 minutes, kept 7 days (rick-loop-doctor/tmp-usage.jsonl). Leak = writes ahead of cleanups twice running.
+    const usageFile = path.join(logDir, "tmp-usage.jsonl");
+    const samples = readSamples(usageFile);
+    if (shouldSample(samples, now)) {
+      const st = statfsSync("/tmp");
+      const total = Number(st.blocks) * Number(st.bsize);
+      const avail = Number(st.bavail) * Number(st.bsize);
+      const sample = measureTmp({ now, freedBytes: tmpFreedSinceSample, usedPercent: tmpUsedPercent("/tmp"), usedBytes: total - avail, totalBytes: total });
+      appendSample(usageFile, sample, now);
+      tmpFreedSinceSample = 0;
+      const leak = detectLeak([...samples, sample]);
+      const leakPath = path.join(logDir, "tmp-leak-alerted.json");
+      let lastLeak: string | null = null;
+      try { lastLeak = JSON.parse(readFileSync(leakPath, "utf8")).at || null; } catch { lastLeak = null; }
+      if (leak.leaking && shouldAlertLeak(lastLeak, now)) {
+        say(leakMessage(leak));
+        writeFileSync(leakPath, JSON.stringify({ at: now.toISOString() }));
+        await phone(env, "Rick alert", leakMessage(leak), "high");
+      }
+    }
     const warnedPath = path.join(logDir, "tmp-warned.json");
     let lastWarnedAt: string | null = null;
     try {
@@ -1815,6 +1841,7 @@ async function doctorPass() {
   }
   const actions = planDoctorPass({
     awaitingInspectionCount: stillWaiting.length,
+    tmpUsedPercent: (() => { try { return tmpUsedPercent("/tmp"); } catch { return 0; } })(),
     pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
     spendCapReached: spend.reached,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
