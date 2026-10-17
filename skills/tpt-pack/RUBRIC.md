@@ -1,0 +1,11 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The bar is written (level, skill, pages, price band from at least 3 comparable listings with dates) and approved before building.
+- MUST 2. Page count and content are at least what comparable paid packs have; several problems per page; no page more than about a third empty.
+- MUST 3. All maths and answers are correct and the answer key matches the pages.
+- MUST 4. Every task is doable as drawn; nothing overflows; readable at print size.
+- MUST 5. Objective stated; answer key; preview pages.
+- MUST 6. The gate checks maths and layout and FAILS the known-bad sample (the 687 pack); break test shown.
+- MUST 7. Listing has no placeholder or fixture value; claims are true; trademark check.
+- MUST 8. Draft only; only the task's files changed.
+- A 9. Profit per sale shown (price, TPT fee, time); price from evidence.
+- A 10. A teacher would use it without edits.

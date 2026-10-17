@@ -1,0 +1,11 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The first paragraph answers the task's question and names the decision.
+- MUST 2. Every number and claim has a followable source and a date; unsourced claims are marked UNSOURCED and not used to rank; three spot-checked claims hold up.
+- MUST 3. Merged into the existing note (single source of truth); no parallel note; the update log says what changed.
+- MUST 4. Dates are consistent (`next_review_due` after `last_verified`).
+- MUST 5. Actionable: concrete first steps and thresholds, with the reason for each number.
+- MUST 6. Estimates are labelled estimates; nothing invented is presented as real.
+- MUST 7. If the tool could not read a source, the note says so and does not guess.
+- MUST 8. Docs only: no code or protected file changed.
+- A 9. Third-party evidence (competitor listings, price points, teardown) rather than a restatement of repo tooling.
+- A 10. Profit per sale worked through for the recommended option.

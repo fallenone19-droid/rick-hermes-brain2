@@ -1,0 +1,12 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. Every file the listing names exists in the product folder and opens; counts and formats match the text.
+- MUST 2. Planner: A4 and Letter; no placeholder rows; fonts truthful. Wall art: 300 DPI at the stated sizes. Log: real XLSX/CSV, formulas work.
+- MUST 3. Read at least 3 pages or images as a buyer would; nothing is a stub ("export after approval", example rows only).
+- MUST 4. Trademark scan was actually run (date, result); nothing marked "fixture".
+- MUST 5. No price presented as researched unless sourced; placeholders are labelled provisional.
+- MUST 6. One Etsy source of truth; no parallel tree.
+- MUST 7. The buyer review ran on the real files and its result is recorded.
+- MUST 8. Quality gate reads file content, size and format and FAILS a stub; break test shown.
+- MUST 9. Draft only; no publish or upload; only the task's files changed.
+- A 10. Comparison with 3 real top sellers and a stated difference.
+- A 11. Profit per sale after Etsy fees, shown.

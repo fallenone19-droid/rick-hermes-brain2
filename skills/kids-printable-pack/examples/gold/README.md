@@ -1,0 +1,2 @@
+# Gold example: kids-printable-pack
+**Best so far (not yet a B):** the 12-page kids packs after the 10-15 PDF fix (count-and-write, letter tracing, number matching, a real maze with START/FINISH, connect-the-dots, spot the pair). "Usable as a draft pack, plain line work", with some pages repeating one layout with different numbers. It has not been compared with top sellers. The first pack that passes every MUST line (A4 and Letter, answer keys, variety) becomes the gold example.
