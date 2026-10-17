@@ -1,4 +1,4 @@
-import { buildCards, type CommitLike, type GateLike } from "./build";
+import { buildCards, buildFailedCard, failedPrNumbers, gateTaskOutcome, type CommitLike, type GateLike } from "./build";
 import { belowC, type ReportCard } from "./grade";
 import type { WorkInspection } from "./inspections";
 import { buildExample, type TrainingExample } from "./training";
@@ -76,6 +76,61 @@ export function planLandings(opts: {
           : { kind: "reopen", taskId: task.task_id, roadmapItem: task.roadmap_item, round: redos + 1, notes: redoNotes(card, redos + 1) },
       );
     }
+  }
+  return plan;
+}
+
+export type FailedCapturePlan = {
+  examples: TrainingExample[];
+  exampleRefusals: Array<{ pr: number; reason: string }>;
+};
+
+/**
+ * Failed tasks (never landed): one negative training example per PR, capped like landed cards.
+ * Skips PRs already in good/, negative/, or refused.json.
+ */
+export function planFailedCaptures(opts: {
+  gates: readonly GateWithSummary[];
+  logLines: readonly string[];
+  attemptsByItem: ReadonlyMap<string, number>;
+  tasks: readonly TaskLike[];
+  capturedPrs: ReadonlySet<number>;
+  describe: (pr: number) => string;
+  from?: number;
+  maxNew?: number;
+  now?: Date;
+}): FailedCapturePlan {
+  const byPr = new Map<number, GateWithSummary[]>();
+  const from = opts.from ?? 0;
+  for (const g of opts.gates) {
+    const pr = Number(g.pr_number);
+    if (!Number.isInteger(pr) || pr < from) continue;
+    byPr.set(pr, [...(byPr.get(pr) ?? []), g]);
+  }
+  const failedCards = failedPrNumbers(opts.gates, from)
+    .filter((pr) => !opts.capturedPrs.has(pr))
+    .slice(0, opts.maxNew ?? 10);
+  const plan: FailedCapturePlan = { examples: [], exampleRefusals: [] };
+  for (const pr of failedCards) {
+    const gs = byPr.get(pr) ?? [];
+    if (gateTaskOutcome(gs) !== "failed") continue;
+    const sorted = [...gs].sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+    const last = sorted[sorted.length - 1]!;
+    const card = buildFailedCard(pr, gs, opts.logLines, opts.attemptsByItem);
+    const task = opts.tasks.find((t) => t.roadmap_item === card.roadmapItem);
+    const summary = typeof last.plain_summary === "string" ? last.plain_summary : last.plain_summary?.what_it_does || "";
+    const built = buildExample({
+      card,
+      title: task?.title ?? card.roadmapItem,
+      prDescription: opts.describe(pr),
+      changedFiles: last.changed_files ?? [],
+      supervisorVerdict: String(last.supervisor_verdict ?? "unknown"),
+      plainSummary: summary,
+      outcome: "failed",
+      now: opts.now,
+    });
+    if (built.ok) plan.examples.push(built.example);
+    else plan.exampleRefusals.push({ pr, reason: built.reason });
   }
   return plan;
 }

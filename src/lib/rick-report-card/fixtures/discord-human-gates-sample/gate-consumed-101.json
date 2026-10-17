@@ -1,0 +1,12 @@
+{
+  "schema": "discord_human_gate_v1",
+  "gate_id": "gate_sample_101",
+  "pr_number": 101,
+  "roadmap_item": "income-sample-a",
+  "branch": "cursor/sample-a",
+  "status": "CONSUMED",
+  "created_at": "2026-10-12T10:00:00.000Z",
+  "consumed_at": "2026-10-12T11:30:00.000Z",
+  "supervisor_verdict": "APPROVE",
+  "changed_files": ["src/lib/sample/a.ts"]
+}
