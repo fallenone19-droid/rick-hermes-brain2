@@ -70,7 +70,7 @@ export function planTaskFor(entry: { roadmap_item: string; title: string }): { r
       `Level 1 plan for ${entry.roadmap_item}: ${entry.title}`,
       "",
       `Rick plans, Claude Code builds. Write ONE markdown file, rick/plans/${entry.roadmap_item}.md, and change nothing else (docs only: no code, no tests, no loop files).`,
-      "Use the loop-fix skill pack. The file must contain, in plain words:",
+      "Write it as a research note (the research-note pack: specific, with evidence you can follow) and use the loop-fix pack's map of Rick's parts and its invariants as your reference. The file must contain, in plain words:",
       "1. WHAT IS WRONG: the exact files and lines, the real failure (a log line, a test, an Inspector note), and why the existing rule did not stop it.",
       "2. THE SMALLEST CHANGE that fixes it: one function or one rule, which files, and what it must never break (the invariants).",
       "3. THE TESTS TO WRITE: each test as a sentence (what it drives, the bad input, what must be refused and what must not change on disk). They must use the real path, not a helper.",
@@ -152,4 +152,22 @@ export function checkDrill(hermesHome: string, now: Date): string | null {
   const r = recordOutcome(state, { at: now.toISOString(), item: `fire drill ${rec.name ?? ""}`.trim(), pr: null, grade: "A", drillsOk: false });
   writeLadder(hermesHome, { ...r.state, lastDrillAt: rec.at });
   return r.note;
+}
+
+/**
+ * The doctor's whole Level 1 step in one tested function: act on a failed drill (once), ask for plan tasks, write the Health file. Returns the plain
+ * lines for the log and the notes to send as app alerts.
+ */
+export async function runLadderStep(opts: { hermesHome: string; logDir: string; repoRoot: string; queue: ReadonlyArray<{ roadmap_item: string; title: string }>; now: Date }): Promise<{ lines: string[]; alerts: string[] }> {
+  const lines: string[] = [];
+  const alerts: string[] = [];
+  const drillNote = checkDrill(opts.hermesHome, opts.now);
+  if (drillNote) {
+    lines.push(drillNote);
+    alerts.push(drillNote);
+  }
+  const ladder = readLadder(opts.hermesHome);
+  for (const plan of await ensurePlanTasks(ladder.level, opts.queue)) lines.push(`Trust ladder: asked a worker to write the plan for ${plan.replace(/^plan-/, "")} (Rick plans, Claude Code builds).`);
+  writeLadderFile(opts.logDir, ladder, plansReady(opts.repoRoot, opts.queue), opts.now);
+  return { lines, alerts };
 }

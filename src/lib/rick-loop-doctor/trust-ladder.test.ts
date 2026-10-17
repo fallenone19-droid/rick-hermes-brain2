@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { checkDrill, itemsNeedingPlans, ladderAfterLanding, LEVEL_LABELS, ensurePlanTasks, plansReady, planTaskFor, PROMOTE_AFTER, readLadder, recordOutcome, writeLadder, writeLadderFile, type LadderState, type Outcome } from "./trust-ladder";
+import { checkDrill, runLadderStep, itemsNeedingPlans, ladderAfterLanding, LEVEL_LABELS, ensurePlanTasks, plansReady, planTaskFor, PROMOTE_AFTER, readLadder, recordOutcome, writeLadder, writeLadderFile, type LadderState, type Outcome } from "./trust-ladder";
 import { routesToClaude } from "./claude-routing";
 import { loadTaskLedger } from "../rick-worker-orchestrator/task-state";
 
@@ -69,6 +69,11 @@ describe("Level 1: Rick plans, Claude Code builds", () => {
     assert.equal(routesToClaude(p), false, "a Level 1 plan is a document a Cursor worker may write");
     assert.equal(routesToClaude({ roadmap_item: "plan-x", title: "change scripts/rick-loop-doctor.mts to stop X" }), true, "an item merely named plan-... without the Level 1 title still goes to Claude");
     assert.equal(routesToClaude(planTaskFor({ roadmap_item: "rick-sec-network", title: "Confirm Command Center is only on localhost" })), false, "a plan for a security task is a docs-only Cursor task too (Claude builds the fix)");
+    // plans whose own text trips the core-file or security checks must STILL be Cursor tasks, or they would be parked for Claude and never written
+    assert.equal(routesToClaude(planTaskFor({ roadmap_item: "loop-x", title: "change scripts/rick-loop-doctor.mts to stop X" })), false);
+    assert.equal(routesToClaude(planTaskFor({ roadmap_item: "income-security-scan", title: "A security review of the funnel" })), false);
+    assert.equal(routesToClaude({ roadmap_item: "income-security-scan", title: "A security review of the funnel" }), true, "...while the security task itself is Claude's (so removing the plan exemption fails the two lines above)");
+    assert.match(planTaskFor({ roadmap_item: "loop-x", title: "t" }).title, /research note[\s\S]*loop-fix pack/, "the plan text names the packs that match what the runner pastes");
     assert.equal(routesToClaude({ roadmap_item: "rick-sec-network", title: "Confirm Command Center is only on localhost" }), true, "the security fix itself is Claude's");
   });
   it("creates the plan tasks on a real ledger (idempotent) and sees a finished plan file", async () => {
@@ -124,5 +129,35 @@ describe("after Claude Code's PR lands the Inspector's grade moves the ladder; H
     const f = JSON.parse(fs.readFileSync(path.join(h, "rick-loop-doctor", "trust-ladder.json"), "utf8"));
     assert.equal(f.label, LEVEL_LABELS[0]);
     assert.equal(f.promoteAfter, PROMOTE_AFTER);
+  });
+});
+
+describe("the doctor's Level 1 step (one function the doctor calls)", () => {
+  it("at Level 1 it asks for plans, writes the Health file and acts on a failed drill once; at Level 0 it only writes the Health file", async () => {
+    const root = tmp("tl-step-");
+    const hermes = path.join(root, "hermes");
+    const logDir = path.join(hermes, "rick-loop-doctor");
+    fs.mkdirSync(logDir, { recursive: true });
+    const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER"];
+    const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "T.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "ev"), RICK_WORKER_WAKE_TRIGGER: "0" });
+    try {
+      const q = [{ roadmap_item: "loop-a", title: "fix a" }];
+      const off = await runLadderStep({ hermesHome: hermes, logDir, repoRoot: root, queue: q, now: new Date("2026-10-17T20:00:00Z") });
+      assert.deepEqual(off.lines, [], "Level 0: no plans asked for");
+      assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "trust-ladder.json"), "utf8")).level, 0);
+      writeLadder(hermes, at(1));
+      const on = await runLadderStep({ hermesHome: hermes, logDir, repoRoot: root, queue: q, now: new Date("2026-10-17T20:05:00Z") });
+      assert.match(on.lines[0], /asked a worker to write the plan for loop-a/);
+      assert.equal((await loadTaskLedger()).tasks.filter((t) => t.roadmap_item === "plan-loop-a").length, 1);
+      assert.deepEqual((await runLadderStep({ hermesHome: hermes, logDir, repoRoot: root, queue: q, now: new Date() })).lines, [], "asked once");
+      fs.writeFileSync(path.join(logDir, "drill-last.json"), JSON.stringify({ pass: false, at: "2026-10-17T20:10:00Z", name: "stuck job" }));
+      const drill = await runLadderStep({ hermesHome: hermes, logDir, repoRoot: root, queue: q, now: new Date() });
+      assert.equal(drill.alerts.length, 1);
+      assert.match(drill.alerts[0], /drops to Level 0/);
+      assert.equal((await runLadderStep({ hermesHome: hermes, logDir, repoRoot: root, queue: q, now: new Date() })).alerts.length, 0, "the same failed drill is acted on once");
+    } finally {
+      for (const k of keys) (before[k] === undefined ? delete process.env[k] : (process.env[k] = before[k]));
+    }
   });
 });
