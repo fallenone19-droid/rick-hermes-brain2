@@ -19,6 +19,14 @@ export const LEAKED_TEST_PREFIXES = [
   "rick-cursor-loop", "rick-desk-log", "rick-merge-queue-merge", "rick-pack-fail", "rick-upd-int", "rick-upd-nov", "rick-upd-pres",
   "rick-upd-rb", "rick-upd-sha", "rick-upd-vf", "rick-wsl-stage", "sup-home", "wd-to", "wd-tree",
 ];
+/**
+ * The Inspector checks pull requests out into /tmp/rick-inspector-XXXXXX (about 80 MB each) and removes them when it finishes. An inspection that is
+ * killed leaves its folder behind, and /tmp reached 100% on 2026-10-17 (a 7.8 GB RAM disk, 40 leaked checkouts), which stopped gates and tests.
+ * An inspection never runs longer than 40 minutes, so these go after 90 minutes, not six hours.
+ */
+export const INSPECTOR_PREFIXES = ["rick-inspector", "rick-inspector-claude", "rick-inspector-sandbox"];
+export const STALE_INSPECTOR_MS = 90 * 60 * 1000;
+const INSPECTOR_NAME = new RegExp(`^(?:${INSPECTOR_PREFIXES.join("|")})-[A-Za-z0-9]{6}$`);
 const LEAKED_NAME = new RegExp(`^(?:${LEAKED_TEST_PREFIXES.join("|")})-[A-Za-z0-9]{6}$`);
 
 export const TMP_WARN_PERCENT = 80;
@@ -55,13 +63,14 @@ export function findStaleTestRuns(dir: string, now: Date, uid: number | null = t
     return out;
   }
   for (const name of names) {
-    if (!name.startsWith(TEST_RUN_PREFIX) && !LEAKED_NAME.test(name)) continue;
+    const inspector = INSPECTOR_NAME.test(name);
+    if (!inspector && !name.startsWith(TEST_RUN_PREFIX) && !LEAKED_NAME.test(name)) continue;
     const full = path.join(dir, name);
     try {
       const st = fs.lstatSync(full);
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
       if (uid != null && st.uid !== uid) continue;
-      if (now.getTime() - st.mtimeMs < STALE_TEST_RUN_MS) continue;
+      if (now.getTime() - st.mtimeMs < (inspector ? STALE_INSPECTOR_MS : STALE_TEST_RUN_MS)) continue;
       out.push(full);
     } catch {
       /* gone already */
