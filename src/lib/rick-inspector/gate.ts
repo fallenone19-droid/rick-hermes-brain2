@@ -7,6 +7,8 @@ import { fixNote } from "./parse";
 import { inspectPullRequest } from "./inspect";
 import { cachedPass, patchIdOf, rememberPass } from "./pass-cache";
 import { readConfig, readQueue } from "./store";
+import { loadPackIndex, packForTask, readPackConfig } from "../rick-skill-packs/packs";
+import { appendMemory } from "../rick-skill-packs/memory";
 import type { InspectionVerdict, InspectorRunner } from "./types";
 
 export const MAX_INSPECTOR_REDOS = 2;
@@ -91,6 +93,7 @@ export async function inspectBeforeGate(opts: {
     return { kind: "queued", reason: "ERROR", detail: outcome.detail };
   }
   const v = outcome.verdict;
+  recordPackMemory(opts, v, now);
   if (v.verdict === "PASS") {
     rememberPass(opts.hermesHome, opts.pr, patchId, v, now);
     return { kind: "pass", verdict: v };
@@ -99,4 +102,26 @@ export async function inspectBeforeGate(opts: {
   return afterFail(opts.redosSoFar) === "escalate"
     ? { kind: "escalate", verdict: v, notes: `Failed inspection ${opts.redosSoFar + 1} times (latest grade ${v.grade}). ${notes}` }
     : { kind: "send_back", verdict: v, notes };
+}
+
+/** One short memory record per inspected job of a type that has a skill pack (only when RICK_SKILL_PACKS.json is on). Never throws. */
+export function recordPackMemory(opts: { hermesHome: string; repoDir: string; roadmapItem: string; taskText: string; changedFiles: readonly string[] }, v: InspectionVerdict, now: Date): void {
+  try {
+    if (!readPackConfig(opts.hermesHome).enabled) return;
+    const match = packForTask({ roadmap_item: opts.roadmapItem, title: opts.taskText }, loadPackIndex(opts.repoDir));
+    if (!match) return;
+    const passed = v.verdict === "PASS";
+    appendMemory(opts.hermesHome, {
+      at: now.toISOString(),
+      type: match.type,
+      item: opts.roadmapItem,
+      asked: String(opts.taskText).split("\n")[0],
+      changed: `${opts.changedFiles.length} files: ${opts.changedFiles.slice(0, 4).join(", ")}`,
+      grade: v.grade,
+      failed: passed ? [] : v.wrong,
+      lesson: passed ? `passed${v.ran.length ? `: ${v.ran.slice(0, 2).join("; ")}` : ""}` : `do differently: ${v.fix[0] ?? v.pattern}`,
+    });
+  } catch {
+    /* memory is a help, never a reason to fail an inspection */
+  }
 }

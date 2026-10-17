@@ -49,8 +49,10 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
+import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs";
+import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
 import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
-import { closeLandedClaudeTasks, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
+import { closeLandedClaudeTasks, cursorMayTake, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
 import { LADDERS } from "../src/lib/rick-worker-orchestrator/model-routing";
@@ -1845,6 +1847,19 @@ async function doctorPass() {
     if (q.length) say(`${q.length} task(s) wait for Claude Code (rick-loop-doctor/for-claude-code.json): ${q.slice(0, 4).map((e) => e.roadmap_item).join(", ")}${q.length > 4 ? ", ..." : ""}.`);
   } catch (error) {
     say(`Could not route loop tasks to Claude Code: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // NO PACK, NO JOB: with skill packs switched on, ready tasks whose type has no pack are listed and Michael is told ONCE per task.
+  try {
+    if (readPackConfig(hermes).enabled && loadPackIndex(repo)) {
+      const missing = tasksMissingPack((await loadTaskLedger()).tasks, loadPackIndex(repo), (t) => !cursorMayTake({ roadmap_item: t.roadmap_item, title: t.title }));
+      const plan = planNeedsPack(missing, state.infraAlerted);
+      writeNeedsPack(logDir, plan.items, now);
+      if (plan.line) say(plan.line);
+      for (const i of plan.fresh) state.infraAlerted[`needs-pack:${i}`] = true;
+      if (plan.alert) await phone(env, "Rick loop", plan.alert, "default");
+    }
+  } catch (error) {
+    say(`Skill pack check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   const beforeRefresh = await loadTaskLedger();
   const refreshed = await refreshDependencyStates();

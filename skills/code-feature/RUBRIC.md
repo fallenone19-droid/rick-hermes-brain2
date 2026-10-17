@@ -1,0 +1,11 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. Every item the task names is delivered and each was PROVEN by running it (named in the PR).
+- MUST 2. Tests drive the real entry point with a bad and a good input; none only greps source, asserts constants, or injects around the code under test.
+- MUST 3. The new code is called by real code (the call site is named) and a test fails if that call is removed.
+- MUST 4. Break test shown: neutralising the key line fails a test.
+- MUST 5. Failure paths fail closed with a clear message; no silent default.
+- MUST 6. It was run on real input and the output was looked at (screenshots or output pasted for UI and games).
+- MUST 7. Licences ok (MIT/Apache/BSD/ISC), no secret read or printed, nothing publishes, spends, sends or logs in.
+- MUST 8. Only the task's files changed; the PR has a files table naming every new file; it states known limits and any failing smoke.
+- A 9. Edge cases and an empty or error state are handled and tested.
+- A 10. Margin or cost to run is stated for anything meant to earn.
