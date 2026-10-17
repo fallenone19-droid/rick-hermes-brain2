@@ -32,6 +32,7 @@ import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
+import { fetchAccountModels, MODEL_CHECK_EVERY_MS, planModelCheck } from "../src/lib/rick-worker-orchestrator/cursor-models";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
 import { AWAITING_RETRIES_PER_PASS, awaitingEnds, type AwaitingEntry, markOverdueAlerted, parkForInspection, planAwaiting, prStateFromView, readAwaiting, removeAwaiting, retryActions, settleAwaitingGate } from "../src/lib/rick-loop-doctor/awaiting-inspection";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
@@ -49,6 +50,7 @@ import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../s
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
+import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
 import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
@@ -1245,6 +1247,18 @@ async function main() {
     for (const line of lines) console.log(scrubText(line));
     return;
   }
+  if (process.argv.includes("--cursor-models")) {
+    // Read-only: ask Cursor which models this account may use for cloud agents. Prints ids only, never the key. Spends nothing.
+    envFile();
+    const listed = await fetchAccountModels(createCursorApiTransport());
+    if (!listed.ok) {
+      console.log(`CURSOR_MODELS=FAILED status=${listed.status} ${listed.detail}`);
+      return;
+    }
+    console.log(`CURSOR_MODELS=OK count=${listed.models.length}`);
+    for (const m of listed.models) console.log(`${m.id}${m.name ? `  (${m.name})` : ""}`);
+    return;
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
@@ -1607,6 +1621,25 @@ async function doctorPass() {
     } catch (error) {
       say(`Inspector readiness could not be checked: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
     }
+  }
+  // Every model name Rick uses is checked against the account's own Cursor list (every 6 hours; read-only, spends nothing). One alert per invalid name.
+  try {
+    const stampPath = path.join(logDir, "cursor-models.json");
+    let last: { at?: string } = {};
+    try { last = JSON.parse(readFileSync(stampPath, "utf8")); } catch { last = {}; }
+    if (!last.at || now.getTime() - Date.parse(last.at) >= MODEL_CHECK_EVERY_MS) {
+      const result = await fetchAccountModels(createCursorApiTransport());
+      const alertedNames: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(state.infraAlerted)) if (k.startsWith("cursor-model-invalid:") && v) alertedNames[k.slice("cursor-model-invalid:".length)] = true;
+      const plan = planModelCheck({ used: [CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID], result, alerted: alertedNames });
+      for (const l of plan.lines) say(l);
+      for (const m of plan.recovered) delete state.infraAlerted[`cursor-model-invalid:${m}`];
+      for (const m of plan.invalid) state.infraAlerted[`cursor-model-invalid:${m}`] = true;
+      if (plan.alert) await phone(env, "Rick alert", plan.alert, "urgent");
+      writeFileSync(stampPath, JSON.stringify({ at: now.toISOString(), ok: result.ok, count: result.ok ? result.models.length : 0, invalid: plan.invalid, ids: result.ok ? result.models.map((m) => m.id) : [] }, null, 1));
+    }
+  } catch (error) {
+    say(`Cursor model check did not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // Once a week the doctor reads the official platform rule pages (read-only; RICK_POLICY_WATCH.json {"enabled": false} stops it).
   try {

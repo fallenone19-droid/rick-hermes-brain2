@@ -10,20 +10,13 @@ assert.equal(cheap.id, "composer-2.5");
 assert.equal(cheap.reason, "default");
 assert.equal(cheap.params?.[0]?.value, "false");
 
-const core = chooseCursorWorkerModel({
-  roadmapItem: "loop-dead-end-retry",
-  title: "Stop retries",
-  priorFailures: 0,
-});
-assert.equal(core.reason, "core-loop");
-assert.notEqual(core.id, "composer-2.5");
+// Loop tasks no longer start on a premium model (they go to Claude, not Cursor); first tries stay cheap.
+const core = chooseCursorWorkerModel({ roadmapItem: "loop-dead-end-retry", title: "Stop retries", priorFailures: 0 });
+assert.equal(core.id, "composer-2.5");
 
-const retry = chooseCursorWorkerModel({
-  roadmapItem: "cc-health-fix-button",
-  title: "Health button",
-  priorFailures: 1,
-});
+// Only a task the Inspector already sent back earns the premium model.
+const retry = chooseCursorWorkerModel({ roadmapItem: "cc-health-fix-button", title: "Health button", priorFailures: 1, qualityRedos: 1 });
 assert.equal(retry.reason, "retry");
-assert.equal(retry.id, core.id);
+assert.equal(retry.id, "claude-opus-5-5");
 
 console.log("CURSOR_MODEL_SMOKE=PASS");

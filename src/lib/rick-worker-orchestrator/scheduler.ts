@@ -382,6 +382,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     roadmapItem: selected.roadmap_item,
     title: selected.title,
     priorFailures,
+    qualityRedos: selected.quality_redos ?? 0,
     premiumRefused: allJobs.some(jobShowsPremiumRefused),
   });
   const launchReq = {
