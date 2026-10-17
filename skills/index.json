@@ -81,6 +81,251 @@
         "skills/security-fix/examples/gold/README.md",
         "skills/security-fix/examples/bad/README.md"
       ]
+    },
+    "coloring-book": {
+      "recognise": [
+        "coloring book",
+        "colouring book",
+        "line art",
+        "kdp coloring"
+      ],
+      "roadmapItems": [
+        "michael-income-coloring-book-pipeline-55465c",
+        "michael-skills-kdp-coloring-playbook-e4e7b4"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Coloring book (KDP / Etsy draft)",
+      "status": "draft",
+      "files": [
+        "skills/coloring-book/SKILL.md",
+        "skills/coloring-book/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/coloring-book/examples/gold/README.md",
+        "skills/coloring-book/examples/bad/README.md"
+      ]
+    },
+    "kids-printable-pack": {
+      "recognise": [
+        "kids printable",
+        "worksheet",
+        "printable pack",
+        "tracing",
+        "flashcard"
+      ],
+      "roadmapItems": [
+        "michael-income-kids-printables"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Kids printable pack (Etsy / TPT draft)",
+      "status": "draft",
+      "files": [
+        "skills/kids-printable-pack/SKILL.md",
+        "skills/kids-printable-pack/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/kids-printable-pack/examples/gold/README.md",
+        "skills/kids-printable-pack/examples/bad/README.md"
+      ]
+    },
+    "tpt-pack": {
+      "recognise": [
+        "tpt",
+        "teachers pay teachers",
+        "classroom",
+        "task cards"
+      ],
+      "roadmapItems": [
+        "income-tpt-samples"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Teachers Pay Teachers pack (draft)",
+      "status": "draft",
+      "files": [
+        "skills/tpt-pack/SKILL.md",
+        "skills/tpt-pack/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/tpt-pack/examples/gold/README.md",
+        "skills/tpt-pack/examples/bad/README.md"
+      ]
+    },
+    "etsy-product": {
+      "recognise": [
+        "etsy",
+        "planner",
+        "wall art",
+        "income and expense",
+        "expense log",
+        "listing"
+      ],
+      "roadmapItems": [
+        "michael-income-etsy-digital",
+        "income-etsy-gate"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Etsy digital product (planner, wall art, income/expense log)",
+      "status": "draft",
+      "files": [
+        "skills/etsy-product/SKILL.md",
+        "skills/etsy-product/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/etsy-product/examples/gold/README.md",
+        "skills/etsy-product/examples/bad/README.md"
+      ]
+    },
+    "local-website-demo": {
+      "recognise": [
+        "replacement site",
+        "website demo",
+        "local business",
+        "demo site"
+      ],
+      "roadmapItems": [
+        "income-local-sites-demos",
+        "income-local-sites-research"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Local business replacement-site demo (private, never sent)",
+      "status": "draft",
+      "files": [
+        "skills/local-website-demo/SKILL.md",
+        "skills/local-website-demo/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/local-website-demo/examples/gold/README.md",
+        "skills/local-website-demo/examples/bad/README.md"
+      ]
+    },
+    "proposal": {
+      "recognise": [
+        "proposal",
+        "outreach",
+        "pricing test",
+        "cold email",
+        "prospect"
+      ],
+      "roadmapItems": [
+        "income-local-sites-proposals"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Local business proposal and outreach draft (never sent)",
+      "status": "draft",
+      "files": [
+        "skills/proposal/SKILL.md",
+        "skills/proposal/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/proposal/examples/gold/README.md",
+        "skills/proposal/examples/bad/README.md"
+      ]
+    },
+    "customer-service-bot": {
+      "recognise": [
+        "customer service",
+        "cs bot",
+        "chat widget",
+        "faq",
+        "local cs"
+      ],
+      "roadmapItems": [
+        "income-local-cs-core"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Local customer-service bot core (widget and rules)",
+      "status": "draft",
+      "files": [
+        "skills/customer-service-bot/SKILL.md",
+        "skills/customer-service-bot/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/customer-service-bot/examples/gold/README.md",
+        "skills/customer-service-bot/examples/bad/README.md"
+      ]
+    },
+    "kids-game": {
+      "recognise": [
+        "kids game",
+        "puzzle game",
+        "coppa",
+        "parent gate",
+        "kids app"
+      ],
+      "roadmapItems": [
+        "income-kids-puzzle-game-template"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Kids puzzle game (offline, COPPA-safe, reskinnable)",
+      "status": "draft",
+      "files": [
+        "skills/kids-game/SKILL.md",
+        "skills/kids-game/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/kids-game/examples/gold/README.md",
+        "skills/kids-game/examples/bad/README.md"
+      ]
+    },
+    "research-note": {
+      "recognise": [
+        "research",
+        "skill note",
+        "playbook",
+        "niche",
+        "market",
+        "survey"
+      ],
+      "roadmapItems": [
+        "income-kdp-research",
+        "income-etsy-research",
+        "michael-skills-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Research or skill note (markdown, sourced)",
+      "status": "draft",
+      "files": [
+        "skills/research-note/SKILL.md",
+        "skills/research-note/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/research-note/examples/gold/README.md",
+        "skills/research-note/examples/bad/README.md"
+      ]
+    },
+    "ui-page": {
+      "recognise": [
+        "page",
+        "ui",
+        "command center",
+        "phone app",
+        "card",
+        "screen"
+      ],
+      "roadmapItems": [
+        "cc-*"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Command Center or phone-app page",
+      "status": "draft",
+      "files": [
+        "skills/ui-page/SKILL.md",
+        "skills/ui-page/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/ui-page/examples/gold/README.md",
+        "skills/ui-page/examples/bad/README.md"
+      ]
     }
   }
 }
