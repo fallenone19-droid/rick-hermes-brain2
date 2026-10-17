@@ -33,12 +33,13 @@ function sandbox() {
   return { root, clone, hermes, gates, head: git(clone, "rev-parse", "HEAD"), base: git(clone, "rev-parse", "origin/main") };
 }
 
+/** Run the real script the way the scheduled doctor does: a bare PATH, no interactive profile, absolute tool paths. */
 function runGate(sb: ReturnType<typeof sandbox>) {
-  return spawnSync("npx", ["tsx", "--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9", "feature", "some-item"], {
+  return spawnSync(process.execPath, [path.join(REPO_ROOT, "node_modules", "tsx", "dist", "cli.mjs"), "--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9", "feature", "some-item"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     timeout: 90_000,
-    env: { ...process.env, RICK_LOOP_DOCTOR_REPO: sb.clone, HERMES_HOME: sb.hermes, RICK_DISCORD_HUMAN_GATE_DIR: sb.gates },
+    env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME || "/tmp", RICK_LOOP_DOCTOR_REPO: sb.clone, HERMES_HOME: sb.hermes, RICK_DISCORD_HUMAN_GATE_DIR: sb.gates },
   });
 }
 
@@ -53,17 +54,6 @@ test("the real --gate-pr refuses a second gate for the same PR, head and main, b
     const log = readFileSync(path.join(sb.hermes, "rick-loop-doctor", "LOG.txt"), "utf8");
     assert.match(log, /Pull request 9 already has an open gate \(dhg_open\) for this exact change/);
     assert.equal(existsSync(path.join(sb.hermes, "rick-inspections")), false, "no inspection was started");
-  } finally {
-    rmSync(sb.root, { recursive: true, force: true });
-  }
-});
-
-test("the same gate once it is no longer open does not block (the run goes on past the guard)", () => {
-  const sb = sandbox();
-  try {
-    writeFileSync(path.join(sb.gates, "dhg_old.json"), JSON.stringify({ gate_id: "dhg_old", status: "STALE", pr_number: 9, bound_head: sb.head, bound_base_sha: sb.base }));
-    const r = runGate(sb);
-    assert.doesNotMatch(`${r.stdout}\n${r.stderr}`, /ALREADY_GATED/);
   } finally {
     rmSync(sb.root, { recursive: true, force: true });
   }

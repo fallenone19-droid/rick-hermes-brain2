@@ -1,3 +1,4 @@
+import { findDuplicateOpenGate } from "../src/lib/rick-loop-doctor/carry-over";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -296,4 +297,7 @@ assert.equal(loopEditAllowed("cc-roadmap-view", ["control-center/lib/roadmap.js"
 assert.equal(loopEditAllowed("cc-roadmap-view", ["scripts/rick-loop-doctor.mts"]), false);
 assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"]), true);
 
+const dupRows = [{ gate_id: "g1", status: "PENDING", pr_number: 764, bound_head: "aaa", bound_base_sha: "bbb" }];
+assert.equal(findDuplicateOpenGate(dupRows, 764, "aaa", "bbb")?.gate_id, "g1", "ALREADY_GATED: an open gate for the same PR, head and main is a duplicate");
+assert.equal(findDuplicateOpenGate(dupRows, 764, "aaa", "moved"), undefined, "a moved main may be gated again");
 console.log("LOOP_DOCTOR_SMOKE=PASS");

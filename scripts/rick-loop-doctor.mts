@@ -733,10 +733,11 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   return { head, base: main };
 }
 
-async function publishGate(opts: { pr: number; branch: string; roadmapItem: string }) {
+async function publishGate(opts: { pr: number; branch: string; roadmapItem: string; manual?: boolean }) {
   git(["fetch", "origin", opts.branch, "main"]);
-  // First, cheaply, before any Inspector or Supervisor work: one open gate per exact change (same head, same main).
-  const duplicate = findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, git(["rev-parse", `origin/${opts.branch}`]).trim(), git(["rev-parse", "origin/main"]).trim());
+  // Hand-run `--gate-pr` only (the automatic pass already plans a gate only when none is open): first, cheaply, before any
+  // Inspector or Supervisor work, one open gate per exact change (same head, same main).
+  const duplicate = !opts.manual ? undefined : findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, git(["rev-parse", `origin/${opts.branch}`]).trim(), git(["rev-parse", "origin/main"]).trim());
   if (duplicate) {
     say(`Pull request ${opts.pr} already has an open gate (${duplicate.gate_id}) for this exact change; not publishing a second one.`);
     throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
@@ -1276,7 +1277,7 @@ async function main() {
     const pr = Number(process.argv[gateFlag + 1]);
     const branch = process.argv[gateFlag + 2] || "cursor/cc-pages-from-reconciler";
     const roadmapItem = process.argv[gateFlag + 3] || "cc-page-audit-polish";
-    await publishGate({ pr, branch, roadmapItem });
+    await publishGate({ pr, branch, roadmapItem, manual: true });
     return;
   }
   if (process.argv.includes("--land-approved")) {
