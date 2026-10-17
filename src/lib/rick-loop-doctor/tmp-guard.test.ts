@@ -93,3 +93,23 @@ test("the scheduled pass restores a tree with a missing tracked file (source che
   assert.match(text, /ls-files -d/);
   assert.match(text, /DOCTOR_TREE_INCOMPLETE/);
 });
+
+test("leaked Inspector checkouts go after 90 minutes, a fresh one (an inspection still running) and look-alikes stay", () => {
+  const dir = tmp();
+  const mk = (name: string, hours: number) => {
+    const p = path.join(dir, name);
+    fs.mkdirSync(p);
+    old(p, hours);
+    return p;
+  };
+  const stale = mk("rick-inspector-Ab12Cd", 2);
+  const staleCfg = mk("rick-inspector-claude-Ab12Cd", 2);
+  const staleBox = mk("rick-inspector-sandbox-Ab12Cd", 2);
+  const running = mk("rick-inspector-Zz99Yy", 0.5);
+  const lookalike = mk("rick-inspector-real-work", 5);
+  const other = mk("my-project-Ab12Cd", 5);
+  const found = findStaleTestRuns(dir, new Date()).sort();
+  assert.deepEqual(found, [stale, staleCfg, staleBox].sort());
+  assert.deepEqual(removeStaleTestRuns(dir, new Date()).sort(), [stale, staleCfg, staleBox].sort());
+  for (const keep of [running, lookalike, other]) assert.ok(fs.existsSync(keep), keep);
+});
