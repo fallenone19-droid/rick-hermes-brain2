@@ -114,9 +114,14 @@ function WslAnswers {
   return $false
 }
 function TmpPercent {
-  $p = Start-Process -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "sh", "-c", "df --output=pcent /tmp | tail -1 | tr -dc 0-9") -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:TEMP "rickguard-df.txt")
+  # Output is read from the process pipe: nothing is written to disk (so -DryRun really writes nothing).
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = "wsl.exe"
+  $psi.Arguments = "-d $Distro -e sh -c ""df --output=pcent /tmp | tail -1 | tr -dc 0-9"""
+  $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+  $p = [System.Diagnostics.Process]::Start($psi)
   if (-not $p.WaitForExit(20000)) { try { $p.Kill() } catch {}; return -1 }
-  try { return [int](Get-Content (Join-Path $env:TEMP "rickguard-df.txt") -Raw).Trim() } catch { return -1 }
+  try { return [int]($p.StandardOutput.ReadToEnd().Trim()) } catch { return -1 }
 }
 function StartDoctorTask {
   if ($noActions) { Log "would run: schtasks /run /tn $DoctorTask"; return }

@@ -1617,7 +1617,7 @@ async function doctorPass() {
   }
   // Once a week ONE random sandbox drill proves the reaper, the Inspector breaker or the temp stop still work; the result goes into the morning summary.
   try {
-    const drilled = await Promise.race([runWeeklyDrillIfDue({ hermesHome: hermes }), new Promise<null>((resolve) => setTimeout(() => resolve(null), 45_000).unref())]);
+    const drilled = runWeeklyDrillIfDue({ hermesHome: hermes, repoDir: process.cwd() });
     if (drilled) say(drilled);
   } catch (error) {
     say(`Weekly drill could not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);

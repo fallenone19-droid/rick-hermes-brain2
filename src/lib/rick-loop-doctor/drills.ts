@@ -32,9 +32,9 @@ const baseOpts = (now: Date) => ({ now, runnableTaskCount: 3, waitingGateCount: 
 
 function useSandboxLedger(): { restore: () => void; root: string } {
   const root = tmpDir("drill-ledger-");
-  const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER"];
+  const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER", "RICK_CONTROLLER_WAKE_INBOX", "RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE", "HERMES_HOME", "RICK_WORKER_RESULTS_DIR", "RICK_WORKER_RUN_LOG_DIR", "RICK_WORKER_LAUNCH_RECORDS_DIR"];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "ROADMAP_TASKS.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_WORKER_WAKE_TRIGGER: "0" });
+  Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "ROADMAP_TASKS.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_WORKER_WAKE_TRIGGER: "0", RICK_CONTROLLER_WAKE_INBOX: path.join(root, "wake"), RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE: "1", HERMES_HOME: path.join(root, "hermes"), RICK_WORKER_RESULTS_DIR: path.join(root, "results"), RICK_WORKER_RUN_LOG_DIR: path.join(root, "run-log"), RICK_WORKER_LAUNCH_RECORDS_DIR: path.join(root, "launches") });
   return {
     root,
     restore: () => {
@@ -180,23 +180,34 @@ const sandboxHermes = (staleMinutes: number, readyTasks: number) => {
 };
 const hasPowershell = () => { try { execFileSync("powershell.exe", ["-NoProfile", "-Command", "1"], { stdio: "ignore", timeout: 20_000 }); return true; } catch { return false; } };
 
-/** Drill 4: the doctor's scheduled task dies. */
+/** Drill 4: the doctor's scheduled task dies. Covers every step of the ladder: gentle, hard (WSL), human, and the 3-per-6h budget. */
 export async function drillDoctorDies(): Promise<DrillResult> {
   const checks: Checks = [];
   if (!hasPowershell()) return done(4, "Windows guard restarts a dead doctor", [{ ok: true, what: "skipped: powershell.exe is not reachable from here (run it on the PC)" }], true);
-  const h = sandboxHermes(30, 2);
-  const g = tmpDir("drill-guard-d-");
-  try {
-    const out = runGuard(["-DryRun"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
-    check(checks, out != null, "the guard ran");
-    check(checks, /would run: schtasks \/run \/tn RickPermanentWatchdog/.test(out ?? ""), "a 30-minute-old doctor log makes the guard start the doctor's scheduled task");
-    check(checks, (out?.match(/ALERT \[doctor-silent\]/g) ?? []).length === 1, "and alerts exactly once");
-    check(checks, !fs.existsSync(path.join(h, "rick-app-alerts")), "a dry run sends nothing and changes nothing");
-  } finally {
-    fs.rmSync(h, { recursive: true, force: true });
-    fs.rmSync(g, { recursive: true, force: true });
-  }
-  return done(4, "doctor task killed: the Windows guard restarts it and alerts once", checks);
+  const run = (state: Record<string, unknown> | null) => {
+    const h = sandboxHermes(30, 2);
+    const g = tmpDir("drill-guard-d-");
+    try {
+      if (state) fs.writeFileSync(path.join(g, "state.json"), JSON.stringify(state));
+      const out = runGuard(["-DryRun"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
+      const wrote = fs.existsSync(path.join(h, "rick-app-alerts")) || fs.readdirSync(g).length > 0;
+      return { out: out ?? "", wrote };
+    } finally {
+      fs.rmSync(h, { recursive: true, force: true });
+      fs.rmSync(g, { recursive: true, force: true });
+    }
+  };
+  const first = run(null);
+  check(checks, /would run: schtasks \/run \/tn RickPermanentWatchdog/.test(first.out), "step 1 (gentle): a 30-minute-old doctor log makes the guard start the doctor's scheduled task");
+  check(checks, (first.out.match(/ALERT \[doctor-silent\]/g) ?? []).length === 1, "and alerts exactly once");
+  check(checks, !first.wrote, "a dry run sends nothing and writes nothing (not even a temp file in the guard folder)");
+  const second = run({ staleStreak: 1, restarts: [] });
+  check(checks, /would run: wsl --terminate Ubuntu/.test(second.out) && /would run: schtasks/.test(second.out), "step 2 (hard): a second silent pass restarts WSL and starts the doctor");
+  const third = run({ staleStreak: 2, restarts: [] });
+  check(checks, /ALERT \[doctor-human\]/.test(third.out) && !/would run: wsl --terminate/.test(third.out), "step 3 (human): a third silent pass stops restarting and asks Michael");
+  const spent = run({ staleStreak: 0, restarts: Array.from({ length: 3 }, () => new Date().toISOString()) });
+  check(checks, /ALERT \[gave-up\]/.test(spent.out) && !/would run: schtasks/.test(spent.out), "budget: 3 restarts in 6 hours used up -> it stops restarting and says it gave up");
+  return done(4, "doctor task killed: the Windows guard climbs gentle, hard, human, and respects its budget", checks);
 }
 
 /** Drill 5: the guard itself dies (dead man's switch). */
@@ -230,8 +241,19 @@ export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillIn
 export const PURE_DRILLS = DRILLS.slice(0, 3);
 
 const WEEK_MS = 7 * 24 * 3_600_000;
-/** Once a week the doctor runs ONE random sandbox drill and records the result for the morning summary (rick-loop-doctor/drill-last.json). */
-export async function runWeeklyDrillIfDue(opts: { hermesHome: string; now?: Date; pick?: () => number }): Promise<string | null> {
+
+/** Record a drill's result for the morning summary (rick-loop-doctor/drill-last.json). */
+export function recordDrill(hermesHome: string, r: DrillResult, now: Date = new Date()): void {
+  const file = path.join(hermesHome, "rick-loop-doctor", "drill-last.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), id: r.id, name: r.name, pass: r.pass, failed: r.checks.filter((c) => !c.ok).map((c) => c.what) }, null, 1)}\n`, "utf8");
+}
+
+/**
+ * Once a week the doctor runs ONE random sandbox drill and records the result for the morning summary. The drill runs in a CHILD process with
+ * its own environment and a hard time limit: it swaps ledger paths in process.env, which must never happen inside the live doctor.
+ */
+export function runWeeklyDrillIfDue(opts: { hermesHome: string; repoDir: string; now?: Date; timeoutMs?: number }): string | null {
   const now = opts.now ?? new Date();
   const file = path.join(opts.hermesHome, "rick-loop-doctor", "drill-last.json");
   try {
@@ -240,9 +262,17 @@ export async function runWeeklyDrillIfDue(opts: { hermesHome: string; now?: Date
   } catch {
     /* never run */
   }
-  const drill = PURE_DRILLS[Math.floor((opts.pick ?? Math.random)() * PURE_DRILLS.length)];
-  const r = await drill();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), id: r.id, name: r.name, pass: r.pass, failed: r.checks.filter((c) => !c.ok).map((c) => c.what) }, null, 1)}\n`, "utf8");
-  return `Weekly drill ${r.id} (${r.name}): ${r.pass ? "passed" : `FAILED: ${r.checks.filter((c) => !c.ok).map((c) => c.what).join("; ")}`}.`;
+  try {
+    const childEnv = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", HERMES_HOME: opts.hermesHome } as unknown as NodeJS.ProcessEnv;
+    execFileSync(process.execPath, [...process.execArgv, path.join(opts.repoDir, "scripts", "rick-reliability-drills.mts"), "--random", "--record", opts.hermesHome], { cwd: opts.repoDir, timeout: opts.timeoutMs ?? 60_000, stdio: "ignore", env: childEnv });
+  } catch {
+    /* the result file below tells what happened */
+  }
+  try {
+    const rec = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string; id: number; name: string; pass: boolean; failed: string[] };
+    if (Date.parse(rec.at) < now.getTime() - 5 * 60_000) return "Weekly drill did not finish in time; it is tried again on the next pass.";
+    return `Weekly drill ${rec.id} (${rec.name}): ${rec.pass ? "passed" : `FAILED: ${rec.failed.join("; ")}`}.`;
+  } catch {
+    return "Weekly drill did not finish in time; it is tried again on the next pass.";
+  }
 }
