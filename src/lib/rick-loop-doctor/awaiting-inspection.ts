@@ -47,12 +47,35 @@ export function markOverdueAlerted(hermesHome: string, pr: number): void {
   write(hermesHome, readAwaiting(hermesHome).map((x) => (x.pr === pr ? { ...x, overdueAlerted: true } : x)));
 }
 
+/**
+ * Pure. A retry that ends in a real answer (not "still waiting") must leave the list, or the entry is retried forever, a FAIL is handed
+ * over a second time (quality_redos counted twice) and stale entries pile up to the cap and pause every launch.
+ *   "send_back": the Inspector failed it (the doctor's own branch sends it back and closes the PR)
+ *   "escalate": it can never be gated (loop files, already on main, supervisor said no): Michael decides
+ *   null: still waiting, or a passing problem (timeout, our side): keep it
+ */
+export function awaitingEnds(message: string): "send_back" | "escalate" | null {
+  if (/^INSPECTOR_(FAIL|ESCALATE)\b/.test(message)) return "send_back";
+  if (/^(LOOP_FREEZE|SUPERVISOR_BLOCKED)\b|ALREADY_ON_MAIN|ALREADY_MERGED|REFUSE_PUSH_MAIN|REFUSE_FORCE_PUSH_MERGED/.test(message)) return "escalate";
+  return null;
+}
+
+/** Pure: read the state word out of `origin pr view` ("... \u2022 open \u2022 branch -> main"). */
+export function prStateFromView(text: string): "open" | "merged" | "closed" | "unknown" {
+  const m = /\u2022\s*(open|draft|merged|closed)\s*\u2022/i.exec(text);
+  if (!m) return "unknown";
+  const w = m[1].toLowerCase();
+  return w === "draft" ? "open" : (w as "open" | "merged" | "closed");
+}
+
 /** Pure. Which waiting entries are still wanted, which are done (gate exists or PR closed), which are overdue and not yet told. */
-export function planAwaiting(entries: AwaitingEntry[], gatedPrs: ReadonlySet<number>, now: Date): { retry: AwaitingEntry[]; drop: AwaitingEntry[]; overdue: AwaitingEntry[] } {
+export function planAwaiting(entries: AwaitingEntry[], gatedPrs: ReadonlySet<number>, now: Date): { retry: AwaitingEntry[]; noBranch: AwaitingEntry[]; drop: AwaitingEntry[]; overdue: AwaitingEntry[] } {
   const drop = entries.filter((e) => gatedPrs.has(e.pr));
   const keep = entries.filter((e) => !gatedPrs.has(e.pr));
   return {
-    retry: keep,
+    // Only entries that can actually be retried take one of the per-pass slots (an entry with no branch used to burn a slot and do nothing).
+    retry: keep.filter((e) => e.branch),
+    noBranch: keep.filter((e) => !e.branch),
     drop,
     overdue: keep.filter((e) => !e.overdueAlerted && now.getTime() - Date.parse(e.since) >= AWAITING_INSPECTION_MAX_MS),
   };

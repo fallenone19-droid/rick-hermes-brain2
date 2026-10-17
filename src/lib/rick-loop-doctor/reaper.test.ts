@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { AWAITING_INSPECTION_CAP, planDoctorPass, runDisposition, type DoctorJob } from "./decide";
-import { addAwaiting, planAwaiting, readAwaiting, removeAwaiting } from "./awaiting-inspection";
+import { addAwaiting, awaitingEnds, planAwaiting, prStateFromView, readAwaiting, removeAwaiting } from "./awaiting-inspection";
+import { canTransition } from "../rick-worker-orchestrator/task-state";
 import { inspectInBackground } from "../rick-inspector/background";
 import { createWorkerJob, WORKER_JOB_MAX_MINUTES } from "../rick-worker-orchestrator/worker-job-store";
 
@@ -82,6 +83,43 @@ describe("waiting for the Inspector is not running", () => {
     const paused = planDoctorPass({ ...base, jobs: [], awaitingInspectionCount: AWAITING_INSPECTION_CAP });
     assert.ok(!paused.some((a) => a.kind === "launch_next"));
     assert.match(String((paused.find((a) => a.kind === "no_launch") as { reason: string }).reason), /paused for inspection capacity/);
+  });
+});
+
+describe("a parked pull request leaves the list when it gets a real answer (found by the Inspector on the first version of this PR)", () => {
+  it("INSPECTOR_FAIL / ESCALATE end the waiting as send_back; unfixable outcomes escalate to Michael; 'still waiting' and our-side errors keep the entry", () => {
+    assert.equal(awaitingEnds("INSPECTOR_FAIL: INSPECTOR FAIL (grade C, pass mark B)."), "send_back");
+    assert.equal(awaitingEnds("INSPECTOR_ESCALATE: failed 3 times"), "send_back");
+    for (const m of ["LOOP_FREEZE", "ALREADY_ON_MAIN", "ALREADY_MERGED", "REFUSE_PUSH_MAIN", "REFUSE_FORCE_PUSH_MERGED", "SUPERVISOR_BLOCKED: no"]) assert.equal(awaitingEnds(m), "escalate", m);
+    for (const m of ["INSPECTOR_QUEUED:RUNNING: started now", "INSPECTOR_QUEUED:NOT_SIGNED_IN: x", "git fetch timed out", "SUPERVISOR_UNAVAILABLE: x"]) assert.equal(awaitingEnds(m), null, m);
+  });
+  it("after the entry is removed on a FAIL, the next pass does not pick it up again (so the send-back is counted once)", () => {
+    const h = tmp("aw2-");
+    addAwaiting(h, { pr: 726, branch: "b", roadmapItem: "r", taskId: "t", jobId: "j" }, now);
+    if (awaitingEnds("INSPECTOR_FAIL: x")) removeAwaiting(h, 726);
+    assert.deepEqual(planAwaiting(readAwaiting(h), new Set(), now).retry, []);
+  });
+  it("entries with no branch are not retried and do not take a retry slot; stale entries cleaned away no longer pause launches", () => {
+    const e = (pr: number, branch: string) => ({ pr, branch, roadmapItem: "r", taskId: "t", jobId: "j", since: iso(5) });
+    const p = planAwaiting([e(1, ""), e(2, "b2"), e(3, "b3"), e(4, "b4")], new Set(), now);
+    assert.deepEqual(p.noBranch.map((x) => x.pr), [1]);
+    assert.deepEqual(p.retry.slice(0, 2).map((x) => x.pr), [2, 3]);
+    const five = Array.from({ length: AWAITING_INSPECTION_CAP }, () => 1);
+    assert.ok(!planDoctorPass({ ...base, jobs: [], awaitingInspectionCount: five.length }).some((a) => a.kind === "launch_next"));
+    assert.ok(planDoctorPass({ ...base, jobs: [], awaitingInspectionCount: 0 }).some((a) => a.kind === "launch_next"));
+  });
+  it("reads closed / merged / open (draft counts as open) out of the PR view, and unknown when it cannot", () => {
+    assert.equal(prStateFromView("michael-hall/x \u2022 open \u2022 b -> main"), "open");
+    assert.equal(prStateFromView("michael-hall/x \u2022 draft \u2022 b -> main"), "open");
+    assert.equal(prStateFromView("michael-hall/x \u2022 closed \u2022 b -> main"), "closed");
+    assert.equal(prStateFromView("michael-hall/x \u2022 merged \u2022 b -> main"), "merged");
+    assert.equal(prStateFromView("nothing useful"), "unknown");
+  });
+  it("parking: the task goes RUNNING -> AWAITING_INSPECTION (not DONE) and only a published gate makes it DONE", () => {
+    assert.equal(canTransition("RUNNING", "AWAITING_INSPECTION"), true);
+    assert.equal(canTransition("AWAITING_INSPECTION", "DONE"), true);
+    assert.equal(canTransition("AWAITING_INSPECTION", "ESCALATED"), true);
+    assert.equal(canTransition("AWAITING_INSPECTION", "RUNNING"), false);
   });
 });
 

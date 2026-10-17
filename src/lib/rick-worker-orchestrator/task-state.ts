@@ -23,6 +23,7 @@ const ALLOWED: Record<RoadmapTaskState, RoadmapTaskState[]> = {
   RUNNING: [
     "DONE",
     "FAILED_RETRYABLE",
+    "AWAITING_INSPECTION", // the worker finished and opened its pull request; the Inspector has not answered yet. Not running, not done.
     "READY", // launch-claim release when provider launch fails before run binds
     "WAITING_HUMAN_FOREGROUND",
     "ESCALATED",
@@ -37,6 +38,7 @@ const ALLOWED: Record<RoadmapTaskState, RoadmapTaskState[]> = {
   PARKED_AWAITING_HUMAN: ["APPROVED_PENDING_RESUME", "ESCALATED"],
   APPROVED_PENDING_RESUME: ["RUNNING", "WAITING_HUMAN_FOREGROUND", "ESCALATED"],
   BLOCKED_DEPENDENCY: ["READY", "ESCALATED"],
+  AWAITING_INSPECTION: ["DONE", "READY", "FAILED_RETRYABLE", "ESCALATED"],
   DONE: [],
   FAILED_RETRYABLE: ["READY", "RUNNING", "ESCALATED"],
   ESCALATED: [],

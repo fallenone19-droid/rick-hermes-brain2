@@ -24,6 +24,7 @@ export const TASK_RULES: Record<RoadmapTaskState, StateRule> = {
   PARKED_AWAITING_HUMAN: { owner: "claude", next: "Claude Code builds it by hand (it changes loop files)", limitMinutes: 24 * 60 },
   APPROVED_PENDING_RESUME: { owner: "rick", next: "resume the task after the approval", limitMinutes: 30 },
   BLOCKED_DEPENDENCY: { owner: "none", next: "wait for the task it depends on", limitMinutes: 7 * 24 * 60 },
+  AWAITING_INSPECTION: { owner: "rick", next: "wait for the Inspector, then publish the approval gate", limitMinutes: 24 * 60 },
   DONE: { owner: "none", next: "nothing, it is finished", limitMinutes: null },
   FAILED_RETRYABLE: { owner: "rick", next: "try it once more", limitMinutes: 30 },
   ESCALATED: { owner: "claude", next: "a person looks at why it failed twice", limitMinutes: 12 * 60 },
