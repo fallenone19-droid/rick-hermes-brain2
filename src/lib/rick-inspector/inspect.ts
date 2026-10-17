@@ -5,6 +5,7 @@ import { buildInspectorPrompt } from "./prompt";
 import { queueAdd, queueRemove, recordUsage, saveVerdict } from "./store";
 import type { InspectOutcome, InspectorConfig, InspectorRunner } from "./types";
 import { makeCheckout } from "./worktree";
+import type { RubricLine } from "../rick-skill-packs/rubric-lines";
 
 /**
  * Inspect one pull request. Read-only by construction: a throwaway checkout at the exact head, a runner with no edit, write,
@@ -27,6 +28,8 @@ export async function inspectPullRequest(opts: {
   config: InspectorConfig;
   now?: Date;
   nodeModulesFrom?: string;
+  /** The item type's skill pack rubric (when packs are on): the Inspector scores every line. */
+  pack?: { type: string; text: string; lines: readonly RubricLine[] };
 }): Promise<InspectOutcome> {
   const now = opts.now ?? new Date();
   const checkout = makeCheckout(opts.repoDir, opts.headSha, { nodeModulesFrom: opts.nodeModulesFrom });
@@ -41,6 +44,7 @@ export async function inspectPullRequest(opts: {
     lessons: opts.lessons,
     passGrade: opts.config.passGrade,
     scratchDir: checkout.scratchDir,
+    pack: opts.pack ? { type: opts.pack.type, text: opts.pack.text, ids: opts.pack.lines.map((l) => l.id) } : undefined,
   });
   let result: Awaited<ReturnType<InspectorRunner["run"]>>;
   let untouched: ReturnType<typeof checkout.isUntouched>;
@@ -55,7 +59,7 @@ export async function inspectPullRequest(opts: {
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: result.reason, detail: result.detail }, now);
     return { kind: "queued", reason: result.reason, detail: result.detail };
   }
-  const parsed = parseVerdict(result.text, opts.config.passGrade);
+  const parsed = parseVerdict(result.text, opts.config.passGrade, opts.pack?.lines);
   if (!parsed.ok) {
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail: `unreadable verdict: ${parsed.reason}` }, now);
     return { kind: "invalid", detail: parsed.reason };
@@ -71,6 +75,7 @@ export async function inspectPullRequest(opts: {
     branch: opts.branch,
     roadmapItem: opts.roadmapItem,
     ...parsed.value,
+    ...(opts.pack ? { packType: opts.pack.type } : {}),
     model: result.model,
     tokensIn: result.tokensIn,
     tokensOut: result.tokensOut,

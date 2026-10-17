@@ -7,11 +7,23 @@ import { fixNote } from "./parse";
 import { inspectPullRequest } from "./inspect";
 import { cachedPass, patchIdOf, rememberPass } from "./pass-cache";
 import { readConfig, readQueue } from "./store";
-import { loadPackIndex, packForTask, readPackConfig } from "../rick-skill-packs/packs";
+import { loadPackIndex, packForTask, readPackConfig, rubricForType } from "../rick-skill-packs/packs";
 import { appendMemory } from "../rick-skill-packs/memory";
+import type { RubricLine } from "../rick-skill-packs/rubric-lines";
 import type { InspectionVerdict, InspectorRunner } from "./types";
 
 export const MAX_INSPECTOR_REDOS = 2;
+/** With skill packs on: a job below the bar is requeued ONCE with the exact misses; the second fail stops it and goes to Michael (2 attempts in all, no all-night loops). */
+export const MAX_INSPECTOR_REDOS_WITH_PACKS = 1;
+
+/** How many times a failed task is sent back before it escalates. */
+export function inspectorRedoLimit(hermesHome: string): number {
+  try {
+    return readPackConfig(hermesHome).enabled ? MAX_INSPECTOR_REDOS_WITH_PACKS : MAX_INSPECTOR_REDOS;
+  } catch {
+    return MAX_INSPECTOR_REDOS;
+  }
+}
 /** After this many unreadable or tampered answers in a row the job goes to Michael instead of burning more Claude usage. */
 export const MAX_INSPECTOR_INVALID = 3;
 
@@ -23,8 +35,8 @@ export type GateDecision =
   | { kind: "queued"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR" | "RUNNING"; detail: string };
 
 /** Pure: a failed inspection goes back to a worker twice, then to Michael. */
-export function afterFail(redosSoFar: number): "send_back" | "escalate" {
-  return redosSoFar >= MAX_INSPECTOR_REDOS ? "escalate" : "send_back";
+export function afterFail(redosSoFar: number, maxRedos: number = MAX_INSPECTOR_REDOS): "send_back" | "escalate" {
+  return redosSoFar >= maxRedos ? "escalate" : "send_back";
 }
 
 /** The plain-English line for Health and the doctor log when a job is waiting. */
@@ -85,7 +97,19 @@ export async function inspectBeforeGate(opts: {
   const rubric = readRubric(opts.repoDir);
   if (!rubric.trim()) return { kind: "queued", reason: "ERROR", detail: "the inspection rubric file is missing, so nothing can be inspected" };
   const lessons = pickLessons({ roadmapItem: opts.roadmapItem, title: opts.taskText, lessons: loadLessons(), hits: {}, max: 8 });
-  const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config });
+  // Skill packs on and this item type has a pack: the Inspector scores EVERY line of the pack's rubric (pass, or the exact miss).
+  let pack: { type: string; text: string; lines: RubricLine[] } | undefined;
+  try {
+    if (readPackConfig(opts.hermesHome).enabled) {
+      const index = loadPackIndex(opts.repoDir);
+      const match = packForTask({ roadmap_item: opts.roadmapItem, title: opts.taskText }, index);
+      const r = match ? rubricForType(opts.repoDir, index, match.type) : null;
+      if (match && r) pack = { type: match.type, text: r.text, lines: r.lines };
+    }
+  } catch {
+    pack = undefined;
+  }
+  const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config, pack });
   if (outcome.kind === "queued") return { kind: "queued", reason: outcome.reason, detail: outcome.detail };
   if (outcome.kind === "invalid") {
     const tries = readQueue(opts.hermesHome).find((q) => q.pr === opts.pr)?.tries ?? 1;
@@ -99,7 +123,7 @@ export async function inspectBeforeGate(opts: {
     return { kind: "pass", verdict: v };
   }
   const notes = fixNote(v);
-  return afterFail(opts.redosSoFar) === "escalate"
+  return afterFail(opts.redosSoFar, inspectorRedoLimit(opts.hermesHome)) === "escalate"
     ? { kind: "escalate", verdict: v, notes: `Failed inspection ${opts.redosSoFar + 1} times (latest grade ${v.grade}). ${notes}` }
     : { kind: "send_back", verdict: v, notes };
 }

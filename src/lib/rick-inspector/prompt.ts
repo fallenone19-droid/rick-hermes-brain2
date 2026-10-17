@@ -16,6 +16,8 @@ export function buildInspectorPrompt(opts: {
   passGrade?: "A" | "B";
   /** A second throwaway copy of the same commit where edits are allowed (mutation tests). */
   scratchDir?: string;
+  /** The item type's skill pack rubric: score EVERY line. */
+  pack?: { type: string; text: string; ids: readonly string[] };
 }): string {
   const lessons = opts.lessons.map((l) => `- ${l.id} ${l.title}: ${l.rule}`).join("\n");
   return [
@@ -56,8 +58,17 @@ export function buildInspectorPrompt(opts: {
     opts.rubric.slice(0, 14000),
     "----- END INSPECTION RUBRIC -----",
     "",
+    ...(opts.pack
+      ? [
+          `----- BEGIN SKILL PACK RUBRIC for item type "${opts.pack.type}" (score EVERY line) -----`,
+          opts.pack.text.slice(0, 12000),
+          "----- END SKILL PACK RUBRIC -----",
+          `Score EACH of these lines: ${opts.pack.ids.join(", ")}. For every line give "pass" WITH the evidence (what you opened or ran) or "miss" with the EXACT miss ("crossword 7 has an unclued run at row 3", never "not good enough"). A line you did not check is a miss. A MUST line that is missed means the work is below B; an A line that is missed means it is not an A. The worker never grades itself: you do.`,
+          "",
+        ]
+      : []),
     "ANSWER with ONE JSON object and nothing after it:",
-    '{"grade":"A|B|C|D|F","ran":["each command you ran or file you opened, with the result in a few words"],"wrong":["one plain sentence per problem"],"fix":["exactly what to change: file names, numbers"],"check":["how the worker proves it is fixed"],"lesson":"L-0xx or new","pattern":"3 to 6 words"}',
+    '{"grade":"A|B|C|D|F","ran":["each command you ran or file you opened, with the result in a few words"],"wrong":["one plain sentence per problem"],"fix":["exactly what to change: file names, numbers"],"check":["how the worker proves it is fixed"],"lesson":"L-0xx or new","pattern":"3 to 6 words"' + (opts.pack ? ',"rubric":[{"line":"MUST 4","result":"pass|miss","evidence":"what you opened or ran, or the exact miss"}]' : "") + "}",
     "A grade below the pass mark MUST list what is wrong and exactly how to fix it. Do not write PASS or FAIL: the grade decides. If you could not run or open something that matters, say so in wrong and grade down.",
   ].join("\n");
 }
