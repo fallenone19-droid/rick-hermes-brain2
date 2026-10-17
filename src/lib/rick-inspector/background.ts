@@ -46,9 +46,9 @@ function alive(pid: number): boolean {
 }
 
 /** Called by the doctor on every pass. `spawnJob` starts the detached process and returns its pid (null if it could not start). */
-export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob: (jobFile: string) => number | null }): Promise<GateDecision> {
+export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob: (jobFile: string) => number | null; loginGate?: () => { ready: boolean; detail: string } }): Promise<GateDecision> {
   const now = opts.now ?? new Date();
-  const { spawnJob, now: _n, ...args } = opts;
+  const { spawnJob, loginGate, now: _n, ...args } = opts;
   void _n;
   const patchId = patchIdOf(opts.repoDir, opts.headSha);
 
@@ -63,6 +63,11 @@ export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob
   if (lock && lock.patchId === patchId && alive(lock.pid) && now.getTime() - Date.parse(lock.startedAt) < JOB_MAX_MINUTES * 60_000) {
     return { kind: "queued", reason: "RUNNING", detail: `started ${lock.startedAt}` };
   }
+
+  // The Claude login is not working (checked for real, outside this job): do not start a job that can only fail and be started again
+  // on the next pass. The pull request waits; nothing passes uninspected.
+  const gate = loginGate?.();
+  if (gate && !gate.ready) return { kind: "queued", reason: "NOT_SIGNED_IN", detail: gate.detail };
 
   write(f(opts.hermesHome, opts.pr, "job"), { ...args, patchId });
   fs.rmSync(f(opts.hermesHome, opts.pr, "outcome"), { force: true });
