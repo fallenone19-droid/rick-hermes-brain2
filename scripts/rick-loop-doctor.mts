@@ -52,6 +52,7 @@ import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, sup
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs";
 import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
+import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, cursorMayTake, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
@@ -1826,16 +1827,31 @@ async function doctorPass() {
   // Loop and security tasks are parked for Claude Code (never launched on Cursor) and listed in for-claude-code.json. This runs BEFORE the
   // ready count, so a parked task is not counted as work a Cursor worker can take.
   try {
-    for (const done of await closeLandedClaudeTasks(gates() as Array<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null; consumed_at?: string | null; created_at?: string | null }>)) say(`${done.roadmap_item} is done: Claude Code's pull request ${done.pr ?? ""} landed.`);
+    for (const done of await closeLandedClaudeTasks(gates() as Array<{ roadmap_item?: string | null; status?: string | null; pr_number?: number | null; consumed_at?: string | null; created_at?: string | null }>)) {
+      say(`${done.roadmap_item} is done: Claude Code's pull request ${done.pr ?? ""} landed.`);
+      const note = ladderAfterLanding(hermes, done, now);
+      if (note) {
+        say(note);
+        await phone(env, "Rick loop", `Rick: ${note}`, "default");
+      }
+    }
     for (const item of await parkLoopTasksForClaude(now)) say(`${item} is loop or security work, so it is parked for Claude Code instead of a Cursor worker.`);
-    const q = await writeClaudeQueueFile(hermes, now);
+    const q = await writeClaudeQueueFile(hermes, now, repo);
+    // Trust ladder (Level 1: Rick plans, Claude Code builds): ask for plan tasks, record outcomes, show the level on Health.
+    try {
+      const step = await runLadderStep({ hermesHome: hermes, logDir, repoRoot: repo, queue: q, now });
+      for (const l of step.lines) say(l);
+      for (const note of step.alerts) await phone(env, "Rick loop", `Rick: ${note}`, "default");
+    } catch (ladderError) {
+      say(`Trust ladder step did not run: ${scrubText(ladderError instanceof Error ? ladderError.message : String(ladderError)).slice(0, 100)}`);
+    }
     if (q.length) say(`${q.length} task(s) wait for Claude Code (rick-loop-doctor/for-claude-code.json): ${q.slice(0, 4).map((e) => e.roadmap_item).join(", ")}${q.length > 4 ? ", ..." : ""}.`);
   } catch (error) {
     say(`Could not route loop tasks to Claude Code: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // NO PACK, NO JOB: with skill packs switched on, ready tasks whose type has no pack are listed and Michael is told ONCE per task.
   try {
-    if (readPackConfig(hermes).enabled) {
+    if (readPackConfig(hermes).enabled && loadPackIndex(repo)) {
       const missing = tasksMissingPack((await loadTaskLedger()).tasks, loadPackIndex(repo), (t) => !cursorMayTake({ roadmap_item: t.roadmap_item, title: t.title }));
       const plan = planNeedsPack(missing, state.infraAlerted);
       writeNeedsPack(logDir, plan.items, now);

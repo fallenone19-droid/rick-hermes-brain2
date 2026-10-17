@@ -294,7 +294,8 @@
         "michael-rick-hybrid-compute-*",
         "michael-rick-open-source-toolkit-*",
         "michael-rick-amd-gpu-trial-*",
-        "michael-rick-studio-video-model-*"
+        "michael-rick-studio-video-model-*",
+        "plan-*"
       ],
       "route": "cursor",
       "jobType": "research_writing",

@@ -97,4 +97,19 @@ describe("loop and security work goes to Claude Code, not to a Cursor worker", (
     assert.deepEqual(await closeLandedClaudeTasks([{ roadmap_item: "loop-reopened-demo", status: "CONSUMED", pr_number: 700 }]), [], "a landed gate with no landing time never counts");
     assert.equal((await closeLandedClaudeTasks([{ roadmap_item: "loop-reopened-demo", status: "CONSUMED", pr_number: 701, consumed_at: after }])).length, 1, "a landing after parking closes it");
   });
+
+  it("the queue file points Claude Code at the plan (Level 1) and says whether the plan file exists", async () => {
+    const root = sandbox();
+    await createRoadmapTask({ roadmap_item: "loop-planned-demo", title: "t", priority: 1, state: "READY" });
+    await parkLoopTasksForClaude();
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "route-repo-"));
+    made.push(repo);
+    let q = await writeClaudeQueueFile(root, new Date(), repo);
+    assert.deepEqual([q[0].plan, q[0].planReady], ["rick/plans/loop-planned-demo.md", false]);
+    fs.mkdirSync(path.join(repo, "rick", "plans"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "rick", "plans", "loop-planned-demo.md"), "# plan");
+    q = await writeClaudeQueueFile(root, new Date(), repo);
+    assert.equal(q[0].planReady, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "rick-loop-doctor", "for-claude-code.json"), "utf8")).queue[0].plan, "rick/plans/loop-planned-demo.md");
+  });
 });
