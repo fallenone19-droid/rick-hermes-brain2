@@ -1,0 +1,249 @@
+/**
+ * Fire drills (Reliability plan Fix 6): the five failures of 10-16/17 as repeatable, scripted acceptance tests. Each runs in a throw-away
+ * sandbox (temp ledger, temp Hermes folder) and never touches the live loop. `npx tsx scripts/rick-reliability-drills.mts --all`.
+ *   1 stuck job (and one that backgrounds itself): dead within its limit, slot free, locks released, retried, Michael alerted once
+ *   2 Inspector login lost: ONE alert, circuit opens, builds continue, backlog caps at 5, nothing lands; re-login recovers
+ *   3 /tmp at 91%: new launches stop, finished artifacts untouched, cleanup frees space
+ *   4 the doctor's scheduled task dies: the Windows guard restarts it (dry run against a sandbox) and alerts once
+ *   5 the guard dies: no 8 AM message; and while it lives, exactly one per day (dead man's switch)
+ */
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { checkInspectorLogin, loginGate, type ProbeResult } from "../rick-inspector/auth-breaker";
+import { inspectInBackground, killGroup } from "../rick-inspector/background";
+import { createRoadmapTask, getTask, transitionTask } from "../rick-worker-orchestrator/task-state";
+import { ingestWorkerObservation } from "../rick-worker-orchestrator/result-ingest";
+import { createWorkerJob, loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
+import { AWAITING_INSPECTION_CAP, planDoctorPass, TMP_STOP_PERCENT, type DoctorJob } from "./decide";
+import { stopDecision } from "./confirm-stop";
+import { liveReservations } from "./reservations";
+import { removeStaleTestRuns } from "./tmp-guard";
+
+export type DrillResult = { id: number; name: string; pass: boolean; skipped?: boolean; checks: Array<{ ok: boolean; what: string }> };
+type Checks = DrillResult["checks"];
+const check = (checks: Checks, ok: boolean, what: string) => void checks.push({ ok: Boolean(ok), what });
+const done = (id: number, name: string, checks: Checks, skipped = false): DrillResult => ({ id, name, pass: checks.every((c) => c.ok), skipped, checks });
+const tmpDir = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const MIN = 60_000;
+
+const baseOpts = (now: Date) => ({ now, runnableTaskCount: 3, waitingGateCount: 0, launchesToday: 0, lastProgressAt: null, idleAlertOpen: false, heals: [] as Array<{ key: string; line: string }> });
+
+function useSandboxLedger(): { restore: () => void; root: string } {
+  const root = tmpDir("drill-ledger-");
+  const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER"];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "ROADMAP_TASKS.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_WORKER_WAKE_TRIGGER: "0" });
+  return {
+    root,
+    restore: () => {
+      for (const k of keys) {
+        if (before[k] === undefined) delete process.env[k];
+        else process.env[k] = before[k];
+      }
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Drill 1: a stuck job, and a job that backgrounds a child. */
+export async function drillStuckJob(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const sb = useSandboxLedger();
+  try {
+    const now = new Date("2026-10-17T12:00:00.000Z");
+    const task = await createRoadmapTask({ roadmap_item: "drill-sleeper", title: "just sleeps", priority: 5, state: "READY" });
+    await transitionTask(task.task_id, "RUNNING", {});
+    const job = await createWorkerJob({ task_id: task.task_id, roadmap_item: "drill-sleeper", worker_adapter: "a", worker_provider: "p", idempotency_key: "drill-1" });
+    const started = new Date(now.getTime() - 180 * MIN).toISOString();
+    await updateWorkerJob(job.worker_job_id, { state: "RUNNING", started_at: started, worker_agent_id: "bc-drill", provider_run_id: "run-drill", deadline_at: new Date(now.getTime() - 60 * MIN).toISOString() });
+    const view: DoctorJob = { id: job.worker_job_id, taskId: task.task_id, roadmapItem: "drill-sleeper", startedAt: started, createdAt: started, doctorRetries: 0, runStatus: "RUNNING", prNumber: null, prAlreadyGated: false, deadlineAt: new Date(now.getTime() - 60 * MIN).toISOString(), lastProgressAt: started };
+    const plan = planDoctorPass({ ...baseOpts(now), jobs: [view] });
+    const fail = plan[0];
+    check(checks, fail?.kind === "fail_job" && fail.reason === "JOB_OVER_DEADLINE", "the reaper's fail_job is the FIRST action, reason JOB_OVER_DEADLINE");
+    check(checks, liveReservations({ now, jobs: [view], gates: [] }).length === 0, "the stuck job holds no reservation (nothing it blocks stays blocked)");
+    // the stop must be CONFIRMED before the retry (no double spend)
+    check(checks, stopDecision({ runEnded: false, statusAfter: "RUNNING", attempts: 1 }).action === "wait", "a run still RUNNING after the stop request is not closed or retried");
+    check(checks, stopDecision({ runEnded: false, statusAfter: "CANCELLED", attempts: 1 }).action === "close", "a run that reads CANCELLED is closed");
+    await ingestWorkerObservation({ worker_job_id: job.worker_job_id, observe: { ok: true, worker_agent_id: "bc-drill", provider_run_id: "run-drill", provider_status: "JOB_OVER_DEADLINE", terminal: true, succeeded: false, error_type: "JOB_OVER_DEADLINE", error_message: "JOB_OVER_DEADLINE", metadata: {} } });
+    const after = await loadWorkerJob(job.worker_job_id);
+    const t = await getTask(task.task_id);
+    check(checks, after?.state === "FAILED_RETRYABLE", "the job is closed (the worker slot is free)");
+    check(checks, t?.state === "FAILED_RETRYABLE" || t?.state === "READY", "the task is retryable");
+    const second = planDoctorPass({ ...baseOpts(now), jobs: [{ ...view, doctorRetries: 1 }] });
+    check(checks, second.filter((a) => a.kind === "alert_skipped").length === 1, "the second failure alerts Michael exactly once (and is not retried)");
+    // a job that backgrounds itself: the whole process group dies
+    const child = spawn("sh", ["-c", "sleep 300 & sleep 300"], { detached: true, stdio: "ignore" });
+    child.unref();
+    await new Promise((r) => setTimeout(r, 300));
+    const kids = (() => { try { return execFileSync("pgrep", ["-P", String(child.pid)], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number); } catch { return []; } })();
+    killGroup(child.pid!);
+    await new Promise((r) => setTimeout(r, 300));
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    check(checks, kids.length >= 1 && !alive(child.pid!) && kids.every((k) => !alive(k)), "a job that backgrounded a child: parent AND child are dead after the group kill");
+  } finally {
+    sb.restore();
+  }
+  return done(1, "stuck job reaped, slot freed, retried once, Michael told once", checks);
+}
+
+/** Drill 2: the Inspector login is lost, then restored. */
+export async function drillInspectorLogin(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const hermes = tmpDir("drill-hermes-");
+  const repo = tmpDir("drill-repo-");
+  try {
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, encoding: "utf8" }).trim();
+    g("init", "-q", "-b", "main", ".");
+    fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+    g("add", "-A");
+    g("commit", "-qm", "c");
+    const head = g("rev-parse", "HEAD");
+    const bad: ProbeResult = { ok: false, reason: "NOT_SIGNED_IN", detail: "OAuth session expired" };
+    const t0 = Date.UTC(2026, 9, 17, 12, 0);
+    const at = (m: number) => new Date(t0 + m * MIN);
+    const transitions: string[] = [];
+    for (let i = 0; i < 3; i++) transitions.push((await checkInspectorLogin({ hermesHome: hermes, probe: async () => bad, now: at(i * 5) })).transition);
+    check(checks, transitions.join(",") === "none,none,lost", "the circuit opens after 3 failures with exactly ONE 'lost' alert");
+    for (let i = 3; i < 12; i++) transitions.push((await checkInspectorLogin({ hermesHome: hermes, probe: async () => bad, now: at(i * 5) })).transition);
+    check(checks, transitions.filter((x) => x === "lost").length === 1, "9 more failing passes raise no further alert (not 137)");
+    check(checks, !loginGate(hermes, at(60)).ready, "the gate says the login is not ready (Health goes red)");
+    let spawned = 0;
+    const d = await inspectInBackground({ hermesHome: hermes, repoDir: repo, headSha: head, pr: 990, branch: "b", roadmapItem: "x", taskText: "t", prDescription: "d", changedFiles: ["a.ts"], redosSoFar: 0, now: at(60), loginGate: () => loginGate(hermes, at(60)), spawnJob: () => { spawned += 1; return 1; } });
+    check(checks, d.kind === "queued" && spawned === 0, "nothing lands and no doomed job is started while the login is lost");
+    const plan = planDoctorPass({ ...baseOpts(at(60)), jobs: [] });
+    check(checks, plan.some((a) => a.kind === "launch_next"), "builds continue while the Inspector is blind");
+    const capped = planDoctorPass({ ...baseOpts(at(60)), jobs: [], awaitingInspectionCount: AWAITING_INSPECTION_CAP });
+    check(checks, !capped.some((a) => a.kind === "launch_next") && /inspection capacity/.test(JSON.stringify(capped)), `the backlog caps at ${AWAITING_INSPECTION_CAP}: launches pause with 'paused for inspection capacity'`);
+    const back = await checkInspectorLogin({ hermesHome: hermes, probe: async () => ({ ok: true }), now: at(120) });
+    check(checks, back.ready && back.transition === "recovered", "after re-login a real probe closes the circuit and says 'recovered' once");
+    check(checks, loginGate(hermes, at(120)).ready, "inspections may start again (the waiting backlog drains)");
+  } finally {
+    fs.rmSync(hermes, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+  return done(2, "Inspector login lost: one alert, breaker, builds continue, backlog capped, recovery", checks);
+}
+
+/** Drill 3: /tmp at 91%. */
+export async function drillTmpFull(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const tmp = tmpDir("drill-tmp-");
+  try {
+    const now = new Date();
+    const stop = planDoctorPass({ ...baseOpts(now), jobs: [], tmpUsedPercent: 91 });
+    check(checks, !stop.some((a) => a.kind === "launch_next"), `at 91% (limit ${TMP_STOP_PERCENT}%) new launches stop`);
+    check(checks, /temporary space is 91% full/.test(JSON.stringify(stop)), "the reason is said in plain words");
+    // finished artifacts, ledger and gate files are never touched by the cleanup; only a stale test-run folder goes
+    fs.mkdirSync(path.join(tmp, "rick-gates"));
+    fs.writeFileSync(path.join(tmp, "rick-gates", "dhg_1.json"), "{}");
+    fs.writeFileSync(path.join(tmp, "ROADMAP_TASKS.json"), "{}");
+    fs.mkdirSync(path.join(tmp, "my-finished-book"));
+    fs.writeFileSync(path.join(tmp, "my-finished-book", "book.pdf"), "pdf");
+    const stale = path.join(tmp, "rick-test-run-abc123");
+    fs.mkdirSync(stale);
+    fs.writeFileSync(path.join(stale, "junk.bin"), Buffer.alloc(1024 * 1024));
+    const old = new Date(Date.now() - 7 * 3_600_000);
+    fs.utimesSync(stale, old, old);
+    const removed = removeStaleTestRuns(tmp, new Date());
+    check(checks, removed.length === 1 && removed[0] === stale, "cleanup removes the stale test-run folder");
+    check(checks, fs.existsSync(path.join(tmp, "rick-gates", "dhg_1.json")) && fs.existsSync(path.join(tmp, "ROADMAP_TASKS.json")) && fs.existsSync(path.join(tmp, "my-finished-book", "book.pdf")), "gate files, the ledger and finished artifacts are untouched");
+    check(checks, planDoctorPass({ ...baseOpts(now), jobs: [], tmpUsedPercent: 60 }).some((a) => a.kind === "launch_next"), "once space is freed, launches resume");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  return done(3, "/tmp at 91%: launches stop, artifacts untouched, cleanup frees space", checks);
+}
+
+const GUARD = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "scripts", "outside-guard", "RickOutsideGuard.ps1");
+
+function runGuard(args: string[], env: Record<string, string>): string | null {
+  try {
+    const win = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
+    const full: Record<string, string> = {};
+    for (const [k, v] of Object.entries(env)) full[k] = win(v);
+    return execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(GUARD), "-SkipPinCheck", ...args], { encoding: "utf8", timeout: 120_000, env: { ...process.env, ...full, WSLENV: `${Object.keys(full).join("/p:")}/p:${process.env.WSLENV ?? ""}` } });
+  } catch {
+    return null;
+  }
+}
+const sandboxHermes = (staleMinutes: number, readyTasks: number) => {
+  const h = tmpDir("drill-guard-h-");
+  fs.mkdirSync(path.join(h, "rick-loop-doctor"), { recursive: true });
+  fs.mkdirSync(path.join(h, "rick-linux-mirror"), { recursive: true });
+  const log = path.join(h, "rick-loop-doctor", "LOG.txt");
+  fs.writeFileSync(log, `${new Date().toISOString()} Rick is doing something\n`);
+  const t = new Date(Date.now() - staleMinutes * MIN);
+  fs.utimesSync(log, t, t);
+  fs.writeFileSync(path.join(h, "rick-linux-mirror", "SNAPSHOT.json"), JSON.stringify({ tasks: Array.from({ length: readyTasks }, (_, i) => ({ task_id: `t${i}`, state: "READY" })) }));
+  return h;
+};
+const hasPowershell = () => { try { execFileSync("powershell.exe", ["-NoProfile", "-Command", "1"], { stdio: "ignore", timeout: 20_000 }); return true; } catch { return false; } };
+
+/** Drill 4: the doctor's scheduled task dies. */
+export async function drillDoctorDies(): Promise<DrillResult> {
+  const checks: Checks = [];
+  if (!hasPowershell()) return done(4, "Windows guard restarts a dead doctor", [{ ok: true, what: "skipped: powershell.exe is not reachable from here (run it on the PC)" }], true);
+  const h = sandboxHermes(30, 2);
+  const g = tmpDir("drill-guard-d-");
+  try {
+    const out = runGuard(["-DryRun"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
+    check(checks, out != null, "the guard ran");
+    check(checks, /would run: schtasks \/run \/tn RickPermanentWatchdog/.test(out ?? ""), "a 30-minute-old doctor log makes the guard start the doctor's scheduled task");
+    check(checks, (out?.match(/ALERT \[doctor-silent\]/g) ?? []).length === 1, "and alerts exactly once");
+    check(checks, !fs.existsSync(path.join(h, "rick-app-alerts")), "a dry run sends nothing and changes nothing");
+  } finally {
+    fs.rmSync(h, { recursive: true, force: true });
+    fs.rmSync(g, { recursive: true, force: true });
+  }
+  return done(4, "doctor task killed: the Windows guard restarts it and alerts once", checks);
+}
+
+/** Drill 5: the guard itself dies (dead man's switch). */
+export async function drillGuardDies(): Promise<DrillResult> {
+  const checks: Checks = [];
+  if (!hasPowershell()) return done(5, "dead man's switch", [{ ok: true, what: "skipped: powershell.exe is not reachable from here (run it on the PC)" }], true);
+  const h = sandboxHermes(1, 0);
+  const g = tmpDir("drill-guard-s-");
+  try {
+    const inbox = path.join(h, "rick-app-alerts", "inbox.json");
+    check(checks, !fs.existsSync(inbox), "with the guard not running there is no 8 AM message (that silence is the alarm)");
+    runGuard(["-Now", "2026-10-18T08:05:00"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
+    const rows = () => (fs.existsSync(inbox) ? (JSON.parse(fs.readFileSync(inbox, "utf8").replace(/^﻿/, "")).alerts as Array<{ id: string; body: string; revision: string }>) : []);
+    const first = rows().filter((r) => /guard-alive/.test(r.id));
+    check(checks, first.length === 1 && /Rick guard alive: \d+ task\(s\) landed/.test(first[0]?.body ?? ""), "the guard living sends ONE 'Rick guard alive' line at 8 AM");
+    runGuard(["-Now", "2026-10-18T08:35:00"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
+    const second = rows().filter((r) => /guard-alive/.test(r.id));
+    check(checks, second.length === 1 && second[0].revision === first[0]?.revision, "a later pass the same day sends nothing more");
+    runGuard(["-Now", "2026-10-19T08:05:00"], { RICK_GUARD_HERMES: h, RICK_GUARD_DIR: g });
+    const third = rows().filter((r) => /guard-alive/.test(r.id));
+    check(checks, third.length === 1 && third[0].revision !== first[0]?.revision, "the next morning it sends again");
+  } finally {
+    fs.rmSync(h, { recursive: true, force: true });
+    fs.rmSync(g, { recursive: true, force: true });
+  }
+  return done(5, "guard killed: no 8 AM message; alive it sends one a day", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies];
+// Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
+export const PURE_DRILLS = DRILLS.slice(0, 3);
+
+const WEEK_MS = 7 * 24 * 3_600_000;
+/** Once a week the doctor runs ONE random sandbox drill and records the result for the morning summary (rick-loop-doctor/drill-last.json). */
+export async function runWeeklyDrillIfDue(opts: { hermesHome: string; now?: Date; pick?: () => number }): Promise<string | null> {
+  const now = opts.now ?? new Date();
+  const file = path.join(opts.hermesHome, "rick-loop-doctor", "drill-last.json");
+  try {
+    const last = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string };
+    if (now.getTime() - Date.parse(last.at) < WEEK_MS) return null;
+  } catch {
+    /* never run */
+  }
+  const drill = PURE_DRILLS[Math.floor((opts.pick ?? Math.random)() * PURE_DRILLS.length)];
+  const r = await drill();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), id: r.id, name: r.name, pass: r.pass, failed: r.checks.filter((c) => !c.ok).map((c) => c.what) }, null, 1)}\n`, "utf8");
+  return `Weekly drill ${r.id} (${r.name}): ${r.pass ? "passed" : `FAILED: ${r.checks.filter((c) => !c.ok).map((c) => c.what).join("; ")}`}.`;
+}

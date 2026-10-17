@@ -74,13 +74,15 @@ export function shouldSample(samples: readonly Sample[], now: Date): boolean {
 }
 
 /**
- * Pure: is temp leaking? Writes beat cleanups if, in each of the last two intervals, used bytes grew by more than the noise floor AFTER
- * adding back what the cleanups freed. Names the top-level folder that grew most over the three samples.
+ * Pure: is temp leaking? Used space is already NET of every cleanup, so a leak is used bytes growing by more than the noise floor in each
+ * of the last two intervals: writes stayed ahead of the cleanups. A /tmp that stays flat because cleanups keep up is not a leak, however
+ * much they freed. `freedBytes` (stale test-run folders only; the Inspector and scheduled-pass sweeps are not counted) is reported in the
+ * message as gross cleanup work, never used to decide. Names the top-level folder that grew most over the three samples.
  */
 export function detectLeak(samples: readonly Sample[]): { leaking: boolean; culprit: string | null; growthBytes: number } {
   if (samples.length < 3) return { leaking: false, culprit: null, growthBytes: 0 };
   const [a, b, c] = samples.slice(-3);
-  const grew = (x: Sample, y: Sample) => y.usedBytes - x.usedBytes + y.freedBytes > LEAK_MIN_BYTES;
+  const grew = (x: Sample, y: Sample) => y.usedBytes - x.usedBytes > LEAK_MIN_BYTES;
   if (!(grew(a, b) && grew(b, c))) return { leaking: false, culprit: null, growthBytes: 0 };
   const before = new Map(a.top.map((d) => [d.dir, d.bytes]));
   let culprit: string | null = null;
@@ -92,7 +94,7 @@ export function detectLeak(samples: readonly Sample[]): { leaking: boolean; culp
       culprit = d.dir;
     }
   }
-  return { leaking: true, culprit, growthBytes: c.usedBytes - a.usedBytes + b.freedBytes + c.freedBytes };
+  return { leaking: true, culprit, growthBytes: c.usedBytes - a.usedBytes };
 }
 
 /** Pure: the plain line for a leak (one alert per 6 hours). */

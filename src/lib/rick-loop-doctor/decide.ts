@@ -103,9 +103,9 @@ export function countWorkerGatesWaiting(rows: Array<{ status?: string | null; br
   return rows.filter((g) => String(g.status || "") === "PENDING" && !String(g.branch || "").startsWith("claude/")).length;
 }
 export const DOCTOR_DAILY_LAUNCH_CAP = 10;
-/** A launch with no worker agent after this long never started. */
 /** At this fill level of /tmp no new worker starts. */
 export const TMP_STOP_PERCENT = 90;
+/** A launch with no worker agent after this long never started. */
 export const DOCTOR_LAUNCH_STUCK_MS = 15 * 60 * 1000;
 /** No branch and no pull request this long after the start: nothing is being produced (the idle clock; only real progress resets it). */
 export const DOCTOR_NO_PROGRESS_MS = 60 * 60 * 1000;
