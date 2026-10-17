@@ -24,7 +24,7 @@ export type TrainingExample = {
   diffSummary: { files: string[]; fileCount: number };
   testResults: string[];
   supervisorVerdict: string;
-  outcome: "landed";
+  outcome: "landed" | "failed";
   grade: string;
   score: number;
   qualityGrade: string;
@@ -96,6 +96,7 @@ export function buildExample(opts: {
   changedFiles: readonly string[];
   supervisorVerdict: string;
   plainSummary?: string;
+  outcome?: "landed" | "failed";
   now?: Date;
 }): { ok: true; example: TrainingExample } | { ok: false; reason: string } {
   const c = opts.card;
@@ -104,8 +105,9 @@ export function buildExample(opts: {
   const steps = tests.map((l) => l.replace(/^- \[[ x]\]\s*/, "")).filter((l) => /`/.test(l)).slice(0, 8);
   const wrong = c.deductions.map((d) => d.why);
   // Judged by the WORK. Work nobody has inspected is never good: it goes to negative/ until an inspection says otherwise.
+  const taskFailed = opts.outcome === "failed";
   const inspected = c.basis === "work" && Boolean(c.workGrade);
-  const negative = inspected ? !(c.workGrade === "A" || c.workGrade === "B") : true;
+  const negative = taskFailed || (inspected ? !(c.workGrade === "A" || c.workGrade === "B") : true);
   const ex: TrainingExample = {
     id: `pr-${c.pr}`,
     savedAt: (opts.now ?? new Date()).toISOString(),
@@ -120,7 +122,7 @@ export function buildExample(opts: {
     diffSummary: { files: opts.changedFiles.slice(0, 60).map((f) => scrub(f)), fileCount: opts.changedFiles.length },
     testResults: tests.map((l) => scrub(l).slice(0, 300)).slice(0, 12),
     supervisorVerdict: opts.supervisorVerdict,
-    outcome: "landed",
+    outcome: opts.outcome ?? "landed",
     grade: c.grade,
     score: c.score,
     qualityGrade: c.qualityGrade ?? c.grade,
@@ -135,6 +137,64 @@ export function buildExample(opts: {
 
 export function datasetDir(hermesHome: string): string {
   return path.join(hermesHome, "rick-training-dataset");
+}
+
+export type RefusedCapture = { pr: number; reason: string; savedAt: string };
+
+function prFromExampleFile(name: string): number | null {
+  const m = /^pr-(\d+)\.json$/.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+/** PRs that already have a saved example or a recorded scrub refusal (do not fetch again). */
+export function readCapturedPrs(hermesHome: string): Set<number> {
+  const prs = new Set<number>();
+  const root = datasetDir(hermesHome);
+  for (const sub of ["good", "negative"] as const) {
+    try {
+      for (const name of fs.readdirSync(path.join(root, sub))) {
+        const pr = prFromExampleFile(name);
+        if (pr !== null) prs.add(pr);
+      }
+    } catch {
+      /* empty */
+    }
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "refused.json"), "utf8")) as { refusals?: RefusedCapture[] };
+    for (const r of raw.refusals ?? []) {
+      if (Number.isInteger(r.pr)) prs.add(r.pr);
+    }
+  } catch {
+    /* no refusals file yet */
+  }
+  return prs;
+}
+
+/** Remember a PR whose scrub failed so the doctor does not call describe() on it every pass. */
+export function recordRefusal(hermesHome: string, pr: number, reason: string, now = new Date()): void {
+  const root = datasetDir(hermesHome);
+  fs.mkdirSync(root, { recursive: true });
+  const file = path.join(root, "refused.json");
+  let refusals: RefusedCapture[] = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as { refusals?: RefusedCapture[] };
+    refusals = raw.refusals ?? [];
+  } catch {
+    /* start fresh */
+  }
+  if (refusals.some((r) => r.pr === pr)) return;
+  refusals.push({ pr, reason, savedAt: now.toISOString() });
+  refusals.sort((a, b) => a.pr - b.pr);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify({ refusals }, null, 1)}\n`, "utf8");
+  fs.renameSync(tmp, file);
+}
+
+/** Drop a premature negative example when the PR later lands or gets a fresh gate. */
+export function dropNegativeCapture(hermesHome: string, pr: number): void {
+  const file = path.join(datasetDir(hermesHome), "negative", `pr-${pr}.json`);
+  if (fs.existsSync(file)) fs.unlinkSync(file);
 }
 
 /** Save (or move to the right folder) one example. Never deletes: a changed label moves the old file to _replaced/. */
