@@ -195,6 +195,8 @@
     let liveText = "";
     let source = null;
     let safety = null;
+    let reconnects = 0;
+    let liveId = "";
 
     function dropLive() {
       if (source) {
@@ -206,11 +208,54 @@
       if (live && live.parentNode) live.parentNode.removeChild(live);
       live = null;
       liveText = "";
+      reconnects = 0;
+    }
+
+    function openSource(requestId) {
+      source = new EventSource("/api/chat/stream/" + encodeURIComponent(requestId));
+      source.onmessage = onEvent;
+      source.onerror = function () {
+        if (source) source.close();
+        source = null;
+      };
+    }
+
+    function onEvent(e) {
+      let ev = null;
+      try {
+        ev = JSON.parse(e.data);
+      } catch (_e) {
+        void _e;
+        return;
+      }
+      if (!live) return;
+      const body = live.querySelector(".chat-bubble-body");
+      if (ev.type === "snapshot") liveText = ev.text || "";
+      else if (ev.type === "delta") liveText += ev.delta || "";
+      else if (ev.type === "end") {
+        if (source) source.close();
+        source = null;
+        // A second try after a timeout opens a new channel: look again. The finished reply
+        // replaces this bubble; if it never comes, tidy up.
+        if (!ev.aborted && reconnects < 2) {
+          reconnects += 1;
+          const again = liveId;
+          setTimeout(function () {
+            if (live && !source) openSource(again);
+          }, 1500);
+        }
+        if (safety) clearTimeout(safety);
+        safety = setTimeout(dropLive, 20000);
+        return;
+      }
+      if (body) body.textContent = liveText || "Rick is typing…";
+      thread.scrollTop = thread.scrollHeight;
     }
 
     function startLive(requestId) {
       dropLive();
       if (typeof EventSource === "undefined") return;
+      liveId = requestId;
       live = document.createElement("div");
       live.className = "chat-bubble rick chat-streaming";
       live.setAttribute("data-role", "assistant");
@@ -220,32 +265,7 @@
       body.textContent = "Rick is typing…";
       live.appendChild(body);
       thread.appendChild(live);
-      source = new EventSource("/api/chat/stream/" + encodeURIComponent(requestId));
-      source.onmessage = function (e) {
-        let ev = null;
-        try {
-          ev = JSON.parse(e.data);
-        } catch (_e) {
-          void _e;
-          return;
-        }
-        if (!live) return;
-        if (ev.type === "snapshot") liveText = ev.text || "";
-        else if (ev.type === "delta") liveText += ev.delta || "";
-        else if (ev.type === "end") {
-          if (source) source.close();
-          source = null;
-          // The finished reply replaces this bubble; if it never comes, tidy up.
-          safety = setTimeout(dropLive, 20000);
-          return;
-        }
-        body.textContent = liveText || "Rick is typing…";
-        thread.scrollTop = thread.scrollHeight;
-      };
-      source.onerror = function () {
-        if (source) source.close();
-        source = null;
-      };
+      openSource(requestId);
     }
 
     function scan() {

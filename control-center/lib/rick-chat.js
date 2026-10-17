@@ -172,7 +172,12 @@ export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
  */
 export const RICK_PROVIDER_HISTORY_LIMIT = 24;
 
-const CLOUD_BASE = "https://ollama.com/v1";
+// Tests may point the provider at a fake server on this machine; never honoured outside test mode.
+const CLOUD_BASE =
+  process.env.RICK_CC_TEST_MODE === "1" &&
+  /^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(String(process.env.RICK_CHAT_TEST_PROVIDER_BASE || ""))
+    ? String(process.env.RICK_CHAT_TEST_PROVIDER_BASE)
+    : "https://ollama.com/v1";
 /** @deprecated use LEGACY_PRIMARY_THREAD_ID / resolveActiveUserThread — kept for string equality in older tests */
 const DEFAULT_THREAD = LEGACY_PRIMARY_THREAD_ID;
 

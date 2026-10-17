@@ -7,7 +7,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import http from "node:http";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { withTestServer, httpRequest, login, extractCsrf, extractActiveThreadId } from "./helpers.js";
+import { closeDb, runMigrations } from "../lib/db.js";
+import { sendRickChat } from "../lib/rick-chat.js";
+import { resolveCallerTenantBindKey } from "../lib/chat-threads.js";
 import {
   openChatStream,
   pushChatStream,
@@ -105,12 +111,132 @@ describe("reply formatting (client)", () => {
   });
 });
 
-describe("wiring", () => {
-  it("the provider call streams and ends the side channel; the route and script are wired", () => {
-    const chat = fs.readFileSync(path.join(ROOT, "lib/rick-chat.js"), "utf8");
-    assert.match(chat, /stream: true/);
-    assert.match(chat, /endChatStream\(lifecycleCtx\.clientRequestId\)/);
-    assert.match(fs.readFileSync(path.join(ROOT, "server.js"), "utf8"), /\/api\/chat\/stream\//);
+
+function sseResponse(chunks) {
+  return new Response(sseBody(chunks), { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+const chunk = (t) => `data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`;
+
+describe("sendRickChat with a streaming provider", () => {
+  it("shows the typed text to its owner, then saves exactly the joined reply", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-stream-"));
+    process.env.CONTROL_CENTER_DATA_DIR = dir;
+    process.env.OLLAMA_API_KEY = "test-key-not-real";
+    closeDb();
+    runMigrations();
+    const origFetch = globalThis.fetch;
+    let sentStream = null;
+    globalThis.fetch = async (_url, init) => {
+      sentStream = JSON.parse(init.body).stream;
+      return sseResponse([chunk("Hel"), chunk("lo "), chunk("there"), "data: [DONE]\n\n"]);
+    };
+    try {
+      const id = `creq_stream_${Date.now().toString(36)}`;
+      const seen = [];
+      subscribeChatStream(id, resolveCallerTenantBindKey({}), (e) => seen.push(e));
+      const out = await sendRickChat({ message: "Say hello in an ordinary chat reply", clientRequestId: id, tenantOpts: {} });
+      assert.equal(sentStream, true);
+      const typed = seen.filter((e) => e.type === "delta").map((e) => e.delta).join("");
+      assert.equal(typed, "Hello there");
+      assert.equal(seen.at(-1).type, "end");
+      const text = typeof out.reply === "string" ? out.reply : out.reply?.content;
+      assert.equal(text, "Hello there");
+    } finally {
+      globalThis.fetch = origFetch;
+      closeDb();
+      fs.rmSync(dir, { recursive: true, force: true });
+      delete process.env.OLLAMA_API_KEY;
+    }
+  });
+});
+
+describe("GET /api/chat/stream over HTTP", () => {
+  it("owner receives the typing while the reply is made; the stranger gets nothing; the reply is the joined text", async () => {
+    const provider = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(chunk("Hel"));
+      setTimeout(() => {
+        res.write(chunk("lo"));
+        res.end("data: [DONE]\n\n");
+      }, 700);
+    });
+    await new Promise((r) => provider.listen(0, "127.0.0.1", r));
+    const pport = provider.address().port;
+    try {
+      await withTestServer(
+        async ({ base }) => {
+          const anon = await httpRequest(base, "GET", "/api/chat/stream/whatever");
+          assert.ok(anon.status === 401 || anon.status === 302 || anon.status === 403, `anon status ${anon.status}`);
+
+          const { cookie } = await login(base);
+          const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
+          const csrf = extractCsrf(page.body);
+          const expectedThreadId = extractActiveThreadId(page.body);
+          const id = `creq_http_${Date.now().toString(36)}`;
+
+          const events = [];
+          const streamDone = new Promise((resolve) => {
+            http
+              .get(new URL(`/api/chat/stream/${id}`, base), { headers: { cookie } }, (res) => {
+                assert.match(String(res.headers["content-type"]), /text\/event-stream/);
+                let buf = "";
+                res.on("data", (c) => {
+                  buf += c;
+                  let i;
+                  while ((i = buf.indexOf("\n\n")) >= 0) {
+                    const line = buf.slice(0, i);
+                    buf = buf.slice(i + 2);
+                    if (line.startsWith("data: ")) events.push(JSON.parse(line.slice(6)));
+                  }
+                });
+                res.on("end", resolve);
+              });
+          });
+          const sent = await httpRequest(base, "POST", "/api/chat", {
+            headers: { cookie, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ csrf, expectedThreadId, clientRequestId: id, message: "Say hello in an ordinary chat reply" }),
+          });
+          await streamDone;
+          assert.equal(sent.status, 200);
+          const typed = events.filter((e) => e.type === "snapshot" || e.type === "delta");
+          assert.ok(typed.length >= 1, "owner saw typing");
+          const all = events.map((e) => e.text || e.delta || "").join("");
+          assert.equal(all, "Hello");
+          assert.equal(events.at(-1).type, "end");
+          assert.equal(events.at(-1).aborted, false);
+          const reply = sent.json?.reply;
+          assert.equal(typeof reply === "string" ? reply : reply?.content, "Hello");
+        },
+        {
+          serverEnv: {
+            OLLAMA_API_KEY: "test-key-not-real",
+            RICK_CC_TEST_MODE: "1",
+            RICK_CHAT_TEST_PROVIDER_BASE: `http://127.0.0.1:${pport}/v1`,
+          },
+        },
+      );
+    } finally {
+      provider.close();
+    }
+  });
+});
+
+describe("wiring that tests cannot show", () => {
+  it("the page script is on the chat page and the provider base override is test-only", () => {
     assert.match(fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8"), /rick-chat-stream\.js/);
+    const chat = fs.readFileSync(path.join(ROOT, "lib/rick-chat.js"), "utf8");
+    assert.match(chat, /RICK_CC_TEST_MODE === "1"/);
+  });
+
+  it("a last data line without a newline is still read, and the cap holds for subscribers", async () => {
+    const got = await readProviderSse(sseBody(['data: {"choices":[{"delta":{"content":"ab"}}]}']), () => {});
+    assert.equal(got, "ab");
+    openChatStream("cap1", "t");
+    const seen = [];
+    subscribeChatStream("cap1", "t", (e) => seen.push(e));
+    pushChatStream("cap1", "x".repeat(70_000));
+    assert.equal(seen[0].delta.length, 64_000);
+    endChatStream("cap1");
   });
 });

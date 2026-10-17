@@ -31,8 +31,9 @@ export function pushChatStream(clientRequestId, delta) {
   const ch = channels.get(String(clientRequestId || ""));
   if (!ch || ch.done || !delta) return;
   if (ch.text.length >= MAX_CHARS) return;
-  ch.text += String(delta).slice(0, MAX_CHARS - ch.text.length);
-  for (const s of ch.subs) s({ type: "delta", delta: String(delta) });
+  const piece = String(delta).slice(0, MAX_CHARS - ch.text.length);
+  ch.text += piece;
+  for (const s of ch.subs) s({ type: "delta", delta: piece });
 }
 
 export function endChatStream(clientRequestId, info = {}) {
@@ -113,6 +114,22 @@ export async function readProviderSse(body, onDelta) {
         }
       } catch {
         /* ignore keep-alives and partial junk */
+      }
+    }
+  }
+  // A last data line may arrive without a trailing newline.
+  const tail = (buf + dec.decode()).trim();
+  if (tail.startsWith("data:")) {
+    const payload = tail.slice(5).trim();
+    if (payload && payload !== "[DONE]") {
+      try {
+        const piece = JSON.parse(payload)?.choices?.[0]?.delta?.content;
+        if (typeof piece === "string" && piece) {
+          full += piece;
+          onDelta(piece);
+        }
+      } catch {
+        /* ignore */
       }
     }
   }
