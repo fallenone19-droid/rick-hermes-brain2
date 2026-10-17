@@ -44,8 +44,8 @@ export function isAuthorizedApproverIdentity(identity, env = process.env) {
 export function isVerifiedMichaelApprover(identity, env = process.env) {
   const id = String(identity || "").trim();
   if (!id) return false;
-  const lower = id.toLowerCase();
-  if (lower === "michael" || lower === "owner") return true;
+  // No hard-coded shortcut: the allowed list (RICK_HUMAN_GATE_APPROVER_IDS, default MICHAEL,michael,owner) is the only authority, so
+  // narrowing it narrows who can approve.
   return isAuthorizedApproverIdentity(id, env);
 }
 
@@ -56,8 +56,8 @@ export function approverActorFromCcSession(session) {
 }
 
 /** Gate file label for merge (approved_by must be michael for land). */
-export function canonicalGateApprovedBy(actor) {
-  if (!isVerifiedMichaelApprover(actor)) return actor || null;
+export function canonicalGateApprovedBy(actor, env = process.env) {
+  if (!isVerifiedMichaelApprover(actor, env)) return actor || null;
   const lower = String(actor || "").trim().toLowerCase();
   if (lower === "owner" || lower === "michael") return "michael";
   return String(actor).trim();
@@ -71,8 +71,8 @@ export function approvalReplayRejected(gate) {
   return { rejected: false, reason: "ok" };
 }
 
-export function evaluateHumanGateDecision({ gate, actor, decision }) {
-  if (!isVerifiedMichaelApprover(actor)) {
+export function evaluateHumanGateDecision({ gate, actor, decision, env = process.env }) {
+  if (!isVerifiedMichaelApprover(actor, env)) {
     return { allow: false, reason: "APPROVER_NOT_VERIFIED" };
   }
   const replay = approvalReplayRejected(gate);

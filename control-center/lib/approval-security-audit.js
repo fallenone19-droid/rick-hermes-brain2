@@ -63,17 +63,25 @@ export function verifyApprovalAuditChain(lines) {
   return { ok: true, detail: "chain_ok", entries: seq };
 }
 
-function readTail(filePath) {
-  if (!existsSync(filePath)) return { prev: GENESIS_HASH, seq: 0 };
-  const raw = readFileSync(filePath, "utf8");
-  const lines = raw.split("\n").filter((l) => l.trim());
-  if (!lines.length) return { prev: GENESIS_HASH, seq: 0 };
-  try {
-    const last = JSON.parse(lines[lines.length - 1]);
-    return { prev: last.entry_hash || GENESIS_HASH, seq: last.seq || lines.length };
-  } catch {
-    return { corrupt: true };
-  }
+/**
+ * Check the WHOLE log, not just its last line: every line must parse, the sequence must have no gap, every prev_hash must link and every
+ * entry hash must match. A bad line anywhere (a hand edit, a half-written row, a tampered row) means the chain cannot be trusted.
+ * @returns {{ ok: true, prev: string, seq: number } | { ok: false, detail: string }}
+ */
+function readVerifiedChain(filePath) {
+  if (!existsSync(filePath)) return { ok: true, prev: GENESIS_HASH, seq: 0 };
+  const lines = readFileSync(filePath, "utf8").split("\n").filter((l) => l.trim());
+  const verify = verifyApprovalAuditChain(lines);
+  if (!verify.ok) return { ok: false, detail: verify.detail };
+  if (!lines.length) return { ok: true, prev: GENESIS_HASH, seq: 0 };
+  const last = JSON.parse(lines[lines.length - 1]);
+  return { ok: true, prev: last.entry_hash, seq: last.seq };
+}
+
+/** Is the audit log safe to write to? Used BEFORE a gate decision changes anything (a decision with no audit row must never exist). */
+export function approvalAuditWritable(env = process.env) {
+  const chain = readVerifiedChain(approvalSecurityAuditPath(env));
+  return chain.ok ? { ok: true } : { ok: false, reason: "AUDIT_CHAIN_CORRUPT", detail: chain.detail };
 }
 
 /**
@@ -82,11 +90,11 @@ function readTail(filePath) {
 export function appendApprovalSecurityAudit(input, env = process.env) {
   const filePath = approvalSecurityAuditPath(env);
   mkdirSync(path.dirname(filePath), { recursive: true });
-  const tail = readTail(filePath);
-  if (tail.corrupt) {
-    return { refused: true, reason: "AUDIT_CHAIN_CORRUPT" };
+  const chain = readVerifiedChain(filePath);
+  if (!chain.ok) {
+    return { refused: true, reason: "AUDIT_CHAIN_CORRUPT", detail: chain.detail };
   }
-  const { prev, seq } = tail;
+  const { prev, seq } = chain;
   const at = new Date().toISOString();
   const nextSeq = seq + 1;
   const payload = {

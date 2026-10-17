@@ -221,6 +221,7 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     gate: g,
     actor,
     decision: choice,
+    env,
   });
   if (!integrity.allow) {
     const audit = appendApprovalSecurityAudit(
@@ -244,11 +245,7 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     if (status !== "PENDING" && status !== "APPROVED") {
       return { ok: false, reason: `GATE_STATUS_${status}` };
     }
-    g.status = "DENIED";
-    g.denied_at = now;
-    g.approved_by = canonicalGateApprovedBy(actor);
-    g.approved_at = null;
-    writeGate(row.file, g);
+    // FAIL CLOSED: the audit row is written FIRST. If the log cannot take it (corrupt anywhere), the gate is not touched and stays as it was.
     const denyAudit = appendApprovalSecurityAudit(
       {
         event: "DISCORD_GATE_DECISION",
@@ -263,6 +260,11 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
       env,
     );
     if (denyAudit.refused) return { ok: false, reason: denyAudit.reason };
+    g.status = "DENIED";
+    g.denied_at = now;
+    g.approved_by = canonicalGateApprovedBy(actor, env);
+    g.approved_at = null;
+    writeGate(row.file, g);
     return { ok: true, status: "DENIED", gateId: id };
   }
   if (status === "APPROVED") return { ok: true, status: "APPROVED", gateId: id };
@@ -274,10 +276,8 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     writeGate(row.file, g);
     return { ok: false, reason: "GATE_EXPIRED" };
   }
-  g.status = "APPROVED";
-  g.approved_by = canonicalGateApprovedBy(actor);
-  g.approved_at = now;
-  writeGate(row.file, g);
+  // FAIL CLOSED (see DENY above): no audit row, no approval. Before this fix the gate was written APPROVED first and the refusal came
+  // after, so a corrupt log showed "Refused" while the gate on disk was APPROVED and Rick could merge it.
   const approveAudit = appendApprovalSecurityAudit(
     {
       event: "DISCORD_GATE_DECISION",
@@ -292,6 +292,10 @@ export function decideDiscordGate({ gateId, decision, actor, env = process.env }
     env,
   );
   if (approveAudit.refused) return { ok: false, reason: approveAudit.reason };
+  g.status = "APPROVED";
+  g.approved_by = canonicalGateApprovedBy(actor, env);
+  g.approved_at = now;
+  writeGate(row.file, g);
   try {
     const inbox = env.RICK_CONTROLLER_WAKE_INBOX || process.env.RICK_CONTROLLER_WAKE_INBOX;
     if (inbox) {

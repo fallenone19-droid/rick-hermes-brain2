@@ -7,7 +7,6 @@ import { isAuthorizedApproverIdentity } from "@/lib/rick-discord-human-gate/veri
 export function isVerifiedMichaelApprover(identity: string | null | undefined): boolean {
   const id = String(identity || "").trim();
   if (!id) return false;
-  const lower = id.toLowerCase();
-  if (lower === "michael" || lower === "owner") return true;
+  // No hard-coded shortcut: the allowed list is the only authority (same as control-center/lib/approval-security-integrity.js).
   return isAuthorizedApproverIdentity(id);
 }
