@@ -738,4 +738,27 @@ export const migrations = [
     },
   },
 
+  {
+    version: 13,
+    name: "013_chat_files",
+    up(db) {
+      // Files attached in Rick Chat. The bytes live on disk under the data folder (chat-files/<file_id>); this row is
+      // who owns it and what it is. Additive only.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_files (
+          file_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          name TEXT NOT NULL,
+          ext TEXT NOT NULL,
+          mime TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_files_tenant
+          ON chat_files (tenant_bind_key, created_at);
+      `);
+    },
+  },
 ];

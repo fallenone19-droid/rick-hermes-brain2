@@ -4,6 +4,7 @@
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import { subscribeChatStream } from "./lib/chat-stream.js";
+import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
@@ -1916,6 +1917,44 @@ const server = http.createServer(async (req, res) => {
         grantsSensitiveAuthority: false,
       });
     }
+    return;
+  }
+
+  // Files attached in chat: upload (raw bytes, name in the query, CSRF in a header) and download (owner only).
+  if (p === "/api/chat/files" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    if (!assertCsrf(req, { csrf: req.headers["x-csrf-token"] })) {
+      send(res, 403, { ok: false, error: "CSRF rejected" });
+      return;
+    }
+    const buffer = await readRawBody(req, MAX_FILE_BYTES);
+    if (buffer === null) {
+      send(res, 413, { ok: false, error: CHAT_FILE_ERRORS.TOO_BIG, errorCode: CHAT_FILE_ERRORS.TOO_BIG });
+      return;
+    }
+    try {
+      const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      const file = saveChatFile({ tenantBindKey: bind, name: new URL(req.url || "/", "http://localhost").searchParams.get("name") || "", buffer });
+      writeAudit({ actor: "michael", action: "CHAT_FILE_UPLOADED", target: file.id, detail: `kind=${file.kind}|bytes=${file.size}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      send(res, 200, { ok: true, file });
+    } catch (e) {
+      const code = e?.code || "CHAT_FILE_FAILED";
+      const known = Object.values(CHAT_FILE_ERRORS).includes(code);
+      send(res, known ? (code === CHAT_FILE_ERRORS.TOO_BIG ? 413 : code === CHAT_FILE_ERRORS.QUOTA ? 507 : 400) : 500, { ok: false, error: known ? code : "CHAT_FILE_FAILED", errorCode: known ? code : "CHAT_FILE_FAILED" });
+    }
+    return;
+  }
+  if (method === "GET" && p.startsWith("/api/chat/files/")) {
+    if (!attachC5Api(req, res)) return;
+    const id = decodeURIComponent(p.slice("/api/chat/files/".length).split("/")[0] || "");
+    const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    const got = readChatFileBytes(id, bind);
+    if (!got) {
+      send(res, 404, { ok: false, error: "CHAT_FILE_NOT_FOUND" });
+      return;
+    }
+    res.writeHead(200, serveHeaders(got.row));
+    res.end(got.bytes);
     return;
   }
 
