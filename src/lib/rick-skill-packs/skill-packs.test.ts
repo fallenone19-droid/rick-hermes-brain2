@@ -4,9 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { appendMemory, MEMORY_FIELD_CHARS, MEMORY_MAX_RECORDS, memoryLines, readMemory, recentMemoryLines } from "./memory";
-import { hasPackOrPacksOff, tasksMissingPack } from "./no-pack";
+import { hasPackOrPacksOff, planNeedsPack, tasksMissingPack, writeNeedsPack } from "./no-pack";
 import { loadPackIndex, packForTask, packPromptSection, readPack, readPackConfig, type PackIndex } from "./packs";
-import { recordPackMemory } from "../rick-inspector/gate";
+import { inspectBeforeGate, recordPackMemory } from "../rick-inspector/gate";
+import { execFileSync } from "node:child_process";
+import type { InspectorRunner } from "../rick-inspector/types";
 import type { InspectionVerdict } from "../rick-inspector/types";
 import { buildWorkerLaunchPrompt } from "../rick-worker-orchestrator/worker-launch-prompt";
 import { createRoadmapTask } from "../rick-worker-orchestrator/task-state";
@@ -175,5 +177,48 @@ describe("every inspected job of a pack type leaves one memory line (pass or fai
     recordPackMemory({ ...base, roadmapItem: "income-unit-economics", taskText: "profit" }, verdict("B", true), new Date());
     assert.equal(readMemory(hermes, "no-pack").length, 0);
     assert.equal(fs.readdirSync(path.join(hermes, "rick-skill-memory")).length, 1, "a type without a pack leaves no memory file");
+  });
+});
+
+describe("the doctor's needs-pack step: list, one log line, told once per task", () => {
+  it("lists the waiting tasks, writes needs-pack.json, and alerts only for tasks not yet told about", () => {
+    const missing = [{ roadmap_item: "income-a" }, { roadmap_item: "income-b" }];
+    const first = planNeedsPack(missing, {});
+    assert.deepEqual(first.fresh, ["income-a", "income-b"]);
+    assert.match(String(first.alert), /2 task\(s\) wait for a skill pack/);
+    assert.match(String(first.line), /income-a, income-b/);
+    const again = planNeedsPack(missing, { "needs-pack:income-a": true, "needs-pack:income-b": true });
+    assert.equal(again.alert, null, "told once");
+    assert.deepEqual(planNeedsPack([...missing, { roadmap_item: "income-c" }], { "needs-pack:income-a": true, "needs-pack:income-b": true }).fresh, ["income-c"]);
+    assert.deepEqual(planNeedsPack([], {}), { items: [], line: null, fresh: [], alert: null });
+    const dir = tmp("sp-np-");
+    const file = writeNeedsPack(dir, first.items, new Date("2026-10-17T12:00:00Z"));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { at: "2026-10-17T12:00:00.000Z", count: 2, items: ["income-a", "income-b"] });
+  });
+});
+
+describe("END TO END: the real Inspector gate leaves the memory line (removing the call fails this)", () => {
+  it("a verdict through inspectBeforeGate with packs on writes one record; with packs off, none", async () => {
+    const hermes = tmp("sp-e2e-h-");
+    const repo = repoWithPack();
+    const sh = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, encoding: "utf8" }).trim();
+    sh("init", "-q", "-b", "main", ".");
+    fs.mkdirSync(path.join(repo, "RickVault", "07 Knowledge", "Skills"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "RickVault", "07 Knowledge", "Skills", "inspection-rubric.md"), "# rubric\n");
+    fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+    sh("add", "-A");
+    sh("commit", "-qm", "c");
+    const head = sh("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(hermes, "RICK_INSPECTOR.json"), JSON.stringify({ enabled: true }));
+    const runner: InspectorRunner = { id: "fake", run: async () => ({ kind: "ok", text: JSON.stringify({ grade: "C", ran: ["opened it"], wrong: ["no age range on the cover"], fix: ["print the age range"], check: [], lesson: "new", pattern: "cover missing age" }), model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0, denials: [] }) };
+    const args = { hermesHome: hermes, repoDir: repo, headSha: head, branch: "b", roadmapItem: "michael-income-activity-book-pipeline-a98beb", taskText: "Build the activity book", prDescription: "d", changedFiles: ["a.ts"], redosSoFar: 0, runner };
+    await inspectBeforeGate({ ...args, pr: 981 });
+    assert.deepEqual(readMemory(hermes, "activity-book"), [], "packs off: no memory");
+    fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
+    await inspectBeforeGate({ ...args, pr: 982 });
+    const rows = readMemory(hermes, "activity-book");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].grade, "C");
+    assert.deepEqual(rows[0].failed, ["no age range on the cover"]);
   });
 });

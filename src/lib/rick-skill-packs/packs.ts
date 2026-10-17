@@ -78,7 +78,7 @@ export function readPackConfig(hermesHome: string): PackConfig {
 export function packPromptSection(pack: PackText, memory: readonly string[]): string {
   return [
     `\n\n===== SKILL PACK: ${pack.type} (READ THIS FIRST: it is the bar your work is judged against; the Inspector scores EVERY rubric line) =====`,
-    "Rules: build with this rubric in front of you; you never grade your own work; below the bar your work is sent back ONCE with the exact misses, and a second miss stops the job and goes to Michael.",
+    "Rules: build with this rubric in front of you; you never grade your own work; below the bar your work is sent back with the exact misses; if it still misses, the job stops and goes to Michael.",
     "\n--- SKILL (steps that produce an A) ---\n" + pack.skill,
     "\n--- RUBRIC (MUST = needed for B, A = needed for A) ---\n" + pack.rubric,
     pack.gold ? "\n--- GOLD EXAMPLE (what good looks like) ---\n" + pack.gold : "",
