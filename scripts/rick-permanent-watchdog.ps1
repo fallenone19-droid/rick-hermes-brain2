@@ -163,7 +163,7 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $scriptDestDir | Out-Null
   Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scriptDestDir "rick-permanent-watchdog.ps1") -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot "healthchecks-ping.mjs") -Destination (Join-Path $scriptDestDir "healthchecks-ping.mjs") -Force
-  foreach ($name in @("rick-ntfy-watch.mjs", "rick-app-alerts.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs", "rick-watchdog-pass.sh")) {
+  foreach ($name in @("rick-ntfy-watch.mjs", "rick-app-alerts.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-morning-summary-watch.mjs", "rick-phone-alerts.mjs", "rick-watchdog-pass.sh")) {
     $src = Join-Path $PSScriptRoot $name
     if (Test-Path -LiteralPath $src) {
       Copy-Item -LiteralPath $src -Destination (Join-Path $scriptDestDir $name) -Force
