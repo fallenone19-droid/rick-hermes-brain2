@@ -156,6 +156,35 @@ describe("skill-pack memory: short, capped, scrubbed, by type and recency", () =
   });
 });
 
+describe("an unreadable skills/index.json means packs are OFF (never 'nothing may launch')", () => {
+  it("switch on + missing index, and switch on + invalid JSON: the scheduler still selects the task, no pack is pasted, nothing is listed or alerted", async () => {
+    for (const broken of ["missing", "invalid"]) {
+      const root = tmp("sp-broken-");
+      const hermes = path.join(root, "hermes");
+      fs.mkdirSync(hermes, { recursive: true });
+      const repo = tmp("sp-broken-repo-");
+      if (broken === "invalid") {
+        fs.mkdirSync(path.join(repo, "skills"), { recursive: true });
+        fs.writeFileSync(path.join(repo, "skills", "index.json"), "{not json");
+      }
+      fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
+      const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER", "HERMES_HOME", "RICK_REPO_ROOT", "RICK_WORKER_LAUNCH_RECORDS_DIR", "RICK_WORKER_RESULTS_DIR", "RICK_WORKER_RUN_LOG_DIR"];
+      const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+      Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "T.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "ev"), RICK_WORKER_WAKE_TRIGGER: "0", HERMES_HOME: hermes, RICK_REPO_ROOT: repo, RICK_WORKER_LAUNCH_RECORDS_DIR: path.join(root, "l"), RICK_WORKER_RESULTS_DIR: path.join(root, "r"), RICK_WORKER_RUN_LOG_DIR: path.join(root, "rl") });
+      try {
+        const t = await createRoadmapTask({ roadmap_item: "income-anything", title: "profit", priority: 1, state: "READY" });
+        const tick = await tickWorkerOrchestratorScheduler({ allowMockFallback: true, allowLocalProcess: false, preferMock: true } as never);
+        assert.equal(tick.selected_task_id, t.task_id, `${broken} index: the task still launches`);
+        assert.ok(!buildWorkerLaunchPrompt({ title: "x", roadmap_item: "income-anything", task_id: "rt_x" }).includes("SKILL PACK"));
+        assert.deepEqual(tasksMissingPack([{ roadmap_item: "income-anything", title: "", state: "READY" }], loadPackIndex(repo), () => false), [], "nothing listed, so no alert");
+        assert.equal(hasPackOrPacksOff({ roadmap_item: "income-anything" }, { enabled: true, index: loadPackIndex(repo), hasFiles: () => true }), true);
+      } finally {
+        for (const k of keys) (before[k] === undefined ? delete process.env[k] : (process.env[k] = before[k]));
+      }
+    }
+  });
+});
+
 describe("the switch ships OFF", () => {
   it("is off without a file, off for junk, on only for enabled:true", () => {
     const h = tmp("sp-sw-");

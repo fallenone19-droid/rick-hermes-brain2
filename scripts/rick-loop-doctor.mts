@@ -1850,7 +1850,7 @@ async function doctorPass() {
   }
   // NO PACK, NO JOB: with skill packs switched on, ready tasks whose type has no pack are listed and Michael is told ONCE per task.
   try {
-    if (readPackConfig(hermes).enabled) {
+    if (readPackConfig(hermes).enabled && loadPackIndex(repo)) {
       const missing = tasksMissingPack((await loadTaskLedger()).tasks, loadPackIndex(repo), (t) => !cursorMayTake({ roadmap_item: t.roadmap_item, title: t.title }));
       const plan = planNeedsPack(missing, state.infraAlerted);
       writeNeedsPack(logDir, plan.items, now);

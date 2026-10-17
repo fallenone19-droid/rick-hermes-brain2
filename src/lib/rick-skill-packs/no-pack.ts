@@ -7,6 +7,8 @@ import { loadPackIndex, packForTask, readPackConfig, type PackIndex } from "./pa
 /** Pure. NO PACK, NO JOB: with packs on, a task is launchable only if its type has a pack with files; with packs off everything is launchable as before. */
 export function hasPackOrPacksOff(task: { roadmap_item: string; title?: string }, opts: { enabled: boolean; index: PackIndex | null; hasFiles: (type: string) => boolean }): boolean {
   if (!opts.enabled) return true;
+  // An unreadable or missing skills/index.json means packs are OFF (never "nothing may launch"): a broken index must not stop Rick.
+  if (!opts.index) return true;
   const match = packForTask(task, opts.index);
   return Boolean(match && match.meta.route !== "claude" && opts.hasFiles(match.type));
 }
@@ -26,6 +28,7 @@ export function taskHasPackOrPacksOff(task: { roadmap_item: string; title?: stri
 
 /** Pure. The ready tasks a Cursor worker would take that have no pack (they wait for a rubric: Michael or Claude Code writes it). Claude-routed tasks are not listed: they are Claude's. */
 export function tasksMissingPack<T extends { roadmap_item: string; title?: string; state: string }>(tasks: readonly T[], index: PackIndex | null, routesToClaude: (t: T) => boolean): T[] {
+  if (!index) return [];
   return tasks.filter((t) => (t.state === "READY" || t.state === "FAILED_RETRYABLE") && !routesToClaude(t) && !hasPackOrPacksOff(t, { enabled: true, index, hasFiles: (type) => Boolean(index?.types[type]?.files?.length) }));
 }
 
