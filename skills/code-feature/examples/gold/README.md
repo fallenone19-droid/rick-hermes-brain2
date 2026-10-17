@@ -1,0 +1,2 @@
+# Gold example: code-feature
+**Best so far (B): PR 597 (kids puzzle game template)**: all four games, specific compliance and monetization docs, and two mutations (ads on; a tracking URL) each failed a test. Still missing for an A: game-logic and parent-gate tests, a bypassable ads check. Also PR 705 (Etsy listings match the built products): ran the tests and the builder and opened the real outputs. The first coding task that passes every MUST line becomes the gold example.

@@ -51,8 +51,15 @@ describe("skill packs: find the pack for a task", () => {
     assert.equal(packForTask({ roadmap_item: "michael-income-activity-book-pipeline-a98beb" }, index)?.type, "activity-book");
     assert.equal(packForTask({ roadmap_item: "michael-skills-etsy-digital-playbook-0a4e77" }, index)?.type, "research-note");
     assert.equal(packForTask({ roadmap_item: "x", title: "Build a word search puzzle book" }, index)?.type, "activity-book");
-    assert.equal(packForTask({ roadmap_item: "x", title: "Write an activity book with a word search" }, index)?.type, "activity-book", "the longer phrase 'activity book' wins");
+    assert.equal(packForTask({ roadmap_item: "x", title: "Write an activity book with a word search" }, index)?.type, "activity-book", "two phrases of the SAME pack are one match");
+    assert.equal(packForTask({ roadmap_item: "x", title: "an activity book playbook" }, index), null, "words that point at two different packs are ambiguous: no pack");
     assert.equal(packForTask({ roadmap_item: "income-unit-economics", title: "Real profit per product" }, index), null, "no pack");
+    // word boundaries: a short phrase must not match inside another word
+    const withUi: PackIndex = { version: 1, types: { "ui-page": { title: "UI", recognise: ["ui", "command center"], files: ["x"] } } };
+    assert.equal(packForTask({ roadmap_item: "michael-rick-amd-gpu-trial", title: "Use the AMD offer; build guide for the trial" }, withUi), null, "'ui' inside 'build guide' / 'guide' is not the UI pack");
+    assert.equal(packForTask({ roadmap_item: "x", title: "Fix the UI of the Health page" }, withUi)?.type, "ui-page");
+    assert.equal(packForTask({ roadmap_item: "cc-ui-polish", title: "t" }, withUi)?.type, "ui-page", "a dash in the item counts as a space");
+    assert.equal(packForTask({ roadmap_item: "x", title: "the command-center page" }, withUi)?.type, "ui-page", "a dash in the title matches a spaced phrase");
     assert.equal(packForTask({ roadmap_item: "x" }, null), null);
   });
   it("reads a pack's files capped, returns null without SKILL or RUBRIC, and the prompt section carries everything", () => {
