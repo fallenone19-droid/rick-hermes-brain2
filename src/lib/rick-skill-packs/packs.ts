@@ -98,7 +98,8 @@ export function rubricForType(repoRoot: string, index: PackIndex | null, type: s
     const text = read(path.join(repoRoot, "skills", t, "RUBRIC.md"));
     if (!text.trim()) return null;
     parts.push(`## Rubric of ${t}\n${text}`);
-    for (const l of parseRubricLines(text)) lines.push(chain.length > 1 && t !== type ? { ...l, id: `${l.id}` } : l);
+    // A required type's lines are prefixed with its name ("loop-fix MUST 1") so two rubrics that both have a "MUST 1" are scored separately.
+    for (const l of parseRubricLines(text)) lines.push(t !== type ? { ...l, id: `${t} ${l.id}` } : l);
   }
   return lines.length ? { text: parts.join("\n\n"), lines } : null;
 }

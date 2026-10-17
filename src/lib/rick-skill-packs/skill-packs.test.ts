@@ -212,7 +212,7 @@ describe("END TO END: the real Inspector gate leaves the memory line (removing t
     sh("commit", "-qm", "c");
     const head = sh("rev-parse", "HEAD");
     fs.writeFileSync(path.join(hermes, "RICK_INSPECTOR.json"), JSON.stringify({ enabled: true }));
-    const runner: InspectorRunner = { id: "fake", run: async () => ({ kind: "ok", text: JSON.stringify({ grade: "C", ran: ["opened it"], wrong: ["no age range on the cover"], fix: ["print the age range"], check: [], lesson: "new", pattern: "cover missing age" }), model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0, denials: [] }) };
+    const runner: InspectorRunner = { id: "fake", run: async () => ({ kind: "ok", text: JSON.stringify({ grade: "C", ran: ["opened it"], wrong: ["no age range on the cover"], fix: ["print the age range"], check: [], lesson: "new", pattern: "cover missing age", rubric: [{ line: "MUST 1", result: "pass", evidence: "opened the rubric target" }] }), model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0, denials: [] }) };
     const args = { hermesHome: hermes, repoDir: repo, headSha: head, branch: "b", roadmapItem: "michael-income-activity-book-pipeline-a98beb", taskText: "Build the activity book", prDescription: "d", changedFiles: ["a.ts"], redosSoFar: 0, runner };
     await inspectBeforeGate({ ...args, pr: 981 });
     assert.deepEqual(readMemory(hermes, "activity-book"), [], "packs off: no memory");

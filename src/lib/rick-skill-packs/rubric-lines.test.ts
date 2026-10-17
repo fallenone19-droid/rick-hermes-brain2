@@ -9,6 +9,8 @@ import { parseVerdict } from "../rick-inspector/parse";
 import { buildInspectorPrompt } from "../rick-inspector/prompt";
 import type { InspectorRunner } from "../rick-inspector/types";
 import { parseRubricAnswers, parseRubricLines, scoreAgainstRubric } from "./rubric-lines";
+import { sendBackWithLimit } from "../rick-inspector/send-back";
+import { createRoadmapTask, loadTaskLedger } from "../rick-worker-orchestrator/task-state";
 import { rubricForType } from "./packs";
 
 const made: string[] = [];
@@ -82,6 +84,36 @@ describe("the Inspector scores every rubric line", () => {
     assert.equal(afterFail(1), "send_back");
     assert.equal(afterFail(2), "escalate");
   });
+  it("a bare 'pass' with no evidence is a miss", () => {
+    const answers = parseRubricAnswers(all("pass").map((a, i) => (i === 1 ? { ...a, evidence: "  " } : a)));
+    const s = scoreAgainstRubric("A", lines, answers);
+    assert.equal(s.grade, "C");
+    assert.match(s.misses[0].why, /passed with no evidence/);
+  });
+  it("the doctor's send-back: with packs on a failed task is sent back ONCE and the second fail ESCALATES (on a real ledger); with packs off it is sent back twice", async () => {
+    const root = tmp("rl-sb-");
+    const hermes = path.join(root, "hermes");
+    fs.mkdirSync(hermes, { recursive: true });
+    const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER"];
+    const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "T.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "ev"), RICK_WORKER_WAKE_TRIGGER: "0" });
+    try {
+      const off = await createRoadmapTask({ roadmap_item: "income-off", title: "t", priority: 1, state: "RUNNING" });
+      assert.equal((await sendBackWithLimit(off.task_id, "n1", hermes)).escalated, false);
+      assert.equal((await sendBackWithLimit(off.task_id, "n2", hermes)).escalated, false, "packs off: two send-backs");
+      assert.equal((await sendBackWithLimit(off.task_id, "n3", hermes)).escalated, true);
+      fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
+      const on = await createRoadmapTask({ roadmap_item: "income-on", title: "t", priority: 2, state: "RUNNING" });
+      const first = await sendBackWithLimit(on.task_id, "n1", hermes);
+      assert.equal(first.escalated, false);
+      assert.equal((await loadTaskLedger()).tasks.find((t) => t.task_id === on.task_id)!.state, "READY");
+      const second = await sendBackWithLimit(on.task_id, "n2", hermes);
+      assert.equal(second.escalated, true, "packs on: the second fail stops the job");
+      assert.equal((await loadTaskLedger()).tasks.find((t) => t.task_id === on.task_id)!.state, "ESCALATED");
+    } finally {
+      for (const k of keys) (before[k] === undefined ? delete process.env[k] : (process.env[k] = before[k]));
+    }
+  });
   it("a requires chain: security-fix is scored on loop-fix lines too", () => {
     const repo = tmp("rl-repo-");
     fs.mkdirSync(path.join(repo, "skills", "loop-fix"), { recursive: true });
@@ -90,7 +122,13 @@ describe("the Inspector scores every rubric line", () => {
     fs.writeFileSync(path.join(repo, "skills", "security-fix", "RUBRIC.md"), "- MUST S1. security line\n");
     const idx = { version: 1, types: { "security-fix": { title: "s", requires: ["loop-fix"] }, "loop-fix": { title: "l" } } };
     const r = rubricForType(repo, idx as never, "security-fix")!;
-    assert.deepEqual(r.lines.map((l) => l.id), ["MUST 1", "MUST S1"]);
+    assert.deepEqual(r.lines.map((l) => l.id), ["loop-fix MUST 1", "MUST S1"]);
+    // two rubrics that both have a "MUST 1" are scored separately: one answer cannot satisfy both
+    fs.writeFileSync(path.join(repo, "skills", "security-fix", "RUBRIC.md"), "- MUST 1. own line\n- MUST S1. security line\n");
+    const both = rubricForType(repo, idx as never, "security-fix")!;
+    assert.deepEqual(both.lines.map((l) => l.id), ["loop-fix MUST 1", "MUST 1", "MUST S1"]);
+    const oneAnswer = scoreAgainstRubric("B", both.lines, parseRubricAnswers([{ line: "MUST 1", result: "pass", evidence: "opened x" }, { line: "MUST S1", result: "pass", evidence: "ran y" }]));
+    assert.deepEqual(oneAnswer.unscored, ["loop-fix MUST 1"], "the answer for MUST 1 does not count for the required type's MUST 1");
     assert.equal(rubricForType(repo, idx as never, "no-such"), null);
   });
 });

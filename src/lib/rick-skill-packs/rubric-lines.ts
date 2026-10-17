@@ -51,6 +51,9 @@ export function scoreAgainstRubric(modelGrade: Grade, lines: readonly RubricLine
       misses.push({ id: l.id, level: l.level, why: "this line was not scored" });
     } else if (a.result !== "pass") {
       misses.push({ id: l.id, level: l.level, why: a.evidence || "missed" });
+    } else if (!a.evidence.trim()) {
+      // "pass" must say what was opened or ran; a bare pass is not evidence.
+      misses.push({ id: l.id, level: l.level, why: "passed with no evidence (say what you opened or ran)" });
     } else continue;
     grade = worse(grade, l.level === "MUST" ? "C" : "B");
   }

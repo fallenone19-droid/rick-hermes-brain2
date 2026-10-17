@@ -311,7 +311,7 @@ describe("wiring (L-040: say where it is called, and fail if the call is removed
   it("each Inspector outcome has a handler that does the right thing", () => {
     assert.match(doctor, /message\.startsWith\("INSPECTOR_QUEUED"\)/);
     assert.match(doctor, /message\.startsWith\("INSPECTOR_FAIL"\) \|\| message\.startsWith\("INSPECTOR_ESCALATE"\)/);
-    assert.match(doctor, /sendBackAfterInspection\(/);
+    assert.match(doctor, /sendBackWithLimit\(/);
     assert.match(doctor, /Nothing passes uninspected|nothing passes uninspected/i);
   });
 });
