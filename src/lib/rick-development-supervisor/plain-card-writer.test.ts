@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writePlainCard, PLAIN_CARD_SYSTEM, type PlainCardChat } from "./plain-card-writer";
+import { writePlainCard, PLAIN_CARD_SYSTEM, UNLISTED_FILES_SENTENCE, type PlainCardChat } from "./plain-card-writer";
+
+function filesTable(...paths: string[]) {
+  const rows = paths.map((p) => `| \`${p}\` | part of this task |`).join("\n");
+  return `## Summary\n\n## Files in this PR\n| Path | Why |\n|---|---|\n${rows}\n`;
+}
 
 const input = {
   stageId: "demo",
@@ -8,6 +13,7 @@ const input = {
   supervisorSummary: "Looks right.",
   changedFiles: ["scripts/rick-ntfy-watch.mjs"],
   exactDiff: "diff --git a/scripts/rick-ntfy-watch.mjs b/scripts/rick-ntfy-watch.mjs\n+x",
+  prDescription: filesTable("scripts/rick-ntfy-watch.mjs"),
   floor: { risk: "AMBER" as const, reasons: ["changes how Rick's loop runs"] },
 };
 
@@ -87,7 +93,15 @@ const honest = JSON.stringify({ ...JSON.parse(plain), whatChanges: "It ships swi
 
 test("a change that ships switched off cannot be described as already working", async () => {
   const f = fake([overclaim, honest]);
-  const r = await writePlainCard({ ...input, exactDiff: offDiff }, { chat: f.chat });
+  const r = await writePlainCard(
+    {
+      ...input,
+      exactDiff: offDiff,
+      changedFiles: ["control-center/lib/night-shift-config.js"],
+      prDescription: filesTable("control-center/lib/night-shift-config.js"),
+    },
+    { chat: f.chat },
+  );
   assert.equal(r.ok, true);
   if (!r.ok) return;
   assert.equal(r.attempts, 2, "the first card was rejected for overclaiming");
@@ -99,7 +113,13 @@ test("a change that ships switched off cannot be described as already working", 
 
 test("the author's description alone is enough to know it ships off, and is given to the writer", async () => {
   const f = fake([honest]);
-  const r = await writePlainCard({ ...input, prDescription: "Adds the morning batch. Ships switched OFF by default." }, { chat: f.chat });
+  const r = await writePlainCard(
+    {
+      ...input,
+      prDescription: `${filesTable("scripts/rick-ntfy-watch.mjs")}\nAdds the morning batch. Ships switched OFF by default.`,
+    },
+    { chat: f.chat },
+  );
   assert.equal(r.ok, true);
   const payload = JSON.parse(f.calls[0].messages[1].content);
   assert.equal(payload.shipsSwitchedOff, true);
@@ -136,7 +156,10 @@ test("the writer sees only added and removed lines, never unchanged context", as
   assert.equal(text, 'FILE control-center/lib/app-api.js\n+import { shortTitle } from "./plain-card-view.js";\n-const oldThing = 2;');
   assert.doesNotMatch(text, /kill-switch|unchangedLine|@@|\+\+\+/);
   const { chat, calls } = fake([plain]);
-  const out = await writePlainCard({ ...input, exactDiff: DIFF_564, changedFiles: ["control-center/lib/app-api.js"] }, { chat });
+  const out = await writePlainCard(
+    { ...input, exactDiff: DIFF_564, changedFiles: ["control-center/lib/app-api.js"], prDescription: filesTable("control-center/lib/app-api.js") },
+    { chat },
+  );
   assert.equal(out.ok, true);
   const payload = calls[0]!.messages[1]!.content;
   assert.doesNotMatch(payload, /kill-switch|writeKillSwitch/, "an unchanged line must never reach the card writer");
@@ -146,7 +169,14 @@ test("the writer sees only added and removed lines, never unchanged context", as
 
 test("the author's description and the task are passed as scope", async () => {
   const { chat, calls } = fake([plain]);
-  await writePlainCard({ ...input, roadmapItem: "loop-ramp-safety", prDescription: "Resets the streak on a failed land." }, { chat });
+  await writePlainCard(
+    {
+      ...input,
+      roadmapItem: "loop-ramp-safety",
+      prDescription: `${filesTable("scripts/rick-ntfy-watch.mjs")}\nResets the streak on a failed land.`,
+    },
+    { chat },
+  );
   const payload = JSON.parse(calls[0]!.messages[1]!.content);
   assert.equal(payload.taskScope.roadmapItem, "loop-ramp-safety");
   assert.match(payload.taskScope.description, /Resets the streak/);
@@ -174,10 +204,30 @@ test("a brand-new file unrelated to the task is caught even if the model misses 
   ].join("\n");
   const scope = { roadmapItem: "loop-ramp-safety", goal: "Ramp safety", description: "A failed land resets the streak. More than 1 worker is blocked until the caps are enforced." };
   assert.deepEqual(findUnrelatedNewFiles(diff, scope), ["src/lib/rick-worker-orchestrator/adapters/local-agent-adapter.ts"]);
-  const out = await writePlainCard({ ...input, roadmapItem: "loop-ramp-safety", goal: scope.goal, prDescription: scope.description, exactDiff: diff, changedFiles: [] }, { chat: fake([plain]).chat });
+  const listed = filesTable(
+    "src/lib/rick-worker-orchestrator/income-manager-launcher.ts",
+    "scripts/rick-loop-doctor.mts",
+  );
+  const out = await writePlainCard(
+    { ...input, roadmapItem: "loop-ramp-safety", goal: scope.goal, prDescription: listed, exactDiff: diff, changedFiles: [] },
+    { chat: fake([plain]).chat },
+  );
   assert.equal(out.ok, false);
   if (out.ok) return;
-  assert.match(out.problems[0]!, /This PR contains something unrelated to its task/);
+  assert.ok(out.problems[0]!.includes(UNLISTED_FILES_SENTENCE));
+  assert.match(out.problems[0]!, /local-agent-adapter/);
+});
+
+test("an changed file that is not named in the table is refused before the model runs (L-026)", async () => {
+  const diff = edit("package.json");
+  const out = await writePlainCard(
+    { ...input, exactDiff: diff, changedFiles: ["package.json"], prDescription: filesTable("scripts/rick-ntfy-watch.mjs") },
+    { chat: fake([plain]).chat },
+  );
+  assert.equal(out.ok, false);
+  if (out.ok) return;
+  assert.ok(out.problems[0]!.includes(UNLISTED_FILES_SENTENCE));
+  assert.match(out.problems[0]!, /package\.json/);
 });
 
 test("legitimate new files are not flagged: tests, siblings and files named in the task", () => {

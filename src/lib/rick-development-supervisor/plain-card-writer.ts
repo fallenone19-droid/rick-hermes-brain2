@@ -5,7 +5,8 @@
  * gate is not published (Michael is never asked to approve something he cannot understand).
  */
 import { openaiChatCompletion, openaiSecretStatus, resolveOpenAIReviewModel } from "../rick-dev-review/openai-client";
-import { inScopeByFilesTable, withoutFilesTable } from "./files-in-pr";
+import { findChangedFilesNotNamedInDescription, inScopeByFilesTable, withoutFilesTable } from "./files-in-pr";
+import { parseChangedFilesFromDiff } from "../rick-discord-human-gate/plain-card";
 import {
   classifyRiskFloor,
   detectShipsSwitchedOff,
@@ -127,6 +128,8 @@ export type WrittenCard =
 
 export const OUT_OF_SCOPE_SENTENCE = "This PR contains something unrelated to its task";
 
+export const UNLISTED_FILES_SENTENCE = "This PR changes files its description does not name";
+
 function userPayload(input: PlainCardInput, shipsSwitchedOff: boolean, previous?: { json: string; problems: string[] }) {
   return JSON.stringify(
     {
@@ -168,6 +171,13 @@ export async function writePlainCard(
     return { ok: false, problems: ["the Supervisor is unavailable (no key), so no card could be written"], attempts: 0 };
   }
   const scope = { roadmapItem: input.roadmapItem || input.stageId, goal: input.goal, description: input.prDescription || "" };
+  const changed =
+    input.changedFiles.length > 0 ? input.changedFiles : parseChangedFilesFromDiff(input.exactDiff);
+  const unlisted = findChangedFilesNotNamedInDescription(changed, input.prDescription || "");
+  if (unlisted.length) {
+    const what = `file${unlisted.length > 1 ? "s" : ""} not named in the description's Files table (${unlisted.slice(0, 3).join(", ")}${unlisted.length > 3 ? ", ..." : ""})`;
+    return { ok: false, problems: [`${UNLISTED_FILES_SENTENCE}: ${what}`], attempts: 0, outOfScope: what };
+  }
   const strays = findUnrelatedNewFiles(input.exactDiff, scope);
   if (strays.length) {
     const what = `new file${strays.length > 1 ? "s" : ""} that nothing in the task or the other changes mentions (${strays.slice(0, 3).join(", ")})`;

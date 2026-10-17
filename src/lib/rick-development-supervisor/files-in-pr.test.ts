@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { FILES_TABLE_HEADING, WORKER_PR_FILES_RULE, folderNamedAfterTask, inScopeByFilesTable, isListed, parseFilesInPr, taskWords } from "./files-in-pr";
+import { FILES_TABLE_HEADING, WORKER_PR_FILES_RULE, findChangedFilesNotNamedInDescription, folderNamedAfterTask, inScopeByFilesTable, isListed, parseFilesInPr, taskWords } from "./files-in-pr";
 import { findUnrelatedNewFiles } from "./plain-card-writer";
 
 const newFile = (f: string) => `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n+x`;
@@ -75,6 +75,19 @@ test("real unrelated files are still caught, with a table and without one", () =
   // inScopeByFilesTable on its own
   assert.equal(inScopeByFilesTable(stray, table("`src/lib/rick-activity-books/pipeline.ts`"), "income-activity-book-pipeline"), false);
   assert.equal(inScopeByFilesTable(stray, table("`src/lib/rick-activity-books/`"), "income-activity-book-pipeline"), true);
+});
+
+test("every changed file must be named in the description table (L-026 parked-file guard)", () => {
+  const body = table("`src/lib/rick-ramp/`", "`package.json`");
+  assert.deepEqual(findChangedFilesNotNamedInDescription(["src/lib/rick-ramp/caps.ts", "package.json"], body), []);
+  assert.deepEqual(
+    findChangedFilesNotNamedInDescription(
+      ["src/lib/rick-worker-orchestrator/adapters/local-agent-adapter.ts", "src/lib/rick-ramp/caps.ts"],
+      body,
+    ),
+    ["src/lib/rick-worker-orchestrator/adapters/local-agent-adapter.ts"],
+  );
+  assert.deepEqual(findChangedFilesNotNamedInDescription(["a.ts"], "no table"), ["a.ts"]);
 });
 
 test("the worker prompt carries the Files in this PR rule, and the scheduler still uses it", () => {
