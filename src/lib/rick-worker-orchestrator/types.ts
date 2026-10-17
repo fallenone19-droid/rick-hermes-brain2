@@ -94,6 +94,10 @@ export type WorkerJob = {
   created_at: string;
   updated_at: string;
   idempotency_key: string;
+  /** Reliability plan Fix 1: every job carries its own hard deadline, written when it is created. The job cannot move it. */
+  deadline_at?: string;
+  /** Last REAL progress event (branch pushed, pull request opened), written by the doctor. "Still running" never counts. */
+  last_progress_at?: string | null;
 };
 
 export type SchedulerEvent = {

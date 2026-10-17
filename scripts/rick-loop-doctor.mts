@@ -4,7 +4,7 @@
  */
 import "./rick-repo-root-env.mjs";
 import { spawnSync } from "../src/lib/external-call";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,7 @@ import { inspectInBackground } from "../src/lib/rick-inspector/background";
 import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
+import { addAwaiting, markOverdueAlerted, planAwaiting, readAwaiting, removeAwaiting } from "../src/lib/rick-loop-doctor/awaiting-inspection";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
 import { checkInspectorLogin, loginGate } from "../src/lib/rick-inspector/auth-breaker";
 import { probeClaudeLogin } from "../src/lib/rick-inspector/runner";
@@ -39,7 +40,7 @@ import { runReportCard } from "../src/lib/rick-report-card/run";
 import { lessonFixTasks } from "../src/lib/rick-lessons/repeat-rule";
 import { recordJobTrace } from "../src/lib/rick-toolkit/loop-hooks";
 import { planStaleFailedJobs } from "../src/lib/rick-loop-doctor/stale-failed-jobs";
-import { listWorkerJobs, loadWorkerJob, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
+import { listWorkerJobs, loadWorkerJob, updateWorkerJob, WORKER_JOB_MAX_MINUTES } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
@@ -730,7 +731,10 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       loginGate: () => (readInspectorConfig(hermes).enabled ? loginGate(hermes) : { ready: true, detail: "ok" }),
       spawnJob: (jobFile) => {
         const jobScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "rick-inspector", "job-main.ts");
-        const child = spawnDetached(process.execPath, [...process.execArgv, jobScript, hermes, String(opts.pr)], { detached: true, stdio: "ignore", env: process.env, cwd: process.cwd() });
+        // The job's own output goes to a log file (it used to go nowhere, so a failing background inspection left no trace).
+        const logFd = openSync(path.join(hermes, "rick-inspections", "jobs", `pr-${opts.pr}.log`), "a");
+        const child = spawnDetached(process.execPath, [...process.execArgv, jobScript, hermes, String(opts.pr)], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+        closeSync(logFd);
         child.unref();
         void jobFile;
         return child.pid ?? null;
@@ -1632,6 +1636,11 @@ async function doctorPass() {
   const agents: MirrorAgent[] = [];
   const runMeta = new Map<string, { branch: string }>();
   for (const job of jobs) {
+    // No job without a deadline on its record (Reliability plan Fix 1). Older records get one now, counted from their start.
+    if (!job.deadline_at) {
+      job.deadline_at = new Date(Date.parse(job.started_at || job.created_at) + WORKER_JOB_MAX_MINUTES * 60_000).toISOString();
+      await updateWorkerJob(job.worker_job_id, { deadline_at: job.deadline_at });
+    }
     let status = "UNKNOWN";
     let prNumber: number | null = null;
     let branch = "";
@@ -1648,7 +1657,10 @@ async function doctorPass() {
         if (prNumber || branch) {
           await updateWorkerJob(job.worker_job_id, {
             result_metadata: { source: "cursor_api", pr_number: prNumber, branch },
+            // A branch or a pull request is a real progress event (the only thing that resets the idle clock).
+            ...(job.last_progress_at ? {} : { last_progress_at: new Date().toISOString() }),
           });
+          if (!job.last_progress_at) job.last_progress_at = new Date().toISOString();
         }
       }
     }
@@ -1668,6 +1680,8 @@ async function doctorPass() {
       startedAt: job.started_at,
       createdAt: job.created_at,
       neverBound: !job.worker_agent_id && !job.started_at,
+      deadlineAt: job.deadline_at,
+      lastProgressAt: job.last_progress_at ?? null,
       doctorRetries: state.retries[job.task_id] || 0,
       runStatus: status,
       prNumber,
@@ -1753,7 +1767,18 @@ async function doctorPass() {
   });
   say(spendCapLine(spend));
   writeSpendStatus(spend, launcherState.estimated_cost_per_launch_usd);
+  // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
+  const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
+  for (const gone of awaitingPlan.drop) {
+    removeAwaiting(hermes, gone.pr);
+    say(`Pull request ${gone.pr} now has a gate, so it no longer waits for the Inspector.`);
+  }
+  for (const late of awaitingPlan.overdue) {
+    markOverdueAlerted(hermes, late.pr);
+    await phone(env, "Rick alert", `Rick alert: pull request ${late.pr} (${late.roadmapItem}) has waited more than 24 hours for the Inspector. It is not failed or retried; it needs the Inspector (or you).`, "urgent");
+  }
   const actions = planDoctorPass({
+    awaitingInspectionCount: awaitingPlan.retry.length,
     pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
     spendCapReached: spend.reached,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
@@ -1770,6 +1795,14 @@ async function doctorPass() {
     heals: freshHeals,
     refresh,
   });
+
+  // Retry the waiting pull requests (two per pass at most). They are added AFTER the plan so that an inspection in progress never blocks a
+  // launch: only a pull request fresh from a worker does that ("a pull request is being gated this pass").
+  for (const wait of awaitingPlan.retry.slice(0, 2)) {
+    if (!wait.branch) continue;
+    runMeta.set(wait.jobId, { branch: wait.branch });
+    actions.push({ kind: "publish_gate", jobId: wait.jobId, taskId: wait.taskId, roadmapItem: wait.roadmapItem, prNumber: wait.pr });
+  }
 
   if (!actions.length) {
     const holding = gatesWaitingOnMichael(rows).length > 0;
@@ -1844,6 +1877,21 @@ async function doctorPass() {
           }
         }
         if (message.startsWith("INSPECTOR_QUEUED")) {
+          // The worker is DONE: park the pull request in the durable awaiting-inspection list and close the job so it holds no worker
+          // slot (a finished job used to stay RUNNING for hours while the Inspector was down). Later passes retry the pull request.
+          if (action.kind === "publish_gate" && action.jobId) {
+            try {
+              const jobNow = jobs.find((j) => j.worker_job_id === action.jobId);
+              const added = addAwaiting(hermes, { pr: action.prNumber, branch: branch || "", roadmapItem: action.roadmapItem, taskId: action.taskId, jobId: action.jobId }, now);
+              await ingestWorkerObservation({
+                worker_job_id: action.jobId,
+                observe: { ok: true, worker_agent_id: jobNow?.worker_agent_id || null, provider_run_id: jobNow?.provider_run_id || null, provider_status: "FINISHED", terminal: true, succeeded: true, error_type: null, error_message: null, metadata: { source: "loop_doctor", pr_number: action.prNumber, awaiting_inspection: true } },
+              });
+              if (added) say(`${action.roadmapItem} is finished (pull request ${action.prNumber}) and waits for the Inspector; its worker slot is free.`);
+            } catch (parkError) {
+              say(`Could not park pull request ${action.prNumber} for inspection: ${scrubText(parkError instanceof Error ? parkError.message : String(parkError)).slice(0, 100)}`);
+            }
+          }
           // Claude cannot be used right now (limit, not signed in, or an unreadable answer). Nothing passes uninspected: the PR waits
           // and the next pass tries again. One plain alert per reason.
           const reason = message.replace(/^INSPECTOR_QUEUED:\s*/, "").slice(0, 300);

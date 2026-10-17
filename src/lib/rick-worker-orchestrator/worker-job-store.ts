@@ -6,6 +6,9 @@ import type { WorkerJob, WorkerJobState } from "./types";
 
 import { resolveWorkerJobsDir } from "./hermes-fac-paths";
 
+/** Hard wall for one attempt (Reliability plan Fix 1). The doctor enforces it from outside the job. */
+export const WORKER_JOB_MAX_MINUTES = 120;
+
 function jobsDir(): string {
   return resolveWorkerJobsDir();
 }
@@ -59,6 +62,8 @@ export async function createWorkerJob(opts: {
     created_at: now,
     updated_at: now,
     idempotency_key: opts.idempotency_key,
+    deadline_at: new Date(Date.parse(now) + WORKER_JOB_MAX_MINUTES * 60_000).toISOString(),
+    last_progress_at: null,
   };
   await writeAtomicJson(jobPath(job.worker_job_id), job);
   return job;

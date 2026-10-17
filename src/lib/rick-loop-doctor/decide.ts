@@ -105,6 +105,12 @@ export function countWorkerGatesWaiting(rows: Array<{ status?: string | null; br
 export const DOCTOR_DAILY_LAUNCH_CAP = 10;
 /** A launch with no worker agent after this long never started. */
 export const DOCTOR_LAUNCH_STUCK_MS = 15 * 60 * 1000;
+/** No branch and no pull request this long after the start: nothing is being produced (the idle clock; only real progress resets it). */
+export const DOCTOR_NO_PROGRESS_MS = 60 * 60 * 1000;
+/** A finished job waiting for the Inspector is NOT running: it holds no worker slot. At most this many may wait before launches pause. */
+export const AWAITING_INSPECTION_CAP = 5;
+/** How long a pull request may wait for inspection before Michael is told (it is never failed or retried for waiting). */
+export const AWAITING_INSPECTION_MAX_MS = 24 * 60 * 60 * 1000;
 
 export type DoctorJob = {
   id: string;
@@ -121,6 +127,10 @@ export type DoctorJob = {
   /** A launch that never got a worker agent (no agent id, no start). It is not running, whatever its state says. */
   neverBound?: boolean;
   createdAt?: string | null;
+  /** The hard deadline written on the job record when it was created. */
+  deadlineAt?: string | null;
+  /** Last real progress event (branch or pull request first seen). */
+  lastProgressAt?: string | null;
 };
 
 export type DoctorAction =
@@ -288,7 +298,8 @@ export function runAlreadyEnded(runStatus: string): boolean {
 
 export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { hold: true } | { wait: true } {
   const status = job.runStatus.toUpperCase();
-  const age = ageMs(job.startedAt, now);
+  // A job with no start time used to have age 0 forever (ageMs of null), so no age rule could ever fire on it: use the creation time.
+  const age = ageMs(job.startedAt ?? job.createdAt ?? null, now);
   // A run that FINISHED with a pull request has produced its result. Collect it however old the job is; never
   // fail and retry finished work (that burns a daily launch). Only a run still going, or one that produced no
   // pull request, can fail for age or for nothing to show.
@@ -299,7 +310,11 @@ export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reas
   }
   if (status === "FINISHED") return { fail: true, reason: "FINISHED_NO_PR" };
   if (job.neverBound && ageMs(job.createdAt ?? null, now) >= DOCTOR_LAUNCH_STUCK_MS) return { fail: true, reason: "LAUNCH_NEVER_BOUND" };
+  // The deadline on the job record (Fix 1) is checked first; the 120 min age stays as the backstop for records without one.
+  if (job.deadlineAt && now.getTime() >= Date.parse(job.deadlineAt)) return { fail: true, reason: "JOB_OVER_DEADLINE" };
   if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
+  // Idle clock: no branch and no pull request long after the start. A job that has shown real progress is judged by the deadline only.
+  if (!job.prNumber && !job.lastProgressAt && age >= DOCTOR_NO_PROGRESS_MS) return { fail: true, reason: "JOB_NO_PROGRESS" };
   if (["ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
     return { fail: true, reason: status };
   }
@@ -326,6 +341,8 @@ export function planDoctorPass(opts: {
   nextRoadmapItem?: string | null;
   /** Night shift raises these overnight. Left out, the plain constants apply. */
   caps?: { dailyLaunch?: number; waitingGate?: number };
+  /** Finished pull requests waiting for the Inspector (they hold no worker slot, but too many pause launches). */
+  awaitingInspectionCount?: number;
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
   /** Michael's pause switch (RICK_PAUSE.json): no new worker starts, whatever else is true. Reason in plain words. */
   pausedReason?: string | null;
@@ -345,6 +362,9 @@ export function planDoctorPass(opts: {
     });
   }
 
+  // The reaper comes FIRST: stuck jobs are failed (and their slots freed) before anything slow such as an inspection runs, so a pass that
+  // runs out of time can never skip the reaping.
+  const reaped: DoctorAction[] = [];
   let runningCount = 0;
   for (const job of opts.jobs) {
     const what = runDisposition(job, opts.now);
@@ -380,7 +400,7 @@ export function planDoctorPass(opts: {
     }
     if ("fail" in what) {
       const retry = job.doctorRetries < 1;
-      actions.push({
+      reaped.push({
         kind: "fail_job",
         jobId: job.id,
         taskId: job.taskId,
@@ -390,7 +410,7 @@ export function planDoctorPass(opts: {
         runEnded: runAlreadyEnded(job.runStatus),
       });
       if (!retry) {
-        actions.push({
+        reaped.push({
           kind: "alert_skipped",
           taskId: job.taskId,
           roadmapItem: job.roadmapItem,
@@ -401,6 +421,7 @@ export function planDoctorPass(opts: {
     }
     runningCount += 1;
   }
+  actions.unshift(...reaped);
 
   const gateWaiting = opts.waitingGateCount > 0;
   const dailyCap = opts.caps?.dailyLaunch ?? DOCTOR_DAILY_LAUNCH_CAP;
@@ -416,7 +437,9 @@ export function planDoctorPass(opts: {
     ? "the monthly Cursor spend cap is reached"
     : opts.launchesToday >= dailyCap
       ? `today's launch limit (${dailyCap}) is used up`
-      : opts.waitingGateCount >= gateCap
+      : (opts.awaitingInspectionCount ?? 0) >= AWAITING_INSPECTION_CAP
+        ? `paused for inspection capacity (${opts.awaitingInspectionCount} pull requests are waiting for the Inspector, limit ${AWAITING_INSPECTION_CAP})`
+        : opts.waitingGateCount >= gateCap
         ? `${opts.waitingGateCount} worker approvals are waiting on Michael (limit ${gateCap})`
         : runningCount >= maxWorkers
           ? `${runningCount} of ${maxWorkers} worker slots are in use`
