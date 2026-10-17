@@ -25,7 +25,7 @@ import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-rep
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
-import { waitingLine } from "../src/lib/rick-inspector/gate";
+import { inspectorRedoLimit, waitingLine } from "../src/lib/rick-inspector/gate";
 import { inspectInBackground } from "../src/lib/rick-inspector/background";
 import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
@@ -2048,7 +2048,7 @@ async function doctorPass() {
           // A real verdict: the work was inspected and is below a B. Send it back to a worker with the exact fix notes (twice), then Michael.
           const notes = message.replace(/^INSPECTOR_(FAIL|ESCALATE):\s*/, "");
           const inspectedTask = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === action.roadmapItem);
-          const sent = inspectedTask ? await sendBackAfterInspection(inspectedTask.task_id, notes) : { task: null, escalated: true };
+          const sent = inspectedTask ? await sendBackAfterInspection(inspectedTask.task_id, notes, inspectorRedoLimit(hermes)) : { task: null, escalated: true };
           try {
             closePullRequest(action.prNumber, "INSPECTOR_FAIL", `Closed by the Inspector gate (the branch is kept; \`origin pr reopen ${action.prNumber}\` brings it back):\n\n${notes}`.slice(0, 3000));
           } catch {

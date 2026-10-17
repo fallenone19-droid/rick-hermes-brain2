@@ -32,6 +32,9 @@ export type InspectionVerdict = {
   costUsd: number | null;
   inspectedAt: string;
   headSha: string;
+  /** Skill pack of the item type and the score of EVERY rubric line (pass or the exact miss); absent when packs are off. */
+  packType?: string;
+  rubric?: Array<{ line: string; result: "pass" | "miss"; evidence: string }>;
   /** Commands the inspector tried and was refused. Shown beside the verdict so a too-tight allow-list is noticed. */
   denials: string[];
 };

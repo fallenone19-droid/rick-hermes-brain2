@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parseRubricLines, type RubricLine } from "./rubric-lines";
 
 export type PackMeta = { title: string; status?: string; recognise?: string[]; roadmapItems?: string[]; route?: "claude" | "cursor"; jobType?: string; files?: string[]; examples?: string[] };
 export type PackIndex = { version: number; passMark?: string; types: Record<string, PackMeta> };
@@ -86,4 +87,18 @@ export function packPromptSection(pack: PackText, memory: readonly string[]): st
     memory.length ? "\n--- WHAT RICK LEARNED ON RECENT JOBS OF THIS TYPE (newest first) ---\n" + memory.map((m) => `- ${m}`).join("\n") : "",
     "===== END SKILL PACK =====",
   ].join("\n");
+}
+
+/** The rubric the Inspector scores for a type: its own RUBRIC.md plus the RUBRIC.md of every type it `requires` (security-fix requires loop-fix). */
+export function rubricForType(repoRoot: string, index: PackIndex | null, type: string): { text: string; lines: RubricLine[] } | null {
+  const chain = [...((index?.types[type] as { requires?: string[] } | undefined)?.requires ?? []), type];
+  const parts: string[] = [];
+  const lines: RubricLine[] = [];
+  for (const t of chain) {
+    const text = read(path.join(repoRoot, "skills", t, "RUBRIC.md"));
+    if (!text.trim()) return null;
+    parts.push(`## Rubric of ${t}\n${text}`);
+    for (const l of parseRubricLines(text)) lines.push(chain.length > 1 && t !== type ? { ...l, id: `${l.id}` } : l);
+  }
+  return lines.length ? { text: parts.join("\n\n"), lines } : null;
 }
