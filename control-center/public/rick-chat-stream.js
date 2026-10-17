@@ -1,0 +1,275 @@
+/**
+ * Rick Chat: live typing and readable formatting.
+ * Display only. POST /api/chat (rick-chat-ux.js) stays the one real send path;
+ * this file watches the thread, shows the reply as it is typed (GET /api/chat/stream/<id>),
+ * and formats finished replies (code blocks with Copy, lists, bold, links).
+ * Text is only ever added with textContent, never innerHTML.
+ */
+(function () {
+  "use strict";
+
+  /** Split reply text into blocks: {type:"code",lang,text} | {type:"p"|"h"|"ul"|"ol", ...}. */
+  function parseBlocks(src) {
+    const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+    const out = [];
+    let para = [];
+    let list = null;
+    const flushPara = function () {
+      if (para.length) out.push({ type: "p", text: para.join("\n") });
+      para = [];
+    };
+    const flushList = function () {
+      if (list) out.push(list);
+      list = null;
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const fence = /^```\s*([\w+-]*)\s*$/.exec(line);
+      if (fence) {
+        flushPara();
+        flushList();
+        const code = [];
+        i++;
+        while (i < lines.length && !/^```\s*$/.test(lines[i])) code.push(lines[i++]);
+        out.push({ type: "code", lang: fence[1] || "", text: code.join("\n") });
+        continue;
+      }
+      const h = /^(#{1,3})\s+(.*)$/.exec(line);
+      if (h) {
+        flushPara();
+        flushList();
+        out.push({ type: "h", text: h[2] });
+        continue;
+      }
+      const ul = /^\s*[-*]\s+(.*)$/.exec(line);
+      const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (ul || ol) {
+        flushPara();
+        const kind = ul ? "ul" : "ol";
+        if (!list || list.type !== kind) {
+          flushList();
+          list = { type: kind, items: [] };
+        }
+        list.items.push((ul || ol)[1]);
+        continue;
+      }
+      if (!line.trim()) {
+        flushPara();
+        flushList();
+        continue;
+      }
+      flushList();
+      para.push(line);
+    }
+    flushPara();
+    flushList();
+    return out;
+  }
+
+  /** Inline pieces: `code`, **bold**, [text](http-url). Returns [{t:"text"|"code"|"b"|"a", text, href?}]. */
+  function parseInline(src) {
+    const parts = [];
+    const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    let last = 0;
+    let m;
+    const s = String(src || "");
+    while ((m = re.exec(s))) {
+      if (m.index > last) parts.push({ t: "text", text: s.slice(last, m.index) });
+      if (m[1] != null) parts.push({ t: "code", text: m[1] });
+      else if (m[2] != null) parts.push({ t: "b", text: m[2] });
+      else parts.push({ t: "a", text: m[3], href: m[4] });
+      last = re.lastIndex;
+    }
+    if (last < s.length) parts.push({ t: "text", text: s.slice(last) });
+    return parts;
+  }
+
+  function fillInline(el, src) {
+    parseInline(src).forEach(function (p) {
+      if (p.t === "text") {
+        el.appendChild(document.createTextNode(p.text));
+        return;
+      }
+      const node = document.createElement(p.t === "code" ? "code" : p.t === "b" ? "strong" : "a");
+      node.textContent = p.text;
+      if (p.t === "a") {
+        node.href = p.href;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+      }
+      el.appendChild(node);
+    });
+  }
+
+  function copyText(text, btn) {
+    const done = function (ok) {
+      const was = btn.getAttribute("data-label") || btn.textContent;
+      btn.setAttribute("data-label", was);
+      btn.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(function () {
+        btn.textContent = was;
+      }, 1500);
+    };
+    try {
+      navigator.clipboard.writeText(text).then(
+        function () {
+          done(true);
+        },
+        function () {
+          done(false);
+        },
+      );
+    } catch (_e) {
+      void _e;
+      done(false);
+    }
+  }
+
+  function copyButton(getText, label) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chat-copy";
+    b.textContent = label || "Copy";
+    b.addEventListener("click", function () {
+      copyText(getText(), b);
+    });
+    return b;
+  }
+
+  function renderInto(body, src) {
+    body.textContent = "";
+    body.classList.add("chat-md");
+    parseBlocks(src).forEach(function (b) {
+      if (b.type === "code") {
+        const wrap = document.createElement("div");
+        wrap.className = "chat-code";
+        const bar = document.createElement("div");
+        bar.className = "chat-code-bar";
+        const lang = document.createElement("span");
+        lang.textContent = b.lang || "code";
+        bar.appendChild(lang);
+        bar.appendChild(copyButton(function () { return b.text; }));
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = b.text;
+        pre.appendChild(code);
+        wrap.appendChild(bar);
+        wrap.appendChild(pre);
+        body.appendChild(wrap);
+      } else if (b.type === "ul" || b.type === "ol") {
+        const list = document.createElement(b.type);
+        b.items.forEach(function (it) {
+          const li = document.createElement("li");
+          fillInline(li, it);
+          list.appendChild(li);
+        });
+        body.appendChild(list);
+      } else {
+        const el = document.createElement(b.type === "h" ? "h4" : "p");
+        fillInline(el, b.text);
+        body.appendChild(el);
+      }
+    });
+  }
+
+  function formatFinished(bubble) {
+    if (bubble.getAttribute("data-md") === "1") return;
+    if (bubble.classList.contains("chat-error") || bubble.classList.contains("hint")) return;
+    if (bubble.getAttribute("data-role") !== "assistant") return;
+    const body = bubble.querySelector(".chat-bubble-body");
+    if (!body) return;
+    const src = body.textContent || "";
+    bubble.setAttribute("data-md", "1");
+    renderInto(body, src);
+    const tools = document.createElement("div");
+    tools.className = "chat-bubble-tools";
+    tools.appendChild(copyButton(function () { return src; }, "Copy reply"));
+    bubble.appendChild(tools);
+  }
+
+  function boot() {
+    const thread = document.getElementById("chat-thread");
+    if (!thread) return;
+    const seen = new Set();
+    let live = null;
+    let liveText = "";
+    let source = null;
+    let safety = null;
+
+    function dropLive() {
+      if (source) {
+        source.close();
+        source = null;
+      }
+      if (safety) clearTimeout(safety);
+      safety = null;
+      if (live && live.parentNode) live.parentNode.removeChild(live);
+      live = null;
+      liveText = "";
+    }
+
+    function startLive(requestId) {
+      dropLive();
+      if (typeof EventSource === "undefined") return;
+      live = document.createElement("div");
+      live.className = "chat-bubble rick chat-streaming";
+      live.setAttribute("data-role", "assistant");
+      live.setAttribute("data-live", "1");
+      const body = document.createElement("div");
+      body.className = "chat-bubble-body";
+      body.textContent = "Rick is typing…";
+      live.appendChild(body);
+      thread.appendChild(live);
+      source = new EventSource("/api/chat/stream/" + encodeURIComponent(requestId));
+      source.onmessage = function (e) {
+        let ev = null;
+        try {
+          ev = JSON.parse(e.data);
+        } catch (_e) {
+          void _e;
+          return;
+        }
+        if (!live) return;
+        if (ev.type === "snapshot") liveText = ev.text || "";
+        else if (ev.type === "delta") liveText += ev.delta || "";
+        else if (ev.type === "end") {
+          if (source) source.close();
+          source = null;
+          // The finished reply replaces this bubble; if it never comes, tidy up.
+          safety = setTimeout(dropLive, 20000);
+          return;
+        }
+        body.textContent = liveText || "Rick is typing…";
+        thread.scrollTop = thread.scrollHeight;
+      };
+      source.onerror = function () {
+        if (source) source.close();
+        source = null;
+      };
+    }
+
+    function scan() {
+      thread.querySelectorAll(".chat-bubble").forEach(function (b) {
+        if (b.getAttribute("data-live") === "1") return;
+        const role = b.getAttribute("data-role");
+        const rid = b.getAttribute("data-client-request-id");
+        if (role === "user" && b.classList.contains("chat-pending") && rid && !seen.has(rid)) {
+          seen.add(rid);
+          startLive(rid);
+        } else if (role === "assistant") {
+          if (live && !b.hasAttribute("data-md") && !b.classList.contains("hint")) dropLive();
+          formatFinished(b);
+        }
+      });
+    }
+
+    new MutationObserver(scan).observe(thread, { childList: true });
+    scan();
+  }
+
+  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline };
+  if (typeof document !== "undefined" && document.getElementById) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+  }
+})();

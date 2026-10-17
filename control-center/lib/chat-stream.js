@@ -1,0 +1,120 @@
+/**
+ * Live reply streaming side channel for Rick Chat.
+ * POST /api/chat stays the only authority (durable request, final reply, audit).
+ * This bus only carries the text as it is typed so the page can show it early.
+ * In memory, per request, bound to the caller's tenant key, dropped when the reply ends.
+ */
+const channels = new Map();
+const waiters = new Map();
+const MAX_CHANNELS = 50;
+const MAX_CHARS = 64_000;
+const WAIT_FOR_CHANNEL_MS = 15_000;
+
+export function openChatStream(clientRequestId, bindKey) {
+  const id = String(clientRequestId || "");
+  if (!id) return null;
+  if (channels.size >= MAX_CHANNELS) {
+    const oldest = channels.keys().next().value;
+    endChatStream(oldest, { aborted: true });
+  }
+  const ch = { bindKey: String(bindKey || ""), text: "", subs: new Set(), done: false };
+  channels.set(id, ch);
+  const w = waiters.get(id);
+  if (w) {
+    waiters.delete(id);
+    for (const fn of w) fn();
+  }
+  return ch;
+}
+
+export function pushChatStream(clientRequestId, delta) {
+  const ch = channels.get(String(clientRequestId || ""));
+  if (!ch || ch.done || !delta) return;
+  if (ch.text.length >= MAX_CHARS) return;
+  ch.text += String(delta).slice(0, MAX_CHARS - ch.text.length);
+  for (const s of ch.subs) s({ type: "delta", delta: String(delta) });
+}
+
+export function endChatStream(clientRequestId, info = {}) {
+  const id = String(clientRequestId || "");
+  const ch = channels.get(id);
+  if (!ch) return;
+  ch.done = true;
+  for (const s of ch.subs) s({ type: "end", aborted: !!info.aborted });
+  ch.subs.clear();
+  setTimeout(() => {
+    if (channels.get(id) === ch) channels.delete(id);
+  }, 5_000).unref?.();
+}
+
+/**
+ * Subscribe as the caller. Returns { ok:false } when the request belongs to
+ * another tenant (same answer as "not found": no existence oracle).
+ * cb gets {type:"snapshot"|"delta"|"end"}.
+ */
+export function subscribeChatStream(clientRequestId, callerBindKey, cb) {
+  const id = String(clientRequestId || "");
+  const attach = () => {
+    const ch = channels.get(id);
+    if (!ch || ch.bindKey !== String(callerBindKey || "")) {
+      cb({ type: "end", aborted: true });
+      return;
+    }
+    if (ch.text) cb({ type: "snapshot", text: ch.text });
+    if (ch.done) {
+      cb({ type: "end", aborted: false });
+      return;
+    }
+    ch.subs.add(cb);
+  };
+  if (channels.has(id)) {
+    attach();
+  } else {
+    const list = waiters.get(id) || new Set();
+    const fn = () => attach();
+    list.add(fn);
+    waiters.set(id, list);
+    setTimeout(() => {
+      const l = waiters.get(id);
+      if (l && l.delete(fn)) {
+        if (!l.size) waiters.delete(id);
+        cb({ type: "end", aborted: true });
+      }
+    }, WAIT_FOR_CHANNEL_MS).unref?.();
+  }
+  return () => {
+    const ch = channels.get(id);
+    if (ch) ch.subs.delete(cb);
+  };
+}
+
+/** Pull reply text out of provider server-sent events. Pure; used by the provider call and tests. */
+export async function readProviderSse(body, onDelta) {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  let full = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const piece = JSON.parse(payload)?.choices?.[0]?.delta?.content;
+        if (typeof piece === "string" && piece) {
+          full += piece;
+          onDelta(piece);
+        }
+      } catch {
+        /* ignore keep-alives and partial junk */
+      }
+    }
+  }
+  return full;
+}

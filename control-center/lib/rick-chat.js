@@ -2,6 +2,7 @@
  * Control Center Stage B/C/E — Rick chat adapter.
  * Ollama Cloud glm-5.3. Chat ≠ sensitive authority. No raw secrets in context.
  */
+import { openChatStream, pushChatStream, endChatStream, readProviderSse } from "./chat-stream.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
 import {
@@ -1739,7 +1740,7 @@ async function executeRickChatRoutes(ctx) {
   }
 
   // LLM provider path — bounded retry only on proven AbortSignal timeout/cancel
-  const runLlmOnce = async () => {
+  const runLlmOnceInner = async () => {
     const conn = chatConnectionStatus();
     if (conn.status !== "READY") {
       const reply =
@@ -1776,8 +1777,9 @@ async function executeRickChatRoutes(ctx) {
         ...history.filter((m) => m.role !== "system"),
       ],
       temperature: 0.4,
-      stream: false,
+      stream: true,
     };
+    openChatStream(lifecycleCtx.clientRequestId, tenantBindKey);
 
     try {
       const res = await fetch(`${CLOUD_BASE}/chat/completions`, {
@@ -1811,10 +1813,15 @@ async function executeRickChatRoutes(ctx) {
           },
         };
       }
-      const data = await res.json();
-      const content =
-        data?.choices?.[0]?.message?.content?.trim() ||
-        "(empty model response)";
+      let rawContent;
+      if (String(res.headers?.get?.("content-type") || "").includes("text/event-stream") && res.body) {
+        rawContent = await readProviderSse(res.body, (d) => pushChatStream(lifecycleCtx.clientRequestId, d));
+      } else {
+        const data = await res.json();
+        rawContent = data?.choices?.[0]?.message?.content;
+        if (rawContent) pushChatStream(lifecycleCtx.clientRequestId, rawContent);
+      }
+      const content = String(rawContent || "").trim() || "(empty model response)";
       const provenance = enforceLlmDiagnosticProvenance(content, {
         routeKind: "llm",
         toolsExecuted: false,
@@ -1887,6 +1894,14 @@ async function executeRickChatRoutes(ctx) {
         replyText: reply,
         payload: null,
       };
+    }
+  };
+
+  const runLlmOnce = async () => {
+    try {
+      return await runLlmOnceInner();
+    } finally {
+      endChatStream(lifecycleCtx.clientRequestId);
     }
   };
 
