@@ -15,7 +15,7 @@ export const PROMOTE_AFTER = 5;
 export const MAX_LEVEL = 3;
 export type Level = 0 | 1 | 2 | 3;
 export type Outcome = { at: string; item: string; pr: number | null; grade: string; drillsOk: boolean };
-export type LadderState = { level: Level; streak: number; proposed: Level | null; history: Outcome[] };
+export type LadderState = { level: Level; streak: number; proposed: Level | null; history: Outcome[]; /** The `at` of the last failed drill already acted on (a failed drill drops ONE level, once). */ lastDrillAt?: string | null };
 
 export const LEVEL_LABELS: Record<Level, string> = {
   0: "Level 0: Claude Code does core work",
@@ -30,7 +30,7 @@ export function readLadder(hermesHome: string): LadderState {
   try {
     const raw = JSON.parse(fs.readFileSync(file(hermesHome), "utf8").replace(/^﻿/, "")) as Partial<LadderState>;
     const level = ([0, 1, 2, 3] as Level[]).includes(raw.level as Level) ? (raw.level as Level) : 0;
-    return { level, streak: Number(raw.streak) > 0 ? Number(raw.streak) : 0, proposed: raw.proposed != null && raw.proposed > level && raw.proposed <= MAX_LEVEL ? (raw.proposed as Level) : null, history: Array.isArray(raw.history) ? raw.history.slice(-40) : [] };
+    return { lastDrillAt: typeof raw.lastDrillAt === "string" ? raw.lastDrillAt : null, level, streak: Number(raw.streak) > 0 ? Number(raw.streak) : 0, proposed: raw.proposed != null && raw.proposed > level && raw.proposed <= MAX_LEVEL ? (raw.proposed as Level) : null, history: Array.isArray(raw.history) ? raw.history.slice(-40) : [] };
   } catch {
     return { level: 0, streak: 0, proposed: null, history: [] };
   }
@@ -52,7 +52,7 @@ export function recordOutcome(state: LadderState, o: Outcome): { state: LadderSt
   const grade = String(o.grade).toUpperCase().charAt(0);
   if (!o.drillsOk || BAD.has(grade)) {
     const level = Math.max(0, state.level - 1) as Level;
-    return { state: { level, streak: 0, proposed: null, history }, note: level < state.level ? `trust ladder drops to ${LEVEL_LABELS[level]} (${!o.drillsOk ? "a fire drill failed" : `${o.item} got a ${grade}`})` : `trust ladder stays at Level 0 (${!o.drillsOk ? "a fire drill failed" : `${o.item} got a ${grade}`})` };
+    return { state: { ...state, level, streak: 0, proposed: null, history }, note: level < state.level ? `trust ladder drops to ${LEVEL_LABELS[level]} (${!o.drillsOk ? "a fire drill failed" : `${o.item} got a ${grade}`})` : `trust ladder stays at Level 0 (${!o.drillsOk ? "a fire drill failed" : `${o.item} got a ${grade}`})` };
   }
   if (!GOOD.has(grade)) return { state: { ...state, streak: 0, proposed: null, history }, note: state.streak > 0 ? `trust ladder streak reset by a ${grade || "?"} on ${o.item}` : null };
   const streak = state.streak + 1;
@@ -91,12 +91,14 @@ export function writeLadderFile(logDir: string, s: LadderState, plans: LadderFil
 }
 
 export const MAX_PLANS_IN_FLIGHT = 2;
+const LIVE_PLAN_STATES = new Set(["READY", "RUNNING", "FAILED_RETRYABLE", "AWAITING_INSPECTION"]);
 
 /** Pure. Which waiting Claude-queue items need a plan task now: Level 1 or higher, no plan task yet, and at most MAX_PLANS_IN_FLIGHT open at once (cost). */
 export function itemsNeedingPlans(level: Level, queue: ReadonlyArray<{ roadmap_item: string; title: string }>, existing: ReadonlyArray<{ roadmap_item: string; state: string }>): Array<{ roadmap_item: string; title: string }> {
   if (level < 1) return [];
   const have = new Set(existing.map((t) => t.roadmap_item));
-  const open = existing.filter((t) => t.roadmap_item.startsWith("plan-") && t.state !== "DONE").length;
+  // A plan holds a slot only while it is LIVE: a finished, escalated, failed or cancelled plan does not (two stuck plans must not stop Level 1 forever).
+  const open = existing.filter((t) => t.roadmap_item.startsWith("plan-") && LIVE_PLAN_STATES.has(t.state)).length;
   const room = Math.max(0, MAX_PLANS_IN_FLIGHT - open);
   return queue.filter((q) => !q.roadmap_item.startsWith("plan-") && !have.has(`plan-${q.roadmap_item}`.slice(0, 80))).slice(0, room);
 }
@@ -127,13 +129,27 @@ export function ladderAfterLanding(hermesHome: string, landed: { roadmap_item: s
     grade = "";
   }
   if (!grade) return null;
-  let drillsOk = true;
-  try {
-    drillsOk = (JSON.parse(fs.readFileSync(path.join(hermesHome, "rick-loop-doctor", "drill-last.json"), "utf8")) as { pass?: boolean }).pass !== false;
-  } catch {
-    drillsOk = true;
-  }
-  const r = recordOutcome(readLadder(hermesHome), { at: now.toISOString(), item: landed.roadmap_item, pr: landed.pr, grade, drillsOk });
+  // A failed drill is handled by checkDrill (once, every pass), not here: a stale failure must not drop a level for every PR that lands.
+  const r = recordOutcome(readLadder(hermesHome), { at: now.toISOString(), item: landed.roadmap_item, pr: landed.pr, grade, drillsOk: true });
   writeLadder(hermesHome, r.state);
+  return r.note;
+}
+
+/**
+ * Every doctor pass: a FAILED weekly fire drill drops the ladder ONE level at once, and only once per drill (its `at` is remembered), however long
+ * drill-last.json keeps saying pass:false. Returns the plain note when it dropped.
+ */
+export function checkDrill(hermesHome: string, now: Date): string | null {
+  let rec: { at?: string; pass?: boolean; name?: string } = {};
+  try {
+    rec = JSON.parse(fs.readFileSync(path.join(hermesHome, "rick-loop-doctor", "drill-last.json"), "utf8"));
+  } catch {
+    return null;
+  }
+  if (rec.pass !== false || !rec.at) return null;
+  const state = readLadder(hermesHome);
+  if (state.lastDrillAt === rec.at) return null;
+  const r = recordOutcome(state, { at: now.toISOString(), item: `fire drill ${rec.name ?? ""}`.trim(), pr: null, grade: "A", drillsOk: false });
+  writeLadder(hermesHome, { ...r.state, lastDrillAt: rec.at });
   return r.note;
 }

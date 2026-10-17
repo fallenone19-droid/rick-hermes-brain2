@@ -49,7 +49,7 @@ import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
-import { ensurePlanTasks, ladderAfterLanding, plansReady, readLadder, writeLadderFile } from "../src/lib/rick-loop-doctor/trust-ladder";
+import { checkDrill, ensurePlanTasks, ladderAfterLanding, plansReady, readLadder, writeLadderFile } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
@@ -1833,9 +1833,14 @@ async function doctorPass() {
       }
     }
     for (const item of await parkLoopTasksForClaude(now)) say(`${item} is loop or security work, so it is parked for Claude Code instead of a Cursor worker.`);
-    const q = await writeClaudeQueueFile(hermes, now);
+    const q = await writeClaudeQueueFile(hermes, now, repo);
     // Trust ladder (Level 1: Rick plans, Claude Code builds): ask for plan tasks, record outcomes, show the level on Health.
     try {
+      const drillNote = checkDrill(hermes, now);
+      if (drillNote) {
+        say(drillNote);
+        await phone(env, "Rick loop", `Rick: ${drillNote}`, "default");
+      }
       const ladder = readLadder(hermes);
       for (const plan of await ensurePlanTasks(ladder.level, q)) say(`Trust ladder: asked a worker to write the plan for ${plan.replace(/^plan-/, "")} (Rick plans, Claude Code builds).`);
       writeLadderFile(logDir, ladder, plansReady(repo, q), now);

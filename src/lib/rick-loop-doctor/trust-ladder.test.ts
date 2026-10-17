@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { itemsNeedingPlans, ladderAfterLanding, LEVEL_LABELS, ensurePlanTasks, plansReady, planTaskFor, PROMOTE_AFTER, readLadder, recordOutcome, writeLadder, writeLadderFile, type LadderState, type Outcome } from "./trust-ladder";
+import { checkDrill, itemsNeedingPlans, ladderAfterLanding, LEVEL_LABELS, ensurePlanTasks, plansReady, planTaskFor, PROMOTE_AFTER, readLadder, recordOutcome, writeLadder, writeLadderFile, type LadderState, type Outcome } from "./trust-ladder";
 import { routesToClaude } from "./claude-routing";
 import { loadTaskLedger } from "../rick-worker-orchestrator/task-state";
 
@@ -57,6 +57,10 @@ describe("Level 1: Rick plans, Claude Code builds", () => {
     assert.deepEqual(itemsNeedingPlans(1, queue, []).map((q) => q.roadmap_item), ["loop-a", "loop-b"]);
     assert.deepEqual(itemsNeedingPlans(1, queue, [{ roadmap_item: "plan-loop-a", state: "READY" }]).map((q) => q.roadmap_item), ["loop-b"], "loop-a already has a plan; one slot left");
     assert.deepEqual(itemsNeedingPlans(1, queue, [{ roadmap_item: "plan-loop-a", state: "DONE" }, { roadmap_item: "plan-loop-b", state: "READY" }]).map((q) => q.roadmap_item), ["loop-c"]);
+    // two STUCK plans (escalated, cancelled, failed for good) must not hold the slots forever
+    const stuck = [{ roadmap_item: "plan-loop-a", state: "ESCALATED" }, { roadmap_item: "plan-loop-b", state: "CANCELLED" }];
+    assert.deepEqual(itemsNeedingPlans(1, queue, stuck).map((q) => q.roadmap_item), ["loop-c"], "loop-a and loop-b already have a plan task (not asked again); loop-c may still be asked");
+    assert.equal(itemsNeedingPlans(1, [{ roadmap_item: "loop-d", title: "d" }, { roadmap_item: "loop-e", title: "e" }], [...stuck, { roadmap_item: "plan-loop-x", state: "FAILED_TERMINAL" }]).length, 2, "stuck plans hold no slot");
   });
   it("the plan task is docs-only, names the six parts, and is a Cursor task (not routed back to Claude) even though it is about loop work", () => {
     const p = planTaskFor({ roadmap_item: "loop-lesson-fix-l-002", title: "lesson-fix L-002 ..." });
@@ -64,6 +68,8 @@ describe("Level 1: Rick plans, Claude Code builds", () => {
     for (const m of ["rick/plans/loop-lesson-fix-l-002.md", "docs only", "WHAT IS WRONG", "THE SMALLEST CHANGE", "THE TESTS TO WRITE", "THE BREAK TEST", "HOW TO PROVE IT", "RISKS"]) assert.ok(p.title.includes(m), m);
     assert.equal(routesToClaude(p), false, "a Level 1 plan is a document a Cursor worker may write");
     assert.equal(routesToClaude({ roadmap_item: "plan-x", title: "change scripts/rick-loop-doctor.mts to stop X" }), true, "an item merely named plan-... without the Level 1 title still goes to Claude");
+    assert.equal(routesToClaude(planTaskFor({ roadmap_item: "rick-sec-network", title: "Confirm Command Center is only on localhost" })), false, "a plan for a security task is a docs-only Cursor task too (Claude builds the fix)");
+    assert.equal(routesToClaude({ roadmap_item: "rick-sec-network", title: "Confirm Command Center is only on localhost" }), true, "the security fix itself is Claude's");
   });
   it("creates the plan tasks on a real ledger (idempotent) and sees a finished plan file", async () => {
     const root = tmp("tl-ledger-");
@@ -98,10 +104,22 @@ describe("after Claude Code's PR lands the Inspector's grade moves the ladder; H
     assert.match(String(note), /proposes Level 2/);
     assert.equal(readLadder(h).streak, 5);
     fs.writeFileSync(path.join(h, "rick-inspections", "pr-901.json"), JSON.stringify({ latest: { grade: "A" } }));
-    fs.writeFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), JSON.stringify({ pass: false }));
-    assert.match(String(ladderAfterLanding(h, { roadmap_item: "loop-y", pr: 901 }, new Date())), /drops to Level 0/);
-    assert.equal(readLadder(h).level, 0);
+    // a stale failed drill does NOT drop a level for every PR that lands (the drill is checked once, by checkDrill)
+    fs.writeFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), JSON.stringify({ pass: false, at: "2026-10-17T19:00:00Z", name: "stuck job" }));
+    ladderAfterLanding(h, { roadmap_item: "loop-y", pr: 901 }, new Date());
+    assert.equal(readLadder(h).level, 1, "a landing alone does not act on a failed drill");
+    writeLadder(h, at(2, 1));
     assert.equal(ladderAfterLanding(h, { roadmap_item: "loop-z", pr: 999 }, new Date()), null, "no verdict file: nothing recorded");
+    // the failed drill drops ONE level, ONCE, however long drill-last.json keeps saying pass:false; a NEW failed drill drops again
+    assert.match(String(checkDrill(h, new Date())), /drops to Level 1.*fire drill/);
+    assert.equal(readLadder(h).level, 1);
+    assert.equal(checkDrill(h, new Date()), null, "the same drill is not acted on twice");
+    assert.equal(readLadder(h).level, 1);
+    fs.writeFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), JSON.stringify({ pass: false, at: "2026-10-24T19:00:00Z", name: "login lost" }));
+    assert.match(String(checkDrill(h, new Date())), /drops to Level 0/);
+    fs.writeFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), JSON.stringify({ pass: true, at: "2026-10-31T19:00:00Z" }));
+    assert.equal(checkDrill(h, new Date()), null, "a passing drill does nothing");
+    assert.equal(checkDrill(tmp("tl-nodrill-"), new Date()), null);
     writeLadderFile(path.join(h, "rick-loop-doctor"), readLadder(h), [{ item: "loop-a", ready: false }], new Date("2026-10-17T20:00:00Z"));
     const f = JSON.parse(fs.readFileSync(path.join(h, "rick-loop-doctor", "trust-ladder.json"), "utf8"));
     assert.equal(f.label, LEVEL_LABELS[0]);
