@@ -104,6 +104,8 @@ export function countWorkerGatesWaiting(rows: Array<{ status?: string | null; br
 }
 export const DOCTOR_DAILY_LAUNCH_CAP = 10;
 /** A launch with no worker agent after this long never started. */
+/** At this fill level of /tmp no new worker starts. */
+export const TMP_STOP_PERCENT = 90;
 export const DOCTOR_LAUNCH_STUCK_MS = 15 * 60 * 1000;
 /** No branch and no pull request this long after the start: nothing is being produced (the idle clock; only real progress resets it). */
 export const DOCTOR_NO_PROGRESS_MS = 60 * 60 * 1000;
@@ -341,6 +343,8 @@ export function planDoctorPass(opts: {
   nextRoadmapItem?: string | null;
   /** Night shift raises these overnight. Left out, the plain constants apply. */
   caps?: { dailyLaunch?: number; waitingGate?: number };
+  /** How full the temporary space is. At or above TMP_STOP_PERCENT no worker starts (tools die at 100%). */
+  tmpUsedPercent?: number;
   /** Finished pull requests waiting for the Inspector (they hold no worker slot, but too many pause launches). */
   awaitingInspectionCount?: number;
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
@@ -437,6 +441,8 @@ export function planDoctorPass(opts: {
     ? "the monthly Cursor spend cap is reached"
     : opts.launchesToday >= dailyCap
       ? `today's launch limit (${dailyCap}) is used up`
+      : (opts.tmpUsedPercent ?? 0) >= TMP_STOP_PERCENT
+      ? `the PC's temporary space is ${opts.tmpUsedPercent}% full (new workers stop at ${TMP_STOP_PERCENT}%)`
       : (opts.awaitingInspectionCount ?? 0) >= AWAITING_INSPECTION_CAP
         ? `paused for inspection capacity (${opts.awaitingInspectionCount} pull requests are waiting for the Inspector, limit ${AWAITING_INSPECTION_CAP})`
         : opts.waitingGateCount >= gateCap
