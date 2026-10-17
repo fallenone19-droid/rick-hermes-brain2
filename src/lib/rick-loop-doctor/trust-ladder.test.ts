@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { itemsNeedingPlans, ladderAfterLanding, LEVEL_LABELS, ensurePlanTasks, plansReady, planTaskFor, PROMOTE_AFTER, readLadder, recordOutcome, writeLadder, writeLadderFile, type LadderState, type Outcome } from "./trust-ladder";
+import { routesToClaude } from "./claude-routing";
+import { loadTaskLedger } from "../rick-worker-orchestrator/task-state";
+
+const made: string[] = [];
+const tmp = (p: string) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), p));
+  made.push(d);
+  return d;
+};
+after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+const o = (grade: string, drillsOk = true, item = "loop-x"): Outcome => ({ at: "2026-10-17T00:00:00Z", item, pr: 1, grade, drillsOk });
+const at = (level: 0 | 1 | 2 | 3, streak = 0): LadderState => ({ level, streak, proposed: null, history: [] });
+
+describe("trust ladder: promote after 5 clean core fixes (proposed, never automatic), drop on D/F or a failed drill, C resets", () => {
+  it("5 in a row at B or better PROPOSES the next level; the level itself does not change", () => {
+    let s = at(1);
+    for (let i = 0; i < PROMOTE_AFTER - 1; i++) s = recordOutcome(s, o(i % 2 ? "A" : "B")).state;
+    assert.equal(s.streak, 4);
+    assert.equal(s.proposed, null);
+    const r = recordOutcome(s, o("B"));
+    assert.equal(r.state.level, 1, "Michael decides: the level is unchanged");
+    assert.equal(r.state.proposed, 2);
+    assert.match(String(r.note), /proposes Level 2.*Michael decides/);
+  });
+  it("a D or F drops one level at once (never below 0); a failed drill drops one level; a C resets the streak only", () => {
+    assert.equal(recordOutcome(at(2, 3), o("D")).state.level, 1);
+    assert.equal(recordOutcome(at(2, 3), o("F")).state.streak, 0);
+    assert.equal(recordOutcome(at(0, 0), o("D")).state.level, 0);
+    assert.equal(recordOutcome(at(1, 3), o("A", false)).state.level, 0, "a drill failure drops a level whatever the grade");
+    const c = recordOutcome(at(1, 3), o("C"));
+    assert.equal(c.state.level, 1);
+    assert.equal(c.state.streak, 0);
+    assert.match(String(c.note), /streak reset/);
+    assert.equal(recordOutcome(at(1, 0), o("C")).note, null, "nothing to say when there was no streak");
+  });
+  it("level 3 is the top: no proposal beyond it; the file survives junk and reads as level 0", () => {
+    assert.equal(recordOutcome(at(3, 10), o("A")).state.proposed, null);
+    const h = tmp("tl-");
+    assert.equal(readLadder(h).level, 0);
+    fs.writeFileSync(path.join(h, "RICK_TRUST_LADDER.json"), "junk");
+    assert.equal(readLadder(h).level, 0);
+    writeLadder(h, at(1, 2));
+    assert.deepEqual([readLadder(h).level, readLadder(h).streak], [1, 2]);
+  });
+});
+
+describe("Level 1: Rick plans, Claude Code builds", () => {
+  const queue = [{ roadmap_item: "loop-a", title: "fix a" }, { roadmap_item: "loop-b", title: "fix b" }, { roadmap_item: "loop-c", title: "fix c" }];
+  it("asks for plans only at Level 1 or higher, never twice for one item, at most 2 in flight", () => {
+    assert.deepEqual(itemsNeedingPlans(0, queue, []), []);
+    assert.deepEqual(itemsNeedingPlans(1, queue, []).map((q) => q.roadmap_item), ["loop-a", "loop-b"]);
+    assert.deepEqual(itemsNeedingPlans(1, queue, [{ roadmap_item: "plan-loop-a", state: "READY" }]).map((q) => q.roadmap_item), ["loop-b"], "loop-a already has a plan; one slot left");
+    assert.deepEqual(itemsNeedingPlans(1, queue, [{ roadmap_item: "plan-loop-a", state: "DONE" }, { roadmap_item: "plan-loop-b", state: "READY" }]).map((q) => q.roadmap_item), ["loop-c"]);
+  });
+  it("the plan task is docs-only, names the six parts, and is a Cursor task (not routed back to Claude) even though it is about loop work", () => {
+    const p = planTaskFor({ roadmap_item: "loop-lesson-fix-l-002", title: "lesson-fix L-002 ..." });
+    assert.equal(p.roadmap_item, "plan-loop-lesson-fix-l-002");
+    for (const m of ["rick/plans/loop-lesson-fix-l-002.md", "docs only", "WHAT IS WRONG", "THE SMALLEST CHANGE", "THE TESTS TO WRITE", "THE BREAK TEST", "HOW TO PROVE IT", "RISKS"]) assert.ok(p.title.includes(m), m);
+    assert.equal(routesToClaude(p), false, "a Level 1 plan is a document a Cursor worker may write");
+    assert.equal(routesToClaude({ roadmap_item: "plan-x", title: "change scripts/rick-loop-doctor.mts to stop X" }), true, "an item merely named plan-... without the Level 1 title still goes to Claude");
+  });
+  it("creates the plan tasks on a real ledger (idempotent) and sees a finished plan file", async () => {
+    const root = tmp("tl-ledger-");
+    const keys = ["RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_WAKE_TRIGGER"];
+    const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, { RICK_ROADMAP_TASKS_PATH: path.join(root, "T.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "ev"), RICK_WORKER_WAKE_TRIGGER: "0" });
+    try {
+      assert.deepEqual(await ensurePlanTasks(0, queue), []);
+      assert.deepEqual(await ensurePlanTasks(1, queue), ["plan-loop-a", "plan-loop-b"]);
+      assert.deepEqual(await ensurePlanTasks(1, queue), [], "nothing more while two plans are open");
+      const t = (await loadTaskLedger()).tasks.filter((x) => x.roadmap_item.startsWith("plan-"));
+      assert.equal(t.length, 2);
+      assert.ok(t.every((x) => x.state === "READY" && x.priority === 1.25));
+      const repo = tmp("tl-repo-");
+      fs.mkdirSync(path.join(repo, "rick", "plans"), { recursive: true });
+      fs.writeFileSync(path.join(repo, "rick", "plans", "loop-a.md"), "# plan");
+      assert.deepEqual(plansReady(repo, queue), [{ item: "loop-a", ready: true }, { item: "loop-b", ready: false }, { item: "loop-c", ready: false }]);
+    } finally {
+      for (const k of keys) (before[k] === undefined ? delete process.env[k] : (process.env[k] = before[k]));
+    }
+  });
+});
+
+describe("after Claude Code's PR lands the Inspector's grade moves the ladder; Health shows the level", () => {
+  it("reads the PR's grade and the weekly drill result, records the outcome, and writes the Health file", () => {
+    const h = tmp("tl-land-");
+    fs.mkdirSync(path.join(h, "rick-inspections"), { recursive: true });
+    fs.mkdirSync(path.join(h, "rick-loop-doctor"), { recursive: true });
+    writeLadder(h, at(1, 4));
+    fs.writeFileSync(path.join(h, "rick-inspections", "pr-900.json"), JSON.stringify({ latest: { grade: "B" } }));
+    const note = ladderAfterLanding(h, { roadmap_item: "loop-x", pr: 900 }, new Date("2026-10-17T20:00:00Z"));
+    assert.match(String(note), /proposes Level 2/);
+    assert.equal(readLadder(h).streak, 5);
+    fs.writeFileSync(path.join(h, "rick-inspections", "pr-901.json"), JSON.stringify({ latest: { grade: "A" } }));
+    fs.writeFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), JSON.stringify({ pass: false }));
+    assert.match(String(ladderAfterLanding(h, { roadmap_item: "loop-y", pr: 901 }, new Date())), /drops to Level 0/);
+    assert.equal(readLadder(h).level, 0);
+    assert.equal(ladderAfterLanding(h, { roadmap_item: "loop-z", pr: 999 }, new Date()), null, "no verdict file: nothing recorded");
+    writeLadderFile(path.join(h, "rick-loop-doctor"), readLadder(h), [{ item: "loop-a", ready: false }], new Date("2026-10-17T20:00:00Z"));
+    const f = JSON.parse(fs.readFileSync(path.join(h, "rick-loop-doctor", "trust-ladder.json"), "utf8"));
+    assert.equal(f.label, LEVEL_LABELS[0]);
+    assert.equal(f.promoteAfter, PROMOTE_AFTER);
+  });
+});

@@ -27,6 +27,8 @@ const CORE_LOOP_MARKERS = [
 /** Security and loop tasks need a real AI coder. They never go to a scripted stand-in, whatever else is down. */
 export function taskNeedsRealCoder(roadmapItem: string, title: string): boolean {
   const item = roadmapItem.toLowerCase();
+  // Level 1 of the trust ladder: a PLAN for a core fix is a document a Cursor worker may write (it never edits code); Claude Code builds the fix.
+  if (item.startsWith("plan-") && String(title).startsWith("Level 1 plan for ")) return false;
   return taskTouchesCoreLoop(roadmapItem, title) || item.startsWith("rick-sec") || item.includes("security") || /\bsecurity\b/i.test(title);
 }
 
