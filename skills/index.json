@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "passMark": "B",
+  "rule": "NO PACK, NO JOB: an item type without a pack stops the job and asks for a rubric first.",
+  "types": {
+    "activity-book": {
+      "status": "example-awaiting-review",
+      "title": "KDP activity / puzzle book (draft)",
+      "recognise": ["activity book", "puzzle book", "kdp", "maze", "word search", "sudoku", "crossword", "dot-to-dot"],
+      "roadmapItems": ["michael-income-activity-book-pipeline-a98beb"],
+      "files": ["skills/activity-book/SKILL.md", "skills/activity-book/RUBRIC.md"],
+      "examples": ["skills/activity-book/examples/gold/README.md", "skills/activity-book/examples/bad/README.md"],
+      "inspectionRubricSection": "RickVault/07 Knowledge/Skills/inspection-rubric.md#2-income-product"
+    }
+  }
+}
