@@ -4,7 +4,17 @@ import { michaelMergeGuard } from "./merge-guard";
 
 const head = "a".repeat(40);
 const other = "b".repeat(40);
-const approved = { gate_id: "dhg_1", status: "APPROVED", approved_by: "michael", bound_head: head };
+const base = "c".repeat(40);
+const diff = "d".repeat(64);
+const approved = {
+  gate_id: "dhg_1",
+  status: "APPROVED",
+  approved_by: "michael",
+  bound_head: head,
+  pr_number: 42,
+  bound_base_sha: base,
+  bound_diff_sha256: diff,
+};
 
 test("allows an APPROVED gate from Michael at the live head", () => {
   assert.deepEqual(michaelMergeGuard(approved, head), { ok: true });
