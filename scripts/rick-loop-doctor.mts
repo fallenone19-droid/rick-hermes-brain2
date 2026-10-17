@@ -27,6 +27,7 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, saveTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask, sendBackAfterInspection } from "../src/lib/rick-worker-orchestrator/task-state";
 import { inspectBeforeGate, waitingLine } from "../src/lib/rick-inspector/gate";
 import { claudeHeadlessRunner } from "../src/lib/rick-inspector/runner";
+import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
 import { readConfig as readInspectorConfig } from "../src/lib/rick-inspector/store";
@@ -729,6 +730,8 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (decision.kind === "pass") say(`The Inspector passed pull request ${opts.pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`);
   }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
+  // A run killed earlier leaves this folder behind and every later gate for the PR then fails: clear it first.
+  if (clearStaleWorktree(repo, wt)) say(`Cleared a leftover gate worktree for pull request ${opts.pr}.`);
   git(["worktree", "add", "--detach", wt, prepared.head]);
   try {
     const { LiveDiscordHumanGateAdapter } = await import("../src/lib/rick-discord-human-gate/live-discord-adapter");
