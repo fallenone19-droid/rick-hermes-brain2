@@ -14,6 +14,9 @@ import {
 } from "@/lib/rick-security/least-privilege";
 import { DEFAULT_PROVIDER_KEY_ROTATION_DAYS } from "@/lib/rick-security/secret-rotation-policy";
 import { scanForSecrets } from "@/lib/rick-security/secret-scan";
+import { gateMergeBindComplete, michaelMergeGuard } from "@/lib/rick-security/gate-bind";
+import { isVerifiedMichaelApprover } from "@/lib/rick-security/approver-identity";
+import { verifyApprovalAuditChain, GENESIS_HASH } from "@/lib/rick-security/approval-audit-chain";
 
 export type RegressionInvariant = {
   id: string;
@@ -115,6 +118,61 @@ export async function collectSecurityRegressionInvariants(): Promise<RegressionI
     detail: launch.includes(WORKER_SECRETS_POLICY)
       ? "worker launch includes rick-sec-secrets policy"
       : "worker launch missing secrets policy",
+  });
+
+  const head = "a".repeat(40);
+  const base = "b".repeat(40);
+  const diff = "c".repeat(64);
+  const mergeOk = michaelMergeGuard(
+    {
+      status: "APPROVED",
+      approved_by: "michael",
+      bound_head: head,
+      pr_number: 1,
+      bound_base_sha: base,
+      bound_diff_sha256: diff,
+    },
+    head,
+  );
+  items.push({
+    id: "merge_guard_requires_exact_bind",
+    ok: !insecure && mergeOk.ok === true,
+    detail: mergeOk.ok ? "bound head matches live" : (mergeOk as { reason: string }).reason,
+  });
+
+  const incomplete = gateMergeBindComplete({ pr_number: 1, bound_head: head });
+  items.push({
+    id: "gate_bind_incomplete_rejected",
+    ok: !insecure && incomplete.ok === false,
+    detail: incomplete.ok ? "unexpected pass" : incomplete.reason,
+  });
+
+  items.push({
+    id: "fake_approver_rejected",
+    ok: !insecure && !isVerifiedMichaelApprover("cursor-bot"),
+    detail: isVerifiedMichaelApprover("michael") ? "michael allowed" : "michael blocked",
+  });
+
+  const chain = verifyApprovalAuditChain([
+    JSON.stringify({
+      seq: 1,
+      at: "2026-01-01T00:00:00.000Z",
+      event: "test",
+      actor: "michael",
+      gate_id: null,
+      pr_number: null,
+      bound_head: null,
+      decision: null,
+      outcome: "ok",
+      reason: null,
+      prev_hash: GENESIS_HASH,
+      entry_hash: "pending",
+    }),
+  ]);
+  items.push({
+    id: "approval_audit_chain_detects_tamper",
+    ok: !insecure && chain.ok === false && chain.detail === "entry_hash_tamper",
+    detail: chain.detail,
   });
 
   return items;

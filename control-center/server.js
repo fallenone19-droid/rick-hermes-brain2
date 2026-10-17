@@ -61,6 +61,8 @@ import {
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
+import { appendApprovalSecurityAudit } from "./lib/approval-security-audit.js";
+import { approverActorFromCcSession } from "./lib/approval-security-integrity.js";
 import { approveNightShiftBulk, currentNightShiftReport, readNightShiftConfig, writeNightShiftConfig } from "./lib/night-shift-batch.js";
 import { nightShiftPageHtml } from "./lib/night-shift-page.js";
 import { createStudioJob, gpuStatus, listStudioJobs, studioGallery, studioResultFile } from "./lib/studio.js";
@@ -2886,7 +2888,8 @@ const server = http.createServer(async (req, res) => {
   if (p === "/night-shift/approve-bulk" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const out = approveNightShiftBulk({ env: process.env });
+    const bulkActor = approverActorFromCcSession(getSession(req));
+    const out = approveNightShiftBulk({ env: process.env, actor: bulkActor });
     writeAudit({
       actor: "michael",
       action: "NIGHT_SHIFT_BULK_APPROVE",
@@ -2920,7 +2923,8 @@ const server = http.createServer(async (req, res) => {
   if (p === "/night-shift/decide" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const result = decideDiscordGate({ gateId: body.gate_id, decision: body.decision, actor: "michael" });
+    const actor = approverActorFromCcSession(getSession(req));
+    const result = decideDiscordGate({ gateId: body.gate_id, decision: body.decision, actor });
     nightShiftPage(req, res, result.ok ? `${result.status} recorded on ${result.gateId}.` : `Refused: ${result.reason}`);
     return;
   }
@@ -3196,6 +3200,16 @@ const server = http.createServer(async (req, res) => {
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
       });
+      appendApprovalSecurityAudit({
+        event: "BOUND_APPROVAL_DECISION",
+        actor: "michael",
+        gate_id: a.approvalId,
+        pr_number: null,
+        bound_head: a.prHead ?? null,
+        decision,
+        outcome: "ok",
+        reason: null,
+      });
       approvalsPage(
         req,
         res,
@@ -3237,10 +3251,11 @@ const server = http.createServer(async (req, res) => {
   if (p === "/approvals/discord-gate" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
+    const actor = approverActorFromCcSession(getSession(req));
     const result = decideDiscordGate({
       gateId: body.gate_id,
       decision: body.decision,
-      actor: "michael",
+      actor,
     });
     const flash = result.ok
       ? `${result.status} recorded on ${result.gateId}. Rick merges from that gate. This page did not merge.`

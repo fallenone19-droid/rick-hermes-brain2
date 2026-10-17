@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  clearGateRecordCache,
   decideDiscordGate,
   discordGateToAttentionItem,
   listDiscordGateAttentionItems,
@@ -61,13 +62,14 @@ test("pending verified gate can be approved and a stale gate cannot", () => {
     stale_reason: "SUPERSEDED_CHANNEL_UNBOUND",
   });
   fs.writeFileSync(path.join(dir, `${stale.gate_id}.json`), JSON.stringify(stale));
-
-  const items = listDiscordGateAttentionItems(env);
   const consumed = gate({
     gate_id: "dhg_1122334455667788",
     status: "CONSUMED",
   });
   fs.writeFileSync(path.join(dir, `${consumed.gate_id}.json`), JSON.stringify(consumed));
+  clearGateRecordCache();
+
+  const items = listDiscordGateAttentionItems(env);
   const waiting = listPendingMichaelGates(env);
   assert.deepEqual(waiting.map((i) => i.id), [pending.gate_id]);
   const pendingItem = items.find((i) => i.id === pending.gate_id);
@@ -106,6 +108,32 @@ test("pending verified gate can be approved and a stale gate cannot", () => {
   });
   assert.equal(mismatch.ok, true);
   assert.equal(mismatch.status, "DENIED");
+
+  clearGateRecordCache();
+  const replay = decideDiscordGate({
+    gateId: consumed.gate_id,
+    decision: "APPROVE",
+    actor: "owner",
+    env,
+  });
+  assert.equal(replay.ok, false);
+  assert.equal(replay.reason, "GATE_ALREADY_CONSUMED");
+
+  const consumedAt = gate({
+    gate_id: "dhg_deadbeefcafebabe",
+    status: "APPROVED",
+    consumed_at: "2026-01-02T00:00:00.000Z",
+  });
+  fs.writeFileSync(path.join(dir, `${consumedAt.gate_id}.json`), JSON.stringify(consumedAt));
+  clearGateRecordCache();
+  const replayAt = decideDiscordGate({
+    gateId: consumedAt.gate_id,
+    decision: "DENY",
+    actor: "owner",
+    env,
+  });
+  assert.equal(replayAt.ok, false);
+  assert.equal(replayAt.reason, "GATE_ALREADY_CONSUMED");
 });
 
 test("chat sidebar lists only pending gates", () => {
