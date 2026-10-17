@@ -12,7 +12,7 @@ import { countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
-import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
+import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -774,6 +774,11 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (decision.kind === "send_back") throw new Error(`INSPECTOR_FAIL: ${decision.notes}`);
     if (decision.kind === "escalate") throw new Error(`INSPECTOR_ESCALATE: ${decision.notes}`);
     if (decision.kind === "pass") say(`The Inspector passed pull request ${opts.pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`);
+  }
+  const duplicate = findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, prepared.head, prepared.base);
+  if (duplicate) {
+    say(`Pull request ${opts.pr} already has an open gate (${duplicate.gate_id}) for this exact change; not publishing a second one.`);
+    throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
   }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   // A run killed earlier leaves this folder behind and every later gate for the PR then fails: clear it first.

@@ -48,3 +48,23 @@ export function describeCarryOver(pr: number, oldGate: CarryGateRow | null | und
 export function supervisorBlockStands(blockedNote: boolean | undefined, prHasGate: boolean): boolean {
   return Boolean(blockedNote) && !prHasGate;
 }
+
+export type OpenGateRow = { gate_id?: string; status?: string; pr_number?: number | null; bound_head?: string | null; bound_base_sha?: string | null };
+
+/**
+ * A second gate for exactly the same change (same pull request, same head, same main) must not be published while one
+ * is still open: Michael would see two cards for one change and the second goes stale when the first lands (PR 764,
+ * 22:32: a hand-run gate was published 12 seconds before the approved one landed). A changed head or a moved main is
+ * a different change and may be gated.
+ */
+export function findDuplicateOpenGate(rows: OpenGateRow[], pr: number, head: string, base: string): OpenGateRow | undefined {
+  const h = head.toLowerCase();
+  const b = base.toLowerCase();
+  return rows.find(
+    (g) =>
+      Number(g.pr_number) === pr &&
+      (g.status === "PENDING" || g.status === "APPROVED") &&
+      String(g.bound_head || "").toLowerCase() === h &&
+      String(g.bound_base_sha || "").toLowerCase() === b,
+  );
+}
