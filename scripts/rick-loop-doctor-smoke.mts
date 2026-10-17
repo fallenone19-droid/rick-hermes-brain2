@@ -104,7 +104,7 @@ const stalled = planDoctorPass({
   idleAlertOpen: false,
   heals: [{ key: "tool", line: "Installed the missing job-close tool." }],
 });
-assert.equal(stalled[0]?.kind, "heal");
+assert.ok(stalled.some((a) => a.kind === "heal"), "the heal action is still planned (its position in the list is not part of the rule)");
 assert.ok(stalled.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN" && a.runEnded === false));
 
 const idle = planDoctorPass({

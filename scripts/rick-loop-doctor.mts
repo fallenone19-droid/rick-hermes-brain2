@@ -735,6 +735,12 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
 
 async function publishGate(opts: { pr: number; branch: string; roadmapItem: string }) {
   git(["fetch", "origin", opts.branch, "main"]);
+  // First, cheaply, before any Inspector or Supervisor work: one open gate per exact change (same head, same main).
+  const duplicate = findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, git(["rev-parse", `origin/${opts.branch}`]).trim(), git(["rev-parse", "origin/main"]).trim());
+  if (duplicate) {
+    say(`Pull request ${opts.pr} already has an open gate (${duplicate.gate_id}) for this exact change; not publishing a second one.`);
+    throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
+  }
   const names = git(["diff", "--name-only", `origin/main...origin/${opts.branch}`]).split("\n").filter(Boolean);
   if (!loopEditAllowed(opts.roadmapItem, names)) {
     say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated.`);
@@ -774,11 +780,6 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (decision.kind === "send_back") throw new Error(`INSPECTOR_FAIL: ${decision.notes}`);
     if (decision.kind === "escalate") throw new Error(`INSPECTOR_ESCALATE: ${decision.notes}`);
     if (decision.kind === "pass") say(`The Inspector passed pull request ${opts.pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`);
-  }
-  const duplicate = findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, prepared.head, prepared.base);
-  if (duplicate) {
-    say(`Pull request ${opts.pr} already has an open gate (${duplicate.gate_id}) for this exact change; not publishing a second one.`);
-    throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
   }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   // A run killed earlier leaves this folder behind and every later gate for the PR then fails: clear it first.
