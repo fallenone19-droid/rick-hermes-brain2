@@ -34,7 +34,7 @@ export type BlockedArtProvider =
   | "cursor_cloud_image";
 
 /** Pipeline 1 — structured worksheet pages (trace, count, match). */
-export type WorksheetPageKind = "counting" | "tracing" | "matching";
+export type WorksheetPageKind = "counting" | "tracing" | "matching" | "letter_match";
 
 /** Pipeline 2 — activity pages (maze, connect, spot-difference style). */
 export type ActivityPageKind = "maze" | "connect_dots" | "spot_pair";
@@ -118,6 +118,8 @@ export type KidsPrintableDraft = {
   /** The same pages on A4 paper (centred, not stretched). Teachers and Etsy buyers outside the US print on A4. */
   printablePdfA4RelPath: string;
   coverPreviewPdfRelPath: string;
+  /** Back panel, spine and front on one page. */
+  coverWrapPdfRelPath: string;
   etsyListingRelPath: string;
   tptListingRelPath: string;
   trademark: TrademarkCheck;

@@ -19,6 +19,11 @@ export function buildCoverPreviewPdf(coverSvg: string, title?: string): Buffer {
   return svgPagesToPdf([coverSvg], SIZE, { title });
 }
 
+/** Back, spine and front on one wide page. */
+export function buildCoverWrapPdf(wrapSvg: string, size: { width: number; height: number }, title?: string): Buffer {
+  return svgPagesToPdf([wrapSvg], size, { title });
+}
+
 export function isPdfBuffer(buf: Buffer): boolean {
   return buf.length >= 5 && buf.subarray(0, 5).toString("utf8") === "%PDF-";
 }

@@ -13,6 +13,7 @@ export function writeDraftPackage(
     printablePdf: Buffer;
     printablePdfA4: Buffer;
     coverPreviewPdf: Buffer;
+    coverWrapPdf: Buffer;
     etsyListing: EtsyListingDraft;
     tptListing: TptListingDraft;
     assetLibrary: AssetLibrary;
@@ -33,6 +34,7 @@ export function writeDraftPackage(
     path.join(dir, draft.coverPreviewPdfRelPath),
     files.coverPreviewPdf,
   );
+  writeFileSync(path.join(dir, draft.coverWrapPdfRelPath), files.coverWrapPdf);
   writeFileSync(
     path.join(dir, draft.etsyListingRelPath),
     JSON.stringify(files.etsyListing, null, 2),
