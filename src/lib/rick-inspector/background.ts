@@ -3,7 +3,7 @@
  * longer than that, so the pass was killed mid-inspection every time and the pull request (723) never got a verdict, however many
  * passes tried. Now a pass only starts the inspection as a detached process and picks up the answer on a later pass:
  *   no answer yet, nothing running -> start it, report "RUNNING"
- *   running (live process, under 40 minutes) -> report "RUNNING", start nothing
+ *   running (live process, under 20 minutes) -> report "RUNNING", start nothing
  *   an answer for this exact patch -> use it (a FAIL answer is handed over once, so the send-back is counted once)
  * Nothing passes without inspection: until the answer exists the doctor does not gate.
  */
@@ -14,7 +14,8 @@ import { patchIdOf } from "./pass-cache";
 import { inspectorDir } from "./store";
 import type { InspectorRunner } from "./types";
 
-export const JOB_MAX_MINUTES = 40;
+/** Max for one background inspection (Reliability plan: 20 min). Over it, the whole process GROUP is killed (it was started detached, so its pid is its group id). */
+export const JOB_MAX_MINUTES = 20;
 export const OUTCOME_KEEP_HOURS = 48;
 
 type GateArgs = Parameters<typeof inspectBeforeGate>[0];
@@ -45,6 +46,17 @@ function alive(pid: number): boolean {
   }
 }
 
+/** Kill a detached job's whole process group (it is its own group leader). Never throws. */
+export function killGroup(pid: number): void {
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
 /** Called by the doctor on every pass. `spawnJob` starts the detached process and returns its pid (null if it could not start). */
 export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob: (jobFile: string) => number | null; loginGate?: () => { ready: boolean; detail: string } }): Promise<GateDecision> {
   const now = opts.now ?? new Date();
@@ -63,6 +75,8 @@ export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob
   if (lock && lock.patchId === patchId && alive(lock.pid) && now.getTime() - Date.parse(lock.startedAt) < JOB_MAX_MINUTES * 60_000) {
     return { kind: "queued", reason: "RUNNING", detail: `started ${lock.startedAt}` };
   }
+  // Over its limit, or its patch changed: stop the whole group (claude and anything it started), then start fresh below.
+  if (lock && alive(lock.pid)) killGroup(lock.pid);
 
   // The Claude login is not working (checked for real, outside this job): do not start a job that can only fail and be started again
   // on the next pass. The pull request waits; nothing passes uninspected.
