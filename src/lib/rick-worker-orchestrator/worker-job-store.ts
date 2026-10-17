@@ -98,6 +98,8 @@ export async function updateWorkerJob(
     next.result_metadata = {
       cursor_model: cur.result_metadata.cursor_model,
       cursor_model_reason: cur.result_metadata.cursor_model_reason,
+      cursor_job_type: cur.result_metadata.cursor_job_type,
+      cursor_est_cost_usd: cur.result_metadata.cursor_est_cost_usd,
       ...(patch.result_metadata || {}),
     };
   }

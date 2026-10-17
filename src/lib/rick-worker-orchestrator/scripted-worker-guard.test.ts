@@ -35,6 +35,6 @@ test("security and loop tasks need a real coder; ordinary ones are not forced", 
 });
 
 test("a refused premium model is not treated as Cursor being out", () => {
-  assert.equal(jobShowsPremiumRefused({ result_metadata: { cursor_model: "claude-4-sonnet-thinking" }, failure_metadata: { error_message: "Model 'claude-4-sonnet-thinking' is not available or invalid." } }), true);
+  assert.equal(jobShowsPremiumRefused({ result_metadata: { cursor_model: "claude-opus-5-5" }, failure_metadata: { error_message: "Model 'claude-opus-5-5' is not available or invalid." } }), true);
   assert.equal(jobShowsPremiumRefused({ result_metadata: { cursor_model: "composer-2.5" }, failure_metadata: { error_message: "out of credits" } }), false);
 });

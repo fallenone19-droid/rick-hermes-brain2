@@ -7,7 +7,7 @@ import { clearWorkerAdaptersForTests, registerWorkerAdapter, type WorkerAdapter 
 import { tickWorkerOrchestratorScheduler } from "./scheduler";
 import { createRoadmapTask, loadTaskLedger } from "./task-state";
 import { listWorkerJobs, updateWorkerJob } from "./worker-job-store";
-import { chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
+import { CURSOR_PREMIUM_MODEL_ID, chooseCursorWorkerModel, jobShowsPremiumRefused } from "./cursor-model";
 import { launchOutcomeStep } from "../rick-loop-doctor/launch-outcome";
 
 function tempEnv() {
@@ -137,14 +137,13 @@ test("a launch that never produces a running worker is failed after 5 minutes", 
 
 test("once Cursor refuses the premium model it is not asked for again", () => {
   const refused = {
-    failure_metadata: { error_message: "Model 'claude-4-sonnet-thinking' is not available or invalid." },
-    result_metadata: { cursor_model: "claude-4-sonnet-thinking" },
+    failure_metadata: { error_message: `Model '${CURSOR_PREMIUM_MODEL_ID}' is not available or invalid.` },
+    result_metadata: { cursor_model: CURSOR_PREMIUM_MODEL_ID },
   };
   assert.equal(jobShowsPremiumRefused(refused), true);
   assert.equal(jobShowsPremiumRefused({ failure_metadata: { error_message: "hard limit" }, result_metadata: { cursor_model: "composer-2.5" } }), false);
-  const choice = chooseCursorWorkerModel({ roadmapItem: "loop-x", title: "t", priorFailures: 2, premiumRefused: true });
-  assert.equal(choice.id, "composer-2.5");
-  assert.equal(choice.reason, "premium-refused");
+  const choice = chooseCursorWorkerModel({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", priorFailures: 2, qualityRedos: 1, routing: { enabled: true, refused: new Set([CURSOR_PREMIUM_MODEL_ID]) } });
+  assert.notEqual(choice.id, CURSOR_PREMIUM_MODEL_ID, "the refused model is not asked for again; the next valid one in its ladder runs");
 });
 
 test("doctor says: failed launch is logged with the reason, exhausted alerts once, launched is progress", () => {

@@ -7,7 +7,9 @@ import path from "node:path";
 import { buildWorkerLaunchPrompt } from "./worker-launch-prompt";
 
 // Launch prompt embeds ${WORKER_PR_FILES_RULE} through buildWorkerLaunchPrompt.
-import { chooseCursorWorkerModel, jobShowsPremiumRefused, taskNeedsRealCoder } from "./cursor-model";
+import { chooseCursorWorkerModel, jobRefusedModel, jobShowsPremiumRefused, taskNeedsRealCoder } from "./cursor-model";
+import { readAvailableModelIds, readRoutingConfig } from "./model-routing";
+import { resolveHermesHome } from "./hermes-fac-paths";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -382,7 +384,13 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     roadmapItem: selected.roadmap_item,
     title: selected.title,
     priorFailures,
+    qualityRedos: selected.quality_redos ?? 0,
     premiumRefused: allJobs.some(jobShowsPremiumRefused),
+    routing: (() => {
+      const home = resolveHermesHome() || process.env.HERMES_HOME || "";
+      const cfg = home ? readRoutingConfig(home) : { enabled: false, overrides: {} };
+      return { enabled: cfg.enabled, overrides: cfg.overrides, available: home ? readAvailableModelIds(home) : null, refused: new Set(allJobs.map(jobRefusedModel).filter((x): x is string => Boolean(x))) };
+    })(),
   });
   const launchReq = {
     task: selected,
@@ -542,6 +550,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     result_metadata: {
       cursor_model: cursorModel.id,
       cursor_model_reason: cursorModel.reason,
+      cursor_job_type: cursorModel.jobType ?? null,
+      cursor_est_cost_usd: cursorModel.estCostUsd ?? null,
     },
   });
 

@@ -371,12 +371,12 @@
       "id": "L-029",
       "title": "Roadmap entries written with an out-of-date copy of the tool were silently changed",
       "area": "roadmap",
-      "signature": "Picked up Michael's roadmap item: .* waits for .* → #|now waits for",
-      "root_cause": "On 2026-10-14 I wrote four 'make this task wait' entries using the roadmap tool from a work folder that did not yet contain the wait field (PR 576). That older tool silently dropped the field, so the doctor created four ordinary new tasks instead of changing the real ones. Nothing warned me: the entries were accepted. The only sign was the doctor's log line saying 'Picked up ... → #41' (a new task) instead of 'now waits for'. No worker started, because the day's launch limit was used up.",
+      "signature": "Picked up Michael's roadmap item: .* waits for .* \u2192 #|now waits for",
+      "root_cause": "On 2026-10-14 I wrote four 'make this task wait' entries using the roadmap tool from a work folder that did not yet contain the wait field (PR 576). That older tool silently dropped the field, so the doctor created four ordinary new tasks instead of changing the real ones. Nothing warned me: the entries were accepted. The only sign was the doctor's log line saying 'Picked up ... \u2192 #41' (a new task) instead of 'now waits for'. No worker started, because the day's launch limit was used up.",
       "fix": "The four mistaken tasks were marked DONE with the reason SUPERSEDED (kept, not deleted) and the waits were redone with the installed code; the doctor then logged 'now waits for' for each.",
       "fixed_in": "manual cleanup 2026-10-14",
       "fixed_at": "2026-10-14T22:40:00Z",
-      "rule": "Always run inbox and roadmap tools from the INSTALLED tree (the scheduled doctor's checkout of main), never from an older work folder, and before writing check that the tool has the field you are using. After writing, read the doctor's next log line: an amend or wait must say 'now waits for'; a line ending '→ #N' means a new task was created and must be undone. A silently dropped field is a failure, not a success.",
+      "rule": "Always run inbox and roadmap tools from the INSTALLED tree (the scheduled doctor's checkout of main), never from an older work folder, and before writing check that the tool has the field you are using. After writing, read the doctor's next log line: an amend or wait must say 'now waits for'; a line ending '\u2192 #N' means a new task was created and must be undone. A silently dropped field is a failure, not a success.",
       "worker_prompt": false,
       "source": "Claude Code, 2026-10-14"
     },
@@ -574,6 +574,19 @@
       "rule": "A new tool, key or file the loop depends on must be proven from the SCHEDULED environment (bare PATH, no interactive profile), with its verdict in the doctor log, not from your own shell. Never assume PATH, HOME or a checkout is current.",
       "worker_prompt": true,
       "source": "REVIEW.md 19:36 and 19:41"
+    },
+    {
+      "id": "L-045",
+      "title": "A model name copied from memory is not a model the account can use",
+      "area": "loop",
+      "signature": "is not available or invalid|premium-refused",
+      "root_cause": "Rick asked Cursor for 'claude-4-sonnet-thinking'. Cursor's list for the account does not contain that name (thinking is no longer part of the id), so every premium launch was refused with HTTP 400 and Rick quietly used the cheap model for loop tasks and retries for days. Nobody was told; the fallback label 'premium-refused' only appeared in the ledger.",
+      "fix": "Read the account's real model list (cursor-models.ts, GET /models, read-only), choose the premium id from it, and check every model name Rick uses against the list at startup of each doctor pass: one alert naming the invalid name, cleared when it is valid again.",
+      "fixed_in": "cursor-model-check",
+      "fixed_at": "2026-10-17T16:30:00Z",
+      "rule": "Any external model, tool or endpoint name the loop depends on must be validated against what the provider says this account can use, at startup, with one plain alert when it is invalid. A silent fallback must never hide a refusal.",
+      "worker_prompt": true,
+      "source": "Michael 2026-10-17 (premium-refused question)"
     }
   ]
 }
