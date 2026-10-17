@@ -5,7 +5,7 @@
  */
 export const DEFAULT_ESTIMATED_COST_PER_LAUNCH_USD = 0.5;
 
-export type SpendJob = { worker_adapter?: string; created_at?: string; started_at?: string | null; provider_run_id?: string | null };
+export type SpendJob = { worker_adapter?: string; created_at?: string; started_at?: string | null; provider_run_id?: string | null; result_metadata?: { cursor_est_cost_usd?: number | null } | null };
 
 /** Start of the credit period that contains `now`: the latest monthly step of the renewal date that is not in the future. */
 export function creditPeriodStart(now: Date, renewsOn: string | null): Date {
@@ -56,10 +56,13 @@ export function monthlySpendStatus(opts: {
   const start = period.start;
   const capUsd = period.capUsd;
   const cost = opts.costPerLaunchUsd && opts.costPerLaunchUsd > 0 ? opts.costPerLaunchUsd : DEFAULT_ESTIMATED_COST_PER_LAUNCH_USD;
-  const launches = opts.jobs.filter(
+  const counted = opts.jobs.filter(
     (j) => j.worker_adapter === "cursor-cloud" && (j.started_at || j.provider_run_id) && new Date(String(j.created_at || "")).getTime() >= start.getTime(),
-  ).length;
-  const estimatedUsd = Math.round(launches * cost * 100) / 100;
+  );
+  const launches = counted.length;
+  // Each launch counts at ITS estimated cost (the model it ran on, recorded at launch); older launches without one count at the flat estimate.
+  const total = counted.reduce((sum, j) => sum + (Number(j.result_metadata?.cursor_est_cost_usd) > 0 ? Number(j.result_metadata!.cursor_est_cost_usd) : cost), 0);
+  const estimatedUsd = Math.round(total * 100) / 100;
   return { launches, estimatedUsd, capUsd, reached: capUsd > 0 && estimatedUsd >= capUsd, periodStart: start.toISOString(), periodEnd: period.end ? period.end.toISOString() : null };
 }
 

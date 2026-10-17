@@ -51,6 +51,7 @@ import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, sup
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
+import { LADDERS } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
@@ -1631,7 +1632,7 @@ async function doctorPass() {
       const result = await fetchAccountModels(createCursorApiTransport());
       const alertedNames: Record<string, boolean> = {};
       for (const [k, v] of Object.entries(state.infraAlerted)) if (k.startsWith("cursor-model-invalid:") && v) alertedNames[k.slice("cursor-model-invalid:".length)] = true;
-      const plan = planModelCheck({ used: [CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID], result, alerted: alertedNames });
+      const plan = planModelCheck({ used: [...new Set([CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID, ...Object.values(LADDERS).flatMap((l) => [...l.first, ...l.tierUp])])], result, alerted: alertedNames });
       for (const l of plan.lines) say(l);
       for (const m of plan.recovered) delete state.infraAlerted[`cursor-model-invalid:${m}`];
       for (const m of plan.invalid) state.infraAlerted[`cursor-model-invalid:${m}`] = true;

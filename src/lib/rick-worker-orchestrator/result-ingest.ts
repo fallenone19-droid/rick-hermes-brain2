@@ -156,6 +156,8 @@ export async function ingestWorkerObservation(opts: {
       result_metadata: {
         cursor_model: job.result_metadata?.cursor_model,
         cursor_model_reason: job.result_metadata?.cursor_model_reason,
+        cursor_job_type: job.result_metadata?.cursor_job_type,
+        cursor_est_cost_usd: job.result_metadata?.cursor_est_cost_usd,
         summary: normalized.summary,
         ...normalized.metadata,
       },
@@ -190,6 +192,8 @@ export async function ingestWorkerObservation(opts: {
       result_metadata: {
         cursor_model: job.result_metadata?.cursor_model,
         cursor_model_reason: job.result_metadata?.cursor_model_reason,
+        cursor_job_type: job.result_metadata?.cursor_job_type,
+        cursor_est_cost_usd: job.result_metadata?.cursor_est_cost_usd,
       },
     });
     const next = await transitionTask(task.task_id, "FAILED_RETRYABLE", {
@@ -233,6 +237,8 @@ export async function ingestWorkerObservation(opts: {
     result_metadata: {
       cursor_model: job.result_metadata?.cursor_model,
       cursor_model_reason: job.result_metadata?.cursor_model_reason,
+        cursor_job_type: job.result_metadata?.cursor_job_type,
+        cursor_est_cost_usd: job.result_metadata?.cursor_est_cost_usd,
     },
   });
   const next = await transitionTask(task.task_id, "ESCALATED", {

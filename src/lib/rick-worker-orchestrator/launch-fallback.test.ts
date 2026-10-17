@@ -142,9 +142,8 @@ test("once Cursor refuses the premium model it is not asked for again", () => {
   };
   assert.equal(jobShowsPremiumRefused(refused), true);
   assert.equal(jobShowsPremiumRefused({ failure_metadata: { error_message: "hard limit" }, result_metadata: { cursor_model: "composer-2.5" } }), false);
-  const choice = chooseCursorWorkerModel({ roadmapItem: "michael-income-x", title: "t", priorFailures: 2, qualityRedos: 1, premiumRefused: true });
-  assert.equal(choice.id, "composer-2.5");
-  assert.equal(choice.reason, "premium-refused");
+  const choice = chooseCursorWorkerModel({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", priorFailures: 2, qualityRedos: 1, routing: { enabled: true, refused: new Set([CURSOR_PREMIUM_MODEL_ID]) } });
+  assert.notEqual(choice.id, CURSOR_PREMIUM_MODEL_ID, "the refused model is not asked for again; the next valid one in its ladder runs");
 });
 
 test("doctor says: failed launch is logged with the reason, exhausted alerts once, launched is progress", () => {

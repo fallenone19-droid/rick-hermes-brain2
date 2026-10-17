@@ -1,7 +1,7 @@
+import { MODELS, routeJob } from "./model-routing";
 /**
- * Cursor cloud worker model choice. FIRST tries always run on the cheap model. The premium model is used only on a task's next try after the
- * Inspector sent it back (quality_redos >= 1): a second try is worth paying for, a first try is not. Loop and security tasks no longer go to
- * Cursor at all (see worker-routing.ts).
+ * Cursor cloud worker model choice. With routing ON (RICK_MODEL_ROUTING.json) the model depends on the JOB TYPE (model-routing.ts); with it OFF every first try runs on the cheap model. A 2nd try after an Inspector fail goes one tier up.
+ * Loop and security tasks never go to Cursor (claude-routing.ts).
  */
 
 export const CURSOR_CHEAP_MODEL_ID = "composer-2.5";
@@ -42,22 +42,41 @@ export function taskTouchesCoreLoop(roadmapItem: string, title: string): boolean
   return CORE_LOOP_MARKERS.some((marker) => blob.includes(marker.toLowerCase()));
 }
 
+export type RoutingInput = { enabled: boolean; available?: ReadonlySet<string> | null; overrides?: Record<string, import("./model-routing").JobType>; refused?: ReadonlySet<string> };
+
 export function chooseCursorWorkerModel(opts: {
   roadmapItem: string;
   title: string;
-  /** Any failure of this task so far (kept for callers; it no longer buys a premium model). */
+  /** Any failure of this task so far (kept for callers). */
   priorFailures: number;
-  /** How many times the Inspector already sent this task back (task.quality_redos). Only this earns the premium model. */
+  /** How many times the Inspector already sent this task back (task.quality_redos): a 2nd try goes one tier up. */
   qualityRedos?: number;
   /** Cursor already refused the premium model ("not available or invalid"). Stop asking for it. */
   premiumRefused?: boolean;
-}): CursorModelChoice {
+  /** Routing by job type (model-routing.ts). OFF unless the switch file says enabled: then every first try is the cheap model. */
+  routing?: RoutingInput;
+}): CursorModelChoice & { jobType?: string; estCostUsd?: number } {
   const cheap = { id: CURSOR_CHEAP_MODEL_ID, params: [{ id: "fast", value: "false" }] };
-  if ((opts.qualityRedos ?? 0) >= 1) {
-    if (opts.premiumRefused) return { ...cheap, reason: "premium-refused" };
-    return { id: CURSOR_PREMIUM_MODEL_ID, reason: "retry" };
+  if (opts.routing?.enabled) {
+    // The ids it may use: the account's valid list (or every known model when unknown) minus any Cursor already refused.
+    const avail = new Set([...(opts.routing.available ?? Object.keys(MODELS))].filter((id) => !opts.routing!.refused?.has(id)));
+    const decision = routeJob({ roadmapItem: opts.roadmapItem, title: opts.title, qualityRedos: opts.qualityRedos ?? 0, available: avail, overrides: opts.routing.overrides });
+    if (decision.model) {
+      const m = decision.model;
+      return { id: m.id, params: m.params, reason: decision.tier === "tier_up" ? "retry" : "default", jobType: decision.type, estCostUsd: m.estCostUsd };
+    }
+    // claude_only: the doctor never launches these on Cursor (claude-routing.ts); if one gets here anyway it runs on the cheap model rather than fail.
+    return { ...cheap, reason: "default", jobType: decision.type, estCostUsd: MODELS[CURSOR_CHEAP_MODEL_ID].estCostUsd };
   }
-  return { ...cheap, reason: "default" };
+  return { ...cheap, reason: "default", jobType: "unrouted", estCostUsd: MODELS[CURSOR_CHEAP_MODEL_ID].estCostUsd };
+}
+
+/** The model id Cursor refused for this job ("not available or invalid"), or null. */
+export function jobRefusedModel(job: { failure_metadata?: unknown; result_metadata?: unknown }): string | null {
+  const fail = (job.failure_metadata || {}) as { error_message?: string };
+  const res = (job.result_metadata || {}) as { cursor_model?: string };
+  if (!res.cursor_model || res.cursor_model === CURSOR_CHEAP_MODEL_ID) return null;
+  return /not available or invalid/i.test(String(fail.error_message || "")) ? res.cursor_model : null;
 }
 
 /** True when a failed job shows Cursor refused the premium model. */
@@ -65,10 +84,5 @@ export function jobShowsPremiumRefused(job: {
   failure_metadata?: unknown;
   result_metadata?: unknown;
 }): boolean {
-  const fail = (job.failure_metadata || {}) as { error_message?: string };
-  const res = (job.result_metadata || {}) as { cursor_model?: string };
-  return (
-    res.cursor_model === CURSOR_PREMIUM_MODEL_ID &&
-    /not available or invalid/i.test(String(fail.error_message || ""))
-  );
+  return jobRefusedModel(job) === CURSOR_PREMIUM_MODEL_ID;
 }
