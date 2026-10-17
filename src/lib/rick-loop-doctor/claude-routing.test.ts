@@ -29,7 +29,7 @@ describe("loop and security work goes to Claude Code, not to a Cursor worker", (
   it("only ready or retryable tasks are parked; running, done and escalated work is never touched", () => {
     const t = (state: string, item = "loop-a") => ({ roadmap_item: item, title: "t", state, blocked_reason: null }) as never;
     const park = tasksToPark([t("READY"), t("FAILED_RETRYABLE", "loop-b"), t("RUNNING", "loop-c"), t("DONE", "loop-d"), t("ESCALATED", "loop-e"), t("READY", "income-x")]);
-    assert.deepEqual(park.map((x) => x.roadmap_item), ["loop-a", "loop-b"]);
+    assert.deepEqual(park.map((x) => (x as { roadmap_item: string }).roadmap_item), ["loop-a", "loop-b"]);
   });
   it("parks on the real ledger, lists them for Claude Code, and the scheduler never launches them", async () => {
     const root = sandbox();
