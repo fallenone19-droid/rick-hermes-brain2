@@ -1313,3 +1313,37 @@ body.home-shell.auth-shell {
   margin-top: 6px;
   text-align: right;
 }
+
+.inner .chat-session-search input {
+  width: 100%;
+}
+
+.inner .chat-view-links {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.inner .chat-view-link.on {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.inner .chat-session-acts {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.inner .chat-session-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inner .chat-session-act {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+}

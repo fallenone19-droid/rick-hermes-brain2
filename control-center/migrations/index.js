@@ -722,5 +722,20 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 12,
+    name: "012_chat_threads_shelf_trash",
+    up(db) {
+      // Conversations sidebar: Archive (shelved_at) hides a finished chat from the main list;
+      // Delete (trashed_at) puts it in the trash for 30 days. Additive only; no message is touched.
+      for (const col of ["shelved_at", "trashed_at"]) {
+        try {
+          db.exec(`ALTER TABLE chat_threads ADD COLUMN ${col} TEXT;`);
+        } catch {
+          /* exists, or the table is not there in a synthetic fixture */
+        }
+      }
+    },
+  },
 
 ];
