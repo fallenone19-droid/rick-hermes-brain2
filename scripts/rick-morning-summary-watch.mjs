@@ -1,6 +1,6 @@
 /**
- * Daily 8am Discord morning summary (Goals.md · roadmap_item=rick-morning-summary).
- * Ships switched OFF by default. Prints status lines only; never prints the bot token.
+ * Daily 8am morning summary (Goals.md · roadmap_item=rick-morning-summary), delivered to the RICK APP inbox. Discord is retired: nothing here
+ * posts to Discord, needs a token, or makes a network call. Ships switched OFF by default. Prints status lines only.
  *
  * Installed copy lives under %LOCALAPPDATA%\\hermes\\scripts; control-center/lib is on the
  * Windows runtime checkout — resolveMorningSummaryLib() finds it (L-044).
@@ -18,11 +18,7 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
-import {
-  hermesHome,
-  postDiscordAlert,
-  readDiscordBotToken,
-} from "./rick-phone-alert-watch.mjs";
+import { hermesHome } from "./rick-phone-alert-watch.mjs";
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "./rick-app-alerts.mjs";
 
 const LOCK_STALE_MS = 2 * 60 * 1000;
@@ -151,14 +147,6 @@ function watchNow(env, opts) {
   return new Date();
 }
 
-function smokeFetchImpl(env, opts) {
-  if (opts.fetchImpl) return opts.fetchImpl;
-  if (env.RICK_MORNING_SUMMARY_SMOKE_OK === "1") {
-    return async () => ({ ok: true });
-  }
-  return globalThis.fetch;
-}
-
 export async function runMorningSummaryWatch(opts = {}) {
   const env = opts.env || process.env;
   const home = opts.home || hermesHome(env);
@@ -192,8 +180,6 @@ export async function runMorningSummaryWatch(opts = {}) {
     return { posted: 0, busy: true };
   }
 
-  const fetchImpl = smokeFetchImpl(env, opts);
-
   try {
     const inputs = opts.inputs || loadMorningSummaryInputs(env, { fresh: true });
     const snapshot = {
@@ -211,38 +197,26 @@ export async function runMorningSummaryWatch(opts = {}) {
       return { posted: 0, skipped: planned.skipped || "NONE" };
     }
 
-    const token = dryRun ? "" : opts.token ?? readDiscordBotToken(home, env);
     let state = planned.state;
     let posted = 0;
     for (const send of planned.sends) {
-      const result = await postDiscordAlert({
-        content: send.content,
-        token,
-        fetchImpl,
-        dryRun,
-      });
-      if (result.ok) {
-        state = markMorningSummaryPosted(state, send.dateKey);
-        posted += 1;
-        saveMorningSummaryState(home, state);
-        const inbox = applyAppAlerts(
-          readAppAlertInbox(home, env),
-          [
-            {
-              kind: "morning",
-              key: send.key,
-              title: send.title,
-              message: send.content,
-            },
-          ],
-          now,
-        );
-        writeAppAlertInbox(home, inbox, env);
-        console.log(`MORNING_SUMMARY=POSTED key=${send.key}`);
-      } else {
-        console.log(`MORNING_SUMMARY=${result.reason} key=${send.key}`);
-        if (result.reason === "DRY_RUN") console.log(send.content);
+      if (dryRun) {
+        console.log(`MORNING_SUMMARY=DRY_RUN key=${send.key}`);
+        console.log(send.content);
+        continue;
       }
+      // The Rick app inbox is the delivery: write the row first, and only a row that was written counts as posted (a failed write is reported, never a silent PASS).
+      try {
+        const inbox = applyAppAlerts(readAppAlertInbox(home, env), [{ kind: "morning", key: send.key, title: send.title, message: send.content }], now);
+        writeAppAlertInbox(home, inbox, env);
+      } catch {
+        console.log(`MORNING_SUMMARY=APP_INBOX_WRITE_FAILED key=${send.key}`);
+        continue;
+      }
+      state = markMorningSummaryPosted(state, send.dateKey);
+      posted += 1;
+      saveMorningSummaryState(home, state);
+      console.log(`MORNING_SUMMARY=POSTED key=${send.key}`);
     }
     saveMorningSummaryState(home, state);
     console.log(`MORNING_SUMMARY_WATCH=PASS posted=${posted}`);

@@ -1,6 +1,6 @@
 /**
  * Smoke: morning summary watch, phone-alert poll wiring, installer lists.
- * Fixture Hermes home only. No live Discord.
+ * Fixture Hermes home only. Delivery is the Rick app inbox (Discord is retired).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -18,19 +18,11 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "rick-morning-smoke-"));
 const env = { HERMES_HOME: home, LOCALAPPDATA: home };
 writeMorningSummaryConfig({ enabled: true, reportHour: 8, timezone: "America/New_York" }, env);
 
-let calls = 0;
-const fetchImpl = async () => {
-  calls += 1;
-  return { ok: true };
-};
-
 const first = await runMorningSummaryWatch({
   env,
   home,
   now: EIGHT_TEN,
   skipLock: true,
-  fetchImpl,
-  token: "123456789012345678",
   inputs: {
     ledger: {
       tasks: [],
@@ -43,7 +35,6 @@ const first = await runMorningSummaryWatch({
   },
 });
 assert.equal(first.posted, 1);
-assert.equal(calls, 1);
 const inboxAfter = JSON.parse(fs.readFileSync(path.join(home, "rick-app-alerts", "inbox.json"), "utf8"));
 assert.equal(inboxAfter.alerts.length, 1);
 assert.equal(inboxAfter.alerts[0].kind, "morning");
@@ -53,8 +44,6 @@ const second = await runMorningSummaryWatch({
   home,
   now: EIGHT_TEN,
   skipLock: true,
-  fetchImpl,
-  token: "123456789012345678",
   inputs: {
     ledger: { tasks: [], jobs: [], gates: [] },
     goalsPlan: [],
@@ -152,7 +141,6 @@ const postedRun = spawnSync(
       LOCALAPPDATA: isolatedHome,
       RICK_MORNING_SUMMARY_NOW: EIGHT_TEN.toISOString(),
       RICK_WINDOWS_RUNTIME: REPO_ROOT,
-      RICK_MORNING_SUMMARY_SMOKE_OK: "1",
       DISCORD_BOT_TOKEN: "123456789012345678",
     },
     encoding: "utf8",

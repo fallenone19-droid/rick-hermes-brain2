@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ test("resolveMorningSummaryLibPath finds control-center on the runtime checkout"
   assert.ok(roots.includes(path.resolve(REPO_ROOT)));
 });
 
-test("installed script child: fixed 8:10 ET posts once when runtime root is set", () => {
+test("installed script child: fixed 8:10 ET delivers once to the Rick APP inbox (no Discord token, no network) when runtime root is set", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-ms-watch-child-"));
   const scriptsDir = path.join(tmp, "scripts");
   const home = path.join(tmp, "home");
@@ -51,13 +52,13 @@ test("installed script child: fixed 8:10 ET posts once when runtime root is set"
       LOCALAPPDATA: home,
       RICK_MORNING_SUMMARY_NOW: EIGHT_TEN_ISO,
       RICK_WINDOWS_RUNTIME: REPO_ROOT,
-      RICK_MORNING_SUMMARY_SMOKE_OK: "1",
-      DISCORD_BOT_TOKEN: "123456789012345678",
     },
     encoding: "utf8",
   });
   assert.equal(run.status, 0, run.stderr || run.stdout);
   assert.match(run.stdout, /MORNING_SUMMARY_WATCH=PASS posted=1/);
+  const inbox = JSON.parse(fs.readFileSync(path.join(home, "rick-app-alerts", "inbox.json"), "utf8"));
+  assert.equal(inbox.alerts.filter((a) => a.kind === "morning").length, 1, "the summary is in the app inbox");
   assert.doesNotMatch(run.stdout, /SKIP_NOT_REPORT_HOUR/);
 
   const repeat = spawnSync(process.execPath, [path.join(scriptsDir, "rick-morning-summary-watch.mjs")], {
@@ -68,8 +69,6 @@ test("installed script child: fixed 8:10 ET posts once when runtime root is set"
       LOCALAPPDATA: home,
       RICK_MORNING_SUMMARY_NOW: EIGHT_TEN_ISO,
       RICK_WINDOWS_RUNTIME: REPO_ROOT,
-      RICK_MORNING_SUMMARY_SMOKE_OK: "1",
-      DISCORD_BOT_TOKEN: "123456789012345678",
     },
     encoding: "utf8",
   });
@@ -110,4 +109,26 @@ test("installed script without runtime root prints ERROR (not clock-dependent SK
   assert.equal(run.status, 0, run.stderr || run.stdout);
   assert.equal(run.stdout.trim(), "MORNING_SUMMARY_WATCH=ERROR");
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("the morning summary has no Discord path: no post call, no token, no fetch (Discord is retired)", () => {
+  const src = fs.readFileSync(path.join(REPO_ROOT, "scripts", "rick-morning-summary-watch.mjs"), "utf8");
+  assert.doesNotMatch(src, /postDiscordAlert|readDiscordBotToken|DISCORD_BOT_TOKEN|globalThis\.fetch|fetchImpl/);
+});
+
+test("a failed app-inbox write is reported and not counted as posted (no silent PASS)", async () => {
+  const { runMorningSummaryWatch } = await import(pathToFileURL(path.join(REPO_ROOT, "scripts", "rick-morning-summary-watch.mjs")).href);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "rick-ms-fail-"));
+  writeMorningSummaryConfig({ enabled: true, reportHour: 8, timezone: "America/New_York" }, { HERMES_HOME: home, LOCALAPPDATA: home });
+  // a FILE where the inbox folder must be makes the write fail
+  fs.writeFileSync(path.join(home, "rick-app-alerts"), "not a folder");
+  const result = await runMorningSummaryWatch({
+    env: { HERMES_HOME: home, LOCALAPPDATA: home },
+    home,
+    now: new Date(EIGHT_TEN_ISO),
+    skipLock: true,
+    inputs: { ledger: { tasks: [], jobs: [], gates: [{ gate_id: "dhg_x", status: "PENDING", pr_number: 9, roadmap_item: "loop-x", created_at: EIGHT_TEN_ISO }] }, goalsPlan: ["plan"], nightShiftEnabled: false, nightShiftBulkCount: 0 },
+  });
+  assert.equal(result.posted, 0);
+  fs.rmSync(home, { recursive: true, force: true });
 });
