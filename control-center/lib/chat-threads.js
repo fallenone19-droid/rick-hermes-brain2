@@ -1150,6 +1150,8 @@ export function listUserThreads(
       updatedAt: r.updated_at,
       archivedAt: r.archived_at,
       archivedReason: r.archived_reason,
+      shelvedAt: r.shelved_at || null,
+      trashedAt: r.trashed_at || null,
       tenantBindKey: r.tenant_bind_key,
       messageCount: countThreadMessages(r.thread_id),
       isActiveWriteTarget: isActivePtr && r.status === THREAD_STATUS_ACTIVE,

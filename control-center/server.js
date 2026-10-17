@@ -4,6 +4,7 @@
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import { subscribeChatStream } from "./lib/chat-stream.js";
+import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
@@ -481,7 +482,19 @@ function chatPage(req, res, flash) {
   // Always ensure an ACTIVE USER thread before SSR so data-active-thread-id
   // is never empty (client missing_thread_provenance until New Chat).
   const active = ensureActiveUserThreadForPageLoad(bind);
-  const sessions = listUserThreads(bind);
+  try {
+    purgeExpiredTrash();
+  } catch {
+    /* a failed purge must never stop the chat page */
+  }
+  const qs = new URL(req.url || "/", "http://localhost").searchParams;
+  const sessionsView = ["chats", "archived", "trash"].includes(qs.get("view")) ? qs.get("view") : "chats";
+  const sessionsQuery = String(qs.get("q") || "").slice(0, 80);
+  // The open chat always shows in the main list; Archived and Trash show only finished chats.
+  const sessions =
+    sessionsView === "chats"
+      ? listThreadsForView(bind, "chats", sessionsQuery)
+      : listThreadsForView(bind, sessionsView, sessionsQuery);
   page(
     req,
     res,
@@ -491,6 +504,9 @@ function chatPage(req, res, flash) {
       flash,
       activeThreadId: active.thread_id,
       sessions,
+      sessionsView,
+      sessionsQuery,
+      shelfCounts: shelfCounts(bind),
       tenantIsolationMode: chatTenantIsolationMode(bind),
       observationStorageScope: observationStorageScopeForBind(bind),
     }),
@@ -1480,6 +1496,33 @@ const server = http.createServer(async (req, res) => {
       // never include cross-tenant task/receipt lists here
     });
     return;
+  }
+
+  // Conversations sidebar: move a finished chat (archive, unarchive, delete to trash, restore). Never the open chat.
+  {
+    const m = method === "POST" && /^\/api\/chat\/threads\/([^/]+)\/(archive|unarchive|delete|restore)$/.exec(p);
+    if (m) {
+      if (!attachC5Api(req, res)) return;
+      const body = await readBody(req);
+      if (!csrfOrFailJson(req, res, body)) return;
+      const tenantOpts = { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) };
+      try {
+        const bind = resolveCallerTenantBindKey(tenantOpts);
+        const out = applyShelfAction(m[2], decodeURIComponent(m[1]), bind, {
+          actor: "michael",
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+        send(res, 200, { ok: true, ...out, counts: shelfCounts(bind), fabricated: false, grantsSensitiveAuthority: false });
+      } catch (e) {
+        const code = e?.code || "CHAT_THREAD_ACTION_FAILED";
+        const status =
+          code === CHAT_THREAD_NOT_FOUND ? 404 : code === CHAT_THREAD_TENANT_MISMATCH ? 403 : code === CHAT_THREAD_OPS_PROTECTED || code === CHAT_THREAD_ACTIVE_PROTECTED ? 409 : 400;
+        send(res, status, { ok: false, error: code, errorCode: code });
+      }
+      return;
+    }
   }
 
   // Roadmap #10 Slice-2 — open USER thread read-only (no active-pointer mutation).

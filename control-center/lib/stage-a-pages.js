@@ -183,8 +183,13 @@ export function chatWithRickPageHtml(opts = {}) {
         .join("")
     : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything ordinary — chat never grants spend/publish/BOG/Decision D. This is the main command console.</div>`;
 
+  const view = ["chats", "archived", "trash"].includes(opts.sessionsView) ? opts.sessionsView : "chats";
+  const counts = opts.shelfCounts || { chats: 0, archived: 0, trash: 0 };
+  const searchText = String(opts.sessionsQuery || "");
   const activeSessions = sessions.filter((s) => s.status === "ACTIVE");
   const archivedSessions = sessions.filter((s) => s.status === "ARCHIVED");
+  const actionBtn = (action, label) =>
+    `<button type="button" class="secondary chat-session-act" data-thread-action="${action}">${label}</button>`;
   const sessionItem = (s) => {
     const title = escapeHtml(s.title || "Untitled chat");
     const snippet = escapeHtml(s.snippet || "");
@@ -196,24 +201,45 @@ export function chatWithRickPageHtml(opts = {}) {
     const badge = writable
       ? `<span class="badge ok">ACTIVE</span>`
       : `<span class="badge">ARCHIVED · read-only</span>`;
+    // The open chat cannot be archived or deleted (start a New Chat first); finished chats can.
+    const acts = writable
+      ? ""
+      : view === "trash"
+        ? actionBtn("restore", "Restore")
+        : (view === "archived" ? actionBtn("unarchive", "Move back") : actionBtn("archive", "Archive")) + actionBtn("delete", "Delete");
+    const trashNote =
+      view === "trash" && s.trashedAt
+        ? `<div class="note">deleted ${escapeHtml(String(s.trashedAt).slice(0, 10))} · removed for good 30 days after that</div>`
+        : "";
     // Slice-2: open via GET /api/chat/threads/:id (read-only; no active-pointer mutation).
-    // Search/FTS/memory remain out of scope. Never mark archived writable.
+    // Never mark archived writable.
     return `<li class="${cls}" data-thread-id="${escapeHtml(s.threadId)}" data-status="${status}" data-writable="${writable ? "1" : "0"}" data-rick-chat-open-thread="1" role="button" tabindex="0" aria-label="Open ${title}">
       <div class="chat-session-title">${title}</div>
       ${snippet ? `<div class="note chat-session-snippet">${snippet}</div>` : ""}
-      <div class="chat-session-meta">${badge}</div>
+      ${trashNote}
+      <div class="chat-session-meta">${badge}${acts ? `<span class="chat-session-acts">${acts}</span>` : ""}</div>
     </li>`;
   };
-  const sessionsHtml = sessions.length
-    ? `<ul class="chat-session-list" data-rick-chat-sessions="1">
+  const viewLink = (v, label, n) =>
+    `<a class="chat-view-link${view === v ? " on" : ""}" href="/chat${v === "chats" ? "" : `?view=${v}`}">${label}${v === "chats" ? "" : ` (${Number(n) || 0})`}</a>`;
+  const sessionsHtml = `<form class="chat-session-search" method="get" action="/chat">
+      ${view !== "chats" ? `<input type="hidden" name="view" value="${escapeHtml(view)}"/>` : ""}
+      <label class="sr-only" for="chat-session-q">Search chats</label>
+      <input id="chat-session-q" type="search" name="q" value="${escapeHtml(searchText)}" placeholder="Search chats…" autocomplete="off"/>
+    </form>
+    <nav class="chat-view-links" aria-label="Chat lists">${viewLink("chats", "Chats", counts.chats)} ${viewLink("archived", "Archived", counts.archived)} ${viewLink("trash", "Trash", counts.trash)}</nav>
+    ${
+      sessions.length
+        ? `<ul class="chat-session-list" data-rick-chat-sessions="1" data-chat-view="${escapeHtml(view)}">
         ${activeSessions.map(sessionItem).join("")}
         ${
           archivedSessions.length
-            ? `<li class="note chat-session-group">Archived</li>${archivedSessions.map(sessionItem).join("")}`
+            ? `<li class="note chat-session-group">${view === "trash" ? "Trash (kept 30 days)" : view === "archived" ? "Archived" : "Earlier"}</li>${archivedSessions.map(sessionItem).join("")}`
             : ""
         }
       </ul>`
-    : `<p class="empty-state">No saved USER sessions yet</p>`;
+        : `<p class="empty-state">${searchText ? "No chats match that search" : view === "trash" ? "Trash is empty" : view === "archived" ? "Nothing archived" : "No saved USER sessions yet"}</p>`
+    }`;
 
   const recentTasks = listManagedTasks({})
     .filter((t) =>
