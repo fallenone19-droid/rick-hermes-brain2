@@ -7,6 +7,7 @@ import {
   applyCleanLand,
   applyFailedLand,
   concurrencyBlockedReason,
+  concurrencyHoldActive,
   defaultLauncherState,
   effectiveWorkerConcurrencyLimit,
 } from "./income-manager-launcher";
@@ -81,6 +82,54 @@ test("record clean land persists under temp path", async () => {
   } finally {
     if (prev === undefined) delete process.env.RICK_INCOME_MANAGER_LAUNCHER_STATE;
     else process.env.RICK_INCOME_MANAGER_LAUNCHER_STATE = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const HOLD_NOW = new Date("2026-10-16T22:00:00.000Z");
+const heldState = (over: Record<string, unknown> = {}) => ({ ...defaultLauncherState(HOLD_NOW), worker_concurrency_limit: 2, concurrency_hold_until: "2026-10-17T22:00:00.000Z", concurrency_hold_reason: "first 24 hours after the quality audit", ...over });
+
+test("a hold keeps the limit at 1 whatever the stored limit says, until its time is up", () => {
+  const s = heldState();
+  assert.equal(concurrencyHoldActive(s, HOLD_NOW), true);
+  assert.equal(effectiveWorkerConcurrencyLimit(s, undefined, HOLD_NOW), 1);
+  assert.equal(effectiveWorkerConcurrencyLimit(s, undefined, new Date("2026-10-17T21:59:59.000Z")), 1);
+  assert.equal(concurrencyHoldActive(s, new Date("2026-10-17T22:00:01.000Z")), false);
+  assert.equal(effectiveWorkerConcurrencyLimit(s, undefined, new Date("2026-10-17T22:00:01.000Z")), 2, "after the hold the stored limit applies");
+  assert.equal(effectiveWorkerConcurrencyLimit({ ...s, concurrency_hold_until: null }, undefined, HOLD_NOW), 2);
+  assert.equal(effectiveWorkerConcurrencyLimit({ ...s, concurrency_hold_until: "garbage" }, undefined, HOLD_NOW), 2, "an unreadable hold is not a hold");
+});
+
+test("clean landings do not raise the limit during a hold, or ever when auto_raise is false", () => {
+  let held = heldState({ worker_concurrency_limit: 1 });
+  for (let i = 0; i < CLEAN_LANDS_TO_RAISE_CONCURRENCY * 3; i++) held = applyCleanLand(held, HOLD_NOW);
+  assert.equal(held.worker_concurrency_limit, 1, "no raise during the hold");
+  let manual = heldState({ worker_concurrency_limit: 1, concurrency_hold_until: null, auto_raise: false });
+  for (let i = 0; i < CLEAN_LANDS_TO_RAISE_CONCURRENCY * 3; i++) manual = applyCleanLand(manual, HOLD_NOW);
+  assert.equal(manual.worker_concurrency_limit, 1, "auto_raise false: only a person raises it");
+  // control: with no hold and auto_raise on, the old behaviour is unchanged
+  let free = heldState({ worker_concurrency_limit: 1, concurrency_hold_until: null });
+  for (let i = 0; i < CLEAN_LANDS_TO_RAISE_CONCURRENCY; i++) free = applyCleanLand(free, HOLD_NOW);
+  assert.equal(free.worker_concurrency_limit, 2);
+});
+
+test("the stored hold and auto_raise survive a read, and the Command Center copy reads them the same way", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hold-"));
+  try {
+    const file = path.join(dir, "STATE.json");
+    fs.writeFileSync(file, JSON.stringify({ version: 1, worker_concurrency_limit: 2, clean_land_streak: 3, daily_launch_cap: 3, spend_cap_usd: 60, concurrency_hold_until: "2026-10-17T22:00:00.000Z", concurrency_hold_reason: "first 24 hours", auto_raise: false, updated_at: "2026-10-16T22:00:00.000Z" }));
+    const { readLauncherConcurrencyStateSync } = await import("./income-manager-launcher");
+    const ts = readLauncherConcurrencyStateSync({ RICK_INCOME_MANAGER_LAUNCHER_STATE: file } as never);
+    const js = (await import("../../../control-center/lib/income-manager-launcher.js")).readLauncherConcurrencyState({ RICK_INCOME_MANAGER_LAUNCHER_STATE: file });
+    for (const st of [ts, js]) {
+      assert.equal(st.concurrency_hold_until, "2026-10-17T22:00:00.000Z");
+      assert.equal(st.concurrency_hold_reason, "first 24 hours");
+      assert.equal(st.auto_raise, false);
+    }
+    const jsMod = await import("../../../control-center/lib/income-manager-launcher.js");
+    assert.equal(jsMod.effectiveWorkerConcurrencyLimit(js, undefined, HOLD_NOW), 1);
+    assert.equal(jsMod.concurrencyHoldActive(js, HOLD_NOW), true);
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
