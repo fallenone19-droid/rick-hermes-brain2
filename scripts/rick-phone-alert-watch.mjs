@@ -21,6 +21,7 @@ import {
   markPhoneAlertPosted,
   planPhoneAlerts,
 } from "./rick-phone-alerts.mjs";
+import { runMorningSummaryWatch } from "./rick-morning-summary-watch.mjs";
 
 const LOCK_STALE_MS = 2 * 60 * 1000;
 
@@ -200,7 +201,16 @@ export async function runPhoneAlertWatch(opts = {}) {
     }
     savePhoneAlertState(home, state);
     console.log(`PHONE_ALERT_WATCH=PASS posted=${posted}`);
-    return { posted, busy: false, state };
+    const morning = await runMorningSummaryWatch({
+      env,
+      home,
+      now,
+      dryRun,
+      fetchImpl: opts.fetchImpl,
+      token: opts.token,
+      skipLock: true,
+    });
+    return { posted, busy: false, state, morningPosted: morning.posted ?? 0 };
   } finally {
     if (fd != null) releaseLock(fd, home);
   }

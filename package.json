@@ -432,6 +432,7 @@
     "check:platform-policy": "node node_modules/tsx/dist/cli.mjs scripts/rick-platform-policy-check.mts",
     "smoke:platform-policy": "node node_modules/tsx/dist/cli.mjs scripts/rick-platform-policy-smoke.mts && node node_modules/tsx/dist/cli.mjs --test src/lib/rick-platform-policy/platform-policy.test.ts",
     "smoke:review-md-pickup": "node --test control-center/test/review-md.test.js && node scripts/rick-review-md-pickup.mjs --json",
+    "smoke:rick-morning-summary": "node scripts/rick-morning-summary-smoke.mjs && node --test control-center/test/morning-summary.test.js",
     "check:product-buyer-bars": "node node_modules/tsx/dist/cli.mjs scripts/rick-product-buyer-bars.mts",
     "smoke:product-buyer-bars": "node node_modules/tsx/dist/cli.mjs scripts/rick-product-buyer-bars-smoke.mts"
   },
