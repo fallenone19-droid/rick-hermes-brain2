@@ -1244,3 +1244,72 @@ body.home-shell.auth-shell {
   width: 100%;
   margin-top: 4px;
 }
+
+.inner .chat-bubble.chat-streaming {
+  opacity: 0.95;
+}
+
+.inner .chat-md {
+  white-space: normal;
+}
+
+.inner .chat-md p,
+.inner .chat-md h4,
+.inner .chat-md ul,
+.inner .chat-md ol {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+
+.inner .chat-md ul,
+.inner .chat-md ol {
+  padding-left: 22px;
+  white-space: normal;
+}
+
+.inner .chat-md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.inner .chat-code {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.inner .chat-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inner .chat-code pre {
+  margin: 0;
+  padding: 10px;
+  overflow-x: auto;
+}
+
+.inner .chat-code pre code {
+  padding: 0;
+  background: none;
+}
+
+.inner .chat-copy {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.inner .chat-bubble-tools {
+  margin-top: 6px;
+  text-align: right;
+}

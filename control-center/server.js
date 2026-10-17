@@ -3,6 +3,7 @@
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
+import { subscribeChatStream } from "./lib/chat-stream.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
@@ -1872,6 +1873,33 @@ const server = http.createServer(async (req, res) => {
         grantsSensitiveAuthority: false,
       });
     }
+    return;
+  }
+
+  // Live typing side channel — observation only; POST /api/chat stays the authority.
+  if (method === "GET" && p.startsWith("/api/chat/stream/")) {
+    if (!attachC5Api(req, res)) return;
+    const sid = decodeURIComponent(p.slice("/api/chat/stream/".length).split("/")[0] || "");
+    if (!sid || sid.length > 200) {
+      send(res, 400, { ok: false, error: "request id required" });
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Accel-Buffering": "no",
+      Connection: "keep-alive",
+    });
+    const write = (ev) => {
+      try {
+        res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        if (ev.type === "end") res.end();
+      } catch {
+        /* client went away */
+      }
+    };
+    const unsub = subscribeChatStream(sid, resolveCallerTenantBindKey(c5Opts(req)), write);
+    req.on("close", unsub);
     return;
   }
 
