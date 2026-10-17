@@ -2,7 +2,7 @@
 
 **Honest status: this is the best Rick has produced (a solid B), not yet an A.** It becomes the A reference when a build passes the A lines (10, 11, 13, 21) and beats this one.
 
-Built 2026-10-17 by the shipped pipeline (`runActivityBookPipeline`, main at 24210df7) into a temp folder; three books. Pictures here are real pages from "Kids Puzzle Playground" (`maze-page.png`, `word-search-page.png`, `cover.png`).
+Built 2026-10-17 by the shipped pipeline (`runActivityBookPipeline`, main at 24210df7) into a temp folder; three books. Pictures here are real pages from "Kids Puzzle Playground" (`maze-page.png`, `maze-answer-page.png`, `word-search-page.png`, `cover.png`).
 
 ## Facts, checked
 | | Kids Puzzle Playground | Family Game Night Puzzles | Adult Puzzle Break |

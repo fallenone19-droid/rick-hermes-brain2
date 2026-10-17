@@ -8,9 +8,10 @@
       "title": "KDP activity / puzzle book (draft)",
       "recognise": ["activity book", "puzzle book", "kdp", "maze", "word search", "sudoku", "crossword", "dot-to-dot"],
       "roadmapItems": ["michael-income-activity-book-pipeline-a98beb"],
+      "relatedNotes": ["RickVault/07 Knowledge/Skills/income-activity-book-pipeline.md", "RickVault/07 Knowledge/Skills/amazon-kdp.md"],
       "files": ["skills/activity-book/SKILL.md", "skills/activity-book/RUBRIC.md"],
       "examples": ["skills/activity-book/examples/gold/README.md", "skills/activity-book/examples/bad/README.md"],
-      "inspectionRubricSection": "RickVault/07 Knowledge/Skills/inspection-rubric.md#2-income-product"
+      "inspectionRubricSection": "RickVault/07 Knowledge/Skills/inspection-rubric.md (section 2, Income product)"
     }
   }
 }

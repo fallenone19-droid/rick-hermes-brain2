@@ -19,6 +19,8 @@ Any automatic FAIL from `inspection-rubric.md` (placeholder content, tests that 
 - A      10. Difficulty progresses (easy to harder) and the how-to page explains each puzzle kind.
 - A      11. Layout is consistent (margins, title position, instruction line) and a grandparent could solve the first puzzle without help.
 
+Note: A4 and Letter pairs are a bar for kids printable packs and TPT packs (their own packs), not for KDP books, which print at one trim size.
+
 ## The cover
 - MUST  12. Cover is a real designed page with the title, subtitle and puzzle count; front cover only is acceptable for a draft.
 - A      13. Cover has artwork or a strong design at buyer level, plus spine and back cover sized for the page count (KDP needs both to print).

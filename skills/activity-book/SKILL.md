@@ -2,6 +2,8 @@
 
 Item type: `activity-book`. Output: for each book an `interior.pdf`, a `cover.pdf`, a manifest, a quality-check, a trademark check and the KDP AI disclosure. It is a DRAFT: nothing is published, uploaded or listed (those need a RED gate from Michael).
 
+Related notes (single source of truth for how the pipeline works and its walls; this pack adds the quality bar and the examples, it does not replace them): `RickVault/07 Knowledge/Skills/income-activity-book-pipeline.md`, `amazon-kdp.md`.
+
 Code that already exists (use it, do not rebuild it): `src/lib/rick-activity-books/` (pipeline, puzzles, quality gate), run with `npx tsx scripts/rick-income-activity-book-pipeline-smoke.ts`. Puzzles are pure code (no AI cost per book).
 
 ## Steps that produce an A
