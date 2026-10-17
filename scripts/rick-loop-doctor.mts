@@ -30,6 +30,7 @@ import { inspectInBackground } from "../src/lib/rick-inspector/background";
 import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
+import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
 import { AWAITING_RETRIES_PER_PASS, awaitingEnds, type AwaitingEntry, markOverdueAlerted, parkForInspection, planAwaiting, prStateFromView, readAwaiting, removeAwaiting, retryActions, settleAwaitingGate } from "../src/lib/rick-loop-doctor/awaiting-inspection";
@@ -1613,6 +1614,13 @@ async function doctorPass() {
     if (weekly) say(weekly);
   } catch (error) {
     say(`Weekly platform policy check failed: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
+  }
+  // Once a week ONE random sandbox drill proves the reaper, the Inspector breaker or the temp stop still work; the result goes into the morning summary.
+  try {
+    const drilled = await Promise.race([runWeeklyDrillIfDue({ hermesHome: hermes }), new Promise<null>((resolve) => setTimeout(() => resolve(null), 45_000).unref())]);
+    if (drilled) say(drilled);
+  } catch (error) {
+    say(`Weekly drill could not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
   const rows = gates();
   const unlanded: Array<{ key: string; reason: string }> = [];

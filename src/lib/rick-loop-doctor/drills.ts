@@ -161,9 +161,8 @@ const GUARD = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "
 function runGuard(args: string[], env: Record<string, string>): string | null {
   try {
     const win = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
-    const full: Record<string, string> = {};
-    for (const [k, v] of Object.entries(env)) full[k] = win(v);
-    return execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(GUARD), "-SkipPinCheck", ...args], { encoding: "utf8", timeout: 120_000, env: { ...process.env, ...full, WSLENV: `${Object.keys(full).join("/p:")}/p:${process.env.WSLENV ?? ""}` } });
+    // WSLENV's /p flag converts these Linux paths to Windows paths itself: pass them as they are.
+    return execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(GUARD), "-SkipPinCheck", ...args], { encoding: "utf8", timeout: 120_000, env: { ...process.env, ...env, WSLENV: `${Object.keys(env).join("/p:")}/p:${process.env.WSLENV ?? ""}` } });
   } catch {
     return null;
   }
