@@ -29,20 +29,24 @@ const norm = (s: string) => String(s || "").toLowerCase();
 export function packForTask(task: { roadmap_item: string; title?: string }, index: PackIndex | null): PackMatch | null {
   if (!index) return null;
   const item = norm(task.roadmap_item);
-  const head = `${item} ${norm(String(task.title ?? "").split("\n")[0])}`;
+  // Words match on WORD BOUNDARIES (a short phrase like "ui" must not match inside "build guide"); - and _ in the item count as spaces.
+  const head = ` ${`${item} ${norm(String(task.title ?? "").split("\n")[0])}`.replace(/[-_]/g, " ")} `;
+  const hasPhrase = (p: string) => new RegExp(`(^|[^a-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[-_]/g, " ")}($|[^a-z0-9])`).test(head);
   for (const [type, meta] of Object.entries(index.types)) {
     for (const pattern of meta.roadmapItems ?? []) {
       const p = norm(pattern);
       if (p.endsWith("*") ? item.startsWith(p.slice(0, -1)) : item === p || item.startsWith(`${p}-`)) return { type, meta, basis: `roadmap item ${pattern}` };
     }
   }
-  let best: { type: string; meta: PackMeta; phrase: string } | null = null;
+  // By words, only when the words point at ONE pack: two packs matching is ambiguous, and a wrong rubric is worse than none ("no pack" asks for one).
+  const hits = new Map<string, { meta: PackMeta; phrase: string }>();
   for (const [type, meta] of Object.entries(index.types)) {
     for (const phrase of meta.recognise ?? []) {
       const p = norm(phrase);
-      if (p && head.includes(p) && (!best || p.length > best.phrase.length)) best = { type, meta, phrase: p };
+      if (p && hasPhrase(p) && (!hits.get(type) || p.length > hits.get(type)!.phrase.length)) hits.set(type, { meta, phrase: p });
     }
   }
+  const best = hits.size === 1 ? { type: [...hits.keys()][0], ...[...hits.values()][0] } : null;
   return best ? { type: best.type, meta: best.meta, basis: `words: ${best.phrase}` } : null;
 }
 
@@ -79,7 +83,7 @@ export function readPackConfig(hermesHome: string): PackConfig {
 export function packPromptSection(pack: PackText, memory: readonly string[]): string {
   return [
     `\n\n===== SKILL PACK: ${pack.type} (READ THIS FIRST: it is the bar your work is judged against; the Inspector scores EVERY rubric line) =====`,
-    "Rules: build with this rubric in front of you; you never grade your own work; below the bar your work is sent back with the exact misses; if it still misses, the job stops and goes to Michael.",
+    "Rules: build with this rubric in front of you; you never grade your own work; below the bar your work is sent back with the exact misses (up to 2 times), then the job goes to Michael.",
     "\n--- SKILL (steps that produce an A) ---\n" + pack.skill,
     "\n--- RUBRIC (MUST = needed for B, A = needed for A) ---\n" + pack.rubric,
     pack.gold ? "\n--- GOLD EXAMPLE (what good looks like) ---\n" + pack.gold : "",

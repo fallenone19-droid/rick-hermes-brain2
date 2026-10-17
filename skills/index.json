@@ -89,8 +89,7 @@
         "kdp coloring"
       ],
       "roadmapItems": [
-        "michael-income-coloring-book-pipeline-55465c",
-        "michael-skills-kdp-coloring-playbook-e4e7b4"
+        "michael-income-coloring-book-pipeline-55465c"
       ],
       "route": "cursor",
       "jobType": "code_build",
@@ -211,7 +210,8 @@
         "prospect"
       ],
       "roadmapItems": [
-        "income-local-sites-proposals"
+        "income-local-sites-proposals",
+        "michael-omni-pilot-customer-*"
       ],
       "route": "cursor",
       "jobType": "research_writing",
@@ -286,7 +286,15 @@
       "roadmapItems": [
         "income-kdp-research",
         "income-etsy-research",
-        "michael-skills-*"
+        "michael-skills-*",
+        "michael-income-idea-scoring-*",
+        "michael-income-unit-economics-*",
+        "michael-omni-business-setup-*",
+        "michael-income-apps-games-store-expert-*",
+        "michael-rick-hybrid-compute-*",
+        "michael-rick-open-source-toolkit-*",
+        "michael-rick-amd-gpu-trial-*",
+        "michael-rick-studio-video-model-*"
       ],
       "route": "cursor",
       "jobType": "research_writing",
@@ -311,7 +319,8 @@
         "screen"
       ],
       "roadmapItems": [
-        "cc-*"
+        "cc-*",
+        "michael-rick-weekly-learned-card-*"
       ],
       "route": "cursor",
       "jobType": "code_build",
@@ -324,6 +333,60 @@
       "examples": [
         "skills/ui-page/examples/gold/README.md",
         "skills/ui-page/examples/bad/README.md"
+      ]
+    },
+    "code-feature": {
+      "recognise": [
+        "spend cap",
+        "grader",
+        "eval",
+        "tool",
+        "script"
+      ],
+      "roadmapItems": [
+        "michael-rick-research-eval-spend-cap-*",
+        "michael-rick-evals-supervisor-grader-*",
+        "income-game-slice",
+        "income-editor-*",
+        "income-mobile-apps"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Coding task (feature, app, game, tool) for Rick or for Michael",
+      "status": "draft",
+      "files": [
+        "skills/code-feature/SKILL.md",
+        "skills/code-feature/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/code-feature/examples/gold/README.md",
+        "skills/code-feature/examples/bad/README.md"
+      ]
+    },
+    "website-build": {
+      "recognise": [
+        "website",
+        "web app",
+        "saas",
+        "landing page",
+        "web building"
+      ],
+      "roadmapItems": [
+        "income-websites",
+        "income-saas-niche",
+        "income-saas-slice"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Website or web app build (including SaaS slices)",
+      "status": "draft",
+      "files": [
+        "skills/website-build/SKILL.md",
+        "skills/website-build/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/website-build/examples/gold/README.md",
+        "skills/website-build/examples/bad/README.md"
       ]
     }
   }
