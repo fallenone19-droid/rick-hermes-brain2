@@ -44,3 +44,5 @@ rick-review-md-pickup.mjs
 rick-vault-journal.ps1
 set-cc-password.ps1
 set-cc-password.mjs
+rick-morning-summary-watch.mjs
+rick-morning-summary-smoke.mjs

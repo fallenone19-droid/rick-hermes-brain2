@@ -417,6 +417,8 @@ $archivePaths = @(
   "scripts/rick-app-alerts.mjs",
   "scripts/rick-phone-alerts.mjs",
   "scripts/rick-phone-alert-watch.mjs",
+  "scripts/rick-morning-summary-watch.mjs",
+  "scripts/rick-morning-summary-smoke.mjs",
   "scripts/rick-phone-alerts-smoke.mjs",
   "scripts/healthchecks-ping.mjs",
   "scripts/set-healthchecks.ps1",
