@@ -51,6 +51,12 @@ describe("temp-space measurement and attribution", () => {
     assert.equal(detectLeak([sample(0, 1000), sample(15, 1300), sample(30, 1300)]).leaking, false);
     assert.equal(detectLeak([sample(0, 1000), sample(15, 1000 + LEAK_MIN_BYTES / MB / 2), sample(30, 1000 + LEAK_MIN_BYTES / MB)]).leaking, false);
     assert.equal(detectLeak([sample(0, 1000)]).leaking, false);
+    // cleanups that keep up: used stays flat although 500 MB was freed each interval -> NOT a leak (found by the Inspector)
+    assert.equal(detectLeak([sample(0, 1000), sample(15, 1000, { freedBytes: 500 * MB }), sample(30, 1000, { freedBytes: 500 * MB })]).leaking, false);
+    // real growth with no cleanups: +200 MB per interval -> a leak, growth reported net
+    const grow = detectLeak([sample(0, 1000), sample(15, 1200), sample(30, 1400)]);
+    assert.equal(grow.leaking, true);
+    assert.equal(grow.growthBytes, 400 * MB);
   });
   it("the leak alert is told at most once per 6 hours", () => {
     const now = new Date(Date.UTC(2026, 9, 17, 18, 0));
