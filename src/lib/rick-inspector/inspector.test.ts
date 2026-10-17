@@ -302,8 +302,9 @@ describe("wiring (L-040: say where it is called, and fail if the call is removed
   const doctor = fs.readFileSync(new URL("../../../scripts/rick-loop-doctor.mts", import.meta.url), "utf8");
   it("publishGate runs the Inspector after preparing the PR and BEFORE the gate worktree and the Supervisor path", () => {
     const publish = doctor.slice(doctor.indexOf("async function publishGate"));
-    const call = publish.indexOf("inspectBeforeGate(");
-    assert.ok(call > 0, "the doctor must call the Inspector");
+    const call = publish.indexOf("inspectInBackground(");
+    assert.ok(call > 0, "the doctor must call the Inspector (in the background, so a pass is not killed mid-inspection)");
+    assert.ok(!/\binspectBeforeGate\(/.test(publish), "no inline inspection inside the 150 s pass");
     assert.ok(call < publish.indexOf('git(["worktree", "add", "--detach", wt'), "before the gate worktree");
     assert.ok(call < publish.indexOf("runCompleteToSupervisorPath("), "before the Supervisor path");
   });
