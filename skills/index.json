@@ -286,7 +286,8 @@
       "roadmapItems": [
         "income-kdp-research",
         "income-etsy-research",
-        "michael-skills-*"
+        "michael-skills-*",
+        "plan-*"
       ],
       "route": "cursor",
       "jobType": "research_writing",
