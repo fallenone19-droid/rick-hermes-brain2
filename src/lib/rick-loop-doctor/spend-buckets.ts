@@ -13,6 +13,7 @@ import path from "node:path";
 
 /** Michael 2026-10-18: Rick keeps using a bucket until it is full (100%); then Cursor launches stop and the work goes to the Claude queue. On-demand is never used. */
 export const BUCKET_STOP_PCT = 100;
+/** Buckets nothing is routed to (Michael 2026-10-18: Other Models is 100% used until Nov 15 and every ladder uses Cursor Models only), so a full one stops nothing and asks for nothing. */
 export const BUCKET_ASK_PCT = 70;
 export const READING_ASK_DAYS = 7;
 export const READING_STOP_DAYS = 10;
@@ -24,7 +25,7 @@ export type SpendReading = {
   pro_plus_pct?: { cursor_models?: number; other_models?: number; grok_bot?: number };
   /** Optional dollar size of each included bucket, so launches since the reading can move the estimated percentage. */
   pro_plus_allowance_usd?: { cursor_models?: number; other_models?: number; grok_bot?: number };
-  on_demand?: { used_usd?: number; limit_usd?: number };
+  on_demand?: { used_usd?: number; limit_usd?: number; /** On-demand dollars Michael has seen and accepted (2026-10-18: $0.07 of Other Models overflow). Rick stops only when used_usd rises ABOVE this. */ accepted_usd?: number };
 };
 
 export const BUCKETS = [
@@ -33,6 +34,8 @@ export const BUCKETS = [
   { id: "grok_bot", label: "Grok Bot" },
 ] as const;
 export type BucketId = (typeof BUCKETS)[number]["id"];
+/** Buckets nothing is routed to (Michael 2026-10-18: Other Models is 100% used until Nov 15 and every ladder uses Cursor Models only), so a full one stops nothing and asks for nothing. Its figure is still shown. */
+export const UNROUTED_BUCKETS: ReadonlySet<BucketId> = new Set<BucketId>(["other_models"]);
 
 export type SpendBlock = { code: "ON_DEMAND_IN_USE" | "BUCKET_AT_STOP" | "READING_TOO_OLD"; reason: string };
 /** Not a stop: Michael is asked for a fresh reading. */
@@ -102,18 +105,19 @@ export function evaluateSpend(opts: { reading: SpendReading; now: Date; estimate
     return { id: b.id, label: b.label, pct, readingPct };
   });
   const onDemand = { usedUsd: num(reading.on_demand?.used_usd) ?? 0, limitUsd: num(reading.on_demand?.limit_usd) };
+  const acceptedUsd = num(reading.on_demand?.accepted_usd) ?? 0;
 
   let blocked: SpendBlock | null = null;
-  if (onDemand.usedUsd > 0) {
+  if (onDemand.usedUsd > acceptedUsd) {
     blocked = { code: "ON_DEMAND_IN_USE", reason: `on-demand is in use (${usd(onDemand.usedUsd)}${onDemand.limitUsd != null ? ` of ${usd(onDemand.limitUsd)}` : ""}); Rick stops until Michael says OK` };
   }
-  const hot = buckets.find((b) => b.pct != null && b.pct >= BUCKET_STOP_PCT);
+  const hot = buckets.find((b) => !UNROUTED_BUCKETS.has(b.id) && b.pct != null && b.pct >= BUCKET_STOP_PCT);
   if (!blocked && hot) blocked = { code: "BUCKET_AT_STOP", reason: `${hot.label} is estimated at ${hot.pct}% of the Pro+ included usage (Rick stops Cursor launches at ${BUCKET_STOP_PCT}% and sends the work to the Claude queue, so on-demand is never used)` };
   if (!blocked && ageDays > READING_STOP_DAYS) blocked = { code: "READING_TOO_OLD", reason: `the last Cursor usage reading is ${Math.floor(ageDays)} days old (more than ${READING_STOP_DAYS}); Rick cannot see the Pro+ buckets, so it needs a fresh reading from the dashboard` };
 
   let ask: SpendAsk | null = null;
   if (!blocked) {
-    const warm = buckets.find((b) => b.pct != null && b.pct > BUCKET_ASK_PCT);
+    const warm = buckets.find((b) => !UNROUTED_BUCKETS.has(b.id) && b.pct != null && b.pct > BUCKET_ASK_PCT);
     if (warm) ask = { code: "BUCKET_HIGH", reason: `${warm.label} is estimated at ${warm.pct}% (more than ${BUCKET_ASK_PCT}%). Please send a fresh Cursor dashboard reading` };
     else if (ageDays > READING_ASK_DAYS) ask = { code: "READING_OLD", reason: `the last Cursor usage reading is ${Math.floor(ageDays)} days old (more than ${READING_ASK_DAYS}). Please send a fresh dashboard reading` };
   }

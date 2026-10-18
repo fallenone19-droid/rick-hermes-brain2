@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chooseCursorWorkerModel } from "./cursor-model";
+import { bucketOfModel } from "../rick-loop-doctor/spend-buckets";
 import { readOtherModelsPct, CODING_SCORES, classifyJobType, grokAllowance, grokLaunchesToday, grokNotice, grokNoticeForLaunch, grokWaitLine, grokWaiting, LADDERS, MAX_GROK_PER_DAY, MODELS, NEVER_ROUTE, pickBest, requiredLadderModelIds, routeJob, SPEND_CALIBRATION, tryIndex } from "./model-routing";
 import { inspectorRedoLimit } from "../rick-inspector/gate";
 import fs from "node:fs";
@@ -27,40 +28,31 @@ describe("model routing by job type", () => {
     assert.equal(pickBest(CODING_SCORES, new Set(["claude-opus-5-5", "claude-sonnet-5-5"])), "claude-opus-5-5", "only Claude available: the best Claude");
     assert.equal(pickBest(CODING_SCORES, new Set()), null);
   });
-  it("the ladder (Michael 2026-10-18): small jobs Composer 2.5 Fast, Grok 4.6, Grok 4.7; everything else Grok 4.6, Opus 5.5, Grok 4.7; loop and security never use Cursor", () => {
-    const m = (item: string, title: string, redos = 0, pct: number | null = 48) => routeJob({ roadmapItem: item, title, qualityRedos: redos, otherModelsPct: pct }).model?.id;
-    assert.equal(m("michael-income-activity-book-pipeline", "pipeline"), "grok-4.6");
-    assert.equal(m("michael-skills-x-playbook", "Write the playbook"), "grok-4.6");
-    assert.equal(m("plan-skill-pack-coloring-book", "Level 1 plan for the coloring book pages"), "grok-4.6", "plans are documents: also Grok 4.6");
-    assert.equal(m("fix-readme-typo", "typo in the readme"), "composer-2.5");
-    assert.deepEqual(MODELS["composer-2.5"].params, [{ id: "fast", value: "true" }], "small jobs ask for Composer 2.5 Fast");
-    for (const [item, title] of [["michael-income-activity-book-pipeline", "pipeline"], ["michael-skills-x-playbook", "Write the playbook"]] as const) {
-      assert.equal(m(item, title, 1), "claude-opus-5-5", `${item}: try 2 is the only Other Models use`);
-      assert.equal(m(item, title, 2), "grok-4.7", `${item}: try 3`);
-      assert.equal(m(item, title, 7), "grok-4.7", `${item}: stays on Grok 4.7`);
+  it("the ladder (Michael 2026-10-18 5:35 PM ET, Other Models used up): small jobs Composer 2.5 Fast, Grok 4.6, Grok 4.7; everything else Grok 4.6, Grok 4.7, Composer 2.5 Fast; loop and security never use Cursor", () => {
+    const m = (item: string, title: string, redos = 0) => routeJob({ roadmapItem: item, title, qualityRedos: redos, otherModelsPct: 100 }).model?.id;
+    for (const [item, title] of [["michael-income-activity-book-pipeline", "pipeline"], ["michael-skills-x-playbook", "Write the playbook"], ["plan-skill-pack-coloring-book", "Level 1 plan for the coloring book pages"]] as const) {
+      assert.deepEqual([0, 1, 2, 7].map((r) => m(item, title, r)), ["grok-4.6", "grok-4.7", "composer-2.5", "composer-2.5"], item);
     }
-    assert.equal(m("fix-readme-typo", "typo in the readme", 1), "grok-4.6");
-    assert.equal(m("fix-readme-typo", "typo in the readme", 2), "grok-4.7");
+    assert.deepEqual([0, 1, 2, 7].map((r) => m("fix-readme-typo", "typo in the readme", r)), ["composer-2.5", "grok-4.6", "grok-4.7", "grok-4.7"]);
+    assert.deepEqual(MODELS["composer-2.5"].params, [{ id: "fast", value: "true" }], "Composer 2.5 Fast");
     assert.equal(routeJob({ roadmapItem: "loop-x", title: "t", qualityRedos: 0 }).model, null);
     assert.equal(tryIndex(0), 0);
     assert.equal(tryIndex(1), 1);
     assert.equal(tryIndex(2), 2);
-    const third = routeJob({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 2, otherModelsPct: 48 });
+    const third = routeJob({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 2, otherModelsPct: 100 });
     assert.equal(third.try, 3);
     assert.match(third.reason, /tries 1 and 2 both failed/);
   });
-  it("OTHER MODELS GUARD: at 85% or more, or when the level is unknown, try 2 is Grok 4.7 too, so nothing uses Other Models; below 85% try 2 is Opus", () => {
-    const t2 = (pct: number | null | undefined, item = "michael-income-activity-book-pipeline") => routeJob({ roadmapItem: item, title: "pipeline", qualityRedos: 1, otherModelsPct: pct }).model?.id;
-    assert.equal(t2(84.9), "claude-opus-5-5");
-    assert.equal(t2(85), "grok-4.7");
-    assert.equal(t2(97), "grok-4.7");
-    assert.equal(t2(null), "grok-4.7", "unknown: assume high");
-    assert.equal(t2(undefined), "grok-4.7", "unknown: assume high");
-    assert.equal(t2(48, "michael-skills-x-playbook"), "claude-opus-5-5");
-    for (const pct of [85, null] as const) for (const item of ["michael-income-activity-book-pipeline", "michael-skills-x-playbook", "fix-readme-typo"]) for (let r = 0; r < 4; r++) {
-      const id = routeJob({ roadmapItem: item, title: "t", qualityRedos: r, otherModelsPct: pct }).model?.id ?? "";
-      assert.notEqual(id.startsWith("claude"), true, `${item} try ${r + 1} at ${pct}: no Other Models model`);
-    }
+  it("NOTHING uses Other Models before the Nov 15 reset, whatever the level says, and never after it while the level is unknown or at 85% or more; Auto is never used", () => {
+    const beforeReset = new Date("2026-10-19T00:00:00Z");
+    const afterReset = new Date("2026-11-16T00:00:00Z");
+    const items = ["michael-income-activity-book-pipeline", "michael-skills-x-playbook", "fix-readme-typo", "plan-x"];
+    const ids = (opts: { now: Date; pct: number | null | undefined; available?: Set<string> }) => items.flatMap((item) => [0, 1, 2, 3, 9].map((r) => routeJob({ roadmapItem: item, title: "t", qualityRedos: r, otherModelsPct: opts.pct, now: opts.now, available: opts.available }).model?.id ?? ""));
+    for (const pct of [0, 6, 48, 84.9, 100, null, undefined]) for (const id of ids({ now: beforeReset, pct })) assert.ok(["grok-4.6", "grok-4.7", "composer-2.5"].includes(id), `before the reset at ${pct}: ${id}`);
+    for (const pct of [85, 100, null, undefined]) for (const id of ids({ now: afterReset, pct })) assert.ok(!["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "claude-sonnet-5-5", "default"].includes(id), `after the reset at ${pct}: ${id}`);
+    // even when the account list offers only Other Models models and Auto, nothing is launched on them
+    for (const id of ids({ now: beforeReset, pct: 100, available: new Set(["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "default", "composer-2.5"]) })) assert.equal(id, "composer-2.5");
+    for (const l of Object.values(LADDERS)) for (const id of l.tries.flat()) assert.notEqual(bucketOfModel(id), "other_models", `ladder id ${id}`);
   });
   it("the Other Models level comes from the doctor's BUCKETS.json: fresh and numeric only; missing, old or malformed is unknown", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "buckets-"));
@@ -89,18 +81,18 @@ describe("model routing by job type", () => {
     const everything = new Set(["muse-wonder-1.0", "claude-fable-5-1", "gemini-4-argon", "claude-opus-5-5", "grok-4.7", "grok-4.6", "gpt-5.6-sol", "composer-2.5", "default"]);
     for (let r = 0; r < 4; r++) for (const item of ["michael-income-activity-book-pipeline", "michael-skills-x-playbook", "fix-readme-typo"]) assert.ok(!NEVER_ROUTE.has(routeJob({ roadmapItem: item, title: "t", qualityRedos: r, available: everything }).model?.id ?? ""), item);
   });
-  it("a model that is not valid for the account falls to the next rung, and a first try finally to Auto", () => {
+  it("a model that is not valid for the account falls to the next rung, and a first try finally to Composer (never Auto)", () => {
     const base = { roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 0 };
-    assert.equal(routeJob({ ...base, available: new Set(["composer-2.5", "default"]) }).model?.id, "default", "Grok 4.6 missing: Auto, not a made-up id");
-    assert.equal(routeJob({ roadmapItem: "fix-readme-typo", title: "typo in the readme", qualityRedos: 0, available: new Set(["default"]) }).model?.id, "default", "Composer not launchable: Auto");
-    assert.equal(routeJob({ ...base, qualityRedos: 2, available: new Set(["grok-4.7"]) }).model?.id, "grok-4.7");
-    assert.equal(routeJob({ ...base, qualityRedos: 1, otherModelsPct: 10, available: new Set(["grok-4.7", "grok-4.6"]) }).model?.id, "grok-4.7", "Opus refused or missing: Grok 4.7, never Sonnet");
+    assert.equal(routeJob({ ...base, available: new Set(["composer-2.5", "default"]) }).model?.id, "composer-2.5", "Grok 4.6 missing: Composer, not Auto and not a made-up id");
+    assert.equal(routeJob({ roadmapItem: "fix-readme-typo", title: "typo in the readme", qualityRedos: 0, available: new Set(["default"]) }).model?.id, "composer-2.5", "Composer not on the list either: still never Auto (the launch then fails visibly instead of drawing on Other Models)");
+    assert.equal(routeJob({ ...base, qualityRedos: 1, available: new Set(["grok-4.7"]) }).model?.id, "grok-4.7");
+    assert.equal(routeJob({ ...base, qualityRedos: 1, available: new Set(["grok-4.7", "grok-4.6"]) }).model?.id, "grok-4.7");
   });
   it("every model in every ladder has an estimate and the startup check (L-045) validates every id the ladders use", () => {
     for (const l of Object.values(LADDERS)) for (const id of l.tries.flat()) assert.ok(MODELS[id]?.estCostUsd > 0, id);
     const req = requiredLadderModelIds();
-    for (const id of ["grok-4.6", "grok-4.7", "claude-opus-5-5", "composer-2.5"]) assert.ok(req.includes(id), id);
-    assert.ok(!req.includes("gemini-4-argon") && !req.includes("gpt-5.6-sol"), "no longer routed");
+    for (const id of ["grok-4.6", "grok-4.7", "composer-2.5"]) assert.ok(req.includes(id), id);
+    assert.ok(!req.includes("gemini-4-argon") && !req.includes("gpt-5.6-sol") && !req.includes("claude-opus-5-5"), "Other Models models are not routed");
   });
   it("estimates carry the calibration from Michael's dashboard (real $41 against $31.57)", () => {
     assert.equal(SPEND_CALIBRATION, 1.3);
@@ -115,15 +107,14 @@ describe("model routing by job type", () => {
     assert.equal(on.jobType, "code_build");
     assert.equal(on.estCostUsd, MODELS["grok-4.6"].estCostUsd);
     assert.deepEqual(on.params, [{ id: "effort", value: "medium" }, { id: "fast", value: "false" }], "what Cursor is asked for");
-    assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 1, routing: { enabled: true, otherModelsPct: 48 } }).id, "claude-opus-5-5");
+    assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 1, routing: { enabled: true, otherModelsPct: 48 } }).id, "grok-4.7");
     assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 1, routing: { enabled: true, otherModelsPct: 48 } }).reason, "retry");
-    assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 1, routing: { enabled: true } }).id, "grok-4.7", "level unknown: no Other Models");
-    assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 2, routing: { enabled: true } }).id, "grok-4.7");
+    assert.equal(chooseCursorWorkerModel({ ...base, qualityRedos: 2, routing: { enabled: true } }).id, "composer-2.5", "third try of a code task: Composer 2.5 Fast");
   });
   it("if Cursor refused the routed model, that launch falls back to composer instead of failing again", () => {
     const base = { roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", priorFailures: 0 };
     const c = chooseCursorWorkerModel({ ...base, routing: { enabled: true, refused: new Set(["grok-4.6"]) } });
-    assert.equal(c.id, "default", "no rung left for a first try: Auto (Cursor refused the table model)");
+    assert.equal(c.id, "composer-2.5", "no rung left for a first try: Composer (Cursor refused the table model)");
   });
 });
 

@@ -1,14 +1,14 @@
 /**
- * Model routing by JOB TYPE (Michael 2026-10-17), REPLACED 2026-10-18 14:50 ET (Other Models read 48% against a 6% estimate):
+ * Model routing by JOB TYPE (Michael 2026-10-17), REPLACED 2026-10-18 (Other Models read 48% at 2:50 PM ET, 100% USED at 5:35 PM ET):
  *
  *   small_simple                          1 Composer 2.5 Fast   2 Grok 4.6   3 Grok 4.7
- *   code, plans, research, writing        1 Grok 4.6 (Medium)   2 Claude Opus 5.5 (the only Other Models use left)   3 Grok 4.7
+ *   code, plans, research, writing        1 Grok 4.6 (Medium)   2 Grok 4.7   3 Composer 2.5 Fast
  *   claude_only (loop and security)       NOT Cursor: Claude Code builds it (claude-routing.ts)
  *
  * The try number is how often the Inspector already sent the task back; after the third failed try the task goes to the Claude Code queue
- * or to Michael (the redo limit), as before. Grok and Composer draw on Cursor Models; Opus draws on Other Models.
- * OTHER MODELS GUARD: when Other Models is estimated at OTHER_MODELS_GUARD_PCT or more, or the level is unknown (assume high), try 2 is
- * Grok 4.7 as well, so nothing uses Other Models. On-demand is never used. Muse Wonder and Claude Fable stay OFF (NEVER_ROUTE).
+ * or to Michael (the redo limit), as before. Grok and Composer draw on Cursor Models. NOTHING may use Other Models (Opus, Argon, GPT-5.6 Sol,
+ * Gemini, Sonnet) until the reset on 2026-11-15 (OTHER_MODELS_OFF_UNTIL), and not afterwards while the level is unknown or at 85% or more.
+ * On-demand is never used. Muse Wonder and Claude Fable stay OFF (NEVER_ROUTE). Auto ("default") is not used: it may pick an Other Models model.
  *
  * Tie-breaker (CODING_SCORES / pickBest) is kept for the report only.
  *
@@ -34,6 +34,8 @@ export const MAX_GROK_PER_DAY = 1_000_000;
 
 /** Other Models at or above this estimated percentage (or unknown): nothing routes to it. */
 export const OTHER_MODELS_GUARD_PCT = 85;
+/** Michael 2026-10-18 5:35 PM ET: Other Models is 100% used until it resets on Nov 15. Nothing routes to it before this moment, whatever the level says. */
+export const OTHER_MODELS_OFF_UNTIL = Date.parse("2026-11-15T00:00:00Z");
 
 /** Michael's dashboard (2026-10-17): real spend about $41 against Rick's tracked $31.57. Estimates are multiplied by this and always labelled estimates. */
 export const SPEND_CALIBRATION = 1.3;
@@ -78,8 +80,9 @@ export function pickBest(scores: ReadonlyArray<{ id: string; score: number }>, a
 
 /** The model ids per try. Each try lists fallbacks in order (used when the first is not valid for the account). */
 export type Ladder = { tries: [string[], string[], string[]] };
-// Opus 5.5 (Medium) is the only Other Models use left; if Cursor refuses it, or the guard is on, Grok 4.7 (never Sonnet, which is also Other Models).
-const OPUS_TRY2 = ["claude-opus-5-5", "grok-4.7"];
+// Cursor Models only (Grok and Composer). Opus 5.5 is out until Other Models resets (OTHER_MODELS_OFF_UNTIL).
+const GROK_TRY2 = ["grok-4.7"];
+const COMPOSER_TRY3 = ["composer-2.5"];
 const GROK_TRY3 = ["grok-4.7"];
 /** Ids the ladders try first when the account lists them, but that are not required to exist (no alert when absent). */
 export const OPTIONAL_MODEL_IDS: ReadonlySet<string> = new Set([]);
@@ -90,9 +93,9 @@ export function requiredLadderModelIds(): string[] {
 }
 
 export const LADDERS: Record<Exclude<JobType, "claude_only">, Ladder> = {
-  code_build: { tries: [["grok-4.6"], OPUS_TRY2, GROK_TRY3] },
-  research_writing: { tries: [["grok-4.6"], OPUS_TRY2, GROK_TRY3] },
-  small_simple: { tries: [[CHEAP, "default"], ["grok-4.6"], GROK_TRY3] },
+  code_build: { tries: [["grok-4.6"], GROK_TRY2, COMPOSER_TRY3] },
+  research_writing: { tries: [["grok-4.6"], GROK_TRY2, COMPOSER_TRY3] },
+  small_simple: { tries: [[CHEAP], ["grok-4.6"], GROK_TRY3] },
 };
 
 /** Try number from how often the Inspector sent the task back: 0 -> try 1, 1 -> try 2, 2 or more -> try 3 (Grok). */
@@ -178,21 +181,21 @@ export function readRoutingConfig(hermesHome: string): RoutingConfig {
 export type RouteDecision = { type: JobType; basis: string; model: RoutedModel | null; tier: "first" | "tier_up" | "grok"; try: 1 | 2 | 3; reason: string };
 
 /** Pure. The model for one launch. `available` = ids valid for the account (null = unknown: trust the table). `qualityRedos` = how often the Inspector sent this task back. */
-export function routeJob(opts: { roadmapItem: string; title: string; qualityRedos: number; available?: ReadonlySet<string> | null; overrides?: Record<string, JobType>; /** Estimated Other Models percentage; null or undefined = unknown, treated as high. */ otherModelsPct?: number | null }): RouteDecision {
+export function routeJob(opts: { roadmapItem: string; title: string; qualityRedos: number; available?: ReadonlySet<string> | null; overrides?: Record<string, JobType>; /** Estimated Other Models percentage; null or undefined = unknown, treated as high. */ otherModelsPct?: number | null; now?: Date }): RouteDecision {
   const { type, basis } = classifyJobType(opts.roadmapItem, opts.title, opts.overrides);
   const idx = tryIndex(opts.qualityRedos);
   const tier = idx === 2 ? "grok" : idx === 1 ? "tier_up" : "first";
   const tryNo = (idx + 1) as 1 | 2 | 3;
   if (type === "claude_only") return { type, basis, model: null, tier: "first", try: 1, reason: "loop and security work goes to Claude Code, not Cursor" };
   // The account list is only trusted when it is known; an id on the NEVER_ROUTE list is never chosen, whatever the table or an override says.
-  // Other Models guard: at 85% or more, or when the level is not known, nothing routes to a model that draws on Other Models.
-  const guardOn = !(typeof opts.otherModelsPct === "number" && Number.isFinite(opts.otherModelsPct) && opts.otherModelsPct < OTHER_MODELS_GUARD_PCT);
+  // Other Models guard: before the Nov 15 reset, at 85% or more, or when the level is not known, nothing routes to a model that draws on Other Models.
+  const guardOn = (opts.now ?? new Date()).getTime() < OTHER_MODELS_OFF_UNTIL || !(typeof opts.otherModelsPct === "number" && Number.isFinite(opts.otherModelsPct) && opts.otherModelsPct < OTHER_MODELS_GUARD_PCT);
   const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]) && !(guardOn && bucketOfModel(id) === "other_models");
   const ladder = LADDERS[type].tries[idx];
-  // Nothing valid in the rung: Auto (Cursor's own default) rather than asking again for an id the account refuses.
-  const id = ladder.find(ok) ?? (ok("default") ? "default" : ladder[0]);
+  // Nothing valid in the rung: Composer (Cursor Models), never Auto (it may pick an Other Models model) and never an id the account refuses.
+  const id = ladder.find(ok) ?? (ok("composer-2.5") ? "composer-2.5" : ladder[0]);
   const model = MODELS[id] ?? { id, label: id, estCostUsd: 1, billing: "credit" as const, claude: id.startsWith("claude") };
-  const reason = idx === 2 ? "3rd try: tries 1 and 2 both failed the Inspector, so Grok 4.7" : idx === 1 ? (model.claude ? "2nd try after an Inspector fail: Claude Opus 5.5 (Medium)" : "2nd try after an Inspector fail") : "first try";
+  const reason = idx === 2 ? `3rd try: tries 1 and 2 both failed the Inspector, so ${model.label}` : idx === 1 ? `2nd try after an Inspector fail: ${model.label}` : "first try";
   return { type, basis, model, tier, try: tryNo, reason };
 }
 

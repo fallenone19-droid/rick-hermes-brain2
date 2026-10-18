@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { planDoctorPass } from "./decide";
-import { BUCKET_ASK_PCT, BUCKET_STOP_PCT, READING_ASK_DAYS, READING_STOP_DAYS, bucketOfModel, estimatedSince, estimatedSinceByBucket, evaluateSpend, readSpendReading, runSpendBucketsStep, writeSpendBuckets, type SpendReading } from "./spend-buckets";
+import { BUCKET_ASK_PCT, BUCKET_STOP_PCT, UNROUTED_BUCKETS, READING_ASK_DAYS, READING_STOP_DAYS, bucketOfModel, estimatedSince, estimatedSinceByBucket, evaluateSpend, readSpendReading, runSpendBucketsStep, writeSpendBuckets, type SpendReading } from "./spend-buckets";
 
 const reading: SpendReading = {
   as_of: "2026-10-18T00:14:00Z",
@@ -48,8 +48,8 @@ describe("evaluateSpend", () => {
     const goneDay2 = evaluateSpend({ reading, now: at("2026-10-21T20:00:00Z"), estimatedSinceUsd: 0 });
     assert.equal(goneDay2.blocked, null);
   });
-  it("a bucket asks above 70% and stops at 100% (a full bucket) (reading numbers, any bucket); 70% itself does not ask", () => {
-    for (const id of ["cursor_models", "other_models", "grok_bot"] as const) {
+  it("a bucket asks above 70% and stops at 100% (a full bucket) (reading numbers, every bucket Rick still routes to); 70% itself does not ask", () => {
+    for (const id of ["cursor_models", "grok_bot"] as const) {
       const at70 = evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: BUCKET_ASK_PCT } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 });
       assert.equal(at70.ask, null, `${id} at exactly 70`);
       const at71 = evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: BUCKET_ASK_PCT + 1 } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 });
@@ -90,6 +90,30 @@ describe("evaluateSpend", () => {
   });
 });
 
+describe("Other Models used up (Michael 2026-10-18 5:35 PM ET): nothing is routed there, so it does not stop Rick; on-demand stops Rick only when it grows past what Michael saw", () => {
+  const spent: SpendReading = { ...reading, pro_plus_pct: { cursor_models: 1, other_models: 100, grok_bot: 0 }, on_demand: { used_usd: 0.07, limit_usd: 20, accepted_usd: 0.07 } };
+  it("Other Models at 100% neither blocks nor asks, and its number is still shown", () => {
+    const e = evaluateSpend({ reading: spent, now: new Date("2026-10-18T22:00:00Z"), estimatedSinceUsd: 0 });
+    assert.equal(e.blocked, null);
+    assert.equal(e.ask, null);
+    assert.equal(e.buckets.find((b) => b.id === "other_models")?.pct, 100);
+    assert.match(e.summary, /Other Models 100%/);
+    assert.ok(UNROUTED_BUCKETS.has("other_models") && !UNROUTED_BUCKETS.has("cursor_models") && !UNROUTED_BUCKETS.has("grok_bot"));
+  });
+  it("Cursor Models still stops at 100% while Other Models is full", () => {
+    const e = evaluateSpend({ reading: { ...spent, pro_plus_pct: { cursor_models: 100, other_models: 100 } }, now: new Date("2026-10-18T22:00:00Z"), estimatedSinceUsd: 0 });
+    assert.equal(e.blocked?.code, "BUCKET_AT_STOP");
+    assert.match(e.blocked?.reason ?? "", /Cursor Models/);
+  });
+  it("on-demand at the accepted amount does not stop Rick; one cent above it does; with nothing accepted any use stops (as before)", () => {
+    const at = (used: number, accepted?: number) => evaluateSpend({ reading: { ...spent, on_demand: { used_usd: used, limit_usd: 20, ...(accepted == null ? {} : { accepted_usd: accepted }) } }, now: new Date("2026-10-18T22:00:00Z"), estimatedSinceUsd: 0 }).blocked?.code ?? null;
+    assert.equal(at(0.07, 0.07), null);
+    assert.equal(at(0.08, 0.07), "ON_DEMAND_IN_USE");
+    assert.equal(at(0.01), "ON_DEMAND_IN_USE");
+    assert.equal(at(0, undefined), null);
+  });
+});
+
 describe("the helpers", () => {
   it("buckets by model: Composer, Auto and Grok 4.7 are Cursor Models, Grok Bot its own, the rest Other Models", () => {
     for (const m of ["composer-2.5", "default", "grok-4.7", "grok-4.6"]) assert.equal(bucketOfModel(m), "cursor_models", m);
@@ -124,9 +148,9 @@ describe("the planner obeys the stop but not the ask", () => {
   const base = { now: new Date("2026-10-18T06:00:00Z"), jobs: [], runnableTaskCount: 3, waitingGateCount: 0, launchesToday: 0, lastProgressAt: null, idleAlertOpen: false, heals: [] };
   it("a stop launches nothing; an ask (7 days old, bucket at 75%) still launches", () => {
     assert.ok(planDoctorPass({ ...base }).some((a) => a.kind === "launch_next"));
-    const hot = evaluateSpend({ reading: { ...reading, pro_plus_pct: { other_models: 100 } }, now: base.now, estimatedSinceUsd: 0 });
+    const hot = evaluateSpend({ reading: { ...reading, pro_plus_pct: { cursor_models: 100 } }, now: base.now, estimatedSinceUsd: 0 });
     assert.ok(!planDoctorPass({ ...base, spendBucketsBlocked: `Cursor spend: ${hot.blocked!.reason}` }).some((a) => a.kind === "launch_next"));
-    const warm = evaluateSpend({ reading: { ...reading, pro_plus_pct: { other_models: 75 } }, now: base.now, estimatedSinceUsd: 0 });
+    const warm = evaluateSpend({ reading: { ...reading, pro_plus_pct: { cursor_models: 75 } }, now: base.now, estimatedSinceUsd: 0 });
     assert.ok(warm.ask && !warm.blocked);
     assert.ok(planDoctorPass({ ...base, spendBucketsBlocked: warm.blocked ? "x" : null }).some((a) => a.kind === "launch_next"));
   });
@@ -163,28 +187,28 @@ describe("the doctor's spend step", () => {
     }
   });
   it("a full bucket (100%) stops launches and alerts ONCE; a newer reading forgets the old alert", () => {
-    const dir = withReading({ ...reading, pro_plus_pct: { other_models: 100 } });
+    const dir = withReading({ ...reading, pro_plus_pct: { cursor_models: 100 } });
     try {
       const first = run(dir);
-      assert.match(first.blocked ?? "", /^Cursor spend: Other Models is estimated at 100%/);
+      assert.match(first.blocked ?? "", /^Cursor spend: Cursor Models is estimated at 100%/);
       assert.match(first.alert ?? "", /launches stopped/);
       assert.equal(first.notice, null);
       const second = run(dir, new Date(now.getTime() + 300_000), first.infraAlerted);
       assert.ok(second.blocked, "still stopped");
       assert.equal(second.alert, null, "no second alert for the same reading");
-      fs.writeFileSync(path.join(dir, "RICK_CURSOR_SPEND.json"), JSON.stringify({ ...reading, as_of: "2026-10-18T05:00:00Z", pro_plus_pct: { other_models: 100 } }));
+      fs.writeFileSync(path.join(dir, "RICK_CURSOR_SPEND.json"), JSON.stringify({ ...reading, as_of: "2026-10-18T05:00:00Z", pro_plus_pct: { cursor_models: 100 } }));
       assert.match(run(dir, now, second.infraAlerted).alert ?? "", /launches stopped/, "a new reading that is still stopped alerts again");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
   it("a bucket above 70% and a reading over 7 days old each send ONE app notice and never stop launches", () => {
-    const dir = withReading({ ...reading, pro_plus_pct: { other_models: 75 } });
+    const dir = withReading({ ...reading, pro_plus_pct: { cursor_models: 75 } });
     try {
       const warm = run(dir);
       assert.equal(warm.blocked, null);
       assert.equal(warm.alert, null);
-      assert.match(warm.notice ?? "", /^Rick: Other Models is estimated at 75% .* fresh Cursor dashboard reading\.$/);
+      assert.match(warm.notice ?? "", /^Rick: Cursor Models is estimated at 75% .* fresh Cursor dashboard reading\.$/);
       assert.equal(run(dir, now, warm.infraAlerted).notice, null, "once");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -200,14 +224,14 @@ describe("the doctor's spend step", () => {
     }
   });
   it("estimated launches since the reading come off the credit and can move a bucket (allowance known)", () => {
-    const dir = withReading({ ...reading, pro_plus_pct: { other_models: 60 }, pro_plus_allowance_usd: { other_models: 50 } });
+    const dir = withReading({ ...reading, pro_plus_pct: { cursor_models: 60 }, pro_plus_allowance_usd: { cursor_models: 50 } });
     try {
-      const jobs = [job("2026-10-18T01:00:00Z", 5.94), job("2026-10-18T02:00:00Z", 20, "claude-opus-5-5")];
+      const jobs = [job("2026-10-18T01:00:00Z", 5.94), job("2026-10-18T02:00:00Z", 20, "grok-4.6")];
       const s = run(dir, now, {}, jobs);
       assert.match(s.lines[0], /free credit used up/);
-      // 25.94 estimated since, $9 credit absorbs part: overflow 16.94 of 25.94 spread on Other Models = 16.94 / $50 = +33.9 points -> 93.9% (high: it asks, no stop yet)
+      // 25.94 estimated since, $9 credit absorbs part: overflow 16.94 of 25.94; the $20 Grok launch is Cursor Models: 20 x 16.94/25.94 = $13.06 / $50 = +26.1 points -> 86.1% (high: it asks, no stop yet)
       assert.equal(s.blocked, null);
-      assert.match(s.notice ?? "", /Other Models is estimated at 93\.9%/);
+      assert.match(s.notice ?? "", /Cursor Models is estimated at 86\.1%/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
