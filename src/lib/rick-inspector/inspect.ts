@@ -32,6 +32,8 @@ export async function inspectPullRequest(opts: {
   pack?: { type: string; text: string; lines: readonly RubricLine[]; rules?: readonly string[] };
   /** Staged screenshots of the live page and the approved mockup (UI pull requests): the Inspector opens and compares them. */
   uiCheckFiles?: Record<string, string>;
+  /** Calibration: judge exactly as normal but save nothing (no verdict file, no queue entry, no report-card grade). */
+  dryRun?: boolean;
 }): Promise<InspectOutcome> {
   const now = opts.now ?? new Date();
   const checkout = makeCheckout(opts.repoDir, opts.headSha, { nodeModulesFrom: opts.nodeModulesFrom });
@@ -59,15 +61,18 @@ export async function inspectPullRequest(opts: {
   }
   if (!untouched.ok) return { kind: "invalid", detail: `the inspector changed the checkout, so its answer is not trusted: ${untouched.detail}` };
   if (result.kind === "unavailable") {
+    if (opts.dryRun) return { kind: "queued", reason: result.reason, detail: result.detail };
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: result.reason, detail: result.detail }, now);
     return { kind: "queued", reason: result.reason, detail: result.detail };
   }
   const parsed = parseVerdict(result.text, opts.config.passGrade, opts.pack?.lines);
   if (!parsed.ok) {
+    if (opts.dryRun) return { kind: "invalid", detail: parsed.reason };
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail: `unreadable verdict: ${parsed.reason}` }, now);
     return { kind: "invalid", detail: parsed.reason };
   }
   if (looksIncomplete(parsed.value.wrong, result.denials ?? [])) {
+    if (opts.dryRun) return { kind: "invalid", detail: "commands were refused, so the inspection is incomplete" };
     const detail = `the inspector could not run or open things because commands were refused (${(result.denials ?? []).slice(0, 2).join(" | ")}); not graded, will be tried again`;
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail }, now);
     return { kind: "invalid", detail };
@@ -87,6 +92,7 @@ export async function inspectPullRequest(opts: {
     headSha: opts.headSha,
     denials: result.denials ?? [],
   };
+  if (opts.dryRun) return { kind: "verdict", verdict };
   saveVerdict(opts.hermesHome, verdict);
   recordUsage(opts.hermesHome, verdict);
   // The grade feeds the report card, the Roadmap's honest grades and the training data.
