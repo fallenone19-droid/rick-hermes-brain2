@@ -31,6 +31,8 @@
   let notice = "";
 
   function render() {
+    // The box is `required`, which would stop a send of only files before our submit handler runs.
+    input.required = ready.length === 0;
     chipsEl.textContent = "";
     ready.forEach(function (f, i) {
       const chip = document.createElement("span");

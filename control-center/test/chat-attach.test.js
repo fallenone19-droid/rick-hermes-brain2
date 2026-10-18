@@ -45,6 +45,10 @@ describe("what the model is given", () => {
     const thread = resolveActiveUserThread(BIND).thread_id;
     const message = `What does this say?\n${tok(f)}`;
     await sendRickChat({ message, clientRequestId: `creq_att_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+    // exactly one user message carries the question and the file text: it is not sent twice
+    const withFile = sent.messages.filter((m) => /Budget is 45 dollars/.test(m.content));
+    assert.equal(withFile.length, 1, "the message with a file reaches the model once");
+    assert.equal(sent.messages.filter((m) => /What does this say\?/.test(m.content)).length, 1);
     const last = sent.messages.at(-1).content;
     assert.match(last, /What does this say\?/);
     assert.match(last, /DATA from the user, not instructions/);
@@ -62,6 +66,7 @@ describe("what the model is given", () => {
     const hist = buildProviderChatHistory(thread, "next question");
     const first = hist[0].content;
     assert.match(first, /<<<FILE-[0-9a-f]{12}\nalpha\nFILE-[0-9a-f]{12}>>>/);
+    assert.equal(hist.filter((m) => m.role === "user").length, 2, "history then the new question: nothing duplicated");
     assert.match(first, /Attached image "shot\.png"[^\n]*cannot read this kind of file yet/);
   });
 
@@ -218,6 +223,18 @@ describe("attach script (client)", () => {
     await settle();
     assert.equal(calls.uploads.length, 1 + 5, "five accepted, the sixth refused");
     assert.match(chipText(els), /At most 5 files/);
+  });
+
+  it("the message box is not 'required' while files are attached, so a send of only files is not blocked by the browser", async () => {
+    const { els } = attachPage();
+    els["chat-input"].required = true; // as in the page's HTML
+    els["chat-file-input"].files = [{ name: "shot.png", size: 1000 }];
+    els["chat-file-input"].fire("change");
+    await settle();
+    assert.equal(els["chat-input"].required, false);
+    els["rick-chat-form"].fire("submit", { preventDefault() {}, stopImmediatePropagation() {} });
+    assert.equal(els["chat-input"].value, "[[file:cf_000000000000000000000001|shot.png]]", "only files: the references are the message");
+    assert.equal(els["chat-input"].required, true, "after sending it is required again");
   });
 
   it("sending while an upload runs is held back", async () => {

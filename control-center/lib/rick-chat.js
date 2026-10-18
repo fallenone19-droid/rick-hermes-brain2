@@ -405,14 +405,16 @@ export function buildProviderChatHistory(
   limit = RICK_PROVIDER_HISTORY_LIMIT,
 ) {
   const rows = listChatMessages(threadId, limit);
-  // Attached files: the model gets the fenced text of text files (data, never instructions), owner's files only.
-  const bind = getChatThreadById(threadId)?.tenant_bind_key;
-  const expand = (t) => (typeof t === "string" && t.includes("[[file:") ? expandFileTokensForModel(t, bind) : t);
   const history = rows.map((m) => ({
     role: m.role === "assistant" ? "assistant" : "user",
-    content: m.role === "assistant" ? m.content : expand(m.content),
+    content: m.content,
   }));
-  return ensureCurrentUserMessageFinal(history, expand(currentUserText));
+  // Decide "is the current message already the last one" on the SAVED text, then expand attached files once.
+  // (Expanding first would give the saved copy and the current text two different random fences and send the message twice.)
+  const final = ensureCurrentUserMessageFinal(history, currentUserText);
+  // Attached files: the model gets the fenced text of text files (data, never instructions), owner's files only.
+  const bind = getChatThreadById(threadId)?.tenant_bind_key;
+  return final.map((m) => (m.role === "user" && typeof m.content === "string" && m.content.includes("[[file:") ? { ...m, content: expandFileTokensForModel(m.content, bind) } : m));
 }
 
 /**
