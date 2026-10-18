@@ -85,3 +85,37 @@ test("the report script runs on an empty Hermes folder (no crash, 'no jobs yet')
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(home2, { recursive: true, force: true });
 });
+
+import { reportStep } from "./doctor-step";
+
+test("the script does not mark a report done when Michael's copy could not be written, even if the Hermes copy was", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "report-home3-"));
+  fs.writeFileSync(path.join(home, "blocker"), "x");
+  const script = path.resolve(__dirname, "../../../scripts/rick-test-report.mts");
+  const env = { ...process.env, HERMES_HOME: home, RICK_WORKER_JOBS_DIR: path.join(home, "jobs"), RICK_ROADMAP_TASKS_PATH: path.join(home, "T.json"), RICK_SCHEDULER_EVENTS_DIR: path.join(home, "ev") };
+  const r = spawnSync(process.execPath, ["--import", "tsx", script, "--start", "2026-10-18T14:30:00Z", "--end", "2026-10-19T14:30:00Z", "--out", path.join(home, "blocker", "T.md"), "--mark", "final"], { env, encoding: "utf8", timeout: 100_000 });
+  assert.match(r.stdout, /TEST_REPORT=NOT_WRITTEN/);
+  assert.equal(fs.existsSync(path.join(home, "rick-test", "REPORT.md")), true, "the Hermes copy was written");
+  assert.equal(fs.existsSync(path.join(home, "rick-test", "REPORT_STATE.json")), false, "but it is not marked done: the doctor will try again");
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("the doctor's report step: not due = nothing; due = one start; a try in the last 30 minutes = wait; after 30 minutes it tries again", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "report-step-"));
+  const calls: string[] = [];
+  const spawn = (k: "morning" | "final") => { calls.push(k); };
+  const at = (iso: string) => ({ hermesHome: home, now: new Date(iso), spawn });
+  assert.equal(reportStep(at("2026-10-18T20:00:00Z")), "not-due", "no test file");
+  fs.writeFileSync(path.join(home, "RICK_TEST_MODE.json"), JSON.stringify({ started_at: "2026-10-18T14:30:00Z", hours: 24 }));
+  assert.equal(reportStep(at("2026-10-18T13:00:00Z")), "not-due", "before the test");
+  assert.equal(reportStep(at("2026-10-18T20:00:00Z")), "started");
+  assert.deepEqual(calls, ["morning"]);
+  assert.equal(reportStep(at("2026-10-18T20:10:00Z")), "recently-tried", "the script has not marked it done yet");
+  assert.equal(reportStep(at("2026-10-18T20:31:00Z")), "started", "30 minutes later it tries again");
+  fs.mkdirSync(path.join(home, "rick-test"), { recursive: true });
+  fs.writeFileSync(path.join(home, "rick-test", "REPORT_STATE.json"), JSON.stringify({ lastMorning: "2026-10-18", finalDone: false }));
+  assert.equal(reportStep(at("2026-10-18T23:00:00Z")), "not-due", "the script marked the morning report done");
+  assert.equal(reportStep(at("2026-10-19T15:00:00Z")), "started", "the 24 hours are over: the final report");
+  assert.deepEqual(calls, ["morning", "morning", "final"]);
+  fs.rmSync(home, { recursive: true, force: true });
+});

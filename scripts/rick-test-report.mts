@@ -63,13 +63,14 @@ async function main() {
 
   const md = buildTestReport({ start, end, now: now.toISOString(), verdicts, jobs, typeOf, escalatedItems, openai: { calibration: cal ? { agreed: cal.agreed, of: cal.of, passed: cal.passed, costUsd: cal.costUsd } : null, usage, capUsd: Number(readJson(path.join(hermes, "RICK_OPENAI_INSPECTOR.json"))?.spend_cap_usd) || 40 }, rules, cursorLine, maxLine, stops });
   if (process.argv.includes("--print")) { console.log(md); return; }
-  let wrote = 0;
-  for (const file of [arg("out") || HANDOFF, path.join(hermes, "rick-test", "REPORT.md")]) {
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, md, "utf8"); wrote += 1; console.log(`TEST_REPORT=WRITTEN ${file}`); } catch (e) { console.log(`TEST_REPORT=NOT_WRITTEN ${file} ${e instanceof Error ? e.message : e}`); }
+  const handoffFile = arg("out") || HANDOFF;
+  let handoffWritten = false;
+  for (const file of [handoffFile, path.join(hermes, "rick-test", "REPORT.md")]) {
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, md, "utf8"); if (file === handoffFile) handoffWritten = true; console.log(`TEST_REPORT=WRITTEN ${file}`); } catch (e) { console.log(`TEST_REPORT=NOT_WRITTEN ${file} ${e instanceof Error ? e.message : e}`); }
   }
-  // Only a report that was really written is marked done (the doctor retries otherwise, at most every 30 minutes).
+  // Only a report that Michael's copy was really written for is marked done (the doctor retries otherwise, at most every 30 minutes).
   const mark = arg("mark");
-  if (mark && wrote) {
+  if (mark && handoffWritten) {
     const stateFile = path.join(hermes, "rick-test", "REPORT_STATE.json");
     const st = readJson(stateFile) ?? {};
     fs.writeFileSync(stateFile, `${JSON.stringify(afterReport({ lastMorning: String(st.lastMorning ?? ""), finalDone: st.finalDone === true }, mark === "final" ? "final" : "morning", now))}\n`, "utf8");

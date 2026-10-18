@@ -71,7 +71,7 @@ import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, read
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { createHash } from "node:crypto";
-import { NO_REPORT_YET, reportDue, testWindow } from "../src/lib/rick-test-report/schedule";
+import { reportStep } from "../src/lib/rick-test-report/doctor-step";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -1941,28 +1941,21 @@ async function doctorPass() {
   const spendBucketsBlocked = spendStep.blocked;
   if (spendStep.alert) await phone(env, "Rick alert", spendStep.alert, "urgent");
   if (spendStep.notice) await phone(env, "Rick", spendStep.notice, "default");
-  // The no-limit test report: one each morning from 8 AM ET while the test runs, and one right after its 24 hours (written by a detached script).
+  // The no-limit test report: one each morning from 8 AM ET while the test runs, and one right after its 24 hours (a detached script; tested in doctor-step.ts).
   try {
-    const stateFile = path.join(hermes, "rick-test", "REPORT_STATE.json");
-    let rs = NO_REPORT_YET;
-    try { rs = { ...NO_REPORT_YET, ...JSON.parse(readFileSync(stateFile, "utf8")) }; } catch { rs = NO_REPORT_YET; }
-    let raw: { started_at?: unknown; hours?: unknown } | null = null;
-    try { raw = JSON.parse(readFileSync(path.join(hermes, "RICK_TEST_MODE.json"), "utf8").replace(/^\uFEFF/, "")); } catch { raw = null; }
-    const due = reportDue(now, testWindow(raw), rs);
-    // A try is remembered separately, so a crashing report is retried at most every 30 minutes and is only marked done by the script itself.
-    const triedFile = path.join(hermes, "rick-test", "REPORT_TRIED.json");
-    let triedAt = 0;
-    try { triedAt = Date.parse(JSON.parse(readFileSync(triedFile, "utf8")).at); } catch { triedAt = 0; }
-    if (due && !(now.getTime() - triedAt < 30 * 60_000)) {
-      const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-test-report.mts");
-      mkdirSync(path.join(hermes, "rick-test"), { recursive: true });
-      const logFd = openSync(path.join(hermes, "rick-test", "report.log"), "a");
-      const child = spawnDetached(process.execPath, [...process.execArgv, script, "--mark", due], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
-      closeSync(logFd);
-      child.unref();
-      writeFileSync(triedFile, `${JSON.stringify({ at: now.toISOString(), kind: due })}\n`, "utf8");
-      say(`The no-limit test ${due === "final" ? "final" : "morning"} report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.`);
-    }
+    const result = reportStep({
+      hermesHome: hermes,
+      now,
+      spawn: (kind) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-test-report.mts");
+        mkdirSync(path.join(hermes, "rick-test"), { recursive: true });
+        const logFd = openSync(path.join(hermes, "rick-test", "report.log"), "a");
+        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--mark", kind], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+        closeSync(logFd);
+        child.unref();
+      },
+    });
+    if (result === "started") say("The no-limit test report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.");
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
