@@ -52,6 +52,7 @@ describe("model routing by job type", () => {
     for (const pct of [85, 100, null, undefined]) for (const id of ids({ now: afterReset, pct })) assert.ok(!["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "claude-sonnet-5-5", "default"].includes(id), `after the reset at ${pct}: ${id}`);
     // even when the account list offers only Other Models models and Auto, nothing is launched on them
     for (const id of ids({ now: beforeReset, pct: 100, available: new Set(["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "default", "composer-2.5"]) })) assert.equal(id, "composer-2.5");
+    for (const id of ids({ now: beforeReset, pct: 100, available: new Set(["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "default"]) })) assert.equal(id, "", "nothing safe on the list: no model, never Opus or Auto");
     for (const l of Object.values(LADDERS)) for (const id of l.tries.flat()) assert.notEqual(bucketOfModel(id), "other_models", `ladder id ${id}`);
   });
   it("the guard itself (not the ladders) keeps Other Models out: with an Other Models model put into the ladder, the date and the 85% / unknown clauses each decide the choice", () => {
@@ -68,6 +69,12 @@ describe("model routing by job type", () => {
       assert.equal(pick("2026-11-16T00:00:00Z", null), "composer-2.5");
       assert.equal(pick("2026-11-16T00:00:00Z", undefined), "composer-2.5");
       assert.equal(pick("2026-11-14T23:59:59Z", 10), "composer-2.5", "the embargo lasts until the reset itself");
+      // Composer NOT available either: the guard-rejected candidate is never handed back (no model at all), before the reset, at 85% and when unknown
+      const noComposer = (now: string, pct: number | null | undefined) => routeJob({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 0, otherModelsPct: pct, now: new Date(now), available: new Set(["claude-opus-5-5", "default", "gemini-4-argon"]) }).model;
+      assert.equal(noComposer("2026-10-19T00:00:00Z", 0), null);
+      assert.equal(noComposer("2026-11-16T00:00:00Z", 85), null);
+      assert.equal(noComposer("2026-11-16T00:00:00Z", null), null);
+      assert.equal(noComposer("2026-11-16T00:00:00Z", 50)?.id, "claude-opus-5-5", "allowed after the reset below 85%: the guard is what decides");
     } finally {
       LADDERS.code_build.tries[0] = saved;
     }
@@ -103,7 +110,7 @@ describe("model routing by job type", () => {
   it("a model that is not valid for the account falls to the next rung, and a first try finally to Composer (never Auto)", () => {
     const base = { roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 0 };
     assert.equal(routeJob({ ...base, available: new Set(["composer-2.5", "default"]) }).model?.id, "composer-2.5", "Grok 4.6 missing: Composer, not Auto and not a made-up id");
-    assert.equal(routeJob({ roadmapItem: "fix-readme-typo", title: "typo in the readme", qualityRedos: 0, available: new Set(["default"]) }).model?.id, "composer-2.5", "Composer not on the list either: still never Auto (the launch then fails visibly instead of drawing on Other Models)");
+    assert.equal(routeJob({ roadmapItem: "fix-readme-typo", title: "typo in the readme", qualityRedos: 0, available: new Set(["default"]) }).model, null, "Composer not on the list either: never Auto; no model is returned and the caller's own Composer default runs");
     assert.equal(routeJob({ ...base, qualityRedos: 1, available: new Set(["grok-4.7"]) }).model?.id, "grok-4.7");
     assert.equal(routeJob({ ...base, qualityRedos: 1, available: new Set(["grok-4.7", "grok-4.6"]) }).model?.id, "grok-4.7");
   });

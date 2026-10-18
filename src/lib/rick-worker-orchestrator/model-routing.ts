@@ -190,11 +190,13 @@ export function routeJob(opts: { roadmapItem: string; title: string; qualityRedo
   // The account list is only trusted when it is known; an id on the NEVER_ROUTE list is never chosen, whatever the table or an override says.
   // Other Models guard: before the Nov 15 reset, at 85% or more, or when the level is not known, nothing routes to a model that draws on Other Models.
   const guardOn = (opts.now ?? new Date()).getTime() < OTHER_MODELS_OFF_UNTIL || !(typeof opts.otherModelsPct === "number" && Number.isFinite(opts.otherModelsPct) && opts.otherModelsPct < OTHER_MODELS_GUARD_PCT);
-  const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]) && !(guardOn && bucketOfModel(id) === "other_models");
+  const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && id !== "default" && Boolean(MODELS[id]) && !(guardOn && bucketOfModel(id) === "other_models");
   const ladder = LADDERS[type].tries[idx];
   // Nothing valid in the rung: Composer (Cursor Models), never Auto (it may pick an Other Models model) and never an id the account refuses.
-  const id = ladder.find(ok) ?? (ok("composer-2.5") ? "composer-2.5" : ladder[0]);
-  const model = MODELS[id] ?? { id, label: id, estCostUsd: 1, billing: "credit" as const, claude: id.startsWith("claude") };
+  // If not even Composer passes (the account refuses it), no model is returned: a guard-rejected candidate is never handed back (the caller then uses its own cheap Composer default).
+  const id = ladder.find(ok) ?? (ok("composer-2.5") ? "composer-2.5" : null);
+  if (!id) return { type, basis, model: null, tier, try: tryNo, reason: "no model this account may use that is also safe for the buckets: the caller's own Composer default runs" };
+  const model = MODELS[id]!;
   const reason = idx === 2 ? `3rd try: tries 1 and 2 both failed the Inspector, so ${model.label}` : idx === 1 ? `2nd try after an Inspector fail: ${model.label}` : "first try";
   return { type, basis, model, tier, try: tryNo, reason };
 }
