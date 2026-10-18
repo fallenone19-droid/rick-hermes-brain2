@@ -54,6 +54,25 @@ describe("model routing by job type", () => {
     for (const id of ids({ now: beforeReset, pct: 100, available: new Set(["claude-opus-5-5", "gemini-4-argon", "gpt-5.6-sol", "default", "composer-2.5"]) })) assert.equal(id, "composer-2.5");
     for (const l of Object.values(LADDERS)) for (const id of l.tries.flat()) assert.notEqual(bucketOfModel(id), "other_models", `ladder id ${id}`);
   });
+  it("the guard itself (not the ladders) keeps Other Models out: with an Other Models model put into the ladder, the date and the 85% / unknown clauses each decide the choice", () => {
+    const saved = LADDERS.code_build.tries[0];
+    const pick = (now: string, pct: number | null | undefined) => routeJob({ roadmapItem: "michael-income-activity-book-pipeline", title: "pipeline", qualityRedos: 0, otherModelsPct: pct, now: new Date(now) }).model?.id;
+    try {
+      LADDERS.code_build.tries[0] = ["claude-opus-5-5", "composer-2.5"]; // a candidate that draws on Other Models, with Composer as the safe fallback
+      // before the reset the DATE embargo decides, whatever the level says
+      assert.equal(pick("2026-10-19T00:00:00Z", 0), "composer-2.5");
+      assert.equal(pick("2026-10-19T00:00:00Z", 84.9), "composer-2.5");
+      // after the reset only the level decides: below 85% it is allowed, at 85% or more and when unknown it is not
+      assert.equal(pick("2026-11-16T00:00:00Z", 84.9), "claude-opus-5-5");
+      assert.equal(pick("2026-11-16T00:00:00Z", 85), "composer-2.5");
+      assert.equal(pick("2026-11-16T00:00:00Z", null), "composer-2.5");
+      assert.equal(pick("2026-11-16T00:00:00Z", undefined), "composer-2.5");
+      assert.equal(pick("2026-11-14T23:59:59Z", 10), "composer-2.5", "the embargo lasts until the reset itself");
+    } finally {
+      LADDERS.code_build.tries[0] = saved;
+    }
+    assert.deepEqual(LADDERS.code_build.tries[0], ["grok-4.6"], "the ladder is restored");
+  });
   it("the Other Models level comes from the doctor's BUCKETS.json: fresh and numeric only; missing, old or malformed is unknown", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "buckets-"));
     const now = new Date("2026-10-18T19:00:00Z");
