@@ -56,7 +56,7 @@ import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/t
 import { closeLandedClaudeTasks, cursorMayTake, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
-import { LADDERS } from "../src/lib/rick-worker-orchestrator/model-routing";
+import { requiredLadderModelIds } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
@@ -66,6 +66,7 @@ import { describeClash, effectiveCaps, nightLaunchFilter, nightModeNow, nightShi
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { readPause } from "../control-center/lib/rick-pause.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
+import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, readRoutingConfig } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
@@ -1272,6 +1273,31 @@ async function main() {
     for (const m of listed.models) console.log(`${m.id}${m.name ? `  (${m.name})` : ""}`);
     return;
   }
+  const detailsFlag = process.argv.indexOf("--cursor-model-details");
+  if (detailsFlag >= 0) {
+    // Read-only: the raw list entries (id, name, parameters such as effort) for the named models. Never the key. Spends nothing.
+    envFile();
+    const want = new Set((process.argv[detailsFlag + 1] || "").split(",").filter(Boolean));
+    const res = await createCursorApiTransport().request({ method: "GET", path: "/models" });
+    const root = res.json as Record<string, unknown> | unknown[];
+    const arr = (Array.isArray(root) ? root : ((root as Record<string, unknown>)?.models ?? (root as Record<string, unknown>)?.items ?? (root as Record<string, unknown>)?.data ?? [])) as Array<Record<string, unknown>>;
+    for (const m of arr) if (want.has(String(m.id ?? m.name))) console.log(scrubText(JSON.stringify(m)));
+    return;
+  }
+  if (process.argv.includes("--cursor-probe")) {
+    // Read-only: does Cursor's API expose usage or billing? GETs only; prints the HTTP status and the top-level field names, never values.
+    envFile();
+    for (const p of ["/me", "/usage", "/me/usage", "/billing", "/account/usage", "/teams/usage"]) {
+      try {
+        const res = await createCursorApiTransport().request({ method: "GET", path: p });
+        const j = res.json as Record<string, unknown> | unknown[] | null;
+        console.log(`${p} -> ${res.status} ${j && typeof j === "object" ? (Array.isArray(j) ? `array(${j.length})` : `fields: ${Object.keys(j).join(",")}`) : ""}`);
+      } catch (e) {
+        console.log(`${p} -> error ${e instanceof Error ? e.message.slice(0, 80) : ""}`);
+      }
+    }
+    return;
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
@@ -1644,7 +1670,7 @@ async function doctorPass() {
       const result = await fetchAccountModels(createCursorApiTransport());
       const alertedNames: Record<string, boolean> = {};
       for (const [k, v] of Object.entries(state.infraAlerted)) if (k.startsWith("cursor-model-invalid:") && v) alertedNames[k.slice("cursor-model-invalid:".length)] = true;
-      const plan = planModelCheck({ used: [...new Set([CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID, ...Object.values(LADDERS).flatMap((l) => [...l.first, ...l.tierUp])])], result, alerted: alertedNames });
+      const plan = planModelCheck({ used: [...new Set([CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID, ...requiredLadderModelIds()])], result, alerted: alertedNames });
       for (const l of plan.lines) say(l);
       for (const m of plan.recovered) delete state.infraAlerted[`cursor-model-invalid:${m}`];
       for (const m of plan.invalid) state.infraAlerted[`cursor-model-invalid:${m}`] = true;
@@ -2345,6 +2371,11 @@ async function doctorPass() {
           await phone(env, "Rick alert", `Rick alert: ${late.blocker} has blocked ${late.count} ready task(s) for ${late.minutes} minutes. Look at it before more work piles up behind it.`, "urgent");
         }
       }
+      if (readRoutingConfig(hermes).enabled) {
+        const allJobsNow = await listWorkerJobs();
+        const waiting = grokWaitLine(grokWaiting((await loadTaskLedger()).tasks.filter((task) => task.state === "READY"), allJobsNow, now), grokLaunchesToday(allJobsNow, now));
+        if (waiting) say(waiting);
+      }
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
       const step = launchOutcomeStep(
@@ -2361,6 +2392,9 @@ async function doctorPass() {
       );
       if (step.kind === "launched") {
         say(step.message);
+        // Third try on Grok: tell Michael in the app every time (tries 1 and 2 both failed the Inspector).
+        const grokMsg = grokNoticeForLaunch(launchedJob?.result_metadata?.cursor_model as string | undefined, launchedTask?.roadmap_item || String(outcome.selected_task_id));
+        if (grokMsg) await phone(env, "Rick", grokMsg, "default");
         state.lastProgressAt = now.toISOString();
         state.idleAlertOpen = false;
         state.launchProblem = null;

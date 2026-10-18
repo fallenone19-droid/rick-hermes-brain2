@@ -1,3 +1,4 @@
+import { readRoutingConfig } from "../rick-worker-orchestrator/model-routing";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,9 +17,13 @@ export const MAX_INSPECTOR_REDOS = 2;
 /** With skill packs on: a job below the bar is requeued ONCE with the exact misses; the second fail stops it and goes to Michael (2 attempts in all, no all-night loops). */
 export const MAX_INSPECTOR_REDOS_WITH_PACKS = 1;
 
+/** With model routing ON the ladder has three tries (Medium model, Opus 5.5, then Grok), so a task is sent back twice before it escalates. */
+export const MAX_INSPECTOR_REDOS_WITH_ROUTING = 2;
+
 /** How many times a failed task is sent back before it escalates. */
 export function inspectorRedoLimit(hermesHome: string): number {
   try {
+    if (readRoutingConfig(hermesHome).enabled) return MAX_INSPECTOR_REDOS_WITH_ROUTING;
     return readPackConfig(hermesHome).enabled ? MAX_INSPECTOR_REDOS_WITH_PACKS : MAX_INSPECTOR_REDOS;
   } catch {
     return MAX_INSPECTOR_REDOS;

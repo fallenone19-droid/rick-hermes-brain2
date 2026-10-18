@@ -9,7 +9,7 @@ import { buildWorkerLaunchPrompt } from "./worker-launch-prompt";
 // Launch prompt embeds ${WORKER_PR_FILES_RULE} through buildWorkerLaunchPrompt.
 import { taskHasPackOrPacksOff } from "../rick-skill-packs/no-pack";
 import { chooseCursorWorkerModel, jobRefusedModel, jobShowsPremiumRefused, taskNeedsRealCoder } from "./cursor-model";
-import { readAvailableModelIds, readRoutingConfig } from "./model-routing";
+import { grokAllowance, readAvailableModelIds, readRoutingConfig } from "./model-routing";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
@@ -324,8 +324,13 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   }
 
   // Loop and security tasks are Claude Code's, never a worker's (hybrid rule #22): whatever calls the scheduler, they are not selectable here.
+  const routingHome = resolveHermesHome() || process.env.HERMES_HOME || "";
+  const routingOn = routingHome ? readRoutingConfig(routingHome).enabled : false;
+  const jobsForGrok = routingOn ? await listWorkerJobs() : [];
   const runnable = selectRunnableTasks(ledger.tasks)
     .filter((task) => !taskNeedsRealCoder(task.roadmap_item, task.title))
+    // A third try (Grok) after two Inspector fails waits for tomorrow once today's Grok allowance (2) is used (model-routing.ts).
+    .filter((task) => grokAllowance({ enabled: routingOn, qualityRedos: task.quality_redos ?? 0, jobs: jobsForGrok, now: new Date() }).allowed)
     // NO PACK, NO JOB (when RICK_SKILL_PACKS.json is on): a task whose item type has no skill pack is never launched; it waits for a rubric.
     .filter((task) => taskHasPackOrPacksOff(task))
     .filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));

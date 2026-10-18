@@ -66,7 +66,7 @@ export function chooseCursorWorkerModel(opts: {
     const decision = routeJob({ roadmapItem: opts.roadmapItem, title: opts.title, qualityRedos: opts.qualityRedos ?? 0, available: avail, overrides: opts.routing.overrides });
     if (decision.model) {
       const m = decision.model;
-      return { id: m.id, params: m.params, reason: decision.tier === "tier_up" ? "retry" : "default", jobType: decision.type, estCostUsd: m.estCostUsd };
+      return { id: m.id, params: m.params, reason: decision.tier === "first" ? "default" : "retry", jobType: decision.type, estCostUsd: m.estCostUsd };
     }
     // claude_only: the doctor never launches these on Cursor (claude-routing.ts); if one gets here anyway it runs on the cheap model rather than fail.
     return { ...cheap, reason: "default", jobType: decision.type, estCostUsd: MODELS[CURSOR_CHEAP_MODEL_ID].estCostUsd };

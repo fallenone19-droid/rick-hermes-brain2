@@ -11,17 +11,18 @@ const cfg = readRoutingConfig(hermes);
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 console.log(`ROUTING SWITCH: ${cfg.enabled ? "ON" : "OFF (nothing below is used yet)"}\n`);
-console.log("| Job type | First try | 2nd try after an Inspector fail (one tier up) | Est. cost per task (first / 2nd) |");
-console.log("|---|---|---|---|");
-const names: Record<string, string> = { code_build: "Building code (apps, sites, games, product pipelines)", research_writing: "Research and writing (market research, skill notes, listings, proposals)", small_simple: "Small, simple jobs" };
+console.log("| Job type | Try 1 | Try 2 (after an Inspector fail) | Try 3 (only if 1 and 2 both failed; max 2 Grok a day) | Est. cost per task (try 1 / 2 / 3) |");
+console.log("|---|---|---|---|---|");
+const names: Record<string, string> = { code_build: "Building code (apps, sites, games, product pipelines)", research_writing: "Research, writing and plans (skill notes, listings, proposals, plan-*)", small_simple: "Small, simple jobs" };
 for (const [type, l] of Object.entries(LADDERS)) {
-  const f = MODELS[l.first[0]];
-  const t = MODELS[l.tierUp[0]];
-  console.log(`| ${names[type]} | ${f.label} (${f.billing === "pool" ? "in plan pool" : "from credit"}) | ${t.label} (${t.billing === "pool" ? "in plan pool" : "from credit"}) | ${usd(f.estCostUsd)} / ${usd(t.estCostUsd)} |`);
+  const pick = (ids: string[]) => MODELS[ids.find((i) => MODELS[i]) ?? ids[0]];
+  const [a, b, c] = l.tries.map(pick);
+  const how = (m: (typeof MODELS)[string]) => `${m.label} (${m.billing === "pool" ? "Pro+ pool" : "credit"})`;
+  console.log(`| ${names[type]} | ${how(a)} | ${how(b)} | ${how(c)} | ${usd(a.estCostUsd)} / ${usd(b.estCostUsd)} / ${usd(c.estCostUsd)} |`);
 }
 console.log("| Loop and security | Claude Code (not Cursor) | Claude Code | $0 on Cursor (Max plan) |");
 console.log(`\nCoding pick: best CursorBench score is ${CODING_SCORES[0].id} (${CODING_SCORES[0].score}); a non-Claude model within ${EQUAL_WITHIN_POINTS} points wins (the Inspector is Claude): picked ${pickBest(CODING_SCORES)}.`);
-console.log("Costs are estimates from CursorBench's own cost per task (High effort), not Rick's measurements; the report tomorrow replaces them with what the jobs show.\n");
+console.log("Costs are estimates from CursorBench's own cost per task (High effort) times 1.3 (Michael's dashboard showed Rick's tracker 25-30% low), ESTIMATES not Rick's measurements; Muse Wonder and Claude Fable stay off; the report tomorrow replaces them with what the jobs show.\n");
 
 const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8")) as { tasks: Array<{ roadmap_item: string; title: string; state: string }> };
 const ready = ledger.tasks.filter((t) => t.state === "READY" || t.state === "FAILED_RETRYABLE");
