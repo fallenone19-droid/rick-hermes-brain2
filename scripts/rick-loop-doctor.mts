@@ -66,7 +66,7 @@ import { describeClash, effectiveCaps, nightLaunchFilter, nightModeNow, nightShi
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { readPause } from "../control-center/lib/rick-pause.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
-import { grokNotice } from "../src/lib/rick-worker-orchestrator/model-routing";
+import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, readRoutingConfig } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
@@ -2371,6 +2371,11 @@ async function doctorPass() {
           await phone(env, "Rick alert", `Rick alert: ${late.blocker} has blocked ${late.count} ready task(s) for ${late.minutes} minutes. Look at it before more work piles up behind it.`, "urgent");
         }
       }
+      if (readRoutingConfig(hermes).enabled) {
+        const allJobsNow = await listWorkerJobs();
+        const waiting = grokWaitLine(grokWaiting((await loadTaskLedger()).tasks.filter((task) => task.state === "READY"), allJobsNow, now), grokLaunchesToday(allJobsNow, now));
+        if (waiting) say(waiting);
+      }
       const launchedTask = (await loadTaskLedger()).tasks.find((task) => task.task_id === outcome.selected_task_id);
       const launchedJob = outcome.launched_job_id ? await loadWorkerJob(outcome.launched_job_id) : null;
       const step = launchOutcomeStep(
@@ -2388,9 +2393,8 @@ async function doctorPass() {
       if (step.kind === "launched") {
         say(step.message);
         // Third try on Grok: tell Michael in the app every time (tries 1 and 2 both failed the Inspector).
-        if (launchedJob && String(launchedJob.result_metadata?.cursor_model || "").startsWith("grok")) {
-          await phone(env, "Rick", grokNotice(launchedTask?.roadmap_item || String(outcome.selected_task_id)), "default");
-        }
+        const grokMsg = grokNoticeForLaunch(launchedJob?.result_metadata?.cursor_model as string | undefined, launchedTask?.roadmap_item || String(outcome.selected_task_id));
+        if (grokMsg) await phone(env, "Rick", grokMsg, "default");
         state.lastProgressAt = now.toISOString();
         state.idleAlertOpen = false;
         state.launchProblem = null;

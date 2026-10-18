@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { chooseCursorWorkerModel } from "./cursor-model";
-import { CODING_SCORES, classifyJobType, grokAllowance, grokLaunchesToday, grokNotice, grokWaiting, LADDERS, MAX_GROK_PER_DAY, MODELS, NEVER_ROUTE, pickBest, requiredLadderModelIds, routeJob, SPEND_CALIBRATION, tryIndex } from "./model-routing";
+import { CODING_SCORES, classifyJobType, grokAllowance, grokLaunchesToday, grokNotice, grokNoticeForLaunch, grokWaitLine, grokWaiting, LADDERS, MAX_GROK_PER_DAY, MODELS, NEVER_ROUTE, pickBest, requiredLadderModelIds, routeJob, SPEND_CALIBRATION, tryIndex } from "./model-routing";
 import { inspectorRedoLimit } from "../rick-inspector/gate";
 import fs from "node:fs";
 import os from "node:os";
@@ -118,7 +118,6 @@ describe("trust-ladder plan tasks", () => {
   assert.equal(d.model?.id, "gpt-5.6-sol", "plans use GPT-5.6 Sol (Medium), not Grok");
   // the build itself (not the plan) is still classified by its own words
   assert.equal(classifyJobType("income-coloring-book-pages", "Build the coloring book page generator").type, "code_build");
-});
   });
 });
 
@@ -139,8 +138,13 @@ describe("the daily Grok allowance and the redo limit", () => {
     assert.equal(grokAllowance({ enabled: false, qualityRedos: 2, jobs: two, now }).allowed, true);
     assert.deepEqual(grokWaiting([{ roadmap_item: "a", quality_redos: 2 }, { roadmap_item: "b", quality_redos: 1 }], two, now), ["a"]);
   });
-  it("the notice names the task and says tries 1-2 failed", () => {
+  it("the notice names the task and says tries 1-2 failed; only a Grok launch gets one", () => {
     assert.equal(grokNotice("income-x"), "Used Grok on income-x: tries 1-2 failed the Inspector.");
+    assert.equal(grokNoticeForLaunch("grok-4.7", "income-x"), "Used Grok on income-x: tries 1-2 failed the Inspector.");
+    assert.equal(grokNoticeForLaunch("claude-opus-5-5", "income-x"), null);
+    assert.equal(grokNoticeForLaunch(undefined, "income-x"), null);
+    assert.equal(grokWaitLine([], 2), null);
+    assert.match(grokWaitLine(["a", "b"], 2) ?? "", /^2 task\(s\) wait for tomorrow's Grok allowance \(2 of 2 used today\): a, b\.$/);
   });
   it("with routing ON a failed task is sent back twice (three tries) before it escalates; OFF it keeps the old limits", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "route-limit-"));

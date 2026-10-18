@@ -77,7 +77,8 @@ export function pickBest(scores: ReadonlyArray<{ id: string; score: number }>, a
 
 /** The model ids per try. Each try lists fallbacks in order (used when the first is not valid for the account). */
 export type Ladder = { tries: [string[], string[], string[]] };
-const OPUS_TRY2 = ["claude-opus-5-5"];
+// Opus 5.5 (Medium); if Cursor refuses it, Sonnet 5.5, never the same refused id again.
+const OPUS_TRY2 = ["claude-opus-5-5", "claude-sonnet-5-5"];
 // Grok Bot (its own weekly allowance) is preferred by the spec, but Cursor's list for this account does not offer it, so it is skipped until it appears under one of these ids.
 const GROK_TRY3 = ["grok-bot", "grok-4.7"];
 /** Ids the ladders try first when the account lists them, but that are not required to exist (no alert when absent). */
@@ -103,6 +104,16 @@ export function tryIndex(qualityRedos: number): 0 | 1 | 2 {
 export function grokLaunchesToday(jobs: ReadonlyArray<{ created_at?: string | null; result_metadata?: { cursor_model?: string | null } | null }>, now: Date): number {
   const day = now.toISOString().slice(0, 10);
   return jobs.filter((j) => String(j.created_at || "").slice(0, 10) === day && String(j.result_metadata?.cursor_model || "").startsWith("grok")).length;
+}
+
+/** The notice for a launch, or null when it is not a Grok launch. */
+export function grokNoticeForLaunch(modelId: string | null | undefined, task: string): string | null {
+  return String(modelId || "").startsWith("grok") ? grokNotice(task) : null;
+}
+
+/** The doctor's one log line for tasks that only wait for tomorrow's Grok allowance, or null. */
+export function grokWaitLine(items: readonly string[], used: number): string | null {
+  return items.length ? `${items.length} task(s) wait for tomorrow's Grok allowance (${used} of ${MAX_GROK_PER_DAY} used today): ${items.slice(0, 4).join(", ")}.` : null;
 }
 
 /** The notice Michael gets in the app when a third try runs on Grok. */
@@ -176,7 +187,8 @@ export function routeJob(opts: { roadmapItem: string; title: string; qualityRedo
   // The account list is only trusted when it is known; an id on the NEVER_ROUTE list is never chosen, whatever the table or an override says.
   const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]);
   const ladder = LADDERS[type].tries[idx];
-  const id = ladder.find(ok) ?? (idx === 0 ? (ok("default") ? "default" : ladder[0]) : ladder.find((m) => !NEVER_ROUTE.has(m) && MODELS[m]) ?? ladder[ladder.length - 1]);
+  // Nothing valid in the rung: Auto (Cursor's own default) rather than asking again for an id the account refuses.
+  const id = ladder.find(ok) ?? (ok("default") ? "default" : ladder[0]);
   const model = MODELS[id] ?? { id, label: id, estCostUsd: 1, billing: "credit" as const, claude: id.startsWith("claude") };
   const reason = idx === 2 ? "3rd try: tries 1 and 2 both failed the Inspector, so Grok" : idx === 1 ? "2nd try after an Inspector fail: Claude Opus 5.5 (Medium)" : "first try";
   return { type, basis, model, tier, try: tryNo, reason };
