@@ -28,34 +28,62 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
     claim: /\bsecret[ -](scan|check|scanner|scanning)\b|\bscans? (for|the code for|diffs? for) (secrets|keys|passwords|tokens)\b|\bkey (leak|scan)\b|\bleak(ed|ing)? (of )?(keys|secrets)\b/i,
     backing: /secret[-_ ]?scan|scan(UnifiedDiff)?ForSecrets|scrubText|SECRET_(PATTERN|RE)/i,
   },
+  {
+    id: "approval",
+    label: "the approval step",
+    claim: /\bapproval (check|gate|step|rule|requirement)\b|\b(requires?|needs?|waits? for) (michael'?s )?approval\b|\bbefore (rick|it|anything) (can|may) (spend|launch|merge|land|publish|send)\b|\bonly (an )?approved\b/i,
+    backing: /\bAPPROVED\b|approved_by|approvedBy|isApproved|requireApproval|approvalGate|approval[-_ ]?(check|gate|required)/i,
+  },
+  {
+    id: "safeguard",
+    label: "a safety guard or safeguard",
+    claim: /\b(safeguards?|guardrails?|safety (check|rule|guard|net))\b/i,
+    backing: /safeguard|guardrail|safety[-_ ]?(check|rule|guard)|REFUSE_|refuse|forbid|deny|blocked?\b/i,
+  },
 ];
 
 /** The card as the writer returns it (snake_case, as stored on the gate) or as the model wrote it (camelCase). */
 export type CardTextFields = Record<string, unknown>;
 
-/** A sentence that says the change does NOT touch a feature is not a claim that it does. Only that sentence is exempt, never the whole field. */
+/** Negation that applies to the CLAIM itself: it must sit in the same clause, in front of the matched words (or right after them: "the stop switch is unchanged"). "never" alone is not negation: "now halts all work so Rick never keeps working" claims a change. */
+const NEGATION = /\b(does not|doesn'?t|do not|don'?t|did not|didn'?t|no change to|no changes to|not (touch|change|alter|affect|modify)|never (touch|change|alter|affect|modify)|without (touching|changing)|leaves?\b[^,;]{0,30}\b(alone|untouched|as it is))\b|\b(is|are|stays?|remains?) (the same|unchanged|untouched)\b|\bunchanged\b/i;
+
+/** An instruction about an EXISTING feature ("Use the kill switch to pause Rick"). Only in the undo and downside fields, and never when it says "new". */
 const INSTRUCTION = /^(if [^,]{0,60}, )?(press|use|click|tap|flip|hit|ask|run|pause|stop|resume|switch)\b|\byou can (press|use|click|tap|flip|hit|pause|stop|resume)\b/i;
-const DISCLAIMER = /\b(does not|doesn'?t|do not|don'?t|did not|didn'?t|never|no change to|not (touch|change|alter|affect)|unchanged|leaves? [^.]{0,40} (alone|as it is|untouched)|without (touching|changing))\b/i;
+const INSTRUCTION_FIELDS = /undo|could_?go_?wrong|downside/i;
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+/** Clauses split at commas, semicolons, dashes and joining words, so a disclaimer in one clause cannot cover a claim in another. */
+const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|then)\b/i).map((x) => x.trim()).filter(Boolean);
 
-/** Every text value on the card (any field, camel or snake case, nested lists too): a claim made in business_effect or the downside counts as much as one in what_it_does. */
-function cardStrings(value: unknown, depth = 0): string[] {
-  if (typeof value === "string") return [value];
+/** Every text value on the card with the name of its field (any field, camel or snake case, nested lists too): a claim in business_effect or the downside counts as much as one in what_it_does. */
+function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: string; text: string }> {
+  if (typeof value === "string") return [{ field, text: value }];
   if (depth > 3 || !value || typeof value !== "object") return [];
-  return Object.values(value as Record<string, unknown>).flatMap((v) => cardStrings(v, depth + 1));
+  return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => cardStrings(v, field || k, depth + 1));
+}
+
+function claimIn(sentence: string, family: SafetyFamily): string | null {
+  for (const c of clauses(sentence)) {
+    const m = family.claim.exec(c);
+    if (!m) continue;
+    if (NEGATION.test(c)) continue;
+    return m[0];
+  }
+  return null;
 }
 
 /** The safety claims in a card that no added or removed line backs. Pure. Empty = every claim is true of the changes (or there are none). */
 export function findUnbackedClaims(card: CardTextFields, diff: string): Array<{ family: string; label: string; said: string }> {
   const changed = changedLinesOnly(diff).split("\n").filter((l) => !l.startsWith("FILE ")).join("\n");
-  const claims = cardStrings(card).flatMap(sentences).filter((x) => !DISCLAIMER.test(x) && !INSTRUCTION.test(x));
   const out: Array<{ family: string; label: string; said: string }> = [];
+  const parts = cardStrings(card).flatMap((p) => sentences(p.text).map((text) => ({ field: p.field, text })));
+  const claims = parts.filter((p) => !(INSTRUCTION_FIELDS.test(p.field) && INSTRUCTION.test(p.text) && !/\bnew\b/i.test(p.text)));
   for (const f of SAFETY_FAMILIES) {
     if (f.backing.test(changed)) continue;
-    for (const sentence of claims) {
-      const m = f.claim.exec(sentence);
-      if (m) { out.push({ family: f.id, label: f.label, said: m[0] }); break; }
+    for (const p of claims) {
+      const said = claimIn(p.text, f);
+      if (said) { out.push({ family: f.id, label: f.label, said }); break; }
     }
   }
   return out;

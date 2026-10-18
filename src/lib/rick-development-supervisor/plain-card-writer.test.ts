@@ -315,3 +315,25 @@ test("L-025 (Inspector D fixes): every card field counts, only the disclaiming S
   assert.equal(findUnbackedClaims({ whatItDoes: "Raises the spending cap." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+const limit = 5;\n").length, 1);
   assert.equal(findUnbackedClaims({ whatItDoes: "The secret scan is stricter." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+const token = next();\n").length, 1);
 });
+
+test("L-025 (Inspector D, second round): the four demonstrated bypasses are rejected through the real card writer on the historical app-api.js diff", async () => {
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  const bypasses: Array<[string, Record<string, string>]> = [
+    ["never in a claim clause", { whatItDoes: "The stop switch now halts all work so Rick never keeps working after you press it." }],
+    ["an instruction in what_it_does", { whatItDoes: "Use the new stop switch to halt all work immediately." }],
+    ["an approval claim", { whatItDoes: "Adds an approval check before Rick can spend money." }],
+    ["a claim in business_effect", { businessEffect: "Rick now honours the kill switch faster." }],
+  ];
+  for (const [name, fields] of bypasses) {
+    const claim = JSON.stringify({ ...JSON.parse(plain), ...fields });
+    const refused = await writePlainCard(stopInput, { chat: fake([claim, claim]).chat });
+    assert.equal(refused.ok, false, name);
+  }
+  // and the honest forms still pass
+  for (const fields of [{ whatItDoes: "Raises how many alerts the phone shows. It does not change the stop switch." }, { whatItDoes: "Raises how many alerts the phone shows.", whatCouldGoWrong: "If it misbehaves, use the kill switch." }]) {
+    const okCard = JSON.stringify({ ...JSON.parse(plain), ...fields });
+    assert.equal((await writePlainCard(stopInput, { chat: fake([okCard]).chat })).ok, true, JSON.stringify(fields));
+  }
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "The stop switch is unchanged." }, diff564), []);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Adds an approval check before Rick can spend money." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+if (gate.status !== \"APPROVED\") return false;\n"), []);
+});
