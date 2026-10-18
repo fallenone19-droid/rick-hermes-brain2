@@ -379,6 +379,15 @@ function csrfOrFail(req, res, body) {
 }
 
 /** JSON CSRF/identity gate for async chat API (same checks as form POST). */
+/** decodeURIComponent that answers "" for a malformed percent code instead of throwing (a throw in an async route is an unhandled rejection). */
+function safeDecode(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return "";
+  }
+}
+
 function csrfOrFailJson(req, res, body) {
   const escalate = rejectClientRoleEscalation(body || {});
   if (!escalate.ok) {
@@ -1509,7 +1518,7 @@ const server = http.createServer(async (req, res) => {
       const tenantOpts = { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) };
       try {
         const bind = resolveCallerTenantBindKey(tenantOpts);
-        const out = applyShelfAction(m[2], decodeURIComponent(m[1]), bind, {
+        const out = applyShelfAction(m[2], safeDecode(m[1]), bind, {
           actor: "michael",
           ip: clientIp(req),
           tenantContext: c5Context(req),
@@ -1946,7 +1955,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (method === "GET" && p.startsWith("/api/chat/files/")) {
     if (!attachC5Api(req, res)) return;
-    const id = decodeURIComponent(p.slice("/api/chat/files/".length).split("/")[0] || "");
+    const id = safeDecode(p.slice("/api/chat/files/".length).split("/")[0] || "");
     const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
     const got = readChatFileBytes(id, bind);
     if (!got) {
@@ -1961,7 +1970,7 @@ const server = http.createServer(async (req, res) => {
   // Live typing side channel — observation only; POST /api/chat stays the authority.
   if (method === "GET" && p.startsWith("/api/chat/stream/")) {
     if (!attachC5Api(req, res)) return;
-    const sid = decodeURIComponent(p.slice("/api/chat/stream/".length).split("/")[0] || "");
+    const sid = safeDecode(p.slice("/api/chat/stream/".length).split("/")[0] || "");
     if (!sid || sid.length > 200) {
       send(res, 400, { ok: false, error: "request id required" });
       return;

@@ -151,7 +151,7 @@ export function publicFile(row) {
 }
 
 /** Validate and store one upload. Throws a coded error; nothing is written unless everything checks out. */
-export function saveChatFile({ tenantBindKey, name, buffer }) {
+export function saveChatFile({ tenantBindKey, name, buffer, tenantCapBytes = MAX_TENANT_BYTES }) {
   ensure();
   const bind = normalizeTenantBindKey(tenantBindKey);
   const clean = cleanFileName(name);
@@ -161,7 +161,7 @@ export function saveChatFile({ tenantBindKey, name, buffer }) {
   if (!buffer || !buffer.length) throw fail(CHAT_FILE_ERRORS.EMPTY);
   if (buffer.length > MAX_FILE_BYTES) throw fail(CHAT_FILE_ERRORS.TOO_BIG);
   if (!contentMatches(ext, buffer)) throw fail(CHAT_FILE_ERRORS.CONTENT);
-  if (tenantBytesUsed(bind) + buffer.length > MAX_TENANT_BYTES) throw fail(CHAT_FILE_ERRORS.QUOTA);
+  if (tenantBytesUsed(bind) + buffer.length > tenantCapBytes) throw fail(CHAT_FILE_ERRORS.QUOTA);
   const id = `cf_${crypto.randomBytes(12).toString("hex")}`;
   const dir = filesDir();
   fs.mkdirSync(dir, { recursive: true });

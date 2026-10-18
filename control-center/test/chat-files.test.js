@@ -66,6 +66,11 @@ describe("chat files (real database and disk)", () => {
     assert.throws(() => saveChatFile({ tenantBindKey: BIND, name: "big.txt", buffer: Buffer.alloc(MAX_FILE_BYTES + 1, 97) }), (e) => e.code === E.TOO_BIG);
     saveChatFile({ tenantBindKey: BIND, name: "ok.txt", buffer: Buffer.from("hello") });
     assert.equal(tenantBytesUsed(BIND), 5);
+    // the whole-tenant cap (lowered here so the test needs no gigabyte): 5 used + 6 > 10
+    assert.throws(() => saveChatFile({ tenantBindKey: BIND, name: "two.txt", buffer: Buffer.from("123456"), tenantCapBytes: 10 }), (e) => e.code === E.QUOTA);
+    assert.equal(tenantBytesUsed(BIND), 5, "nothing was stored");
+    saveChatFile({ tenantBindKey: BIND, name: "three.txt", buffer: Buffer.from("12345"), tenantCapBytes: 10 });
+    assert.equal(tenantBytesUsed(BIND), 10);
   });
 
   it("only the owner can read a file; another tenant and a bad id get null", () => {
@@ -176,6 +181,9 @@ describe("chat files over HTTP", () => {
       assert.equal((await get(base, "", ok.json.file.url)).status, 401, "signed out cannot read it");
       assert.equal((await get(base, cookie, "/api/chat/files/cf_000000000000000000000000")).status, 404);
       assert.equal((await get(base, cookie, "/api/chat/files/..%2F..%2Fetc%2Fpasswd")).status, 404);
+      assert.equal((await get(base, cookie, "/api/chat/files/%E0%A4%A")).status, 404, "a malformed percent code is a 404, not a crash");
+      assert.equal((await get(base, cookie, "/api/chat/stream/%E0%A4%A")).status, 400, "same for the typing stream");
+      assert.equal((await get(base, cookie, ok.json.file.url)).status, 200, "and the server is still up");
 
       const svg = await upload(base, cookie, csrf, "x.svg", Buffer.from("<svg onload=alert(1)/>"));
       assert.equal(svg.status, 400);
