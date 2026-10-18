@@ -72,8 +72,8 @@ export async function inspectPullRequest(opts: {
     return { kind: "invalid", detail: parsed.reason };
   }
   if (looksIncomplete(parsed.value.wrong, result.denials ?? [])) {
-    if (opts.dryRun) return { kind: "invalid", detail: "commands were refused, so the inspection is incomplete" };
     const detail = `the inspector could not run or open things because commands were refused (${(result.denials ?? []).slice(0, 2).join(" | ")}); not graded, will be tried again`;
+    if (opts.dryRun) return { kind: "invalid", detail };
     queueAdd(opts.hermesHome, { pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, reason: "ERROR", detail }, now);
     return { kind: "invalid", detail };
   }
