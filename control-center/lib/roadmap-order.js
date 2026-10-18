@@ -10,7 +10,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { taskProgress } from "./task-progress.js";
+import { forClaudeCode, taskProgress } from "./task-progress.js";
 
 const SECRET = /API_KEY|TOKEN|SECRET|PASSWORD|sk-|Bearer |BEGIN (?:RSA |OPENSSH )?PRIVATE/i;
 export const TITLE_MAX = 200;
@@ -30,6 +30,7 @@ const NEXT = new Set(["READY", "FAILED_RETRYABLE"]);
 export const GROUPS = [
   { id: "running", label: "Running" },
   { id: "waiting", label: "Waiting on Michael" },
+  { id: "claude", label: "Waiting on Claude Code" },
   { id: "next", label: "Next" },
   { id: "blocked", label: "Blocked" },
   { id: "other", label: "Needs a look" },
@@ -150,6 +151,7 @@ export function addInboxEntry({ title, description, position, afterItem, depends
 function groupOf(task) {
   const s = String(task.state || "");
   if (RUNNING.has(s)) return "running";
+  if (forClaudeCode(task)) return "claude";
   if (s === "ESCALATED" || s === "PARKED_AWAITING_HUMAN" || s.startsWith("WAITING")) return "waiting";
   if (NEXT.has(s)) return "next";
   if (s === "BLOCKED_DEPENDENCY") return "blocked";

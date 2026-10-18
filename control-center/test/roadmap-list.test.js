@@ -232,3 +232,24 @@ describe("roadmap page", () => {
     }
   });
 });
+
+import { buildRoadmapList as buildForClaude, roadmapMarkdown as mdForClaude } from "../lib/roadmap-order.js";
+
+describe("waiting on Claude Code", () => { it("a task parked for Claude Code says 'Waiting on Claude Code' (its own group and label), not 'Waiting on you'; Michael's own waits are unchanged", () => {
+  const list = buildForClaude({
+    tasks: [
+      { task_id: "t1", roadmap_item: "loop-lesson-fix-l-002", title: "fix l-002", state: "PARKED_AWAITING_HUMAN", blocked_reason: "FOR_CLAUDE_CODE: loop and security work is built by Claude Code", priority: 5 },
+      { task_id: "t2", roadmap_item: "rick-sec-network", title: "network", state: "PARKED_AWAITING_HUMAN", blocked_reason: "needs Michael to confirm", priority: 3 },
+    ],
+    jobs: [],
+    gates: [],
+    inbox: [],
+  });
+  const claude = list.rows.find((r) => r.item === "loop-lesson-fix-l-002");
+  const michael = list.rows.find((r) => r.item === "rick-sec-network");
+  assert.deepEqual([claude.group, claude.groupLabel, claude.stageLabel], ["claude", "Waiting on Claude Code", "Waiting on Claude Code"]);
+  assert.deepEqual([michael.group, michael.stageLabel], ["waiting", "Waiting on you"]);
+  const md = mdForClaude(list);
+  assert.match(md, /\*\*Waiting on Michael\*\*[\s\S]*rick-sec-network[\s\S]*\*\*Waiting on Claude Code\*\*[\s\S]*loop-lesson-fix-l-002[^\n]*— Waiting on Claude Code/);
+});
+});

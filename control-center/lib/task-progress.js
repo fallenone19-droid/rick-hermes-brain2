@@ -14,6 +14,9 @@ const STATE_LABEL = {
   BLOCKED_DEPENDENCY: "Blocked",
 };
 
+/** A task parked for Claude Code (loop, security and core work) waits on Claude Code, not on Michael. */
+export const forClaudeCode = (task) => task?.state === "PARKED_AWAITING_HUMAN" && String(task.blocked_reason || "").startsWith("FOR_CLAUDE_CODE");
+
 export function taskStage(task, job, gate) {
   if (task.state === "DONE") return 5;
   if (gate?.status === "APPROVED") return 4;
@@ -31,7 +34,7 @@ export function taskProgress(t, job, gate) {
     stage,
     tone,
     stepNumber: tone === "progress" ? stage + 1 : null,
-    stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : STATE_LABEL[t.state] || PIPELINE[stage],
+    stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : forClaudeCode(t) ? "Waiting on Claude Code" : STATE_LABEL[t.state] || PIPELINE[stage],
     stagePct: tone === "progress" ? Math.round((stage / (PIPELINE.length - 1)) * 100) : 100,
   };
 }
