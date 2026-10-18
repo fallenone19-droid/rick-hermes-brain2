@@ -141,7 +141,9 @@ describe("Roadmap #10 Slice-2 archive open (lib)", () => {
     assert.match(html, /data-rick-chat-open-thread="1"/);
     assert.match(html, /data-rick-chat-threads="\/api\/chat\/threads"/);
     assert.match(html, /data-rick-chat-view-banner="1"/);
-    assert.match(html, /ARCHIVED · read-only/);
+    // Michael 2026-10-18: no per-chat "ARCHIVED · read-only" badge (developer wording); a finished chat is still marked not writable.
+    assert.match(html, /data-writable="0"/);
+    assert.doesNotMatch(html, /ARCHIVED · read-only/);
     assert.doesNotMatch(html, /FTS|full-text|memory retrieval|attachment upload/i);
     assert.doesNotMatch(STAGE_PAGES, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']/i);
   });

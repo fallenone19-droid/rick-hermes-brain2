@@ -201,6 +201,10 @@ import {
   sendRickChat,
   serializeChatMessage,
   chatActivityLabelForRoute,
+  chatConnectionStatus,
+  RICK_CHAT_MODEL,
+  RICK_CHAT_PROVIDER,
+  CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY,
 } from "./lib/rick-chat.js";
 import {
   getChatRequestById,
@@ -1374,6 +1378,15 @@ function settingsPage(req, res, flash) {
        ["Setup", setupState()],
        ["Current session", current?.sid],
        ["Remote sign-out", "available"],
+     ])}
+     <h2 id="details">Details</h2>
+     <p class="lede">Technical facts about Rick's chat, kept here so the chat page stays plain.</p>
+     ${kvTable([
+       ["Chat model", `${RICK_CHAT_MODEL} via ${RICK_CHAT_PROVIDER}`],
+       ["Chat connection", chatConnectionStatus().status],
+       ["Chat can approve or spend", CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY ? "YES" : "NO (chat never grants authority)"],
+       ["Conversation isolation", chatTenantIsolationMode(resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) }))],
+       ["Controller phase", String(loadDevelopmentSnapshot().controller?.phase || "Idle")],
      ])}
      <h2>Sessions / devices</h2>
      <div class="list">${sessions

@@ -171,6 +171,23 @@
     if (hint) hint.remove();
   }
 
+  /** "9:21 PM" today, "Oct 16, 9:21 PM" on another day (Michael's time zone), full date as the hover text (same rule as lib/chat-clock.js). */
+  function chatClock(iso) {
+    const d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return { text: "", full: "" };
+    const f = function (opts, x) {
+      return new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "America/New_York" }, opts)).format(x);
+    };
+    const day = function (x) {
+      return f({ year: "numeric", month: "2-digit", day: "2-digit" }, x);
+    };
+    const time = f({ hour: "numeric", minute: "2-digit" }, d);
+    return {
+      text: day(d) === day(new Date()) ? time : f({ month: "short", day: "numeric" }, d) + ", " + time,
+      full: f({ dateStyle: "medium", timeStyle: "medium" }, d),
+    };
+  }
+
   function appendBubble(opts) {
     const role = opts.role === "user" ? "user" : "rick";
     const el = document.createElement("div");
@@ -185,10 +202,16 @@
     el.setAttribute("data-role", role === "user" ? "user" : "assistant");
     const note = document.createElement("div");
     note.className = "note";
-    note.textContent =
-      (role === "user" ? "user" : "assistant") +
-      " · " +
-      (opts.createdAt || new Date().toISOString());
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = role === "user" ? "You" : "Rick";
+    const when = document.createElement("time");
+    const clock = chatClock(opts.createdAt || new Date().toISOString());
+    when.setAttribute("datetime", opts.createdAt || new Date().toISOString());
+    when.setAttribute("title", clock.full);
+    when.textContent = clock.text;
+    note.appendChild(who);
+    note.appendChild(when);
     const body = document.createElement("div");
     body.className = "chat-bubble-body";
     body.textContent = opts.content || "";
