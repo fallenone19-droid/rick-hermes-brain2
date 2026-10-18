@@ -62,6 +62,16 @@ describe("evaluateSpend", () => {
       assert.equal(full.ask, null);
     }
   });
+  it("literal thresholds: a routed bucket (Cursor Models, Grok Bot) does not stop at 90, 99 or 99.9 and stops at exactly 100, whatever the constant says", () => {
+    for (const id of ["cursor_models", "grok_bot"] as const) {
+      for (const pct of [90, 99, 99.9]) assert.equal(evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: pct } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 }).blocked, null, `${id} at ${pct}`);
+      assert.equal(evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: 100 } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 }).blocked?.code, "BUCKET_AT_STOP", `${id} at 100`);
+      assert.equal(evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: 70 } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 }).ask, null, `${id} at 70 does not ask`);
+      assert.equal(evaluateSpend({ reading: { ...reading, pro_plus_pct: { [id]: 70.1 } }, now: at("2026-10-18T01:00:00Z"), estimatedSinceUsd: 0 }).ask?.code, "BUCKET_HIGH", `${id} at 70.1 asks`);
+    }
+    assert.equal(BUCKET_STOP_PCT, 100);
+    assert.equal(BUCKET_ASK_PCT, 70);
+  });
   it("launches since the reading move a bucket only once the free credit is used up, split by the model's bucket, when the allowance is known", () => {
     const r: SpendReading = { ...reading, free_credit: { total_usd: 50, left_usd: 9 }, pro_plus_pct: { cursor_models: 60, other_models: 0 }, pro_plus_allowance_usd: { cursor_models: 100, other_models: 100 } };
     // $9 credit left, $9 of launches since: all absorbed by the credit, the buckets do not move
