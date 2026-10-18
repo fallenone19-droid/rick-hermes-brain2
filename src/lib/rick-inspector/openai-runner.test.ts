@@ -98,3 +98,34 @@ test("no key, a spent quota and a bad key are 'unavailable' (nothing passes; the
   fs.rmSync(c.dir, { recursive: true, force: true });
   fs.rmSync(c.scratch, { recursive: true, force: true });
 });
+
+test("a rate limit (tokens per minute) is waited out, a spent quota stops at once, and what a failed run cost is still reported", async () => {
+  const c = checkout();
+  let calls = 0;
+  const limited = openaiInspectorRunner({
+    apiKey: "k",
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return { status: 429, json: async () => ({ error: { message: "Rate limit reached for gpt-6.1-sol. Please try again in 20ms.", code: "rate_limit_exceeded" } }) };
+      return { status: 200, json: async () => ({ id: "r", output: [{ type: "message", content: [{ type: "output_text", text: verdictJson }] }], usage: { input_tokens: 10, output_tokens: 5, input_tokens_details: { cached_tokens: 0 } } }) };
+    },
+  });
+  const ok = await limited.run({ prompt: "x", cwd: c.dir, timeoutMs: 30_000 });
+  assert.equal(ok.kind, "ok");
+  assert.equal(calls, 2, "it waited and tried again");
+  let n = 0;
+  const spent = openaiInspectorRunner({
+    apiKey: "k",
+    fetchImpl: async () => {
+      n += 1;
+      if (n === 1) return { status: 200, json: async () => ({ id: "r1", output: [{ type: "function_call", call_id: "c", name: "list_dir", arguments: '{"path":"."}' }], usage: { input_tokens: 1_000_000, output_tokens: 0, input_tokens_details: { cached_tokens: 0 } } }) };
+      return { status: 429, json: async () => ({ error: { message: "You exceeded your current quota", code: "insufficient_quota" } }) };
+    },
+  });
+  const out = await spent.run({ prompt: "x", cwd: c.dir, timeoutMs: 30_000 });
+  assert.equal(out.kind === "unavailable" && out.reason, "LIMIT");
+  assert.equal(out.kind === "unavailable" && out.spentUsd, 2, "the first step cost $2 and is still counted");
+  assert.equal(n, 2, "a spent quota is not retried");
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});

@@ -51,6 +51,7 @@ export function chooseAndWrap(hermesHome: string, job: { roadmapItem: string; ch
         recordOpenAiUsage(hermesHome, { at: new Date().toISOString(), purpose: "inspection", pr: job.pr, model: r.model, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd ?? 0 });
         return r;
       }
+      if (r.spentUsd) recordOpenAiUsage(hermesHome, { at: new Date().toISOString(), purpose: "inspection", pr: job.pr, model: openai.id, tokensIn: 0, tokensOut: 0, costUsd: r.spentUsd });
       logLine(hermesHome, `pr=${job.pr} openai could not inspect (${r.reason}: ${r.detail.slice(0, 120)}); Claude takes it`);
       return claude.run(opts);
     },

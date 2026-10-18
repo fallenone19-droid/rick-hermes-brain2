@@ -190,7 +190,7 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
         for (let turn = 0; turn < MAX_TURNS; turn += 1) {
           if (Date.now() > deadline) return { kind: "unavailable", reason: "ERROR", detail: `the OpenAI inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped` };
           let res: { status: number; json: () => Promise<unknown> } | null = null;
-          for (let attempt = 0; attempt < 3; attempt += 1) {
+          for (let attempt = 0; attempt < 7; attempt += 1) {
             try {
               res = await doFetch("https://api.openai.com/v1/responses", {
                 method: "POST",
@@ -203,15 +203,29 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
               res = null;
             }
             if (res && res.status < 500 && res.status !== 429) break;
-            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+            // A rate limit (tokens per minute) clears in seconds: wait as long as OpenAI says. A spent quota never clears: stop at once.
+            let wait = 1500 * (attempt + 1);
+            if (res && res.status === 429) {
+              let parsed: { error?: { message?: string; code?: string } } | null = null;
+              try { parsed = (await res.json()) as typeof parsed; } catch { parsed = null; }
+              const m = String(parsed?.error?.message ?? "");
+              const frozen = parsed;
+              res = { status: 429, json: async () => frozen };
+              if (/insufficient_quota|exceeded your current quota|billing/i.test(`${parsed?.error?.code} ${m}`)) break;
+              const secs = /try again in ([\d.]+)\s*(ms|s)/i.exec(m);
+              wait = secs ? Math.min(60_000, Math.ceil(Number(secs[1]) * (secs[2]!.toLowerCase() === "ms" ? 1 : 1000)) + 500) : Math.min(60_000, 5000 * (attempt + 1));
+              if (secs && secs[2]!.toLowerCase() === "ms") wait = Math.min(wait, 700);
+            }
+            await new Promise((r) => setTimeout(r, wait));
           }
           if (!res) return { kind: "unavailable", reason: "ERROR", detail: "could not reach OpenAI" };
           const body = (await res.json()) as { id?: string; error?: { message?: string; code?: string }; output?: Array<Record<string, unknown>>; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
           if (res.status !== 200) {
             const msg = String(body?.error?.message ?? `HTTP ${res.status}`).slice(0, 200);
-            if (res.status === 429 || /quota|billing|insufficient/i.test(`${body?.error?.code} ${msg}`)) return { kind: "unavailable", reason: "LIMIT", detail: msg };
-            if (res.status === 401 || res.status === 403) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: "OpenAI refused Rick's key" };
-            return { kind: "unavailable", reason: "ERROR", detail: msg };
+            const spentUsd = costUsd(model, usage);
+            if (res.status === 429 || /quota|billing|insufficient/i.test(`${body?.error?.code} ${msg}`)) return { kind: "unavailable", reason: "LIMIT", detail: msg, spentUsd };
+            if (res.status === 401 || res.status === 403) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: "OpenAI refused Rick's key", spentUsd };
+            return { kind: "unavailable", reason: "ERROR", detail: msg, spentUsd };
           }
           usage.input += body.usage?.input_tokens ?? 0;
           usage.cached += body.usage?.input_tokens_details?.cached_tokens ?? 0;

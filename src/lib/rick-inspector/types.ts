@@ -42,7 +42,7 @@ export type InspectionVerdict = {
 export type RunnerResult =
   | { kind: "ok"; text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number | null; /** Tool calls Claude was refused, as `Tool: command` (first 120 characters). A refused command means the inspection may be incomplete. */ denials?: string[] }
   /** Claude cannot be used right now: the limit is hit, or it is not signed in. Nothing may pass; the job waits. */
-  | { kind: "unavailable"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"; detail: string };
+  | { kind: "unavailable"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"; detail: string; /** What a model that could not finish had already cost (OpenAI Inspector): still counted toward the test cap. */ spentUsd?: number };
 
 export type InspectorRunner = {
   id: string;

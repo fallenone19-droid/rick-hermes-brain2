@@ -15,6 +15,7 @@ import { openaiInspectorRunner } from "../src/lib/rick-inspector/openai-runner";
 import { calibrationPath, CALIBRATION_NEEDED_AGREEMENT, openaiSpentUsd, readOpenAiInspectorConfig, recordOpenAiUsage, verdictsAgree, type Calibration } from "../src/lib/rick-inspector/openai-select";
 import { inspectorDir } from "../src/lib/rick-inspector/store";
 import { execFileSync } from "node:child_process";
+import { isUiPr } from "../src/lib/rick-inspector/ui-check";
 
 const arg = (name: string, d: string) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1]! : d; };
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
@@ -36,8 +37,9 @@ function candidates(): Array<{ job: Job; claude: Verdict }> {
     const pr = Number(m[1]);
     const latest = readJson<{ latest?: Verdict }>(path.join(dir, name))?.latest;
     const job = readJson<Job>(path.join(dir, "jobs", `pr-${pr}.job.json`));
+    // A pull request that changes what Michael sees gets an automatic D when its screenshots are missing (a rule newer than most of these verdicts), so it says nothing about the model: skipped.
     // Only a verdict for EXACTLY the patch the job file describes can be replayed honestly (same files, same description).
-    if (!latest || !job || String(job.pr) !== String(pr) || latest.headSha !== job.headSha || String(latest.model).startsWith("openai:") || latest.model === "none") continue;
+    if (!latest || !job || String(job.pr) !== String(pr) || latest.headSha !== job.headSha || String(latest.model).startsWith("openai:") || latest.model === "none" || isUiPr(job.changedFiles)) continue;
     out.push({ job: { ...job, pr, redosSoFar: Number(job.redosSoFar) || 0 }, claude: latest });
   }
   return out.sort((a, b) => b.claude.inspectedAt.localeCompare(a.claude.inspectedAt)).slice(0, COUNT);
@@ -60,7 +62,7 @@ async function main() {
       if (!c) return;
       if (cost >= BUDGET) { console.log(`PR ${c.job.pr}: skipped, the calibration budget ($${BUDGET}) is used`); continue; }
       let usage = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
-      const metered = { id: runner.id, run: async (o: Parameters<typeof runner.run>[0]) => { const r = await runner.run(o); if (r.kind === "ok") usage = { tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd ?? 0 }; return r; } };
+      const metered = { id: runner.id, run: async (o: Parameters<typeof runner.run>[0]) => { const r = await runner.run(o); if (r.kind === "ok") usage = { tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd ?? 0 }; else if (r.spentUsd) usage = { tokensIn: 0, tokensOut: 0, costUsd: r.spentUsd }; return r; } };
       const decision = await inspectBeforeGate({ ...c.job, changedFiles: c.job.changedFiles, runner: metered, dryRun: true, now: new Date() });
       cost += usage.costUsd;
       if (usage.costUsd) recordOpenAiUsage(hermes, { at: new Date().toISOString(), purpose: "calibration", pr: c.job.pr, model: `openai:${config.model}`, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, costUsd: usage.costUsd });
