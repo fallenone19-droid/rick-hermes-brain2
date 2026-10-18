@@ -133,6 +133,18 @@ console.log("APP_ALERT=CLEARED key=doctor");
 ' 2>&1 | tail -1 || true
 }
 
+# The code is current again: the "out-of-date code" row goes.
+phone_resolve_code_behind() {
+  RICK_ALERT_HOME="$HERMES_DIR" timeout --kill-after=5s 30s node --input-type=module -e '
+import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
+const home = process.env.RICK_ALERT_HOME;
+const inbox = readAppAlertInbox(home);
+if (!inbox.alerts.some((a) => String(a?.id || "") === "alert:guard-doctor-human")) process.exit(0);
+writeAppAlertInbox(home, applyAppAlerts(inbox, [{ kind: "resolve", id: "alert:guard-doctor-human" }]));
+console.log("APP_ALERT=CLEARED key=guard-doctor-human");
+' 2>&1 | tail -1 || true
+}
+
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
 # argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
 # and a --gate-pr run by a person is left alone.
@@ -178,8 +190,22 @@ prune_old_trees() {
 # stale. After each fetch the checkout is fast-forwarded when that is safe (branch main, no changes to tracked files).
 sync_repo_checkout() {
   [ "${RICK_SYNC_REPO_CHECKOUT:-1}" = 1 ] || return 0
-  [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ] || return 0
-  local behind
+  local branch behind
+  branch="$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  if [ "$branch" != main ]; then
+    # A checkout left on a feature branch was never advanced (2026-10-18: rick-dev sat 57 commits behind on a branch, so the doctor read an old
+    # skills/ folder and business tasks never launched). Move it to main when that loses nothing: no changes to tracked files, and main is not
+    # in use by another folder. The branch and its commits stay where they are.
+    if [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -1)" ] && git -C "$REPO" rev-parse --verify --quiet refs/heads/main >/dev/null \
+       && ! git -C "$REPO" worktree list --porcelain 2>/dev/null | grep -qx 'branch refs/heads/main' \
+       && git -C "$REPO" merge-base --is-ancestor main origin/main 2>/dev/null \
+       && timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" switch --quiet main >/dev/null 2>&1; then
+      log_line "The doctor's repo checkout was on branch $branch; moved to main (the branch and its commits are kept)"
+    else
+      log_line "The doctor's repo checkout is on branch $branch, not main, and could not be moved"
+      return 0
+    fi
+  fi
   behind="$(git -C "$REPO" rev-list --count HEAD..origin/main 2>/dev/null || echo 0)"
   [ "${behind:-0}" -gt 0 ] 2>/dev/null || return 0
   if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -1)" ]; then
@@ -203,7 +229,11 @@ write_code_freshness() {
   printf '{"checked_at":"%s","repo_checkout_behind_main":"%s","doctor_tree_behind_main":"%s","doctor_tree_commit":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$repo_behind" "$tree_behind" "$tree_head" > "$HERMES_DIR/rick-loop-doctor/code-freshness.json" 2>/dev/null || true
   if [ "$tree_behind" != "0" ] || [ "$repo_behind" != "0" ]; then
     log_line "Doctor code is behind main: doctor copy $tree_behind commits, repo checkout $repo_behind commits"
-    phone_alert "The loop doctor's code is behind main (doctor copy $tree_behind, repo checkout $repo_behind commits)." doctor-code-behind </dev/null 9>&- || true
+    # The key guard-doctor-human is a "stopped" row: it is pushed to the phone, not left silent in the Alerts list. Stale code can switch the
+    # Inspector, packs and routing off without any error.
+    phone_alert "Rick is running on out-of-date code (doctor copy $tree_behind, repo checkout $repo_behind commits behind). Some features may be off. A person needs to bring the checkout up to date." guard-doctor-human </dev/null 9>&- || true
+  else
+    phone_resolve_code_behind </dev/null 9>&- || true
   fi
 }
 
