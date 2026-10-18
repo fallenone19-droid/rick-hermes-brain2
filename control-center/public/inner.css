@@ -1704,7 +1704,7 @@ body.home-shell.auth-shell {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
-  box-shadow: 0 6px 18px #0008;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--bg) 70%, transparent);
 }
 
 .inner .chat-menu-item {
