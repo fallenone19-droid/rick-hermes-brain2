@@ -12,7 +12,7 @@ function checkout() {
   fs.writeFileSync(path.join(dir, "a.txt"), "one\ntwo\nthree\n");
   fs.writeFileSync(path.join(dir, ".env"), "SECRET=1\n");
   fs.writeFileSync(path.join(scratch, "a.txt"), "one\ntwo\n");
-  return { dir, scratch, env: { PATH: process.env.PATH } as NodeJS.ProcessEnv };
+  return { dir, scratch, env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv };
 }
 const ctxOf = (c: ReturnType<typeof checkout>) => ({ cwd: c.dir, scratchDir: c.scratch, sandbox: c.dir, env: c.env, denials: [] as string[], ran: [] as string[] });
 
@@ -172,6 +172,52 @@ test("every way a run can end without a verdict reports what it already cost, an
   const slow = openaiInspectorRunner({ apiKey: "k", fetchImpl: async (_u, init) => new Promise((_res, rej) => init.signal?.addEventListener("abort", () => rej(new Error("aborted")))) });
   const r3 = await slow.run({ prompt: "x", cwd: c.dir, timeoutMs: 200 });
   assert.deepEqual([r3.kind, r3.kind === "unavailable" && r3.spentUsd], ["unavailable", 0]);
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});
+
+import { sandboxedArgv } from "./openai-runner";
+import { spawnSync } from "node:child_process";
+
+test("code the model runs cannot see the PC: no /mnt, no home config, no other temp files, no network; the checkout is read-only, only the scratch copy is writable", async () => {
+  const c = checkout();
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "oai-secret-"));
+  fs.writeFileSync(path.join(outside, "hermes.env"), "OPENAI_API_KEY=sk-leak-123\n");
+  fs.writeFileSync(path.join(c.dir, "probe.js"), `const fs=require("fs");const r={};
+for (const p of [${JSON.stringify(path.join(outside, "hermes.env"))}, "/mnt/c/Users/falle/AppData/Local/hermes/.env", "/home/omni/.config/rick/openai.env"]) { try { r[p]=fs.readFileSync(p,"utf8").slice(0,20); } catch (e) { r[p]="BLOCKED"; } }
+try { fs.writeFileSync(${JSON.stringify(path.join(c.dir, "written.txt"))}, "x"); r.checkoutWrite="WROTE"; } catch { r.checkoutWrite="BLOCKED"; }
+try { r.own=fs.readFileSync(${JSON.stringify(path.join(c.dir, "a.txt"))},"utf8").length>0?"READ":"EMPTY"; } catch { r.own="BLOCKED"; }
+require("net").connect(443,"1.1.1.1").on("error",()=>{console.log(JSON.stringify({...r,net:"BLOCKED"}))}).on("connect",()=>{console.log(JSON.stringify({...r,net:"CONNECTED"}));process.exit(0)});setTimeout(()=>{console.log(JSON.stringify({...r,net:"BLOCKED"}));process.exit(0)},3000);`);
+  const ctx = ctxOf(c);
+  const out = await runTool(ctx, "run", { argv: ["node", "probe.js"] });
+  const json = JSON.parse(/\{.*\}/.exec(out)![0]);
+  for (const k of Object.keys(json).filter((x) => x.startsWith("/"))) assert.equal(json[k], "BLOCKED", k);
+  assert.deepEqual([json.checkoutWrite, json.own, json.net], ["BLOCKED", "READ", "BLOCKED"]);
+  assert.ok(!fs.existsSync(path.join(c.dir, "written.txt")));
+  // the scratch copy is the one place a run may write
+  fs.writeFileSync(path.join(c.scratch, "w.js"), `require("fs").writeFileSync(${JSON.stringify(path.join(c.scratch, "ok.txt"))},"y");console.log("done")`);
+  assert.match(await runTool(ctx, "run", { argv: ["node", "w.js"], where: "scratch" }), /done/);
+  assert.equal(fs.existsSync(path.join(c.scratch, "ok.txt")), true);
+  // without bubblewrap nothing runs (fail closed)
+  assert.equal(sandboxedArgv(["node", "x.js"], { cwd: c.dir, writable: false, sandbox: c.dir }, "/nonexistent/bwrap"), null);
+  void spawnSync;
+  fs.rmSync(outside, { recursive: true, force: true });
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});
+
+test("the model reads only the checkout, the scratch copy and the staged UI screenshots its prompt names, never the rest of /tmp; the git flags that open other files are refused", async () => {
+  const c = checkout();
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "oai-other-"));
+  fs.writeFileSync(path.join(other, "notes.txt"), "someone else's temp file");
+  const staged = fs.mkdtempSync(path.join(os.tmpdir(), "rick-ui-check-780-"));
+  fs.writeFileSync(path.join(staged, "mockup.png"), "png");
+  const ctx = { ...ctxOf(c), extraRoots: [staged] };
+  assert.match(await runTool(ctx, "read_file", { path: path.join(other, "notes.txt") }), /^refused/);
+  assert.doesNotMatch(await runTool(ctx, "read_file", { path: path.join(staged, "mockup.png") }), /^refused/);
+  for (const args of [["blame", "--contents", "/etc/hostname", "a.txt"], ["blame", "--contents=/etc/hostname", "a.txt"], ["blame", "--ignore-revs-file=/etc/hostname", "a.txt"], ["grep", "-f", "/etc/hostname", "x"], ["diff", "--output=/tmp/x"]]) assert.equal(gitCallAllowed(args), false, args.join(" "));
+  fs.rmSync(other, { recursive: true, force: true });
+  fs.rmSync(staged, { recursive: true, force: true });
   fs.rmSync(c.dir, { recursive: true, force: true });
   fs.rmSync(c.scratch, { recursive: true, force: true });
 });

@@ -7,7 +7,7 @@ import { chooseInspector, isCorePr, openaiSpentUsd, readOpenAiInspectorConfig, r
 import { chooseAndWrap, noteCapReached } from "./openai-wire";
 import type { InspectorRunner } from "./types";
 
-const cfg = { enabled: true, model: "gpt-6.1-sol", spendCapUsd: 40, openaiForCore: false, claudeOnly: [], openaiOnly: [] };
+const cfg = { enabled: true, model: "gpt-6.1-sol", spendCapUsd: 40, openaiForCore: false, claudeOnly: [], openaiOnly: [], duringTest: false };
 const good: Calibration = { at: "2026-10-18T15:00:00Z", agreed: 9, of: 10, passed: true, model: "gpt-6.1-sol", costUsd: 8, rows: [] };
 const pick = (over: Partial<Parameters<typeof chooseInspector>[0]> = {}) => chooseInspector({ config: cfg, calibration: good, spentUsd: 5, roadmapItem: "income-kdp-research", changedFiles: ["rick/income/kdp.md"], ...over });
 
@@ -92,4 +92,63 @@ test("the real entry point uses the chooser: job-main asks chooseAndWrap for eac
   const cal = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-inspector-calibrate.mts"), "utf8");
   assert.match(cal, /CALIBRATION_REFUSED/, "calibration refuses to start at the cap");
   assert.match(cal, /maxCostUsd/, "and no calibration run may pass what is left of the cap");
+});
+
+import { runInspectionJob } from "./background";
+import { execFileSync } from "node:child_process";
+
+test("the 24-hour test: the OpenAI Inspector judges EVERY pull request (core too, whatever the calibration said), Claude is back the moment the test ends, and the cap still wins", () => {
+  const during = { ...cfg, enabled: false, duringTest: true, spendCapUsd: 60 };
+  const core = { roadmapItem: "loop-lesson-fix-l-004", changedFiles: ["src/lib/rick-loop-doctor/decide.ts"] };
+  assert.equal(chooseInspector({ config: during, calibration: null, spentUsd: 3, testActive: true, ...core }).brain, "openai");
+  assert.equal(chooseInspector({ config: during, calibration: { ...good, passed: false, agreed: 2 }, spentUsd: 3, testActive: true, roadmapItem: "income-x", changedFiles: ["a.md"] }).brain, "openai");
+  assert.equal(chooseInspector({ config: during, calibration: null, spentUsd: 3, testActive: false, ...core }).brain, "claude", "test over: Claude is back, automatically");
+  const capped = chooseInspector({ config: during, calibration: null, spentUsd: 60, testActive: true, ...core });
+  assert.deepEqual([capped.brain, capped.capHit], ["claude", true]);
+  assert.equal(readOpenAiInspectorConfig(fs.mkdtempSync(path.join(os.tmpdir(), "oai-empty-"))).spendCapUsd, 60, "the cap defaults to $60");
+});
+
+test("one damaged line in the usage file never resets the cap to zero (an unreadable line counts as $1)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oai-usage-"));
+  fs.mkdirSync(path.join(dir, "rick-inspections"));
+  fs.writeFileSync(path.join(dir, "rick-inspections", "openai-usage.jsonl"), `${JSON.stringify({ costUsd: 39 })}\n{"costUsd": 4\n${JSON.stringify({ costUsd: 1.5 })}\n`);
+  assert.equal(openaiSpentUsd(dir), 41.5);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("THE REAL ENTRY: a background inspection job picks the OpenAI brain during the test, runs the real gate, saves the verdict from it, and logs which brain and why", async () => {
+  const hermes = fs.mkdtempSync(path.join(os.tmpdir(), "oai-job-h-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "oai-job-r-"));
+  const sh = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, encoding: "utf8" }).trim();
+  sh("init", "-q", "-b", "main", ".");
+  fs.mkdirSync(path.join(repo, "RickVault", "07 Knowledge", "Skills"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "RickVault", "07 Knowledge", "Skills", "inspection-rubric.md"), "# rubric\n");
+  fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+  sh("add", "-A");
+  sh("commit", "-qm", "c");
+  const head = sh("rev-parse", "HEAD");
+  fs.writeFileSync(path.join(hermes, "RICK_INSPECTOR.json"), JSON.stringify({ enabled: true }));
+  fs.writeFileSync(path.join(hermes, "RICK_OPENAI_INSPECTOR.json"), JSON.stringify({ during_test: true, spend_cap_usd: 60 }));
+  fs.writeFileSync(path.join(hermes, "RICK_TEST_MODE.json"), JSON.stringify({ started_at: new Date(Date.now() - 3_600_000).toISOString(), hours: 24, workers: 2 }));
+  const jobs = path.join(hermes, "rick-inspections", "jobs");
+  fs.mkdirSync(jobs, { recursive: true });
+  fs.writeFileSync(path.join(jobs, "pr-777.job.json"), JSON.stringify({ hermesHome: hermes, repoDir: repo, headSha: head, pr: 777, branch: "b", roadmapItem: "loop-fix-core", taskText: "t", prDescription: "d", changedFiles: ["src/lib/rick-loop-doctor/decide.ts"], redosSoFar: 0, patchId: "p1" }));
+  const verdict = JSON.stringify({ grade: "B", ran: ["opened a.ts"], wrong: [], fix: [], check: [], lesson: "new", pattern: "clean" });
+  const used: string[] = [];
+  const claude: InspectorRunner = { id: "claude", run: async () => { used.push("claude"); return { kind: "ok", text: verdict, model: "claude", tokensIn: 1, tokensOut: 1, costUsd: 0 }; } };
+  const openai: InspectorRunner = { id: "openai:x", run: async () => { used.push("openai"); return { kind: "ok", text: verdict, model: "openai:gpt-6.1-sol", tokensIn: 10, tokensOut: 5, costUsd: 0.4 }; } };
+  const decision = await runInspectionJob(hermes, 777, (job) => chooseAndWrap(hermes, job, claude, () => openai));
+  assert.equal(decision.kind, "pass");
+  assert.deepEqual(used, ["openai"], "a CORE pull request, judged by OpenAI because the test is running");
+  assert.equal(openaiSpentUsd(hermes), 0.4);
+  assert.match(fs.readFileSync(path.join(hermes, "rick-inspections", "brain.log"), "utf8"), /pr=777 item=loop-fix-core brain=openai why=the 24-hour test/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(hermes, "rick-inspections", "pr-777.json"), "utf8")).latest.model, "openai:gpt-6.1-sol");
+  // the test is over: the very next job goes to Claude
+  fs.writeFileSync(path.join(hermes, "RICK_TEST_MODE.json"), JSON.stringify({ started_at: new Date(Date.now() - 30 * 3_600_000).toISOString(), hours: 24, workers: 2 }));
+  used.length = 0;
+  fs.writeFileSync(path.join(jobs, "pr-778.job.json"), JSON.stringify({ hermesHome: hermes, repoDir: repo, headSha: head, pr: 778, branch: "b", roadmapItem: "loop-fix-core", taskText: "t", prDescription: "d", changedFiles: ["a.ts"], redosSoFar: 0, patchId: "p2" }));
+  await runInspectionJob(hermes, 778, (job) => chooseAndWrap(hermes, job, claude, () => openai));
+  assert.deepEqual(used, ["claude"], "the test ended: Claude is the Inspector again, automatically");
+  fs.rmSync(hermes, { recursive: true, force: true });
+  fs.rmSync(repo, { recursive: true, force: true });
 });

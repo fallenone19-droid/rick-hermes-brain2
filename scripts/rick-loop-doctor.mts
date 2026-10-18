@@ -74,6 +74,7 @@ import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { createHash } from "node:crypto";
 import { reportStep } from "../src/lib/rick-test-report/doctor-step";
+import { noPassStep } from "../src/lib/rick-test-report/no-pass-notice";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -1957,6 +1958,8 @@ async function doctorPass() {
         child.unref();
       },
     });
+    const noPass = noPassStep(hermes, now);
+    if (noPass) say(noPass);
     if (result === "started") say("The no-limit test report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.");
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);

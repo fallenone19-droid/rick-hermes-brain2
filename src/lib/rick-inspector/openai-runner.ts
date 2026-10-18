@@ -35,7 +35,7 @@ const MAX_TURNS = 90;
 const OUT_LIMIT = 24_000;
 const SECRET_NAME = /(^|[\\/])(\.env[^\\/]*|.*secret.*|.*credential.*|.*\.pem|id_rsa.*|hermes\.env|auth\.json|.*token.*\.json)$/i;
 const GIT_OK = new Set(["diff", "log", "show", "status", "ls-files", "blame", "rev-parse", "cat-file", "grep"]);
-const GIT_BAD = /^(-c|-C|-O|--output|--ext-diff|--textconv|--exec-path|--git-dir|--work-tree|--no-index|--open-files-in-pager|--no-pager|--upload-pack|--receive-pack)(=|$)/i;
+const GIT_BAD = /^(-c|-C|-O|-f|--file|--contents|--ignore-revs-file|--ignore-rev|--exclude-from|--pathspec-from-file|--orderfile|--output|--ext-diff|--textconv|--exec-path|--git-dir|--work-tree|--no-index|--open-files-in-pager|--no-pager|--upload-pack|--receive-pack)(=|$)/i;
 
 /**
  * Pure: may this git call run? Only read-only subcommands, none of the flags that open other files or other repositories, and no argument that
@@ -46,6 +46,9 @@ export function gitCallAllowed(args: readonly string[]): boolean {
   if (!args.length || !GIT_OK.has(args[0]!)) return false;
   for (const a of args.slice(1)) {
     if (GIT_BAD.test(a)) return false;
+    // `--opt=<value>`: the value is judged as a path too.
+    const eq = a.startsWith("-") && a.includes("=") ? a.slice(a.indexOf("=") + 1) : "";
+    if (eq && (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(eq) || /(^|[\\/])\.\.([\\/]|$)/.test(eq))) return false;
     const pathPart = a.includes(":") && !a.startsWith("-") ? a.slice(a.indexOf(":") + 1) : a;
     if (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(pathPart) || /^[A-Za-z]:[\\/]/.test(a) || /(^|[\\/])\.\.([\\/]|$)/.test(pathPart)) return false;
     if (/^-[a-zA-Z]*[OC]/.test(a)) return false;
@@ -67,13 +70,13 @@ export const TOOLS = [
   { type: "function", name: "edit_scratch", description: "In the SCRATCH copy only: replace `find` with `replace` in a file (to break a key line and watch a test fail).", parameters: { type: "object", properties: { path: { type: "string" }, find: { type: "string" }, replace: { type: "string" } }, required: ["path", "find", "replace"], additionalProperties: false } },
 ] as const;
 
-type Ctx = { cwd: string; scratchDir?: string; sandbox: string; env: NodeJS.ProcessEnv; denials: string[]; ran: string[] };
+type Ctx = { cwd: string; scratchDir?: string; /** Folders named in the prompt that may be READ (the staged UI-check screenshots), nothing else under /tmp. */ extraRoots?: string[]; sandbox: string; env: NodeJS.ProcessEnv; denials: string[]; ran: string[] };
 
 const clip = (s: string, n = OUT_LIMIT) => (s.length > n ? `${s.slice(0, n)}\n...[cut: ${s.length - n} more characters]` : s);
 
 /** Resolve a path the model gave, inside the allowed roots only. Returns null when it is not allowed. */
-export function safePath(ctx: Pick<Ctx, "cwd" | "scratchDir">, raw: string, write = false): string | null {
-  const roots = write ? [ctx.scratchDir].filter(Boolean) as string[] : [ctx.cwd, ctx.scratchDir, os.tmpdir()].filter(Boolean) as string[];
+export function safePath(ctx: Pick<Ctx, "cwd" | "scratchDir" | "extraRoots">, raw: string, write = false): string | null {
+  const roots = write ? [ctx.scratchDir].filter(Boolean) as string[] : [ctx.cwd, ctx.scratchDir, ...(ctx.extraRoots ?? [])].filter(Boolean) as string[];
   const abs = path.resolve(ctx.cwd, String(raw || "."));
   let real = abs;
   try {
@@ -85,6 +88,33 @@ export function safePath(ctx: Pick<Ctx, "cwd" | "scratchDir">, raw: string, writ
   if (!inside(abs) || !inside(real)) return null;
   if (SECRET_NAME.test(real)) return null;
   return real;
+}
+
+const realOf = (p: string): string | null => { try { return fs.realpathSync(p); } catch { return null; } };
+
+/**
+ * The argv that runs `argv` inside a bubblewrap sandbox: the system read-only, a private empty /tmp and home, NO network, NO view of /mnt (the
+ * Windows drives, hermes.env), /home or any config; only the checkout (read-only), the scratch copy (read-write when asked), its node_modules,
+ * node itself and the Inspector's own empty state folder are visible. Returns null when bubblewrap is missing: `run` then refuses (fail closed).
+ */
+export function sandboxedArgv(argv: string[], opts: { cwd: string; scratchDir?: string; writable: boolean; sandbox: string; extraRoots?: string[] }, bwrap = "/usr/bin/bwrap"): string[] | null {
+  if (!fs.existsSync(bwrap)) return null;
+  const where = opts.writable && opts.scratchDir ? opts.scratchDir : opts.cwd;
+  const args = ["--die-with-parent", "--unshare-net", "--unshare-pid", "--unshare-ipc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"];
+  for (const d of ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc/alternatives", "/etc/ssl", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/nsswitch.conf"]) if (fs.existsSync(d)) args.push("--ro-bind", d, d);
+  const seen = new Set<string>();
+  const bind = (mode: "--ro-bind" | "--bind", p: string | null | undefined) => { if (p && !seen.has(p) && fs.existsSync(p)) { seen.add(p); args.push(mode, p, p); } };
+  const node = realOf(process.execPath);
+  if (node) bind("--ro-bind", path.dirname(path.dirname(node)));
+  for (const root of [opts.cwd, opts.scratchDir]) {
+    if (!root) continue;
+    bind(root === where && opts.writable ? "--bind" : "--ro-bind", root);
+    bind("--ro-bind", realOf(path.join(root, "node_modules")));
+  }
+  bind("--bind", opts.sandbox);
+  for (const x of opts.extraRoots ?? []) bind("--ro-bind", x);
+  args.push("--setenv", "HOME", "/tmp", "--chdir", where, "--", ...argv);
+  return [bwrap, ...args];
 }
 
 function exec(argv: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<string> {
@@ -144,9 +174,13 @@ export async function runTool(ctx: Ctx, name: string, args: Record<string, unkno
     if (name === "run") {
       const argv = (Array.isArray(args.argv) ? args.argv : []).map(String);
       if (!RUN_OK(argv)) { ctx.denials.push(`run: ${argv.join(" ").slice(0, 100)}`); return "refused: only node <file>, npx tsx, npx tsc and python3 -I <file> may run"; }
-      const where = args.where === "scratch" && ctx.scratchDir ? ctx.scratchDir : ctx.cwd;
-      ctx.ran.push(`ran ${argv.join(" ").slice(0, 120)}${where === ctx.scratchDir ? " (scratch)" : ""}`);
-      return await exec(argv, where, ctx.env, 180_000);
+      const writable = args.where === "scratch" && Boolean(ctx.scratchDir);
+      const where = writable ? ctx.scratchDir! : ctx.cwd;
+      // Code the model can run (or has edited) runs in a sandbox that cannot see the PC's files, secrets or the network.
+      const wrapped = sandboxedArgv(argv, { cwd: ctx.cwd, scratchDir: ctx.scratchDir, writable, sandbox: ctx.sandbox, extraRoots: ctx.extraRoots });
+      if (!wrapped) { ctx.denials.push(`run: no sandbox available`); return "refused: no process sandbox (bubblewrap) is available on this PC, so nothing may run"; }
+      ctx.ran.push(`ran ${argv.join(" ").slice(0, 120)}${writable ? " (scratch)" : ""} in the sandbox`);
+      return await exec(wrapped, where, ctx.env, 180_000);
     }
     if (name === "edit_scratch") {
       const p = safePath(ctx, String(args.path ?? ""), true);
@@ -196,7 +230,9 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
       const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "rick-inspector-openai-"));
       const env = inspectorEnv(process.env, undefined, sandbox);
       for (const k of ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"]) delete env[k];
-      const ctx: Ctx = { cwd, scratchDir, sandbox, env, denials: [], ran: [] };
+      // The only temp folders the model may read: the staged UI-check screenshots the prompt names.
+      const extraRoots = [...new Set([...prompt.matchAll(/(\/[^\s"'`]*rick-ui-check-\d+-[A-Za-z0-9]+)(?=\/)/g)].map((m) => m[1]!))];
+      const ctx: Ctx = { cwd, scratchDir, extraRoots, sandbox, env, denials: [], ran: [] };
       const doFetch: FetchLike = opts.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchLike>);
       const deadline = Date.now() + timeoutMs;
       const usage: Usage = { input: 0, cached: 0, output: 0 };

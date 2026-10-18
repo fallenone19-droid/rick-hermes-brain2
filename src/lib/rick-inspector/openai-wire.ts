@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "../../../scripts/rick-app-alerts.mjs";
+import { evaluateTestMode } from "../rick-test-mode/test-mode";
 import { openaiInspectorRunner } from "./openai-runner";
 import { chooseInspector, openaiSpentUsd, readCalibration, readOpenAiInspectorConfig, recordOpenAiUsage } from "./openai-select";
 import { inspectorDir } from "./store";
@@ -38,7 +39,9 @@ export function noteCapReached(hermesHome: string, spentUsd: number, capUsd: num
 export function chooseAndWrap(hermesHome: string, job: { roadmapItem: string; changedFiles: readonly string[]; pr: number }, claude: InspectorRunner, openaiFactory = openaiInspectorRunner): InspectorRunner {
   const config = readOpenAiInspectorConfig(hermesHome);
   const spent = openaiSpentUsd(hermesHome);
-  const choice = chooseInspector({ config, calibration: readCalibration(hermesHome), spentUsd: spent, roadmapItem: job.roadmapItem, changedFiles: job.changedFiles });
+  let testActive = false;
+  try { testActive = evaluateTestMode(JSON.parse(fs.readFileSync(path.join(hermesHome, "RICK_TEST_MODE.json"), "utf8").replace(/^\uFEFF/, "")), null, new Date()).active; } catch { testActive = false; }
+  const choice = chooseInspector({ config, calibration: readCalibration(hermesHome), spentUsd: spent, roadmapItem: job.roadmapItem, changedFiles: job.changedFiles, testActive });
   logLine(hermesHome, `pr=${job.pr} item=${job.roadmapItem} brain=${choice.brain} why=${choice.why}`);
   if (choice.capHit) noteCapReached(hermesHome, spent, config.spendCapUsd);
   if (choice.brain === "claude") return claude;

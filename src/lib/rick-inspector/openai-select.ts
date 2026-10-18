@@ -16,9 +16,9 @@ import { inspectorDir } from "./store";
 import { OPENAI_INSPECTOR_MODEL } from "./openai-runner";
 
 export const CALIBRATION_NEEDED_AGREEMENT = 8;
-export const DEFAULT_OPENAI_SPEND_CAP_USD = 40;
+export const DEFAULT_OPENAI_SPEND_CAP_USD = 60;
 
-export type OpenAiInspectorConfig = { enabled: boolean; model: string; spendCapUsd: number; openaiForCore: boolean; claudeOnly: string[]; openaiOnly: string[] };
+export type OpenAiInspectorConfig = { enabled: boolean; model: string; spendCapUsd: number; openaiForCore: boolean; claudeOnly: string[]; openaiOnly: string[]; /** Michael 2026-10-18 12:01 PM ET: while the 24-hour test runs, the OpenAI Inspector judges EVERY pull request (calibration result overridden by him). Off the moment the test ends. */ duringTest: boolean };
 
 const CORE_ITEM = /^(loop-|loop-repair-|rick-sec-|security|rick-cyber|rick-approv|rick-merg|rick-spend|rick-notif|rick-inspector|rick-trust|rick-test)/i;
 const CORE_FILE = [
@@ -42,9 +42,9 @@ export function readOpenAiInspectorConfig(hermesHome: string): OpenAiInspectorCo
     const raw = JSON.parse(fs.readFileSync(path.join(hermesHome, "RICK_OPENAI_INSPECTOR.json"), "utf8").replace(/^﻿/, "")) as Record<string, unknown>;
     const cap = Number(raw.spend_cap_usd);
     const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
-    return { enabled: raw.enabled === true, model: typeof raw.model === "string" && raw.model ? raw.model : OPENAI_INSPECTOR_MODEL, spendCapUsd: Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_OPENAI_SPEND_CAP_USD, openaiForCore: raw.openai_for_core === true, claudeOnly: list(raw.claude_only), openaiOnly: list(raw.openai_only) };
+    return { enabled: raw.enabled === true, model: typeof raw.model === "string" && raw.model ? raw.model : OPENAI_INSPECTOR_MODEL, spendCapUsd: Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_OPENAI_SPEND_CAP_USD, openaiForCore: raw.openai_for_core === true, claudeOnly: list(raw.claude_only), openaiOnly: list(raw.openai_only), duringTest: raw.during_test === true };
   } catch {
-    return { enabled: false, model: OPENAI_INSPECTOR_MODEL, spendCapUsd: DEFAULT_OPENAI_SPEND_CAP_USD, openaiForCore: false, claudeOnly: [], openaiOnly: [] };
+    return { enabled: false, model: OPENAI_INSPECTOR_MODEL, spendCapUsd: DEFAULT_OPENAI_SPEND_CAP_USD, openaiForCore: false, claudeOnly: [], openaiOnly: [], duringTest: false };
   }
 }
 
@@ -82,7 +82,16 @@ export function recordOpenAiUsage(hermesHome: string, row: { at: string; purpose
 
 export function openaiSpentUsd(hermesHome: string): number {
   try {
-    return Math.round(fs.readFileSync(openaiUsagePath(hermesHome), "utf8").split("\n").filter(Boolean).reduce((s, l) => s + (Number(JSON.parse(l).costUsd) || 0), 0) * 100) / 100;
+    // Line by line: one damaged line must never reset the total to zero (the cap would start over). An unreadable line counts as $1.
+    let total = 0;
+    for (const line of fs.readFileSync(openaiUsagePath(hermesHome), "utf8").split("\n").filter(Boolean)) {
+      try {
+        total += Number(JSON.parse(line).costUsd) || 0;
+      } catch {
+        total += 1;
+      }
+    }
+    return Math.round(total * 100) / 100;
   } catch {
     return 0;
   }
@@ -91,10 +100,13 @@ export function openaiSpentUsd(hermesHome: string): number {
 export type InspectorChoice = { brain: "claude" | "openai"; why: string; capHit?: boolean };
 
 /** Pure on its inputs: the brain for one pull request. */
-export function chooseInspector(opts: { config: OpenAiInspectorConfig; calibration: Calibration | null; spentUsd: number; roadmapItem: string; changedFiles: readonly string[] }): InspectorChoice {
+export function chooseInspector(opts: { config: OpenAiInspectorConfig; calibration: Calibration | null; spentUsd: number; roadmapItem: string; changedFiles: readonly string[]; /** The 24-hour test is running right now (RICK_TEST_MODE.json). */ testActive?: boolean }): InspectorChoice {
   const { config, calibration, spentUsd } = opts;
-  if (!config.enabled) return { brain: "claude", why: "the OpenAI Inspector is off" };
+  if (!config.enabled && !(config.duringTest && opts.testActive)) return { brain: "claude", why: "the OpenAI Inspector is off" };
   if (spentUsd >= config.spendCapUsd) return { brain: "claude", why: `the OpenAI test cap is reached (about $${spentUsd.toFixed(2)} of $${config.spendCapUsd})`, capHit: true };
+  // Michael's override for the test: OpenAI judges everything while the test runs, whatever the calibration said, and Claude is back the moment it ends.
+  if (config.duringTest && opts.testActive) return { brain: "openai", why: "the 24-hour test: the OpenAI Inspector judges every pull request (Michael, 12:01 PM ET)" };
+  if (config.duringTest && !opts.testActive && !config.enabled) return { brain: "claude", why: "the test is not running" };
   if (!calibration || !calibration.passed || calibration.agreed < CALIBRATION_NEEDED_AGREEMENT) return { brain: "claude", why: calibration ? `calibration did not pass (${calibration.agreed} of ${calibration.of} agree, 8 needed)` : "not calibrated yet" };
   if (config.claudeOnly.includes(opts.roadmapItem)) return { brain: "claude", why: "Michael set this item to Claude only" };
   if (config.openaiOnly.includes(opts.roadmapItem)) return { brain: "openai", why: "Michael set this item to OpenAI" };
