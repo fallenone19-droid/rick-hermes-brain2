@@ -1,4 +1,5 @@
 import { readRoutingConfig } from "../rick-worker-orchestrator/model-routing";
+import { stageUiCheck, validateUiCheck } from "./ui-check";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -99,6 +100,16 @@ export async function inspectBeforeGate(opts: {
   const patchId = patchIdOf(opts.repoDir, opts.headSha);
   const already = cachedPass(opts.hermesHome, opts.pr, patchId, now);
   if (already) return { kind: "pass", verdict: already };
+  // A pull request that changes what Michael sees must come with screenshots of the live page next to the approved mockup.
+  const ui = validateUiCheck({ pr: opts.pr, changedFiles: opts.changedFiles, patchId });
+  if (ui.required && !ui.ok) {
+    const v: InspectionVerdict = { schemaVersion: 1, pr: opts.pr, branch: opts.branch, roadmapItem: opts.roadmapItem, verdict: "FAIL", grade: "D", wrong: [ui.reason], fix: [ui.fix], check: ["The folder has the three screenshots, mockup.png, compare.png and a CHECK.md whose PATCH_ID is this patch."], lesson: "L-048", pattern: "ui change without screenshots", ran: ["looked for the ui-checks folder"], model: "none", tokensIn: 0, tokensOut: 0, costUsd: 0, inspectedAt: now.toISOString() } as InspectionVerdict;
+    const notes = fixNote(v);
+    return afterFail(opts.redosSoFar, inspectorRedoLimit(opts.hermesHome)) === "escalate"
+      ? { kind: "escalate", verdict: v, notes: `Failed inspection ${opts.redosSoFar + 1} times (UI screenshots missing). ${notes}` }
+      : { kind: "send_back", verdict: v, notes };
+  }
+  const uiStaged = ui.required && ui.ok ? stageUiCheck(ui.dir, opts.pr) : undefined;
   const rubric = readRubric(opts.repoDir);
   if (!rubric.trim()) return { kind: "queued", reason: "ERROR", detail: "the inspection rubric file is missing, so nothing can be inspected" };
   const lessons = pickLessons({ roadmapItem: opts.roadmapItem, title: opts.taskText, lessons: loadLessons(), hits: {}, max: 8 });
@@ -114,7 +125,7 @@ export async function inspectBeforeGate(opts: {
   } catch {
     pack = undefined;
   }
-  const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config, pack });
+  const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config, pack, uiCheckFiles: uiStaged?.files });
   if (outcome.kind === "queued") return { kind: "queued", reason: outcome.reason, detail: outcome.detail };
   if (outcome.kind === "invalid") {
     const tries = readQueue(opts.hermesHome).find((q) => q.pr === opts.pr)?.tries ?? 1;
