@@ -59,3 +59,29 @@ test("the report: one each morning from 8 AM New York while the test runs, and o
   assert.equal(testWindow(null), null);
   assert.equal(reportDue(new Date("2026-10-19T15:00:00Z"), null, NO_REPORT_YET), null);
 });
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+test("the report script runs on an empty Hermes folder (no crash, 'no jobs yet'), writes the report, and marks it done only after writing", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "report-home-"));
+  const out = path.join(home, "out", "TEST-REPORT.md");
+  const env = { ...process.env, HERMES_HOME: home, RICK_WORKER_JOBS_DIR: path.join(home, "jobs"), RICK_ROADMAP_TASKS_PATH: path.join(home, "T.json"), RICK_SCHEDULER_EVENTS_DIR: path.join(home, "ev") };
+  const script = path.resolve(__dirname, "../../../scripts/rick-test-report.mts");
+  const run = (args: string[]) => spawnSync(process.execPath, ["--import", "tsx", script, ...args], { env, encoding: "utf8", timeout: 100_000 });
+  const ok = run(["--start", "2026-10-18T14:30:00Z", "--end", "2026-10-19T14:30:00Z", "--out", out, "--mark", "final"]);
+  assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+  assert.match(fs.readFileSync(out, "utf8"), /# 24-hour no-limit test report[\s\S]*no jobs yet[\s\S]*Rick did not stop/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, "rick-test", "REPORT_STATE.json"), "utf8")).finalDone, true);
+  // a script that cannot write anything is not marked done (the doctor tries again later)
+  const home2 = fs.mkdtempSync(path.join(os.tmpdir(), "report-home2-"));
+  fs.writeFileSync(path.join(home2, "rick-test"), "a file where the folder should be");
+  fs.writeFileSync(path.join(home2, "blocker"), "x");
+  const bad = spawnSync(process.execPath, ["--import", "tsx", script, "--start", "2026-10-18T14:30:00Z", "--end", "2026-10-19T14:30:00Z", "--out", path.join(home2, "blocker", "T.md"), "--mark", "final"], { env: { ...env, HERMES_HOME: home2 }, encoding: "utf8", timeout: 100_000 });
+  assert.match(bad.stdout, /TEST_REPORT=NOT_WRITTEN/);
+  assert.equal(fs.statSync(path.join(home2, "rick-test")).isFile(), true);
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(home2, { recursive: true, force: true });
+});

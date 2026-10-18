@@ -313,3 +313,52 @@ describe("learn from every B: a job that finally passes teaches the next job of 
     assert.equal(readRules(hermes, "activity-book").length, 0);
   });
 });
+
+describe("END TO END: the real Inspector gate learns from a pass after a failed try, and hands the rules to the next Inspector (removing either call fails this)", () => {
+  it("fail, then pass: rules are saved; the next inspection's prompt carries them; a first-try pass saves none", async () => {
+    const hermes = tmp("sp-learn-e2e-h-");
+    const repo = repoWithPack();
+    const sh = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, encoding: "utf8" }).trim();
+    sh("init", "-q", "-b", "main", ".");
+    fs.mkdirSync(path.join(repo, "RickVault", "07 Knowledge", "Skills"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "RickVault", "07 Knowledge", "Skills", "inspection-rubric.md"), "# rubric\n");
+    fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+    sh("add", "-A");
+    sh("commit", "-qm", "c");
+    const head = sh("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(hermes, "RICK_INSPECTOR.json"), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
+    const prompts: string[] = [];
+    const say = (grade: string, extra: Record<string, unknown> = {}): InspectorRunner => ({
+      id: "fake",
+      run: async ({ prompt }) => {
+        prompts.push(prompt);
+        return { kind: "ok", text: JSON.stringify({ grade, ran: ["opened it"], wrong: grade === "C" ? ["no age range on the cover"] : [], fix: grade === "C" ? ["Put the kids age range on the cover"] : [], check: [], lesson: "new", pattern: grade === "C" ? "cover missing age" : "clean", rubric: [{ line: "MUST 1", result: "pass", evidence: "opened the rubric target" }], ...extra }), model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0, denials: [] };
+      },
+    });
+    const ITEM = "michael-income-activity-book-pipeline-a98beb";
+    const base = { hermesHome: hermes, repoDir: repo, headSha: head, branch: "b", roadmapItem: ITEM, taskText: "Build the activity book", prDescription: "d", changedFiles: ["a.ts"] };
+    const rulesFile = path.join(hermes, "rick-skill-memory", "activity-book.rules.json");
+    // a first-try pass teaches nothing
+    const first = await inspectBeforeGate({ ...base, pr: 990, redosSoFar: 0, runner: say("B"), now: new Date("2026-10-18T09:00:00Z") });
+    assert.equal(first.kind, "pass");
+    assert.equal(fs.existsSync(rulesFile), false, "first try: no rules");
+    // a failed try for ANOTHER task is not this task's lesson
+    await inspectBeforeGate({ ...base, roadmapItem: "michael-income-activity-book-other", pr: 991, redosSoFar: 0, runner: say("C"), now: new Date("2026-10-18T10:00:00Z") });
+    // this task: fail, then pass
+    const failed = await inspectBeforeGate({ ...base, pr: 992, redosSoFar: 0, runner: say("C"), now: new Date("2026-10-18T10:30:00Z") });
+    assert.equal(failed.kind, "send_back");
+    const passed = await inspectBeforeGate({ ...base, pr: 993, redosSoFar: 1, runner: say("B"), now: new Date("2026-10-18T11:00:00Z") });
+    assert.equal(passed.kind, "pass");
+    const saved = JSON.parse(fs.readFileSync(rulesFile, "utf8")) as { rules: Array<{ text: string }> };
+    assert.ok(saved.rules.length >= 1 && saved.rules.length <= 3);
+    assert.match(saved.rules.map((r) => r.text).join(" "), /age range/i);
+    // the next job of this type: the Inspector's prompt carries the rules
+    prompts.length = 0;
+    await inspectBeforeGate({ ...base, pr: 994, redosSoFar: 0, runner: say("B"), now: new Date("2026-10-18T12:00:00Z") });
+    assert.match(prompts[0], /LEARNED RULES for "activity-book"[\s\S]*age range[\s\S]*END LEARNED RULES/i);
+    assert.match(prompts[0], /Check that the work follows each learned rule/);
+    // and the learning is recorded once
+    assert.match(fs.readFileSync(path.join(hermes, "rick-skill-memory", "learned.log"), "utf8"), /item=michael-income-activity-book-pipeline-a98beb type=activity-book via=fixes/);
+  });
+});

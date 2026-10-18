@@ -71,7 +71,7 @@ import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, read
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { createHash } from "node:crypto";
-import { afterReport, NO_REPORT_YET, reportDue, testWindow } from "../src/lib/rick-test-report/schedule";
+import { NO_REPORT_YET, reportDue, testWindow } from "../src/lib/rick-test-report/schedule";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -1949,15 +1949,19 @@ async function doctorPass() {
     let raw: { started_at?: unknown; hours?: unknown } | null = null;
     try { raw = JSON.parse(readFileSync(path.join(hermes, "RICK_TEST_MODE.json"), "utf8").replace(/^\uFEFF/, "")); } catch { raw = null; }
     const due = reportDue(now, testWindow(raw), rs);
-    if (due) {
+    // A try is remembered separately, so a crashing report is retried at most every 30 minutes and is only marked done by the script itself.
+    const triedFile = path.join(hermes, "rick-test", "REPORT_TRIED.json");
+    let triedAt = 0;
+    try { triedAt = Date.parse(JSON.parse(readFileSync(triedFile, "utf8")).at); } catch { triedAt = 0; }
+    if (due && !(now.getTime() - triedAt < 30 * 60_000)) {
       const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-test-report.mts");
       mkdirSync(path.join(hermes, "rick-test"), { recursive: true });
       const logFd = openSync(path.join(hermes, "rick-test", "report.log"), "a");
-      const child = spawnDetached(process.execPath, [...process.execArgv, script], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+      const child = spawnDetached(process.execPath, [...process.execArgv, script, "--mark", due], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
       closeSync(logFd);
       child.unref();
-      writeFileSync(stateFile, `${JSON.stringify(afterReport(rs, due, now))}\n`, "utf8");
-      say(`The no-limit test ${due === "final" ? "final" : "morning"} report is being written (Claude Handoff/TEST-REPORT.md).`);
+      writeFileSync(triedFile, `${JSON.stringify({ at: now.toISOString(), kind: due })}\n`, "utf8");
+      say(`The no-limit test ${due === "final" ? "final" : "morning"} report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.`);
     }
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);

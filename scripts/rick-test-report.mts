@@ -11,6 +11,7 @@ import path from "node:path";
 import { loadPackIndex, packForTask } from "../src/lib/rick-skill-packs/packs";
 import { readRules } from "../src/lib/rick-skill-packs/rules";
 import { buildTestReport, type JobRow, type VerdictRow } from "../src/lib/rick-test-report/test-report";
+import { afterReport } from "../src/lib/rick-test-report/schedule";
 import { inspectorDir } from "../src/lib/rick-inspector/store";
 import { loadTaskLedger } from "../src/lib/rick-worker-orchestrator/task-state";
 import { listWorkerJobs } from "../src/lib/rick-worker-orchestrator/worker-job-store";
@@ -21,6 +22,9 @@ const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
 const HANDOFF = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/Claude Handoff/TEST-REPORT.md";
 const readJson = (f: string): any => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 
+// The report must never hang the doctor's machine: the detached run gives up after two minutes.
+setTimeout(() => { console.error("TEST_REPORT_TIMEOUT"); process.exit(1); }, 120_000).unref();
+
 async function main() {
   const now = new Date();
   const mode = readJson(path.join(hermes, "RICK_TEST_MODE.json"));
@@ -30,7 +34,9 @@ async function main() {
 
   const verdicts: VerdictRow[] = [];
   const dir = inspectorDir(hermes);
-  for (const name of fs.readdirSync(dir)) {
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir); } catch { names = []; }
+  for (const name of names) {
     if (!/^pr-\d+\.json$/.test(name)) continue;
     for (const v of readJson(path.join(dir, name))?.history ?? []) verdicts.push({ pr: v.pr, item: v.roadmapItem, grade: v.grade, inspectedAt: v.inspectedAt, inspector: String(v.model || "") });
   }
@@ -57,8 +63,16 @@ async function main() {
 
   const md = buildTestReport({ start, end, now: now.toISOString(), verdicts, jobs, typeOf, escalatedItems, openai: { calibration: cal ? { agreed: cal.agreed, of: cal.of, passed: cal.passed, costUsd: cal.costUsd } : null, usage, capUsd: Number(readJson(path.join(hermes, "RICK_OPENAI_INSPECTOR.json"))?.spend_cap_usd) || 40 }, rules, cursorLine, maxLine, stops });
   if (process.argv.includes("--print")) { console.log(md); return; }
+  let wrote = 0;
   for (const file of [arg("out") || HANDOFF, path.join(hermes, "rick-test", "REPORT.md")]) {
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, md, "utf8"); console.log(`TEST_REPORT=WRITTEN ${file}`); } catch (e) { console.log(`TEST_REPORT=NOT_WRITTEN ${file} ${e instanceof Error ? e.message : e}`); }
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, md, "utf8"); wrote += 1; console.log(`TEST_REPORT=WRITTEN ${file}`); } catch (e) { console.log(`TEST_REPORT=NOT_WRITTEN ${file} ${e instanceof Error ? e.message : e}`); }
+  }
+  // Only a report that was really written is marked done (the doctor retries otherwise, at most every 30 minutes).
+  const mark = arg("mark");
+  if (mark && wrote) {
+    const stateFile = path.join(hermes, "rick-test", "REPORT_STATE.json");
+    const st = readJson(stateFile) ?? {};
+    fs.writeFileSync(stateFile, `${JSON.stringify(afterReport({ lastMorning: String(st.lastMorning ?? ""), finalDone: st.finalDone === true }, mark === "final" ? "final" : "morning", now))}\n`, "utf8");
   }
 }
 main().catch((e) => { console.error(`TEST_REPORT_FAILED ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
