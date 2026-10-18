@@ -37,7 +37,8 @@ export function normalizeMorningSummaryConfig(raw) {
     return { ...d };
   }
   return {
-    enabled: r.enabled === true,
+    // A file that only sets the hour must not switch the summary off: only an explicit false does.
+    enabled: r.enabled === undefined ? d.enabled : r.enabled === true,
     quietStartHour: hourOr(r.quiet_start_hour ?? r.quietStartHour, d.quietStartHour),
     reportHour: hourOr(r.report_hour ?? r.reportHour, d.reportHour),
     timezone: tz,

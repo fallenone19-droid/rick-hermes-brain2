@@ -3,7 +3,7 @@
  * Source: 01 Human/Goals.md · roadmap_item=rick-morning-summary
  *
  * Weekly opportunity scout stays on Sundays only (a one-line pointer, not the full report).
- * Ships switched OFF by default (RICK_MORNING_SUMMARY.json).
+ * ON by default (it replaces the old "guard alive" push); RICK_MORNING_SUMMARY.json with "enabled": false turns it off.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -292,7 +292,8 @@ export function buildMorningPush({ src, now = new Date(), cfg = MORNING_SUMMARY_
   const endMs = win.end.getTime();
   const night = (grades || []).filter((g) => inWindow(g.inspectedAt, startMs, endMs) && /^[A-F]$/.test(String(g.grade || "")));
   const first = [];
-  first.push(stoppedLine ? `Rick is stopped: ${stoppedLine}.` : `Overnight: ${done.landed.length} landed.`);
+  if (stoppedLine) first.push(`Rick is stopped: ${stoppedLine}.`);
+  first.push(`Overnight: ${done.landed.length} landed.`);
   if (done.failed.length) first.push(`${plural(done.failed.length, "task", "tasks")} failed.`);
   if (night.length) first.push(`Inspector grades: ${night.slice(-6).map((g) => g.grade).join(", ")}.`);
   const est = Number(spend?.estimatedUsd);

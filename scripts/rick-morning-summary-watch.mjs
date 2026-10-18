@@ -1,6 +1,6 @@
 /**
  * Daily 8am morning summary (Goals.md · roadmap_item=rick-morning-summary), delivered to the RICK APP inbox. Discord is retired: nothing here
- * posts to Discord, needs a token, or makes a network call. Ships switched OFF by default. Prints status lines only.
+ * posts to Discord, needs a token, or makes a network call. ON by default (RICK_MORNING_SUMMARY.json with "enabled": false turns it off). Prints status lines only.
  *
  * Installed copy lives under %LOCALAPPDATA%\\hermes\\scripts; control-center/lib is on the
  * Windows runtime checkout — resolveMorningSummaryLib() finds it (L-044).

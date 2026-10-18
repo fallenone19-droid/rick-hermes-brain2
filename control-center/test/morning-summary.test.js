@@ -153,6 +153,14 @@ test("the phone summary: one line on the night, one on what to do, plain English
   assert.equal(two, "1 item waits for you. Open Home.");
   assert.doesNotMatch(out.message, /dhg_|[0-9a-f]{7,}/);
   const stopped = buildMorningPush({ src: { tasks: [], jobs: [], gates: [] }, now, cfg, stoppedLine: "The monthly Cursor spend cap is reached" });
-  assert.equal(stopped.message, "Rick is stopped: The monthly Cursor spend cap is reached.\nOpen Home to see what to do.");
+  assert.equal(stopped.message, "Rick is stopped: The monthly Cursor spend cap is reached. Overnight: 0 landed.\nOpen Home to see what to do.");
   assert.equal(buildMorningPush({ src: { tasks: [], jobs: [], gates: [] }, now, cfg }).message.split("\n")[1], "Nothing needs you.");
+});
+
+test("a config file that only sets the hour leaves the summary ON; only an explicit false turns it off", async () => {
+  const { normalizeMorningSummaryConfig } = await import("../lib/morning-summary-config.js");
+  assert.equal(normalizeMorningSummaryConfig({ report_hour: 8 }).enabled, true);
+  assert.equal(normalizeMorningSummaryConfig({}).enabled, true);
+  assert.equal(normalizeMorningSummaryConfig({ enabled: false }).enabled, false);
+  assert.equal(normalizeMorningSummaryConfig({ enabled: "no" }).enabled, false);
 });
