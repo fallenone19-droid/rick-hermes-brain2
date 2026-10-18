@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeCarryOver, supervisorBlockStands } from "./carry-over";
+import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands } from "./carry-over";
 
 const patch = "a1b2c3d4e5f6a7b8c9d0";
 
@@ -37,4 +37,16 @@ test("a Supervisor block stops applying once a gate exists for the PR, and holds
   assert.equal(supervisorBlockStands(true, false), true, "blocked and still no gate: keep waiting for Michael");
   assert.equal(supervisorBlockStands(true, true), false, "a gate exists: refreshes resume (PRs 591 to 593)");
   assert.equal(supervisorBlockStands(undefined, false), false);
+});
+
+test("a second gate for the same pull request, head and main is a duplicate while one is open", () => {
+  const rows = [
+    { gate_id: "g1", status: "PENDING", pr_number: 764, bound_head: "4BC15E2C", bound_base_sha: "604a0d85" },
+    { gate_id: "g2", status: "STALE", pr_number: 765, bound_head: "aaaa", bound_base_sha: "bbbb" },
+  ];
+  assert.equal(findDuplicateOpenGate(rows, 764, "4bc15e2c", "604A0D85")?.gate_id, "g1");
+  assert.equal(findDuplicateOpenGate(rows, 764, "other", "604a0d85"), undefined, "a new head is a new change");
+  assert.equal(findDuplicateOpenGate(rows, 764, "4bc15e2c", "moved"), undefined, "a moved main is gated again");
+  assert.equal(findDuplicateOpenGate(rows, 765, "aaaa", "bbbb"), undefined, "a stale gate is not open");
+  assert.equal(findDuplicateOpenGate([{ ...rows[0], status: "CONSUMED" }], 764, "4bc15e2c", "604a0d85"), undefined, "a landed gate is not open");
 });

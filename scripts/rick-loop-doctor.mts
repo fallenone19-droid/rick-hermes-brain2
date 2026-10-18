@@ -12,7 +12,7 @@ import { countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
-import { describeCarryOver, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
+import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -733,8 +733,15 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   return { head, base: main };
 }
 
-async function publishGate(opts: { pr: number; branch: string; roadmapItem: string }) {
+async function publishGate(opts: { pr: number; branch: string; roadmapItem: string; manual?: boolean }) {
   git(["fetch", "origin", opts.branch, "main"]);
+  // Hand-run `--gate-pr` only (the automatic pass already plans a gate only when none is open): first, cheaply, before any
+  // Inspector or Supervisor work, one open gate per exact change (same head, same main).
+  const duplicate = !opts.manual ? undefined : findDuplicateOpenGate(gates() as unknown as Parameters<typeof findDuplicateOpenGate>[0], opts.pr, git(["rev-parse", `origin/${opts.branch}`]).trim(), git(["rev-parse", "origin/main"]).trim());
+  if (duplicate) {
+    say(`Pull request ${opts.pr} already has an open gate (${duplicate.gate_id}) for this exact change; not publishing a second one.`);
+    throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
+  }
   const names = git(["diff", "--name-only", `origin/main...origin/${opts.branch}`]).split("\n").filter(Boolean);
   if (!loopEditAllowed(opts.roadmapItem, names)) {
     say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated.`);
@@ -1270,7 +1277,7 @@ async function main() {
     const pr = Number(process.argv[gateFlag + 1]);
     const branch = process.argv[gateFlag + 2] || "cursor/cc-pages-from-reconciler";
     const roadmapItem = process.argv[gateFlag + 3] || "cc-page-audit-polish";
-    await publishGate({ pr, branch, roadmapItem });
+    await publishGate({ pr, branch, roadmapItem, manual: true });
     return;
   }
   if (process.argv.includes("--land-approved")) {

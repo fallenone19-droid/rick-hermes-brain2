@@ -587,6 +587,19 @@
       "rule": "Any external model, tool or endpoint name the loop depends on must be validated against what the provider says this account can use, at startup, with one plain alert when it is invalid. A silent fallback must never hide a refusal.",
       "worker_prompt": true,
       "source": "Michael 2026-10-17 (premium-refused question)"
+    },
+    {
+      "id": "L-046",
+      "title": "Check the PR's open gates before you gate it by hand",
+      "area": "loop",
+      "signature": "ALREADY_GATED",
+      "root_cause": "PR 764's gate went stale when main moved. The doctor had already published a replacement (22:17), but a hand-run --gate-pr looked only at the old gate id, saw STALE, and published a second gate for the same change at 22:32:24. Michael approved the first and it landed at 22:32:36; the duplicate went stale and confused the approvals count.",
+      "fix": "--gate-pr now refuses with ALREADY_GATED, before any Inspector or Supervisor work, when a PENDING or APPROVED gate already exists for the same PR, head and main (findDuplicateOpenGate).",
+      "fixed_in": "PR 765 (gate-duplicate-guard)",
+      "fixed_at": "2026-10-17T23:30:00Z",
+      "rule": "Before gating by hand, list every gate for the PR (not one id) and read the doctor log for a Refreshed line. A stale gate is the doctor's to replace.",
+      "worker_prompt": true,
+      "source": "Michael 2026-10-17 (764 duplicate gate)"
     }
   ]
 }
