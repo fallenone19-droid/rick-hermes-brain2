@@ -118,32 +118,25 @@ console.log("APP_ALERT=WRITTEN key=" + process.env.RICK_ALERT_KEY);
 ' "$1" 2>&1 | tail -1 || echo "APP_ALERT=FAILED"
 }
 
-# The doctor passes again: its "stopped" row goes, and when nothing else is stopped there is ONE "Rick is working again".
-phone_clear_doctor_stop() {
-  RICK_ALERT_HOME="$HERMES_DIR" timeout --kill-after=5s 30s node --input-type=module -e '
+# A stop cause is over: its "stopped" row goes, and when no other stopped-class row remains (stopped:* rows and the guard rows the phone
+# policy treats as stops) there is ONE "Rick is working again", which also closes the policy's open stop so a later stop is pushed.
+phone_clear_stop() {
+  RICK_ALERT_HOME="$HERMES_DIR" RICK_STOP_KEY="$1" timeout --kill-after=5s 30s node --input-type=module -e '
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
 const home = process.env.RICK_ALERT_HOME;
+const mine = "stopped:" + process.env.RICK_STOP_KEY;
 const inbox = readAppAlertInbox(home);
 const ids = inbox.alerts.map((a) => String(a?.id || ""));
-if (!ids.includes("stopped:doctor")) process.exit(0);
-const sends = [{ kind: "resolve", id: "stopped:doctor" }];
-if (!ids.some((id) => id.startsWith("stopped:") && id !== "stopped:doctor")) sends.push({ kind: "working", key: "rick", title: "Rick is working again", message: "Rick can start work again.\nNothing for you to do." });
+if (!ids.includes(mine)) process.exit(0);
+const sends = [{ kind: "resolve", id: mine }];
+const otherStop = (id) => id !== mine && (id.startsWith("stopped:") || /^alert:guard-(no-progress|gave-up|doctor-human|tmp-full)$/.test(id));
+if (!ids.some(otherStop)) sends.push({ kind: "working", key: "rick", title: "Rick is working again", message: "Rick can start work again.\nNothing for you to do." });
 writeAppAlertInbox(home, applyAppAlerts(inbox, sends));
-console.log("APP_ALERT=CLEARED key=doctor");
+console.log("APP_ALERT=CLEARED key=" + process.env.RICK_STOP_KEY);
 ' 2>&1 | tail -1 || true
 }
-
-# The code is current again: the "out-of-date code" row goes.
-phone_resolve_code_behind() {
-  RICK_ALERT_HOME="$HERMES_DIR" timeout --kill-after=5s 30s node --input-type=module -e '
-import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
-const home = process.env.RICK_ALERT_HOME;
-const inbox = readAppAlertInbox(home);
-if (!inbox.alerts.some((a) => String(a?.id || "") === "alert:guard-doctor-human")) process.exit(0);
-writeAppAlertInbox(home, applyAppAlerts(inbox, [{ kind: "resolve", id: "alert:guard-doctor-human" }]));
-console.log("APP_ALERT=CLEARED key=guard-doctor-human");
-' 2>&1 | tail -1 || true
-}
+phone_clear_doctor_stop() { phone_clear_stop doctor; }
+phone_resolve_code_behind() { phone_clear_stop doctor-code; }
 
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
 # argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
@@ -229,9 +222,9 @@ write_code_freshness() {
   printf '{"checked_at":"%s","repo_checkout_behind_main":"%s","doctor_tree_behind_main":"%s","doctor_tree_commit":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$repo_behind" "$tree_behind" "$tree_head" > "$HERMES_DIR/rick-loop-doctor/code-freshness.json" 2>/dev/null || true
   if [ "$tree_behind" != "0" ] || [ "$repo_behind" != "0" ]; then
     log_line "Doctor code is behind main: doctor copy $tree_behind commits, repo checkout $repo_behind commits"
-    # The key guard-doctor-human is a "stopped" row: it is pushed to the phone, not left silent in the Alerts list. Stale code can switch the
-    # Inspector, packs and routing off without any error.
-    phone_alert "Rick is running on out-of-date code (doctor copy $tree_behind, repo checkout $repo_behind commits behind). Some features may be off. A person needs to bring the checkout up to date." guard-doctor-human </dev/null 9>&- || true
+    # A "stopped" row (stopped:doctor-code) with its own wording: it is pushed to the phone, not left silent in the Alerts list. Stale code can
+    # switch the Inspector, packs and routing off without any error.
+    phone_alert "Rick is running on out-of-date code (doctor copy $tree_behind commits behind, repo checkout $repo_behind). Some features may be off.\nBring the Rick repo checkout up to date with main, then open Home." doctor-code stopped </dev/null 9>&- || true
   else
     phone_resolve_code_behind </dev/null 9>&- || true
   fi

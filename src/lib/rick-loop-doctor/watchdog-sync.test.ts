@@ -81,15 +81,57 @@ test("a checkout left on a feature branch is moved to main and brought up to dat
   assert.doesNotMatch(log(f.hermes), /Doctor code is behind main/);
 });
 
-test("a feature-branch checkout with changes to tracked files is NOT moved: it is logged and the 'out-of-date code' alert (a stopped-class row, so it is pushed) is raised", () => {
+const ROOT = process.cwd();
+const withAlertsScript = (repo: string) => {
+  mkdirSync(path.join(repo, "scripts"), { recursive: true });
+  writeFileSync(path.join(repo, "scripts", "rick-app-alerts.mjs"), readFileSync(path.join(ROOT, "scripts", "rick-app-alerts.mjs")));
+};
+const inboxRows = (hermes: string) => JSON.parse(readFileSync(path.join(hermes, "rick-app-alerts", "inbox.json"), "utf8")).alerts as Array<{ id: string; kind: string; title: string; body: string; at: string; revision?: number }>;
+const policy = async (rows: unknown[], state: unknown) => {
+  const { applyPushPolicy, emptyPushState } = await import(path.join(ROOT, "control-center", "lib", "phone-push.js"));
+  return applyPushPolicy(rows, { pendingGates: new Map() }, state ?? emptyPushState(), new Date());
+};
+
+test("stale code lifecycle through the real phone policy: pushed with its own wording; clearing it announces recovery and closes the stop so a later stop is pushed", async () => {
   const f = fixture(2, { featureBranch: true, dirty: true });
-  mkdirSync(path.join(f.repo, "scripts"), { recursive: true });
-  writeFileSync(path.join(f.repo, "scripts", "rick-app-alerts.mjs"), readFileSync(path.join(process.cwd(), "scripts", "rick-app-alerts.mjs")));
+  withAlertsScript(f.repo);
   runPass(f.env);
   assert.equal(git(f.repo, "rev-parse", "--abbrev-ref", "HEAD"), "feature");
   assert.match(log(f.hermes), /on branch feature, not main, and could not be moved/);
   assert.match(log(f.hermes), /Doctor code is behind main: doctor copy 0 commits, repo checkout 2 commits/);
-  const inbox = readFileSync(path.join(f.hermes, "rick-app-alerts", "inbox.json"), "utf8");
-  assert.match(inbox, /alert:guard-doctor-human/);
-  assert.match(inbox, /out-of-date code/);
+  const one = await policy(inboxRows(f.hermes), null);
+  const stale = one.rows.find((r: { id: string }) => r.id === "stopped:doctor-code");
+  assert.ok(stale && stale.push === true, "pushed to the phone");
+  assert.match(stale.body, /out-of-date code/);
+  assert.match(stale.body, /Bring the Rick repo checkout up to date with main/);
+  assert.doesNotMatch(stale.body, /Restart the PC/);
+  // The checkout is made clean: the next pass moves it to main, and the row goes with ONE "working again" push.
+  git(f.repo, "checkout", "--", "a.txt");
+  runPass(f.env);
+  assert.equal(git(f.repo, "rev-parse", "--abbrev-ref", "HEAD"), "main");
+  const rows2 = inboxRows(f.hermes);
+  assert.ok(!rows2.some((r) => r.id === "stopped:doctor-code"), "the stale row is gone");
+  const two = await policy(rows2, one.state);
+  assert.ok(two.rows.some((r: { title: string; push: boolean }) => /working again/i.test(r.title) && r.push), "recovery is announced");
+  assert.equal(two.state.stopOpen, null, "the stop is closed");
+  // A later, independent stop is pushed (it is not swallowed by a stop episode that never closed).
+  const { applyAppAlerts } = await import(path.join(ROOT, "scripts", "rick-app-alerts.mjs"));
+  const later = applyAppAlerts({ alerts: rows2 }, [{ kind: "stopped", key: "login", title: "Rick has stopped", message: "Claude login expired.\nLog in again." }]).alerts;
+  const three = await policy(later, two.state);
+  assert.ok(three.rows.find((r: { id: string }) => r.id === "stopped:login")?.push === true);
+});
+
+test("clearing stale code while another stop is still standing does NOT announce that Rick is working again", async () => {
+  const f = fixture(2, { featureBranch: true, dirty: true });
+  withAlertsScript(f.repo);
+  runPass(f.env);
+  const { applyAppAlerts } = await import(path.join(ROOT, "scripts", "rick-app-alerts.mjs"));
+  mkdirSync(path.join(f.hermes, "rick-app-alerts"), { recursive: true });
+  writeFileSync(path.join(f.hermes, "rick-app-alerts", "inbox.json"), JSON.stringify(applyAppAlerts({ alerts: inboxRows(f.hermes) }, [{ kind: "stopped", key: "login", title: "Rick has stopped", message: "Claude login expired." }])));
+  git(f.repo, "checkout", "--", "a.txt");
+  runPass(f.env);
+  const rows = inboxRows(f.hermes);
+  assert.ok(!rows.some((r) => r.id === "stopped:doctor-code"));
+  assert.ok(rows.some((r) => r.id === "stopped:login"), "the other stop stands");
+  assert.ok(!rows.some((r) => r.kind === "working"), "no false recovery");
 });
