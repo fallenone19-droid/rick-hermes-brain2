@@ -1972,11 +1972,11 @@ async function doctorPass() {
       hermesHome: hermes,
       now,
       consumedPrs: (rows as GateRow[]).filter((g) => g.status === "CONSUMED").map((g) => Number(g.pr_number)),
-      spawn: (pr, refreshSuite) => {
+      spawn: (prs, refreshSuite) => {
         const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-core-health.mts");
         mkdirSync(path.join(hermes, "rick-health"), { recursive: true });
         const logFd = openSync(path.join(hermes, "rick-health", "run.log"), "a");
-        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--write", "--note", `after pull request ${pr} landed`, "--mark-pr", String(pr), ...(refreshSuite ? ["--refresh-suite"] : [])], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--write", "--note", `after pull request ${prs.join(", ")} landed`, "--mark-pr", prs.join(","), ...(refreshSuite ? ["--refresh-suite"] : [])], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
         closeSync(logFd);
         child.unref();
       },

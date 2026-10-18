@@ -11,6 +11,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
 import { classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
@@ -130,28 +131,31 @@ function security(): Area {
   const notPublic = publicListener === "no";
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   if (notPublic) ok += 1;
-  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(LEDGER)?.tasks ?? [];
+  // Real artifact only: abuse test files that exist in the repo AND are not among the failing entries of the saved suite log (a task marked DONE proves nothing).
   const abuseFiles = (() => { try { return fs.readdirSync(path.join(root, "src", "lib", "rick-security")).filter((f) => /abuse.*\.test\.ts$/.test(f)); } catch { return []; } })();
-  const abuse = abuseFiles.length > 0 || tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state === "DONE";
-  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist (${abuseFiles.length} abuse test file(s) in src/lib/rick-security; rick-sec-abuse-tests is ${tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state ?? "missing"})`);
+  const suiteBad = (() => { try { return parseSuiteLog(fs.readFileSync(path.join(hermes, "rick-health", "suite.log"), "utf8"))?.bad ?? []; } catch { return []; } })();
+  const failingAbuse = suiteBad.filter((b) => /abuse/i.test(b));
+  const abuse = abuseFiles.length > 0 && failingAbuse.length === 0;
+  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist and pass (${abuseFiles.length} abuse test file(s) in src/lib/rick-security; ${failingAbuse.length} failing in the saved suite log)`);
   if (abuse) ok += 1;
   return { id: "security", name: "Security", weight: WEIGHTS.security!, score: ok / 3, line: "secret scan works, Command Center not public, abuse tests exist", details };
 }
 
-// One measurement at a time (the doctor also checks this lock): a fresh lock held by another run means stop.
+// One measurement at a time (the doctor also checks this lock): the lock is taken atomically; a fresh lock held by another run means stop.
 const lockFile = path.join(hermes, "rick-health", "RUN.lock");
 if (flag("write")) {
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  const held = Date.parse(String(readJson(lockFile)?.at ?? ""));
-  if (Number.isFinite(held) && now.getTime() - held < 90 * 60_000 && readJson(lockFile)?.pid !== process.pid) { console.log("CORE_HEALTH=ALREADY_RUNNING"); process.exit(0); }
-  fs.writeFileSync(lockFile, `${JSON.stringify({ pid: process.pid, at: now.toISOString() })}\n`, "utf8");
-  process.on("exit", () => { try { fs.rmSync(lockFile, { force: true }); } catch { /* the lock goes stale in 90 minutes */ } });
+  if (!acquireLock(lockFile, now, process.pid)) { console.log("CORE_HEALTH=ALREADY_RUNNING"); process.exit(0); }
+  process.on("exit", () => releaseLock(lockFile, process.pid));
 }
 // --refresh-suite: a full run of every test, saved for the suite area (only a log that contains results replaces the old one).
 if (flag("refresh-suite")) {
   const out = path.join(hermes, "rick-health", "suite.log");
   const r = spawnSync("node", ["scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"], { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
-  if (parseSuiteLog(String(r.stdout))) fs.writeFileSync(out, String(r.stdout), "utf8");
+  if (parseSuiteLog(String(r.stdout))) {
+    fs.writeFileSync(out, String(r.stdout), "utf8");
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+    fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit: String(head.stdout).trim(), at: now.toISOString() })}\n`, "utf8");
+  }
   else console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)");
 }
 const areas: Area[] = [guards()];
@@ -166,12 +170,12 @@ const baselineObj = { at: now.toISOString(), total: sum, areas: Object.fromEntri
 const md = render({ at: now.toISOString(), areas, baseline: base, history: [...history, ...(flag("write") ? [{ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") }] : [])].slice(-40) });
 console.log(md);
 if (flag("write")) {
-  const markPr = Number(val("mark-pr", "0")) || 0;
+  const markPrs = val("mark-pr", "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
   fs.mkdirSync(path.dirname(baselineFile), { recursive: true });
   if (flag("baseline")) fs.writeFileSync(baselineFile, `${JSON.stringify(baselineObj, null, 1)}\n`, "utf8");
   fs.appendFileSync(historyFile, `${JSON.stringify({ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") })}\n`, "utf8");
   fs.writeFileSync(PAGE, md, "utf8");
   // Only after the page was written is the landing marked done (the doctor retries otherwise).
-  if (markPr) fs.writeFileSync(path.join(hermes, "rick-health", "STATE.json"), `${JSON.stringify({ lastPr: markPr, at: now.toISOString() })}\n`, "utf8");
+  if (markPrs.length) markHandled(path.join(hermes, "rick-health"), markPrs, now);
   console.log(`CORE_HEALTH=WRITTEN ${PAGE} total=${sum}`);
 }

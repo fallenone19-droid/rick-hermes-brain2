@@ -63,12 +63,15 @@ export function guardsScore(lessons: readonly Lesson[] | null, doneIds: Readonly
   return { score: done.length / rows.length, details: [`${done.length} of ${rows.length} lessons are guarded.`, ...rows.map((r) => `${doneIds.has(r.id) ? "GUARDED" : "open   "} ${r.id} (${r.repeats} repeats): ${r.title}`)] };
 }
 
-/** The top-level test files and suites in a TAP log from `node --test` ("ok 3 - name" / "not ok 4 - name" at column 0). Null when the log has none. */
+/** The top-level entries (files and suites; node prints both at column 0) in a TAP log from `node --test`, counted once each; nested cases are indented and never counted. Null when there are no files or the run is incomplete (no "# tests" and "# fail" summary lines), so a cut-off log is never scored. */
 export function parseSuiteLog(text: string): { total: number; bad: string[]; tests: number | null; fail: number | null } | null {
-  const top = [...String(text).matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)].map((m) => ({ ok: m[1] === "ok", name: m[2]! }));
-  if (!top.length) return null;
+  const top = [...String(text).matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)]
+    .map((m) => ({ ok: m[1] === "ok", name: m[2]! }));
   const n = (re: RegExp) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
-  return { total: top.length, bad: top.filter((t) => !t.ok).map((t) => t.name), tests: n(/^# tests (\d+)/m), fail: n(/^# fail (\d+)/m) };
+  const tests = n(/^# tests (\d+)/m);
+  const fail = n(/^# fail (\d+)/m);
+  if (!top.length || tests == null || fail == null) return null;
+  return { total: top.length, bad: [...new Set(top.filter((t) => !t.ok).map((t) => t.name))], tests, fail };
 }
 
 export function suiteScore(parsed: ReturnType<typeof parseSuiteLog>): { score: number; details: string[] } {

@@ -50,12 +50,13 @@ test("guards: only lessons with 5+ repeats count, and only a DONE fix task makes
   assert.ok(g.details.some((d) => d.startsWith("GUARDED L-004")) && g.details.some((d) => d.startsWith("open    L-025")) && !g.details.join(" ").includes("L-011"));
 });
 
-test("suite: green means ZERO failing top-level files; each failing file costs 10 points, never below 0, and nested failures are not counted twice", () => {
-  const log = ["TAP version 13", "ok 1 - a.test.js", "not ok 2 - b.test.js", "    not ok 1 - inner subtest", "ok 3 - c.test.js", "not ok 4 - d.test.js", "# tests 120", "# pass 100", "# fail 20"].join("\n");
+test("suite: green means ZERO failing test files; nested cases are not counted twice, a cut-off log is rejected, each failing file costs 10 points", () => {
+  const log = ["TAP version 13", "ok 1 - control-center/test/a.test.js", "not ok 2 - control-center/test/b.test.js", "    not ok 1 - inner subtest", "ok 4 - src/lib/c.test.ts", "not ok 5 - src/lib/d.test.ts", "# tests 120", "# pass 100", "# fail 20"].join("\n");
   const p = parseSuiteLog(log)!;
-  assert.deepEqual([p.total, p.bad, p.tests, p.fail], [4, ["b.test.js", "d.test.js"], 120, 20]);
+  assert.deepEqual([p.total, p.bad, p.tests, p.fail], [4, ["control-center/test/b.test.js", "src/lib/d.test.ts"], 120, 20]);
   assert.equal(suiteScore(p).score, 1 - 2 * SUITE_PENALTY);
-  assert.equal(suiteScore(parseSuiteLog("ok 1 - a\nok 2 - b"))!.score, 1);
+  assert.equal(suiteScore(parseSuiteLog("ok 1 - x/a.test.js\n# tests 1\n# fail 0"))!.score, 1);
+  assert.equal(parseSuiteLog("ok 1 - x/a.test.js\nok 2 - x/b.test.js"), null, "no summary lines = the run was cut off");
   assert.equal(suiteScore({ total: 20, bad: Array.from({ length: 12 }, (_, i) => `f${i}`), tests: null, fail: null }).score, 0);
   assert.equal(SUITE_PENALTY, 0.1);
   assert.equal(parseSuiteLog("no tap here"), null);
@@ -84,31 +85,35 @@ test("errors: counted per day and for the last 24 hours with the narrow pattern 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { healthStep } from "./health-step";
+import { acquireLock, healthStep, markHandled, releaseLock } from "./health-step";
 
 test("the doctor's health step: nothing before a baseline; one run per newly landed PR; a failed try waits 30 minutes; the script's own mark ends it", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-step-"));
-  const calls: number[] = [];
+  const calls: number[][] = [];
   const at = (iso: string, prs: number[]) => healthStep({ hermesHome: home, now: new Date(iso), consumedPrs: prs, spawn: (n) => { calls.push(n); } });
   assert.equal(at("2026-10-18T17:00:00Z", [780, 781]), "no-baseline");
   fs.mkdirSync(path.join(home, "rick-health"));
   fs.writeFileSync(path.join(home, "rick-health", "baseline.json"), "{}");
   assert.equal(at("2026-10-18T17:00:00Z", [780, 781]), "started");
-  assert.deepEqual(calls, [781]);
+  assert.deepEqual(calls, [[780, 781]]);
   assert.equal(at("2026-10-18T17:10:00Z", [780, 781]), "recently-tried");
   assert.equal(at("2026-10-18T17:31:00Z", [780, 781]), "started", "the script never marked it done: try again");
-  fs.writeFileSync(path.join(home, "rick-health", "STATE.json"), JSON.stringify({ lastPr: 781 }));
+  markHandled(path.join(home, "rick-health"), [780, 781], new Date("2026-10-18T18:00:00Z"));
   assert.equal(at("2026-10-18T18:30:00Z", [780, 781]), "up-to-date");
   assert.equal(at("2026-10-18T18:31:00Z", [780, 781, 784]), "started", "a newer landing");
-  assert.deepEqual(calls, [781, 781, 784]);
+  assert.deepEqual(calls, [[780, 781], [780, 781], [784]]);
+  markHandled(path.join(home, "rick-health"), [784], new Date("2026-10-18T19:00:00Z"));
+  assert.equal(at("2026-10-18T19:10:00Z", [779, 780, 781, 784]), "started", "an older landing that shows up late is still measured (no number high-water mark)");
+  assert.deepEqual(calls[3], [779]);
   assert.equal(at("2026-10-18T19:31:00Z", []), "up-to-date");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "rick-health", "STATE.json"), "utf8")).handled, [780, 781, 784]);
   fs.rmSync(home, { recursive: true, force: true });
 });
 
 test("the doctor really calls the health step, in its own try block (removing the call or sharing the report's try fails this)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
   assert.match(src, /import \{ healthStep \} from "\.\.\/src\/lib\/rick-core-health\/health-step"/);
-  assert.match(src, /try \{\s*\n\s*const health = healthStep\(\{[\s\S]*?"--mark-pr", String\(pr\)[\s\S]*?Core Health step skipped/, "its own try, its own 'skipped' line");
+  assert.match(src, /try \{\s*\n\s*const health = healthStep\(\{[\s\S]*?"--mark-pr", prs\.join\(","\)[\s\S]*?Core Health step skipped/, "its own try, its own 'skipped' line");
 });
 
 import { ERR_PATTERN, MUTATIONS } from "./targets";
@@ -129,17 +134,50 @@ test("health step: a fresh run lock means 'running' (no pile-up); a stale lock d
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-lock-"));
   fs.mkdirSync(path.join(home, "rick-health"));
   fs.writeFileSync(path.join(home, "rick-health", "baseline.json"), "{}");
-  const spawned: Array<[number, boolean]> = [];
+  const spawned: Array<[number[], boolean]> = [];
   const at = (iso: string) => healthStep({ hermesHome: home, now: new Date(iso), consumedPrs: [900], spawn: (pr, refresh) => { spawned.push([pr, refresh]); } });
   fs.writeFileSync(path.join(home, "rick-health", "RUN.lock"), JSON.stringify({ at: "2026-10-18T17:00:00Z" }));
   assert.equal(at("2026-10-18T17:30:00Z"), "running");
   assert.deepEqual(spawned, []);
   assert.equal(at("2026-10-18T19:00:00Z"), "started", "a lock older than 90 minutes is stale");
-  assert.deepEqual(spawned, [[900, true]], "no suite log yet: refresh it");
+  assert.deepEqual(spawned, [[[900], true]], "no suite log yet: refresh it");
   fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "ok 1 - a");
   fs.rmSync(path.join(home, "rick-health", "RUN.lock"), { force: true });
   fs.rmSync(path.join(home, "rick-health", "TRIED.json"), { force: true });
   assert.equal(at(new Date(Date.now() + 60_000).toISOString()), "started");
-  assert.deepEqual(spawned[1], [900, false], "a young suite log is not refreshed");
+  assert.deepEqual(spawned[1], [[900], false], "a young suite log is not refreshed");
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("run lock: taken atomically (a second taker is refused), released only by its owner, and a stale one is taken over", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "health-atomic-"));
+  const lock = path.join(dir, "RUN.lock");
+  const t0 = new Date("2026-10-18T17:00:00Z");
+  assert.equal(acquireLock(lock, t0, 111), true);
+  assert.equal(acquireLock(lock, new Date("2026-10-18T17:10:00Z"), 222), false, "held by 111");
+  releaseLock(lock, 222);
+  assert.ok(fs.existsSync(lock), "another pid cannot release it");
+  assert.equal(acquireLock(lock, new Date("2026-10-18T18:45:00Z"), 333), true, "older than 90 minutes: stale, taken over");
+  releaseLock(lock, 111);
+  assert.ok(fs.existsSync(lock), "the run that outlived its lock must not delete the new owner's lock");
+  releaseLock(lock, 333);
+  assert.ok(!fs.existsSync(lock));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+import { spawnSync } from "node:child_process";
+
+test("assembly: the real script, run against a temporary home with a saved suite log, reports the suite, the missing drills input rules and writes nothing without --write", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-assembly-"));
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.mkdirSync(path.join(home, "rick-loop-doctor"));
+  fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "ok 1 - x/a.test.js\nnot ok 2 - x/b.test.js\n# tests 5\n# pass 4\n# fail 1\n");
+  const page = path.join(home, "PAGE.md");
+  const r = spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--no-mutations", "--no-drills"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: page }, timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /FAILING x\/b\.test\.js/);
+  assert.match(r.stdout, /1 of 2 top-level test files\/suites pass/);
+  assert.match(r.stdout, /INPUT MISSING: the doctor log/, "a missing log is unknown, never perfect");
+  assert.ok(!fs.existsSync(page), "no --write, no page");
   fs.rmSync(home, { recursive: true, force: true });
 });
