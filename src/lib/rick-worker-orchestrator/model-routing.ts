@@ -77,6 +77,9 @@ export function classifyJobType(roadmapItem: string, title: string, overrides: R
   const item = roadmapItem.toLowerCase();
   for (const [prefix, type] of Object.entries(overrides)) if (item.startsWith(prefix.toLowerCase())) return { type, basis: `override ${prefix}` };
   if (taskNeedsRealCoder(roadmapItem, title)) return { type: "claude_only", basis: "loop or security work" };
+  // A trust-ladder plan task (`plan-<item>`) writes ONE document, never code, whatever the title's subject is
+  // (its title names the thing the plan is about, e.g. "coloring book pages", which would look like building words).
+  if (item.startsWith("plan-")) return { type: "research_writing", basis: "trust-ladder plan: a document, not code" };
   const head = `${roadmapItem} ${String(title).split("\n")[0]}`;
   if (SMALL_MARKERS.test(head) && !CODE_MARKERS.test(head)) return { type: "small_simple", basis: "small-job words" };
   const sc = STRONG_CODE.test(head);
