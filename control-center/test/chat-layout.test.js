@@ -42,6 +42,38 @@ describe("the chats list groups", () => {
   });
 });
 
+describe("a sent message keeps a readable time when the server answers", () => {
+  /** Runs the page script's own chatClock and stampSentMessage on a tiny element tree (the same code the page runs). */
+  function run(iso) {
+    const src = fs.readFileSync(new URL("../public/rick-chat-ux.js", import.meta.url), "utf8");
+    const clock = /function chatClock\(iso\) \{[\s\S]*?\n  \}\n\n/.exec(src)[0];
+    const stamp = /function stampSentMessage\(el, iso\) \{[\s\S]*?\n  \}\n\n/.exec(src)[0];
+    const time = { attrs: {}, textContent: "9:00 PM", setAttribute(k, v) { this.attrs[k] = v; } };
+    const note = { querySelector: (s) => (s === "time" ? time : null) };
+    const el = { querySelector: (s) => (s === ".note" ? note : null) };
+    const ctx = { Intl, Date, isNaN, el, iso, time };
+    vm.runInNewContext(`${clock}${stamp}stampSentMessage(el, iso);`, ctx);
+    return time;
+  }
+  it("the label and the time stay readable: no 'user · ISO' text, the hover has the full date", () => {
+    const t = run("2026-10-18T01:21:33.327Z");
+    assert.doesNotMatch(t.textContent, /user|T\d\d:|Z$|\d{4}-\d\d-\d\d/);
+    assert.match(t.textContent, /^(\d{1,2}:\d\d (AM|PM)|[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d (AM|PM))$/);
+    assert.equal(t.attrs.datetime, "2026-10-18T01:21:33.327Z");
+    assert.match(t.attrs.title, /^Oct 17, 2026, 9:21:33 PM$/);
+  });
+  it("the page script no longer writes a 'user ·' stamp anywhere", () => {
+    const src = fs.readFileSync(new URL("../public/rick-chat-ux.js", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /"user · "|"assistant · "|'user · '/);
+  });
+  it("without a time element or a time, nothing is changed and nothing throws", () => {
+    const src = fs.readFileSync(new URL("../public/rick-chat-ux.js", import.meta.url), "utf8");
+    const clock = /function chatClock\(iso\) \{[\s\S]*?\n  \}\n\n/.exec(src)[0];
+    const stamp = /function stampSentMessage\(el, iso\) \{[\s\S]*?\n  \}\n\n/.exec(src)[0];
+    vm.runInNewContext(`${clock}${stamp}stampSentMessage(null, "2026-10-18T01:21:33Z"); stampSentMessage({ querySelector: () => null }, "x"); stampSentMessage({ querySelector: () => ({ querySelector: () => null }) }, "2026-10-18T01:21:33Z");`, { Intl, Date, isNaN });
+  });
+});
+
 describe("the status strip", () => {
   it("grades are coloured as in the mockup and the strip shows only what exists", () => {
     assert.equal(gradeClass("A"), "g-b");
@@ -121,6 +153,7 @@ describe("the real chat page", () => {
       const settings = (await get("/settings")).body;
       assert.match(settings, /<h2 id="details">Details<\/h2>/);
       assert.match(settings, /Chat model/);
+      assert.match(settings, /Chat connection[\s\S]*?UNAVAILABLE \(RICK CONNECTION UNAVAILABLE[^)]*OLLAMA_API_KEY/, "the technical reason the chat page points to is shown");
       assert.match(settings, /Conversation isolation/);
       assert.match(settings, /Conversation isolation/);
       assert.match(settings, /Chat can approve or spend/);

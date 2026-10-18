@@ -188,6 +188,17 @@
     };
   }
 
+  /** When the server answers, the sent message's time becomes the server's time, in the same readable form ("9:21 PM"), never a raw stamp. */
+  function stampSentMessage(el, iso) {
+    const note = el && el.querySelector ? el.querySelector(".note") : null;
+    const when = note && note.querySelector ? note.querySelector("time") : null;
+    if (!when || !iso) return;
+    const clock = chatClock(iso);
+    when.setAttribute("datetime", iso);
+    when.setAttribute("title", clock.full);
+    when.textContent = clock.text;
+  }
+
   function appendBubble(opts) {
     const role = opts.role === "user" ? "user" : "rick";
     const el = document.createElement("div");
@@ -393,10 +404,7 @@
     if (pendingEl) pendingEl.classList.remove("chat-pending");
     if (data && data.userMessage && data.userMessage.messageId && pendingEl) {
       pendingEl.setAttribute("data-message-id", data.userMessage.messageId);
-      const note = pendingEl.querySelector(".note");
-      if (note && data.userMessage.createdAt) {
-        note.textContent = "user · " + data.userMessage.createdAt;
-      }
+      stampSentMessage(pendingEl, data.userMessage.createdAt);
     }
 
     if (isUnknown) {
