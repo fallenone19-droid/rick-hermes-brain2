@@ -216,7 +216,7 @@ private fun HomeScreen(api: RickApi, activity: MainActivity, guard: Guard, resum
         val loaded = guard.attempt("load Home", { note = it; body = "" }) {
             val home = api.home()
             val newer = api.update(BuildConfig.VERSION_CODE)
-            val text = listOf("worker", "nextTask", "lastLand", "invariant").joinToString("\n\n") { home.optString(it, "") }
+            val text = listOf("worker", "nextTask", "lastLand", "invariant", "spend").map { home.optString(it, "") }.filter { it.isNotBlank() }.joinToString("\n\n")
             (if (newer.optBoolean("updateAvailable")) newer else null) to text
         }
         if (loaded != null) {

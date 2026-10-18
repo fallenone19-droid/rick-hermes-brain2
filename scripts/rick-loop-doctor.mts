@@ -18,6 +18,7 @@ import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
+import { runSpendBucketsStep } from "../src/lib/rick-loop-doctor/spend-buckets";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
@@ -1931,6 +1932,14 @@ async function doctorPass() {
   });
   say(spendCapLine(spend));
   writeSpendStatus(spend, launcherState.estimated_cost_per_launch_usd);
+  // Michael's dashboard reading (RICK_CURSOR_SPEND.json): credit, the three Pro+ buckets, on-demand. Cursor's API shows Rick none of it.
+  // Stop at 90% of ANY bucket, on any on-demand use, or when the credit is gone and the reading is a day old. ONE alert per reason.
+  const spendStep = runSpendBucketsStep({ hermesHome: hermes, now, jobs: await listWorkerJobs(), infraAlerted: state.infraAlerted });
+  for (const line of spendStep.lines) say(line);
+  state.infraAlerted = spendStep.infraAlerted;
+  const spendBucketsBlocked = spendStep.blocked;
+  if (spendStep.alert) await phone(env, "Rick alert", spendStep.alert, "urgent");
+  if (spendStep.notice) await phone(env, "Rick", spendStep.notice, "default");
   // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
   for (const gone of awaitingPlan.drop) {
@@ -1962,6 +1971,7 @@ async function doctorPass() {
     tmpUsedPercent: (() => { try { return tmpUsedPercent("/tmp"); } catch { return 0; } })(),
     pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
     spendCapReached: spend.reached,
+    spendBucketsBlocked,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
     caps: nightShiftCaps(nsCfg, now),
     now,

@@ -4,7 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { MODELS } from "../src/lib/rick-worker-orchestrator/model-routing";
+import { SPEND_CALIBRATION } from "../src/lib/rick-worker-orchestrator/model-routing";
+import { readSpendReading } from "../src/lib/rick-loop-doctor/spend-buckets";
 import { creditLine, sumByBilling } from "../src/lib/rick-worker-orchestrator/credit-line";
 
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
@@ -46,8 +47,16 @@ console.log(`\nTotal: ${jobs.length} launches, about ${usd(total)} (cap $45). Es
 
 // Free credit before it expires, and what happens after (Michael 2026-10-18: Pro+ usage 0%, on-demand $0 of a $20 hard limit, free credit ends Oct 20).
 let credit: { free_credit_usd?: number; expires?: string; as_of?: string } | null = null;
+let realVsEstimate = "";
 try {
-  credit = JSON.parse(fs.readFileSync(path.join(hermes, "RICK_CURSOR_CREDIT.json"), "utf8").replace(/^\uFEFF/, ""));
+  // Michael's dashboard reading is the source (RICK_CURSOR_SPEND.json); the older RICK_CURSOR_CREDIT.json still works.
+  const reading = readSpendReading(hermes);
+  if (reading?.free_credit && typeof reading.free_credit.left_usd === "number") {
+    credit = { free_credit_usd: reading.free_credit.left_usd, as_of: reading.as_of, expires: reading.free_credit.expires };
+    if (typeof reading.free_credit.total_usd === "number") realVsEstimate = `Real spend at ${reading.as_of.slice(0, 16).replace("T", " ")}Z (Michael's dashboard): ${usd(reading.free_credit.total_usd - reading.free_credit.left_usd)}. Rick's estimates are calibrated x${SPEND_CALIBRATION} to match; anything after that reading is an ESTIMATE.\n`;
+  } else {
+    credit = JSON.parse(fs.readFileSync(path.join(hermes, "RICK_CURSOR_CREDIT.json"), "utf8").replace(/^\uFEFF/, ""));
+  }
 } catch {
   credit = null;
 }
@@ -55,4 +64,4 @@ const sums = sumByBilling(
   jobs.map((j) => ({ model: j.result_metadata?.cursor_model, estCostUsd: j.result_metadata?.cursor_est_cost_usd ?? null, createdAt: j.created_at })),
   credit?.as_of,
 );
-console.log(`\n${creditLine({ now: new Date(), creditSpentUsd: sums.credit, poolSpentUsd: sums.pool, credit, unknownModels: sums.unknownModels })}`);
+console.log(`\n${realVsEstimate}${creditLine({ now: new Date(), creditSpentUsd: sums.credit, poolSpentUsd: sums.pool, credit, unknownModels: sums.unknownModels })}`);
