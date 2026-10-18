@@ -86,6 +86,7 @@ describe("the real chat page", () => {
       assert.doesNotMatch(chat.replace(/datetime="[^"]*"/g, "").replace(/title="[^"]*"/g, ""), /\d{4}-\d\d-\d\dT\d\d:\d\d/, "no raw ISO times shown");
       assert.match(chat, /<time datetime="[^"]+" title="[^"]+">\d{1,2}:\d\d (AM|PM)<\/time>/);
       assert.match(chat, /<span class="who">You<\/span>/);
+      assert.doesNotMatch(chat.split('class="chat-session-snippet">').slice(1).map((x) => x.split("</div>")[0]).join("|"), /\*\*|`/, "previews have no markdown marks");
       assert.match(chat, /<button type="button" class="primary chat-new-in-list" data-rick-chat-new="1">/);
       assert.match(chat, /<li class="chat-session-group">Today<\/li>/);
       assert.match(chat, /<span class="who">Rick<\/span>/);

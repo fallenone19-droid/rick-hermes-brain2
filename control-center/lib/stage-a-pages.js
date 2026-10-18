@@ -195,7 +195,8 @@ export function chatWithRickPageHtml(opts = {}) {
     `<button type="button" class="chat-menu-item" data-thread-action="${action}">${label}</button>`;
   const sessionItem = (s) => {
     const title = escapeHtml(s.title || "Untitled chat");
-    const snippet = escapeHtml(s.snippet || "");
+    // A preview is plain words: no markdown marks.
+    const snippet = escapeHtml(String(s.snippet || "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim());
     const status = escapeHtml(s.status || "");
     const writable = s.writable === true;
     const cls = writable
