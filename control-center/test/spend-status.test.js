@@ -99,3 +99,10 @@ test("the real Home page shows the tile", async () => {
     { serverEnv: { RICK_SPEND_BUCKETS: f } },
   );
 });
+
+test("the Spend tile shows both numbers for a bucket: Rick's estimate and what Michael's dashboard said (2026-10-18: estimate 6% while the dashboard said 48%)", () => {
+  const f = bucketsFile({ buckets: [{ id: "cursor_models", label: "Cursor Models", pct: 1, readingPct: 1 }, { id: "other_models", label: "Other Models", pct: 52.1, readingPct: 48 }] });
+  const text = spendBucketLines(readSpendBuckets(f)).join("\n");
+  assert.match(text, /Cursor Models 1% \(dashboard\)/);
+  assert.match(text, /Other Models 52\.1% \(estimate; dashboard said 48%\)/);
+});

@@ -2454,8 +2454,8 @@ async function doctorPass() {
       );
       if (step.kind === "launched") {
         say(step.message);
-        // Third try on Grok: tell Michael in the app every time (tries 1 and 2 both failed the Inspector).
-        const grokMsg = grokNoticeForLaunch(launchedJob?.result_metadata?.cursor_model as string | undefined, launchedTask?.roadmap_item || String(outcome.selected_task_id));
+        // Grok is the first-line model now, so only a THIRD try (tries 1 and 2 both failed the Inspector) is worth telling Michael about.
+        const grokMsg = (launchedTask?.quality_redos ?? 0) >= 2 ? grokNoticeForLaunch(launchedJob?.result_metadata?.cursor_model as string | undefined, launchedTask?.roadmap_item || String(outcome.selected_task_id)) : null;
         if (grokMsg) await phone(env, "Rick", grokMsg, "default");
         state.lastProgressAt = now.toISOString();
         state.idleAlertOpen = false;

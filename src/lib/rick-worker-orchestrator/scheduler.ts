@@ -9,7 +9,7 @@ import { buildWorkerLaunchPrompt } from "./worker-launch-prompt";
 // Launch prompt embeds ${WORKER_PR_FILES_RULE} through buildWorkerLaunchPrompt.
 import { taskHasPackOrPacksOff } from "../rick-skill-packs/no-pack";
 import { chooseCursorWorkerModel, jobRefusedModel, jobShowsPremiumRefused, taskNeedsRealCoder } from "./cursor-model";
-import { grokAllowance, readAvailableModelIds, readRoutingConfig } from "./model-routing";
+import { grokAllowance, readAvailableModelIds, readOtherModelsPct, readRoutingConfig } from "./model-routing";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
@@ -400,7 +400,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     routing: (() => {
       const home = resolveHermesHome() || process.env.HERMES_HOME || "";
       const cfg = home ? readRoutingConfig(home) : { enabled: false, overrides: {} };
-      return { enabled: cfg.enabled, overrides: cfg.overrides, available: home ? readAvailableModelIds(home) : null, refused: new Set(allJobs.map(jobRefusedModel).filter((x): x is string => Boolean(x))) };
+      return { enabled: cfg.enabled, overrides: cfg.overrides, available: home ? readAvailableModelIds(home) : null, otherModelsPct: home ? readOtherModelsPct(home) : null, refused: new Set(allJobs.map(jobRefusedModel).filter((x): x is string => Boolean(x))) };
     })(),
   });
   const launchReq = {

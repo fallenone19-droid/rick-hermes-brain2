@@ -79,7 +79,7 @@ export function spendBucketLines(b) {
         ? "Free credit: used up or expired"
         : `Free credit: about ${usd(b.creditLeftEstUsd ?? 0)} left of ${usd(b.creditTotalUsd)} (estimate)`,
   );
-  lines.push(`Pro+ included usage, estimated (ask at 70%, stop at 90%): ${b.buckets.map((x) => `${x.label} ${x.pct == null ? "?" : `${x.pct}%`}`).join(" · ")}`);
+  lines.push(`Pro+ included usage, estimated (ask at 70%, stop at 90%): ${b.buckets.map((x) => `${x.label} ${x.pct == null ? "?" : `${x.pct}%`}${x.pct != null && x.readingPct != null && x.pct !== x.readingPct ? ` (estimate; dashboard said ${x.readingPct}%)` : x.readingPct != null ? " (dashboard)" : ""}`).join(" · ")}`);
   lines.push(`On-demand: ${usd(b.onDemandUsedUsd)}${b.onDemandLimitUsd != null ? ` of ${usd(b.onDemandLimitUsd)} hard limit` : ""}`);
   if (b.realSpendUsdAtReading != null) lines.push(`Real spend at the last reading: ${usd(b.realSpendUsdAtReading)}`);
   lines.push(`Reading from ${b.asOf.slice(0, 16).replace("T", " ")}Z${b.ageHours != null ? ` (${Math.round(b.ageHours)} h old)` : ""}; later launches are estimates`);

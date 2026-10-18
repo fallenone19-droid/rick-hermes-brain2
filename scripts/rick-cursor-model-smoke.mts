@@ -17,9 +17,9 @@ assert.equal(core.id, "composer-2.5");
 // Routing by job type is OFF unless the switch file says enabled: first tries stay cheap.
 const retry = chooseCursorWorkerModel({ roadmapItem: "cc-health-fix-button", title: "Health button", priorFailures: 1, qualityRedos: 1 });
 assert.equal(retry.id, "composer-2.5");
-// ON: a building task goes to the strongest coding model, one tier up on a 2nd try.
+// ON: a building task goes to the Grok 4.6 first; Opus 5.5 on a 2nd try.
 const on = chooseCursorWorkerModel({ roadmapItem: "cc-health-fix-button", title: "Add a button to the Health page in the Command Center", priorFailures: 0, routing: { enabled: true } });
 assert.equal(on.jobType, "code_build");
-assert.equal(on.id, "gemini-4-argon");
+assert.equal(on.id, "grok-4.6");
 
 console.log("CURSOR_MODEL_SMOKE=PASS");
