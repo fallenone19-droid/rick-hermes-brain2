@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { gaveUp, inboxView, launchPass, markCleared, markStopped } from "./stop-rows";
+import { gaveUp, inboxView, launchPass, markCleared, markStopped, writeRows } from "./stop-rows";
 import { stopNoticeForLogin } from "./rick-stopped";
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "../../../scripts/rick-app-alerts.mjs";
 
@@ -92,4 +93,26 @@ test("the doctor script really calls this path: the launch pass, the login stop 
   assert.doesNotMatch(src, /publishNtfy|ntfy-push\.mjs/, "no doctor message can skip the push policy through ntfy");
   const plan = src.indexOf("planDoctorPass({");
   assert.ok(plan > 0 && src.indexOf("stopRows.launchPass(hermes, actions)") > plan, "the launch pass runs after the plan");
+});
+
+test("the watchdog's shell path: a failing doctor writes ONE stopped row, a passing one clears it and leaves ONE working row", () => {
+  const { dir, env, rows } = fixture();
+  const sh = readFileSync(path.join(__dirname, "../../../scripts/rick-watchdog-pass.sh"), "utf8");
+  const fns = sh.slice(sh.indexOf("phone_alert() {"), sh.indexOf("# A doctor left running by an earlier pass"));
+  const repo = path.resolve(__dirname, "../../..");
+  const run = (call: string) => spawnSync("bash", ["-c", `REPO='${repo}'; HERMES_DIR='${dir}'; ${fns}\n${call}`], { env, encoding: "utf8" });
+  const failed = run('phone_alert "The loop doctor failed 2 passes in a row, so Rick is not starting or landing work.\nSecond line." doctor stopped');
+  assert.match(failed.stdout, /APP_ALERT=WRITTEN key=doctor/);
+  assert.deepEqual(rows().map((r) => [r.id, r.kind, r.title]), [["stopped:doctor", "stopped", "Rick has stopped"]]);
+  run("phone_clear_doctor_stop");
+  assert.deepEqual(rows().map((r) => [r.id, r.kind]), [["working:rick", "working"]]);
+  const again = run("phone_clear_doctor_stop");
+  assert.doesNotMatch(again.stdout, /CLEARED/, "nothing stopped, so nothing to clear or announce");
+  assert.deepEqual(rows().map((r) => r.id), ["working:rick"]);
+  // another cause still standing: no "working again"
+  run('phone_alert "x\ny" doctor stopped');
+  writeRows(dir, [{ kind: "stopped", key: "launch", title: "Rick has stopped", message: "a\nb" }], env);
+  run("phone_clear_doctor_stop");
+  assert.deepEqual(rows().map((r) => r.id).sort(), ["stopped:launch", "working:rick"], "the other stop stands; the working-again row is the earlier one, not a new announcement");
+  rmSync(dir, { recursive: true, force: true });
 });
