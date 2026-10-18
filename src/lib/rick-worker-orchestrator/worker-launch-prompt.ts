@@ -1,5 +1,6 @@
 import { loadPackIndex, packForTask, packPromptSection, readPack, readPackConfig } from "../rick-skill-packs/packs";
 import { recentMemoryLines } from "../rick-skill-packs/memory";
+import { rulesLines } from "../rick-skill-packs/rules";
 import { rickRepoRoot } from "../rick-repo-root";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
@@ -45,7 +46,7 @@ function skillPackSection(task: WorkerLaunchTask): string {
     const repo = rickRepoRoot();
     const match = packForTask({ roadmap_item: task.roadmap_item, title: task.title }, loadPackIndex(repo));
     const pack = match ? readPack(repo, match.type) : null;
-    return pack ? packPromptSection(pack, recentMemoryLines(home, pack.type)) : "";
+    return pack ? packPromptSection(pack, recentMemoryLines(home, pack.type), rulesLines(home, pack.type)) : "";
   } catch {
     return "";
   }

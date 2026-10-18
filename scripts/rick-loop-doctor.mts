@@ -71,6 +71,7 @@ import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, read
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { createHash } from "node:crypto";
+import { reportStep } from "../src/lib/rick-test-report/doctor-step";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -1940,6 +1941,24 @@ async function doctorPass() {
   const spendBucketsBlocked = spendStep.blocked;
   if (spendStep.alert) await phone(env, "Rick alert", spendStep.alert, "urgent");
   if (spendStep.notice) await phone(env, "Rick", spendStep.notice, "default");
+  // The no-limit test report: one each morning from 8 AM ET while the test runs, and one right after its 24 hours (a detached script; tested in doctor-step.ts).
+  try {
+    const result = reportStep({
+      hermesHome: hermes,
+      now,
+      spawn: (kind) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-test-report.mts");
+        mkdirSync(path.join(hermes, "rick-test"), { recursive: true });
+        const logFd = openSync(path.join(hermes, "rick-test", "report.log"), "a");
+        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--mark", kind], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+        closeSync(logFd);
+        child.unref();
+      },
+    });
+    if (result === "started") say("The no-limit test report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.");
+  } catch (error) {
+    say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
   // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
   for (const gone of awaitingPlan.drop) {

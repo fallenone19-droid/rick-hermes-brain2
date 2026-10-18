@@ -29,7 +29,7 @@ export async function inspectPullRequest(opts: {
   now?: Date;
   nodeModulesFrom?: string;
   /** The item type's skill pack rubric (when packs are on): the Inspector scores every line. */
-  pack?: { type: string; text: string; lines: readonly RubricLine[] };
+  pack?: { type: string; text: string; lines: readonly RubricLine[]; rules?: readonly string[] };
   /** Staged screenshots of the live page and the approved mockup (UI pull requests): the Inspector opens and compares them. */
   uiCheckFiles?: Record<string, string>;
 }): Promise<InspectOutcome> {
@@ -46,7 +46,7 @@ export async function inspectPullRequest(opts: {
     lessons: opts.lessons,
     passGrade: opts.config.passGrade,
     scratchDir: checkout.scratchDir,
-    pack: opts.pack ? { type: opts.pack.type, text: opts.pack.text, ids: opts.pack.lines.map((l) => l.id) } : undefined,
+    pack: opts.pack ? { type: opts.pack.type, text: opts.pack.text, ids: opts.pack.lines.map((l) => l.id), rules: opts.pack.rules } : undefined,
     uiCheckFiles: opts.uiCheckFiles,
   });
   let result: Awaited<ReturnType<InspectorRunner["run"]>>;

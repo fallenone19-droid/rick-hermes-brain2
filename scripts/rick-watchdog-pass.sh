@@ -100,7 +100,7 @@ tree_complete() {
 tree_syntax_bad() {
   local t="$1" files
   [ -d "$REPO/node_modules/typescript" ] || return 0
-  files=$(cd "$t" && ls scripts/rick-loop-doctor.mts src/lib/rick-loop-doctor/*.ts src/lib/rick-worker-orchestrator/*.ts 2>/dev/null | grep -v '[.]test[.]ts$')
+  files=$(cd "$t" && ls scripts/rick-loop-doctor.mts src/lib/rick-loop-doctor/*.ts src/lib/rick-worker-orchestrator/*.ts src/lib/rick-test-report/*.ts 2>/dev/null | grep -v '[.]test[.]ts$')
   [ -n "$files" ] || return 0
   (cd "$t" && timeout --kill-after=5s 40s node -e 'const ts=require(process.argv[1]+"/node_modules/typescript");const fs=require("fs");const bad=[];for(const f of process.argv.slice(2)){const r=ts.transpileModule(fs.readFileSync(f,"utf8"),{reportDiagnostics:true,fileName:f});if(r.diagnostics.length)bad.push(f)}if(bad.length){console.log(bad.join(" "));process.exit(1)}' "$REPO" $files) 
 }

@@ -80,7 +80,7 @@ export function readPackConfig(hermesHome: string): PackConfig {
 }
 
 /** Pure. The text pasted into the worker's launch prompt. `memory` = the last few records of the same type (already capped). */
-export function packPromptSection(pack: PackText, memory: readonly string[]): string {
+export function packPromptSection(pack: PackText, memory: readonly string[], rules: readonly string[] = []): string {
   return [
     `\n\n===== SKILL PACK: ${pack.type} (READ THIS FIRST: it is the bar your work is judged against; the Inspector scores EVERY rubric line) =====`,
     "Rules: build with this rubric in front of you; you never grade your own work; below the bar your work is sent back with the exact misses (up to 2 times), then the job goes to Michael.",
@@ -88,6 +88,7 @@ export function packPromptSection(pack: PackText, memory: readonly string[]): st
     "\n--- RUBRIC (MUST = needed for B, A = needed for A) ---\n" + pack.rubric,
     pack.gold ? "\n--- GOLD EXAMPLE (what good looks like) ---\n" + pack.gold : "",
     pack.bad ? "\n--- BAD EXAMPLES (Rick's real misses; do not repeat them) ---\n" + pack.bad : "",
+    rules.length ? "\n--- RULES LEARNED FROM EARLIER FAILED TRIES (do these THE FIRST TIME; the Inspector checks them) ---\n" + rules.map((r) => `- ${r}`).join("\n") : "",
     memory.length ? "\n--- WHAT RICK LEARNED ON RECENT JOBS OF THIS TYPE (newest first) ---\n" + memory.map((m) => `- ${m}`).join("\n") : "",
     "===== END SKILL PACK =====",
   ].join("\n");

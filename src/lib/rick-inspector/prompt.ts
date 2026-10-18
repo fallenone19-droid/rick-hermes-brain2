@@ -18,7 +18,7 @@ export function buildInspectorPrompt(opts: {
   /** A second throwaway copy of the same commit where edits are allowed (mutation tests). */
   scratchDir?: string;
   /** The item type's skill pack rubric: score EVERY line. */
-  pack?: { type: string; text: string; ids: readonly string[] };
+  pack?: { type: string; text: string; ids: readonly string[]; rules?: readonly string[] };
   /** UI pull requests: staged screenshots + the approved mockup to open and compare. */
   uiCheckFiles?: Record<string, string>;
 }): string {
@@ -67,6 +67,14 @@ export function buildInspectorPrompt(opts: {
           `----- BEGIN SKILL PACK RUBRIC for item type "${opts.pack.type}" (score EVERY line) -----`,
           opts.pack.text.slice(0, 12000),
           "----- END SKILL PACK RUBRIC -----",
+          ...(opts.pack.rules?.length
+            ? [
+                `----- LEARNED RULES for "${opts.pack.type}" (the worker was given these at the start of its job) -----`,
+                ...opts.pack.rules.map((r) => `- ${r}`),
+                "----- END LEARNED RULES -----",
+                "Check that the work follows each learned rule. A rule that was not followed goes in \"wrong\" with the rule quoted (so the next try learns it); it caps the grade at B by itself, and the rubric lines decide anything lower.",
+              ]
+            : []),
           `Score EACH of these lines: ${opts.pack.ids.join(", ")}. For every line give "pass" WITH the evidence (what you opened or ran) or "miss" with the EXACT miss ("crossword 7 has an unclued run at row 3", never "not good enough"). A line you did not check is a miss. A MUST line that is missed means the work is below B; an A line that is missed means it is not an A. The worker never grades itself: you do.`,
           "",
         ]
