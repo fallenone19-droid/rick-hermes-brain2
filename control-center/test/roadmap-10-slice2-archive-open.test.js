@@ -143,7 +143,7 @@ describe("Roadmap #10 Slice-2 archive open (lib)", () => {
     assert.match(html, /data-rick-chat-view-banner="1"/);
     assert.match(html, /ARCHIVED · read-only/);
     assert.doesNotMatch(html, /FTS|full-text|memory retrieval|attachment upload/i);
-    assert.doesNotMatch(STAGE_PAGES, /type=["']file["']/i);
+    assert.doesNotMatch(STAGE_PAGES, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']/i);
   });
 });
 
@@ -260,7 +260,7 @@ describe("Roadmap #10 Slice-2 archive open (HTTP + UX wiring)", () => {
     assert.match(UX_JS, /Do NOT mutate data-active-thread-id/);
     assert.match(UX_JS, /Search\/FTS\/memory stay out of scope/);
     assert.doesNotMatch(UX_JS, /fullTextSearch|memoryRetrieve|CREATE VIRTUAL TABLE/i);
-    assert.doesNotMatch(UX_JS, /type=["']file["']/i);
+    assert.doesNotMatch(UX_JS, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']/i);
   });
 
   it("S2-07: walls unchanged — no reactivate / memory / BOG / Decision D", () => {
@@ -270,7 +270,7 @@ describe("Roadmap #10 Slice-2 archive open (HTTP + UX wiring)", () => {
     assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_RETRIEVAL, "NO");
-    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
     // Open path must not expose a reactivate/set-active helper name in UX.
     assert.doesNotMatch(UX_JS, /reactivateArchived|setActiveUserPointer/);

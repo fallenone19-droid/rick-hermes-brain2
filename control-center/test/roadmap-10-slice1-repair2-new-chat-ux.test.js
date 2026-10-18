@@ -333,7 +333,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
     );
     // No cancel API / no attachment controls.
     assert.doesNotMatch(UX_JS, /\/api\/chat\/cancel|abort\(.*newChat|cancelChatRequest/i);
-    assert.doesNotMatch(UX_JS, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(UX_JS, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
     assert.match(LIFE_PUB, /DETACHED_OBS_STORAGE_KEY/);
     assert.match(LIFE_PUB, /decideNewChatClientGate/);
     assert.match(LIFE_PUB, /decideDetachedObservationUi/);
@@ -769,15 +769,15 @@ describe("Roadmap #10 Slice-1 Repair-2 regressions (U18–U24)", () => {
     assert.equal(r2.userMessage.thread_id, active.thread_id);
   });
 
-  it("U22: no attachment/image upload controls in UX or chat page", async () => {
-    assert.doesNotMatch(UX_JS, /type=["']file["']|image upload/i);
+  it("U22: no image-upload controls in the chat script; the only file input on the page is the Attach button's", async () => {
+    assert.doesNotMatch(UX_JS, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
     assert.doesNotMatch(UX_JS, /<input[^>]+accept=["']image/i);
     await withTestServer(async ({ base }) => {
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", {
         headers: { cookie },
       });
-      assert.doesNotMatch(page.body, /type=["']file["']|image upload/i);
+      assert.doesNotMatch(page.body, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
       assert.doesNotMatch(page.body, /<input[^>]+accept=["']image/i);
     });
   });
@@ -791,7 +791,7 @@ describe("Roadmap #10 Slice-1 Repair-2 regressions (U18–U24)", () => {
     assert.equal(CHAT_THREAD_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
     assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
-    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
     assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
   });
 

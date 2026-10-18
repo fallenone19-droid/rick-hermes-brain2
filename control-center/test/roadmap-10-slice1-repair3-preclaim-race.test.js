@@ -377,7 +377,7 @@ describe("Roadmap #10 Slice-1 Repair-3 preclaim race (P1–P10)", () => {
     assert.match(ux, /expectedThreadId/);
     assert.match(ux, /coordinatingClientRequestId/);
     assert.match(ux, /decideNewChatClientGate|decideDetachCapacityForNewChat/);
-    assert.doesNotMatch(ux, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(ux, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
   });
 });
 

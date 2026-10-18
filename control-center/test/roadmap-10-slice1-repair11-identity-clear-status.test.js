@@ -579,7 +579,7 @@ describe("Repair-11 freshness / walls", () => {
     assert.equal(CHAT_THREAD_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
-    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
   });
 
   it("requireStringIdentity still rejects non-strings", () => {
