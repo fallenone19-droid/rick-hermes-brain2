@@ -144,7 +144,7 @@ describe("chat sidebar over HTTP", () => {
       assert.match(trash.body, /data-thread-action="restore"/);
       const chats = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       assert.doesNotMatch(chats.body, new RegExp(`data-thread-id="${first}"`));
-      assert.match(chats.body, /Trash \(1\)/);
+      assert.match(chats.body, /Trash <span class="chat-view-count">1<\/span>/);
 
       const back = await httpRequest(base, "POST", `/api/chat/threads/${first}/restore`, { headers, body: JSON.stringify({ csrf }) });
       assert.equal(back.status, 200);

@@ -383,7 +383,7 @@ export function renderShellDocument({
     ${pauseBannerHtml(env)}
     ${attentionHtml()}
     ${flash ? `<div class="flash" role="status">${escapeHtml(flash)}</div>` : ""}
-    <main class="content${inner ? " inner" : ""}">${body}</main>
+    <main class="content${inner ? " inner" : ""}${pathName === "/chat" ? " inner-wide" : ""}">${body}</main>
     <footer class="foot">
       <span>${escapeHtml(t.name)} ${escapeHtml(t.product)}${t.footer ? ` · ${escapeHtml(t.footer)}` : ""}</span>
       ${runtimeIdentityFooterHtml(escapeHtml)}

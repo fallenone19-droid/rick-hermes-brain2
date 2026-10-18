@@ -13,11 +13,32 @@
     CHAT_THREAD_NOT_FOUND: "That chat no longer exists.",
   };
 
+  // The ... menu is part of a row: opening it must not open the chat, and picking an item closes it.
+  document.addEventListener(
+    "click",
+    function (e) {
+      const sum = e.target && e.target.closest ? e.target.closest(".chat-menu > summary") : null;
+      if (sum) {
+        e.stopPropagation();
+        document.querySelectorAll(".chat-menu[open]").forEach(function (d) {
+          if (d !== sum.parentNode) d.removeAttribute("open");
+        });
+        return;
+      }
+      if (!(e.target && e.target.closest && e.target.closest(".chat-menu"))) {
+        document.querySelectorAll(".chat-menu[open]").forEach(function (d) {
+          d.removeAttribute("open");
+        });
+      }
+    },
+    true,
+  );
+
   // Enter or Space on a button inside a row must press the button, not open the chat.
   document.addEventListener(
     "keydown",
     function (e) {
-      if (e.target && e.target.closest && e.target.closest("[data-thread-action]")) e.stopPropagation();
+      if (e.target && e.target.closest && (e.target.closest("[data-thread-action]") || e.target.closest(".chat-menu"))) e.stopPropagation();
     },
     true,
   );

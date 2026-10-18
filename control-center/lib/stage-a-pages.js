@@ -1,6 +1,8 @@
 /**
  * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
+import { chatClock, chatDayGroup } from "./chat-clock.js";
+import { readChatStatusStrip, renderChatStatusStrip } from "./chat-status-strip.js";
 import { plainCardHtml } from "./plain-card-view.js";
 import { plainCode, plainText } from "./approval-words.js";
 import { escapeHtml } from "./html.js";
@@ -176,12 +178,13 @@ export function chatWithRickPageHtml(opts = {}) {
       : "legacy";
   const bubbles = messages.length
     ? messages
-        .map(
-          (m) =>
-            `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"><div class="note">${escapeHtml(m.role)} · ${escapeHtml(m.created_at)}</div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`,
-        )
+        .map((m) => {
+          const clock = chatClock(m.created_at);
+          const who = m.role === "user" ? "You" : "Rick";
+          return `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"><div class="note"><span class="who">${who}</span> <time datetime="${escapeHtml(m.created_at)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`;
+        })
         .join("")
-    : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything ordinary — chat never grants spend/publish/BOG/Decision D. This is the main command console.</div>`;
+    : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything. You can attach screenshots, PDFs and files with 📎.</div>`;
 
   const view = ["chats", "archived", "trash"].includes(opts.sessionsView) ? opts.sessionsView : "chats";
   const counts = opts.shelfCounts || { chats: 0, archived: 0, trash: 0 };
@@ -189,56 +192,67 @@ export function chatWithRickPageHtml(opts = {}) {
   const activeSessions = sessions.filter((s) => s.status === "ACTIVE");
   const archivedSessions = sessions.filter((s) => s.status === "ARCHIVED");
   const actionBtn = (action, label) =>
-    `<button type="button" class="secondary chat-session-act" data-thread-action="${action}">${label}</button>`;
+    `<button type="button" class="chat-menu-item" data-thread-action="${action}">${label}</button>`;
   const sessionItem = (s) => {
     const title = escapeHtml(s.title || "Untitled chat");
-    const snippet = escapeHtml(s.snippet || "");
+    // A preview is plain words: no markdown marks.
+    const snippet = escapeHtml(String(s.snippet || "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim());
     const status = escapeHtml(s.status || "");
     const writable = s.writable === true;
     const cls = writable
       ? "chat-session-item chat-session-active"
       : "chat-session-item chat-session-archived";
-    const badge = writable
-      ? `<span class="badge ok">ACTIVE</span>`
-      : `<span class="badge">ARCHIVED · read-only</span>`;
-    // The open chat cannot be archived or deleted (start a New Chat first); finished chats can.
+    const clock = chatClock(s.updatedAt || s.createdAt);
+    // The open chat cannot be archived or deleted (start a New Chat first); finished chats can. The actions live in a ... menu.
     const acts = writable
       ? ""
       : view === "trash"
         ? actionBtn("restore", "Restore")
         : (view === "archived" ? actionBtn("unarchive", "Move back") : actionBtn("archive", "Archive")) + actionBtn("delete", "Delete");
+    const menu = acts
+      ? `<details class="chat-menu"><summary aria-label="Chat actions" title="Archive or delete">⋯</summary><div class="chat-menu-list">${acts}</div></details>`
+      : "";
     const trashNote =
       view === "trash" && s.trashedAt
-        ? `<div class="note">deleted ${escapeHtml(String(s.trashedAt).slice(0, 10))} · removed for good 30 days after that</div>`
+        ? `<div class="note chat-session-snippet">deleted ${escapeHtml(String(s.trashedAt).slice(0, 10))} · removed for good after 30 days</div>`
         : "";
-    // Slice-2: open via GET /api/chat/threads/:id (read-only; no active-pointer mutation).
-    // Never mark archived writable.
+    // Slice-2: open via GET /api/chat/threads/:id (read-only; no active-pointer mutation). Never mark archived writable.
     return `<li class="${cls}" data-thread-id="${escapeHtml(s.threadId)}" data-status="${status}" data-writable="${writable ? "1" : "0"}" data-rick-chat-open-thread="1" role="button" tabindex="0" aria-label="Open ${title}">
-      <div class="chat-session-title">${title}</div>
-      ${snippet ? `<div class="note chat-session-snippet">${snippet}</div>` : ""}
+      <div class="chat-session-row"><span class="chat-session-title" title="${title}">${title}</span><time class="chat-session-time" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time>${menu}</div>
+      ${snippet && view !== "trash" ? `<div class="chat-session-snippet">${snippet}</div>` : ""}
       ${trashNote}
-      <div class="chat-session-meta">${badge}${acts ? `<span class="chat-session-acts">${acts}</span>` : ""}</div>
     </li>`;
   };
   const viewLink = (v, label, n) =>
-    `<a class="chat-view-link${view === v ? " on" : ""}" href="/chat${v === "chats" ? "" : `?view=${v}`}">${label}${v === "chats" ? "" : ` (${Number(n) || 0})`}</a>`;
-  const sessionsHtml = `<form class="chat-session-search" method="get" action="/chat">
+    `<a class="chat-view-link${view === v ? " on" : ""}" href="/chat${v === "chats" ? "" : `?view=${v}`}">${label} <span class="chat-view-count">${Number(n) || 0}</span></a>`;
+  // Group the list as in the mockup: the open chat first, then Today, Yesterday, Earlier (or Archived / Trash in those views).
+  const groupLabel = { today: "Today", yesterday: "Yesterday", earlier: "Earlier" };
+  const finishedHtml = (() => {
+    if (view !== "chats") return `<li class="chat-session-group">${view === "trash" ? "Trash (kept 30 days)" : "Archived"}</li>${archivedSessions.map(sessionItem).join("")}`;
+    let last = "";
+    return archivedSessions
+      .map((s) => {
+        const g = chatDayGroup(s.updatedAt || s.createdAt);
+        const head = g !== last ? `<li class="chat-session-group">${groupLabel[g]}</li>` : "";
+        last = g;
+        return head + sessionItem(s);
+      })
+      .join("");
+  })();
+  const sessionsHtml = `<button type="button" class="primary chat-new-in-list" data-rick-chat-new="1">＋ New chat</button>
+    <form class="chat-session-search" method="get" action="/chat">
       ${view !== "chats" ? `<input type="hidden" name="view" value="${escapeHtml(view)}"/>` : ""}
       <label class="sr-only" for="chat-session-q">Search chats</label>
       <input id="chat-session-q" type="search" name="q" value="${escapeHtml(searchText)}" placeholder="Search chats…" autocomplete="off"/>
     </form>
-    <nav class="chat-view-links" aria-label="Chat lists">${viewLink("chats", "Chats", counts.chats)} ${viewLink("archived", "Archived", counts.archived)} ${viewLink("trash", "Trash", counts.trash)}</nav>
+    <nav class="chat-view-links" aria-label="Chat lists">${viewLink("chats", "Chats", counts.chats)}${viewLink("archived", "Archived", counts.archived)}${viewLink("trash", "Trash", counts.trash)}</nav>
     ${
       sessions.length
         ? `<ul class="chat-session-list" data-rick-chat-sessions="1" data-chat-view="${escapeHtml(view)}">
         ${activeSessions.map(sessionItem).join("")}
-        ${
-          archivedSessions.length
-            ? `<li class="note chat-session-group">${view === "trash" ? "Trash (kept 30 days)" : view === "archived" ? "Archived" : "Earlier"}</li>${archivedSessions.map(sessionItem).join("")}`
-            : ""
-        }
+        ${finishedHtml}
       </ul>`
-        : `<p class="empty-state">${searchText ? "No chats match that search" : view === "trash" ? "Trash is empty" : view === "archived" ? "Nothing archived" : "No saved USER sessions yet"}</p>`
+        : `<p class="empty-state">${searchText ? "No chats match that search" : view === "trash" ? "Trash is empty" : view === "archived" ? "Nothing archived" : "No chats yet"}</p>`
     }`;
 
   const recentTasks = listManagedTasks({})
@@ -249,6 +263,8 @@ export function chatWithRickPageHtml(opts = {}) {
   const projects = listProjectOverviews().projects.slice(0, 4);
   const approvals = listPendingMichaelGates();
 
+  const workingTask = recentTasks.find((t) => t.workflowState === "WORKING");
+  const strip = readChatStatusStrip({ working: Boolean(workingTask) || (snap.controller?.phase && String(snap.controller.phase).toLowerCase() !== "idle"), task: workingTask?.title || "" });
   const sideTasks = recentTasks.length
     ? recentTasks
         .map(
@@ -277,33 +293,26 @@ export function chatWithRickPageHtml(opts = {}) {
   return `<div class="page-shell">
   ${flash}
   <header class="page-hero chat-header">
-    <div>
-      <h1>Chat with Rick</h1>
-      <p class="lede">${escapeHtml(RICK_CHAT_PROVIDER)} · ${escapeHtml(RICK_CHAT_MODEL)} · authority from chat = ${CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY ? "YES" : "NO"}</p>
-    </div>
+    <h1>Chat with Rick</h1>
     <div class="chat-meta">
-      <span class="badge ${conn.status === "READY" ? "ok" : "warn"}">${escapeHtml(conn.status)}</span>
-      <span class="badge">${escapeHtml(String(snap.controller?.phase || "Idle"))}</span>
-      <span class="badge">NS Off / merge PARKED_HUMAN</span>
+      ${conn.status === "READY" ? "" : `<span class="badge warn" title="Details are in Settings, under Details">Rick is not connected</span>`}
       <button type="button" class="secondary" id="rick-chat-new-btn" data-rick-chat-new="1">New Chat</button>
     </div>
   </header>
   ${
     conn.status !== "READY"
-      ? `<p class="warn">RICK CONNECTION UNAVAILABLE — ${escapeHtml(conn.detail)}. Replies are not fabricated.</p>`
+      ? `<p class="warn chat-offline">Rick can't answer right now because the chat model is not connected. Nothing is made up. The technical reason is in Settings, under Details.</p>`
       : ""
   }
   <div class="chat-flagship">
-    <aside class="chat-history" aria-label="Sessions">
+    <aside class="chat-history" aria-label="Chats" id="chat-history">
       <section class="dash-card">
-        <h2>Sessions</h2>
-        <p class="note">USER conversations only · OPS diagnostics hidden · isolation ${escapeHtml(isolationMode)}</p>
+        <h2>Chats</h2>
         ${sessionsHtml}
-        <p class="note">Archived threads are read-only. New Chat never deletes history.</p>
-        <p class="card-actions"><a href="/activity">Rick Activity</a></p>
       </section>
     </aside>
     <div class="chat-layout">
+      ${renderChatStatusStrip(strip)}
       <div
         class="chat-view-banner banner"
         id="chat-view-banner"
@@ -351,13 +360,11 @@ export function chatWithRickPageHtml(opts = {}) {
       </form>
     </div>
     <div class="chat-drop" id="chat-drop" hidden><div>⬇ Drop files to attach<small>screenshots, PDFs, audio, video, text</small></div></div>
-    <aside class="chat-side" aria-label="Context">
+    <aside class="chat-side" id="chat-panel" aria-label="Rick status">
       <section class="dash-card rick-orch rick-orch-ref">
-        <h2>RICK | AI ORCHESTRATOR</h2>
+        <h2>Rick</h2>
         <div class="rick-portrait"><img class="rick-art" src="/art/exact-reference/06-rick-orchestrator.png" alt="Rick" width="140" height="140"/></div>
-        <p class="card-line"><span>Model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
-        <p class="card-line"><span>Provider</span><strong>${escapeHtml(RICK_CHAT_PROVIDER)}</strong></p>
-        <p class="card-line"><span>Runtime</span><strong>${escapeHtml(conn.status)}</strong></p>
+        <p class="card-line"><span>Status</span><strong>${conn.status === "READY" ? "Online" : "Not connected"}</strong></p>
       </section>
       <section class="dash-card">
         <h2>Current task</h2>

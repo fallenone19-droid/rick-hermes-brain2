@@ -29,7 +29,8 @@ describe("Command Center Phase 2: one shell and one stylesheet pair for every pa
         assert.match(page.body, /href="\/inner\.css"/, p);
         assert.match(page.body, /href="\/theme\.css"/, p);
         assert.doesNotMatch(page.body, /href="\/styles\.css"/, p);
-        assert.match(page.body, /<main class="content inner">/, p);
+        // the chat page also asks for the full width (inner-wide); every other page is the normal inner width
+        assert.match(page.body, p === "/chat" ? /<main class="content inner inner-wide">/ : /<main class="content inner">/, p);
         assert.doesNotMatch(page.body, /style="/, `${p} has an inline style (the page security policy blocks it)`);
         assert.doesNotMatch(page.body, /lab-header|lab-bg-|lab-fg-|lab-mount|exact-ref-v\d|control-center-scene|class="app-shell/, `${p} still carries old lab decoration`);
         assert.match(page.body, /Mission status/, p);
