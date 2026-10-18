@@ -94,12 +94,14 @@ export async function inspectBeforeGate(opts: {
   redosSoFar: number;
   runner: InspectorRunner;
   now?: Date;
+  /** Calibration only: never use or write the pass cache, and save nothing. */
+  dryRun?: boolean;
 }): Promise<GateDecision> {
   const config = readConfig(opts.hermesHome);
   if (!config.enabled) return { kind: "off" };
   const now = opts.now ?? new Date();
   const patchId = patchIdOf(opts.repoDir, opts.headSha);
-  const already = cachedPass(opts.hermesHome, opts.pr, patchId, now);
+  const already = opts.dryRun ? null : cachedPass(opts.hermesHome, opts.pr, patchId, now);
   if (already) return { kind: "pass", verdict: already };
   // A pull request that changes what Michael sees must come with screenshots of the live page next to the approved mockup.
   const ui = validateUiCheck({ pr: opts.pr, changedFiles: opts.changedFiles, patchId });
@@ -134,16 +136,19 @@ export async function inspectBeforeGate(opts: {
     if (uiStaged) fs.rmSync(uiStaged.dir, { recursive: true, force: true });
   }
   if (outcome.kind === "queued") return { kind: "queued", reason: outcome.reason, detail: outcome.detail };
+  if (outcome.kind === "invalid" && opts.dryRun) return { kind: "queued", reason: "ERROR", detail: outcome.detail };
   if (outcome.kind === "invalid") {
     const tries = readQueue(opts.hermesHome).find((q) => q.pr === opts.pr)?.tries ?? 1;
     if (tries >= MAX_INSPECTOR_INVALID) return { kind: "escalate", verdict: null, notes: `The inspector gave an unusable answer ${tries} times (${outcome.detail}). A person needs to look at pull request ${opts.pr}.` };
     return { kind: "queued", reason: "ERROR", detail: outcome.detail };
   }
   const v = outcome.verdict;
-  recordPackMemory(opts, v, now);
+  if (!opts.dryRun) recordPackMemory(opts, v, now);
   if (v.verdict === "PASS") {
-    rememberPass(opts.hermesHome, opts.pr, patchId, v, now);
-    await learnAfterPass(opts, v, now);
+    if (!opts.dryRun) {
+      rememberPass(opts.hermesHome, opts.pr, patchId, v, now);
+      await learnAfterPass(opts, v, now);
+    }
     return { kind: "pass", verdict: v };
   }
   const notes = fixNote(v);

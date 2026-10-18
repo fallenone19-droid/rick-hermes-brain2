@@ -626,6 +626,19 @@
       "rule": "Before gating any pull request that changes what Michael sees, run scripts/rick-ui-check.mjs with the approved mockup, look at the screenshots yourself, and fix every difference. A UI pull request that does not match its mockup does not pass.",
       "worker_prompt": true,
       "source": "Michael 2026-10-18 (live chat did not match the approved mockup)"
+    },
+    {
+      "id": "L-049",
+      "title": "A tool you give a model must be unable to read outside its sandbox, and every way a paid run ends must report its cost",
+      "area": "inspector",
+      "signature": "git tool reads outside checkout|failed run cost not counted",
+      "root_cause": "The first OpenAI Inspector gave the model a git tool that only blocked a few flags, so 'git diff --no-index /dev/null <any file>' could read a secret file anywhere on the PC and send it to OpenAI; and several ways a run could fail (timeout, no text, all steps used) returned no cost, so the $60 test cap could be overshot. The Claude Inspector found both before it landed.",
+      "fix": "The OpenAI Inspector's git, search and run tools all execute inside a bubblewrap sandbox (no /mnt, no home, no network, no other temp files; the checkout read-only, the scratch copy the only writable place; with no sandbox nothing runs). gitCallAllowed also refuses the flags that take a file (--no-index, --contents, --ignore-revs-file, -f, -O, -S/<path>, --output) and any argument that is an absolute, ~ or .. path, attached or not. Every unavailable result carries spentUsd; a run stops at what is left of the cap. Tests probe every flag form with a real secret file outside a real repo.",
+      "fixed_in": "PR 782 (openai-inspector)",
+      "fixed_at": "2026-10-18T15:00:00Z",
+      "rule": "When a model is given a tool, list every way the tool could reach outside its sandbox (flags that open other files, absolute and .. paths, links) and write a test that tries each with a real secret file outside the folder. When a paid call can end in more than one way, make every way return what it already cost.",
+      "worker_prompt": true,
+      "source": "Claude Inspector verdict on PR 782 (D), 2026-10-18"
     }
   ]
 }

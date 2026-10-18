@@ -92,12 +92,13 @@ export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob
 }
 
 /** What the detached process runs: the normal inspection, then the answer is written for the next pass to pick up. */
-export async function runInspectionJob(hermesHome: string, pr: number, runner: InspectorRunner): Promise<GateDecision> {
+export async function runInspectionJob(hermesHome: string, pr: number, runnerOrChooser: InspectorRunner | ((job: JobArgs) => InspectorRunner)): Promise<GateDecision> {
   const job = readJson<JobArgs & { patchId: string | null }>(f(hermesHome, pr, "job"));
   if (!job) throw new Error(`no job file for pull request ${pr}`);
   const { patchId, ...args } = job;
   let decision: GateDecision;
   try {
+    const runner = typeof runnerOrChooser === "function" ? runnerOrChooser(args as JobArgs) : runnerOrChooser;
     decision = await inspectBeforeGate({ ...args, runner });
   } catch (e) {
     decision = { kind: "queued", reason: "ERROR", detail: `the inspection crashed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200) };
