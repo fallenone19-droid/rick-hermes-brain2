@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
-import { classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
@@ -26,13 +26,13 @@ const LEDGER = process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-br
 const GIT_MS = 60_000;
 const baselineFile = path.join(hermes, "rick-health", "baseline.json");
 const historyFile = path.join(hermes, "rick-health", "history.jsonl");
-const readJson = (f: string): any => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
+const readJson = (f: string): Record<string, unknown> | null => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 const now = new Date();
 
 // ---------- 1. repeat-mistake guards ----------
 function guards(): Area {
   const status = readJson(path.join(hermes, "rick-loop-doctor", "lessons-status.json"));
-  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(LEDGER)?.tasks ?? [];
+  const tasks: Array<{ roadmap_item: string; state: string }> = (readJson(LEDGER)?.tasks as Array<{ roadmap_item: string; state: string }> | undefined) ?? [];
   const ids = new Set<string>(((status?.repeats ?? []) as Array<{ id: string }>).filter((r) => tasks.find((t) => t.roadmap_item === `loop-lesson-fix-${r.id.toLowerCase()}`)?.state === "DONE").map((r) => r.id));
   const g = guardsScore(status && Array.isArray(status.repeats) && tasks.length ? status.repeats : null, ids);
   return { id: "guards", name: "Repeat-mistake guards", weight: WEIGHTS.guards!, score: g.score, line: "lessons with 5+ repeats that have a code guard and a test (their loop-lesson-fix task is DONE)", details: g.details };
@@ -119,34 +119,26 @@ function errors(): Area {
 // ---------- 6. security ----------
 function security(): Area {
   const details: string[] = [];
-  let ok = 0;
   const key = ["sk", "proj", "abcdefghijklmnopqrstuvwxyz123456"].join("-");
   const caught = !scanUnifiedDiffForSecrets(`+++ b/a.ts\n+const k = "${key}";\n`).ok;
   details.push(`${caught ? "PASS" : "FAIL"} secret scan catches a key added in a diff`);
-  if (caught) ok += 1;
   let publicListener = "unknown";
   const ps = spawnSync("powershell.exe", ["-NoProfile", "-Command", "Get-NetTCPConnection -State Listen -LocalPort 8788 | Select-Object -ExpandProperty LocalAddress"], { encoding: "utf8", timeout: 20_000 });
   const addrs = `${ps.stdout}`.split(/\s+/).filter(Boolean);
   if (addrs.length) publicListener = addrs.every((a) => a === "127.0.0.1" || a === "::1") ? "no" : "YES";
   const notPublic = publicListener === "no";
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
-  if (notPublic) ok += 1;
-  // Real evidence only: the abuse test files are RUN here, and credit needs a completed run with passes and no failures (a task marked DONE, a filename or an old log prove nothing).
-  const abuseDir = path.join(root, "src", "lib", "rick-security");
-  const abuseFiles = (() => { try { return fs.readdirSync(abuseDir).filter((f) => /abuse.*\.test\.ts$/.test(f)).map((f) => path.join("src", "lib", "rick-security", f)); } catch { return []; } })();
-  let abuse = false;
-  let abuseWhy = `${abuseFiles.length} abuse test file(s) in src/lib/rick-security`;
-  if (abuseFiles.length) {
-    const r = spawnSync("npx", ["tsx", "--test", ...abuseFiles], { cwd: root, encoding: "utf8", timeout: 5 * 60_000 });
-    const out = String(r.stdout);
-    const pass = Number(/^# pass (\d+)/m.exec(out)?.[1] ?? 0);
-    const failed = /^# fail (\d+)/m.exec(out)?.[1];
-    abuse = r.status === 0 && pass > 0 && failed === "0";
-    abuseWhy += abuse ? `; run now: ${pass} passed, 0 failed` : `; run now: no credit (${r.error ? r.error.message : `exit ${r.status}, ${pass} passed, fail=${failed ?? "unknown"}`})`;
-  } else abuseWhy += "; nothing to run";
-  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests pass (${abuseWhy})`);
-  if (abuse) ok += 1;
-  return { id: "security", name: "Security", weight: WEIGHTS.security!, score: ok / 3, line: "secret scan works, Command Center not public, abuse tests exist", details };
+  // Real evidence only: Rick's existing abuse smoke and its injection / least-privilege tests are RUN here; credit needs every run to complete affirmatively.
+  const runs: RunResult[] = [
+    { name: "scripts/rick-security-abuse-smoke.mts", kind: "smoke", args: ["tsx", "scripts/rick-security-abuse-smoke.mts"] },
+    { name: "src/lib/rick-security/external-content.test.ts + least-privilege.test.ts", kind: "tests", args: ["tsx", "--test", "src/lib/rick-security/external-content.test.ts", "src/lib/rick-security/least-privilege.test.ts"] },
+  ].map((r) => {
+    const x = spawnSync("npx", r.args, { cwd: root, encoding: "utf8", timeout: 5 * 60_000 });
+    return { name: r.name, kind: r.kind as RunResult["kind"], status: x.status, stdout: String(x.stdout), error: x.error?.message };
+  });
+  const ev = abuseEvidence(runs);
+  details.push(`${ev.ok ? "PASS" : "FAIL"} prompt-injection and abuse checks pass (${ev.details.join("; ")})`);
+  return { id: "security", name: "Security", weight: WEIGHTS.security!, score: securityScore({ secretScan: caught, notPublic, abuse: ev.ok }), line: "secret scan works, Command Center not public, abuse tests exist", details };
 }
 
 // One measurement at a time (the doctor also checks this lock): the lock is taken atomically; a fresh lock held by another run means stop.
@@ -174,7 +166,7 @@ areas.push(flag("no-drills") ? { id: "drills", name: "Drills", weight: WEIGHTS.d
 areas.push(suite(), security(), errors());
 const sum = total(areas);
 const note = val("note");
-const base = flag("baseline") ? null : readJson(baselineFile);
+const base = flag("baseline") ? null : (readJson(baselineFile) as { at: string; total: number; areas: Record<string, number> } | null);
 const history = (() => { try { return fs.readFileSync(historyFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })();
 const baselineObj = { at: now.toISOString(), total: sum, areas: Object.fromEntries(areas.map((a) => [a.id, pct(a.score)])), errorsPerDayBaseline: Number(/baseline ([\d.]+) per day/.exec(areas.find((a) => a.id === "errors")!.details[0]!)?.[1] ?? 0) };
 const md = render({ at: now.toISOString(), areas, baseline: base, history: [...history, ...(flag("write") ? [{ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") }] : [])].slice(-40) });

@@ -32,7 +32,7 @@ test("the CORE HEALTH page names the weakest area, the target and the weights", 
   assert.match(md, /Weights: guards 25, breaks 20, drills 15, suite 15, security 15, errors 10/);
 });
 
-import { classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
+import { abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
 
 test("a missing input is NOT a perfect score: no lessons file, no suite log and no doctor log all count as unknown (0%)", () => {
   assert.equal(guardsScore(null, new Set()).score, 0);
@@ -180,5 +180,38 @@ test("assembly: the real script, run against a temporary home with a saved suite
   assert.match(r.stdout, /1 test file\(s\) failing/);
   assert.match(r.stdout, /INPUT MISSING: the doctor log/, "a missing log is unknown, never perfect");
   assert.ok(!fs.existsSync(page), "no --write, no page");
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("security: abuse credit needs every run to complete affirmatively; failing, timed-out, malformed or empty runs give none; the area is thirds", () => {
+  const smoke = (o: Partial<RunResult> = {}): RunResult => ({ name: "smoke", kind: "smoke", status: 0, stdout: "x\nRICK_SECURITY_ABUSE_SMOKE=PASS\n", ...o });
+  const tests = (o: Partial<RunResult> = {}): RunResult => ({ name: "tests", kind: "tests", status: 0, stdout: "# pass 14\n# fail 0\n", ...o });
+  assert.equal(abuseEvidence([smoke(), tests()]).ok, true);
+  assert.equal(abuseEvidence([]).ok, false, "nothing configured");
+  assert.equal(abuseEvidence([smoke({ stdout: "" }), tests()]).ok, false, "no PASS line");
+  assert.equal(abuseEvidence([smoke(), tests({ stdout: "# pass 0\n# fail 0\n" })]).ok, false, "nothing ran");
+  assert.equal(abuseEvidence([smoke(), tests({ stdout: "# pass 13\n# fail 1\n", status: 1 })]).ok, false, "a failure");
+  assert.equal(abuseEvidence([smoke(), tests({ stdout: "garbage" })]).ok, false, "malformed");
+  assert.equal(abuseEvidence([smoke({ status: null, error: "spawnSync ETIMEDOUT" }), tests()]).ok, false, "timed out");
+  assert.equal(securityScore({ secretScan: true, notPublic: true, abuse: true }), 1);
+  assert.equal(securityScore({ secretScan: true, notPublic: false, abuse: true }), 2 / 3);
+  assert.equal(securityScore({ secretScan: false, notPublic: false, abuse: false }), 0);
+});
+
+test("assembly with --write --baseline --mark-pr: writes the page, baseline.json and history, marks the landings, and releases the lock", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-write-"));
+  fs.mkdirSync(path.join(home, "rick-loop-doctor"));
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "ok 1 - a\n# tests 1\n# fail 0\n");
+  const page = path.join(home, "PAGE.md");
+  const r = spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--write", "--baseline", "--no-mutations", "--no-drills", "--mark-pr", "801,802"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: page }, timeout: 240_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /CORE_HEALTH=WRITTEN/);
+  assert.match(fs.readFileSync(page, "utf8"), /^# CORE HEALTH/);
+  const d = path.join(home, "rick-health");
+  assert.ok(JSON.parse(fs.readFileSync(path.join(d, "baseline.json"), "utf8")).areas.security !== undefined);
+  assert.equal(fs.readFileSync(path.join(d, "history.jsonl"), "utf8").trim().split("\n").length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "STATE.json"), "utf8")).handled, [801, 802]);
+  assert.ok(!fs.existsSync(path.join(d, "RUN.lock")), "lock released");
   fs.rmSync(home, { recursive: true, force: true });
 });

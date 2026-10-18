@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const HEALTH_RETRY_MINUTES = 30;
-const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return null; } };
+const readJson = (file: string): Record<string, unknown> | null => { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 
 export const SUITE_REFRESH_HOURS = 24;
 export const LOCK_MAX_MINUTES = 90;
@@ -20,7 +20,7 @@ export function healthStep(opts: { hermesHome: string; now: Date; consumedPrs: r
   const lock = Date.parse(String(readJson(path.join(dir, "RUN.lock"))?.at ?? ""));
   if (Number.isFinite(lock) && opts.now.getTime() - lock < LOCK_MAX_MINUTES * 60_000) return "running";
   // Landings are tracked by identity (the PR numbers already measured), never by a number high-water mark: an older landing that shows up late is still measured.
-  const handled = new Set<number>(Array.isArray(readJson(path.join(dir, "STATE.json"))?.handled) ? readJson(path.join(dir, "STATE.json")).handled.map(Number) : []);
+  const handled = new Set<number>(Array.isArray(readJson(path.join(dir, "STATE.json"))?.handled) ? (readJson(path.join(dir, "STATE.json"))?.handled as unknown[]).map(Number) : []);
   const pending = [...new Set(opts.consumedPrs.filter((n) => Number.isInteger(n) && n > 0 && !handled.has(n)))].sort((x, y) => x - y);
   if (!pending.length) return "up-to-date";
   const tried = Date.parse(String(readJson(path.join(dir, "TRIED.json"))?.at ?? ""));
@@ -42,8 +42,8 @@ export function acquireLock(file: string, now: Date, pid: number): boolean {
       fs.writeSync(fd, `${JSON.stringify({ pid, at: now.toISOString() })}\n`);
       fs.closeSync(fd);
       return true;
-    } catch (e: any) {
-      if (e?.code !== "EEXIST") throw e;
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException)?.code !== "EEXIST") throw e;
       const at = Date.parse(String(readJson(file)?.at ?? ""));
       if (Number.isFinite(at) && now.getTime() - at < LOCK_MAX_MINUTES * 60_000) return false;
       try { fs.rmSync(file, { force: true }); } catch { return false; }

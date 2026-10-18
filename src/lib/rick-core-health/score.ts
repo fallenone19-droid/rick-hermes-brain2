@@ -116,3 +116,24 @@ export function countErrors(logText: string | null, now: Date, pattern: RegExp):
   }
   return { byDay, last24 };
 }
+
+export type RunResult = { name: string; kind: "smoke" | "tests"; status: number | null; stdout: string; error?: string };
+
+/** Abuse credit needs EVERY listed run to have completed affirmatively: the smoke prints its PASS line and exits 0; a test run exits 0 with passes and "# fail 0". A missing, timed-out, malformed or failing run gives no credit, and the reason is listed. */
+export function abuseEvidence(runs: readonly RunResult[]): { ok: boolean; details: string[] } {
+  if (!runs.length) return { ok: false, details: ["no abuse runs were configured: no credit"] };
+  const lines = runs.map((r) => {
+    if (r.error || r.status !== 0) return { ok: false, line: `${r.name}: no credit (${r.error ?? `exit ${r.status}`})` };
+    if (r.kind === "smoke") { const ok = /^RICK_SECURITY_ABUSE_SMOKE=PASS$/m.test(r.stdout); return { ok, line: `${r.name}: ${ok ? "passed" : "no credit (no PASS line)"}` }; }
+    const pass = Number(/^# pass (\d+)/m.exec(r.stdout)?.[1] ?? 0);
+    const fail = /^# fail (\d+)/m.exec(r.stdout)?.[1];
+    const ok = pass > 0 && fail === "0";
+    return { ok, line: `${r.name}: ${ok ? `${pass} passed, 0 failed` : `no credit (${pass} passed, fail=${fail ?? "unknown"})`}` };
+  });
+  return { ok: lines.every((l) => l.ok), details: lines.map((l) => l.line) };
+}
+
+/** The security area: each of three checks is worth a third; a check that could not be made counts as failed. */
+export function securityScore(checks: { secretScan: boolean; notPublic: boolean; abuse: boolean }): number {
+  return [checks.secretScan, checks.notPublic, checks.abuse].filter(Boolean).length / 3;
+}
