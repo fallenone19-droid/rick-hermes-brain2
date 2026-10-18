@@ -98,7 +98,15 @@ test("the outside guard's no-progress row is the same stop, in plain English, an
 test("at most one push per 30 minutes, but needs-you, stopped, working-again, the morning summary and the test push are never held back", () => {
   const gaveUp1 = row("gave-up:a", "gave-up", "a failed 3 times", at(NOON, 2));
   const gaveUp2 = row("gave-up:b", "gave-up", "b failed 3 times", at(NOON, 1));
-  assert.deepEqual(applyPushPolicy([gaveUp1, gaveUp2], pend(), live(), NOON).rows.map((r) => r.push), [true, false], "a second gave-up inside 30 minutes is silent");
+  const held = applyPushPolicy([gaveUp1, gaveUp2], pend(), live(), NOON);
+  assert.deepEqual(held.rows.map((r) => r.push), [true, false], "a second gave-up inside 30 minutes waits");
+  // ...but it is only delayed: once the window has passed it still gets its push (it is not lost)
+  const later = new Date(NOON.getTime() + 31 * 60_000);
+  assert.deepEqual(applyPushPolicy([gaveUp1, gaveUp2], pend(), held.state, later).rows.map((r) => r.push), [true, true]);
+  // and a plain silent row never pushes, however long we wait
+  const quietRow = row("alert:cc-down", "alert", "Command Center is down.", at(NOON, 1));
+  assert.deepEqual(applyPushPolicy([quietRow], pend(), live(), NOON).rows.map((r) => r.push), [false]);
+  assert.deepEqual(applyPushPolicy([quietRow], pend(), held.state, later).rows.map((r) => r.push), [false]);
   // each exempt class, right after a gave-up push
   const need = row("approval:dhg_dd7", "approval", "Rick needs you to approve: [GREEN] y", at(NOON, 0));
   assert.deepEqual(applyPushPolicy([gaveUp1, need], pend(["dhg_dd7", 9]), live(), NOON).rows.map((r) => r.push), [true, true], "needs-you");

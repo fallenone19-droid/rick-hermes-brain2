@@ -123,6 +123,7 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
     if (cls === "needs-michael" && !pending.has(gate)) continue;
     const key = `${row.id}@${row.revision}`;
     let push = next.decided[key];
+    let held = false;
     if (push === undefined) {
       push = false;
       const told = `pr:${pending.get(gate) ?? gate}`;
@@ -132,8 +133,9 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
         if (cls === "stopped" && first && ageMs(row.at, now) <= FRESH_MS) next.stopOpen = { at: row.at || now.toISOString() };
       } else if (!EXEMPT.has(cls) && ageMs(next.lastPushAt, now) < PUSH_LIMIT_MS) {
         // The 30-minute rule only ever applies to the classes that are not exempt, and it is checked BEFORE any state changes,
-        // so holding a push back can never leave a stop "open" that nobody was told about.
-        push = false;
+        // so holding a push back can never leave a stop "open" that nobody was told about. A held-back row is only DELAYED: it is
+        // not decided yet, so the next check after the window pushes it (until it is older than FRESH_MS, then it is history).
+        held = true;
       } else if (cls === "needs-michael") {
         if (!next.told[told]) {
           next.told[told] = row.at || now.toISOString();
@@ -153,7 +155,7 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
         push = true;
       }
       if (push) next.lastPushAt = now.toISOString();
-      next.decided[key] = push;
+      if (!held) next.decided[key] = push;
     }
     // A working-again row that told nobody (nothing was stopped) is not worth a line in the list.
     if (cls === "working" && !push) continue;
