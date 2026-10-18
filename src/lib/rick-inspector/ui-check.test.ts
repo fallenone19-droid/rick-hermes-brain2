@@ -157,6 +157,24 @@ describe("the real gate", () => {
     }
   });
 
+  it("the staged copy of the screenshots is deleted after the inspection", async () => {
+    const { dir, head } = repoWith({ "control-center/public/inner.css": ".a{}\n" });
+    const hermes = tmp("ui-hermes-");
+    enable(hermes);
+    const root = tmp("uic-");
+    process.env.RICK_UI_CHECKS_DIR = root;
+    try {
+      checkFolder(root, 901, patchIdOf(dir, head)!);
+      let stagedDir = "";
+      const spy: InspectorRunner = { id: "spy", run: async ({ prompt }) => ((stagedDir = path.dirname(/- compare\.png: (\S+)/.exec(prompt)![1])), { kind: "ok", text: goodJson, model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0 } as RunnerResult) };
+      assert.equal((await inspectBeforeGate({ ...args(dir, head, hermes, ["control-center/public/inner.css"]), runner: spy })).kind, "pass");
+      assert.ok(stagedDir.includes("rick-ui-check-901-"));
+      assert.equal(fs.existsSync(stagedDir), false, "no screenshot copies are left in the temp folder");
+    } finally {
+      delete process.env.RICK_UI_CHECKS_DIR;
+    }
+  });
+
   it("a pull request that is not a UI pull request is inspected as before, with no UI section", async () => {
     const { dir, head } = repoWith({ "src/x.ts": "x\n" });
     const hermes = tmp("ui-hermes-");

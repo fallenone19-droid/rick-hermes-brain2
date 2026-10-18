@@ -125,7 +125,13 @@ export async function inspectBeforeGate(opts: {
   } catch {
     pack = undefined;
   }
-  const outcome = await inspectPullRequest({ ...opts, rubric, lessons, config, pack, uiCheckFiles: uiStaged?.files });
+  let outcome: Awaited<ReturnType<typeof inspectPullRequest>>;
+  try {
+    outcome = await inspectPullRequest({ ...opts, rubric, lessons, config, pack, uiCheckFiles: uiStaged?.files });
+  } finally {
+    // The staged screenshot copies live only for this inspection.
+    if (uiStaged) fs.rmSync(uiStaged.dir, { recursive: true, force: true });
+  }
   if (outcome.kind === "queued") return { kind: "queued", reason: outcome.reason, detail: outcome.detail };
   if (outcome.kind === "invalid") {
     const tries = readQueue(opts.hermesHome).find((q) => q.pr === opts.pr)?.tries ?? 1;
