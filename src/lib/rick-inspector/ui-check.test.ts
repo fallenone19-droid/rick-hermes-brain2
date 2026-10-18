@@ -10,7 +10,8 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { inspectBeforeGate } from "./gate";
 import { patchIdOf } from "./pass-cache";
-import { UI_CHECK_FILES, isUiPr, uiCheckPromptSection, validateUiCheck } from "./ui-check";
+import { UI_CHECK_FILES, isUiPr, readCheckPatchId, uiCheckPromptSection, validateUiCheck } from "./ui-check";
+import { spawnSync } from "node:child_process";
 import { buildInspectorPrompt } from "./prompt";
 import type { InspectorRunner, RunnerResult } from "./types";
 
@@ -84,6 +85,30 @@ describe("validateUiCheck", () => {
     checkFolder(root, 7, "samepatch");
     const ok = validateUiCheck({ pr: 7, changedFiles: files, patchId: "samepatch", root });
     assert.ok(ok.required && ok.ok);
+  });
+});
+
+describe("hard edges (Inspector findings on PR 778)", () => {
+  it("when the gate cannot work out the patch, old screenshots are refused, not accepted", () => {
+    const root = tmp("uic-");
+    checkFolder(root, 5, "anything");
+    const r = validateUiCheck({ pr: 5, changedFiles: ["control-center/public/inner.css"], patchId: null, root });
+    assert.ok(r.required && !r.ok && /could not be worked out/.test(r.reason));
+  });
+  it("an empty PATCH_ID line is 'no patch id', never the next word of the file", () => {
+    const dir = tmp("uic-");
+    fs.writeFileSync(path.join(dir, "CHECK.md"), "# UI check\n\nPATCH_ID: \n\nTaken now\n");
+    assert.equal(readCheckPatchId(dir), null);
+    fs.writeFileSync(path.join(dir, "CHECK.md"), "PATCH_ID: abc123\n");
+    assert.equal(readCheckPatchId(dir), "abc123");
+  });
+  it("the check script refuses to run without a mockup (it used to report success)", () => {
+    const r = spawnSync(process.execPath, [path.resolve(__dirname, "..", "..", "..", "scripts", "rick-ui-check.mjs"), "--pr", "1"], { encoding: "utf8", timeout: 20_000 });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /UI_CHECK_FAILED: the approved mockup was not found/);
+    assert.doesNotMatch(r.stdout, /UI_CHECK_OK/);
+    const missing = spawnSync(process.execPath, [path.resolve(__dirname, "..", "..", "..", "scripts", "rick-ui-check.mjs"), "--pr", "1", "--mockup", "/nonexistent/mock.png"], { encoding: "utf8", timeout: 20_000 });
+    assert.equal(missing.status, 2);
   });
 });
 

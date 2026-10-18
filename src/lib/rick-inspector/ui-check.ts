@@ -35,7 +35,7 @@ export type UiCheckState =
 /** The patch id the screenshots were taken from is written in CHECK.md as `PATCH_ID: <id>`. */
 export function readCheckPatchId(dir: string): string | null {
   try {
-    return /^PATCH_ID:\s*(\S+)/m.exec(fs.readFileSync(path.join(dir, "CHECK.md"), "utf8"))?.[1] ?? null;
+    return /^PATCH_ID:[ \t]*(\S+)[ \t]*$/m.exec(fs.readFileSync(path.join(dir, "CHECK.md"), "utf8"))?.[1] ?? null;
   } catch {
     return null;
   }
@@ -50,7 +50,9 @@ export function validateUiCheck(opts: { pr: number; changedFiles: readonly strin
   if (missing.length) return { required: true, ok: false, reason: `This pull request changes what Michael sees, so it needs real screenshots next to the approved mockup. Missing in ${dir}: ${missing.join(", ")}.`, fix: how };
   const taken = readCheckPatchId(dir);
   if (!taken) return { required: true, ok: false, reason: `The screenshots in ${dir} do not say which patch they were taken from (CHECK.md has no PATCH_ID line).`, fix: how };
-  if (opts.patchId && taken !== opts.patchId) return { required: true, ok: false, reason: `The screenshots in ${dir} were taken from an older version of this pull request (patch ${taken.slice(0, 10)}, now ${opts.patchId.slice(0, 10)}).`, fix: how };
+  // If the gate cannot work out this pull request's patch, old screenshots cannot be shown to match it: refuse rather than accept.
+  if (!opts.patchId) return { required: true, ok: false, reason: `The patch of this pull request could not be worked out, so the screenshots in ${dir} cannot be shown to be from it.`, fix: how };
+  if (taken !== opts.patchId) return { required: true, ok: false, reason: `The screenshots in ${dir} were taken from an older version of this pull request (patch ${taken.slice(0, 10)}, now ${opts.patchId.slice(0, 10)}).`, fix: how };
   return { required: true, ok: true, dir };
 }
 

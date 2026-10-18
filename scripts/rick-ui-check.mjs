@@ -28,6 +28,11 @@ const pr = arg("pr", "local");
 const mockup = arg("mockup");
 const pagePath = arg("path", "/chat");
 const seed = arg("seed", "chat");
+// A check without its mockup proves nothing: stop at once instead of starting a server and reporting success.
+if (!mockup || !fs.existsSync(mockup)) {
+  console.error(`UI_CHECK_FAILED: the approved mockup was not found (--mockup ${mockup || "missing"}); a UI check needs it`);
+  process.exit(2);
+}
 const CHROME = process.env.RICK_CHROME || "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 const outDir = arg("out", `/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/Claude Handoff/ui-checks/${pr}`);
 const SIZES = [
@@ -156,14 +161,13 @@ try {
     shots.push({ name, file, w, h });
   }
   // 3) side by side with the approved mockup
-  let mock = "";
-  if (mockup && fs.existsSync(mockup)) {
-    mock = path.join(outDir, "mockup.png");
-    fs.copyFileSync(mockup, mock);
-  }
+  // A check without its mockup proves nothing: stop instead of reporting success.
+  if (!mockup || !fs.existsSync(mockup)) throw new Error(`the approved mockup was not found (--mockup ${mockup || "missing"}); a UI check needs it`);
+  const mock = path.join(outDir, "mockup.png");
+  fs.copyFileSync(mockup, mock);
   const html = `<!doctype html><meta charset=utf-8><body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;width:2400px">
-    <div><h3 style="margin:4px">Approved mockup</h3>${mock ? `<img src="file:///${wsl(mock).replace(/\\/g, "/")}" style="width:100%">` : "<p>no mockup given</p>"}</div>
+    <div><h3 style="margin:4px">Approved mockup</h3><img src="file:///${wsl(mock).replace(/\\/g, "/")}" style="width:100%"></div>
     <div><h3 style="margin:4px">Live page at 1920x1080 (PR ${pr})</h3><img src="file:///${wsl(shots[0].file).replace(/\\/g, "/")}" style="width:100%"></div>
   </div></body>`;
   const cmp = path.join(outDir, "compare.html");
@@ -180,6 +184,7 @@ try {
   } catch {
     patchId = "";
   }
+  if (!patchId) throw new Error("could not work out this checkout's patch id (is origin/main fetched?); the check is not written without it");
   fs.writeFileSync(path.join(outDir, "CHECK.md"), `# UI check, PR ${pr}\n\nPATCH_ID: ${patchId}\n\nTaken ${new Date().toISOString()} from a real Control Center on a temp data folder (seed: ${seed}), page ${pagePath}.\n\n- shot-1920x1080.png, shot-1366x768.png: the live page; shot-390x844.png: the page in a real 390px-wide frame (the image is 500px wide because Chrome cannot make a narrower window)\n- mockup.png: the approved mockup\n- compare.png: mockup (left) and the 1920x1080 shot (right)\n\nThe Inspector compares these; a UI PR that does not match its mockup does not pass.\n`);
   console.log(`UI_CHECK_OK ${outDir}`);
 } finally {
