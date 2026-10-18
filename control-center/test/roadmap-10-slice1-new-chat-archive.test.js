@@ -494,15 +494,15 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
     assert.doesNotMatch(html, /cc_chat_ops/);
   });
 
-  it("A21: T29 split — New Chat allowed; attachments forbidden", () => {
+  it("A21: T29 split — New Chat allowed; the only file input is the Attach button's", () => {
     // Re-read after edits in this suite's process lifetime.
     const ux = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
     const pages = fs.readFileSync(path.join(ROOT, "lib/stage-a-pages.js"), "utf8");
     assert.match(ux, /\/api\/chat\/new|data-rick-chat-new/);
     assert.match(pages, /New Chat/);
-    assert.doesNotMatch(ux, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(ux, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
     assert.doesNotMatch(ux, /<input[^>]+accept=["']image/i);
-    assert.doesNotMatch(pages, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(pages, /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']|image upload/i);
     assert.doesNotMatch(pages, /<input[^>]+accept=["']image/i);
   });
 
@@ -516,7 +516,7 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
     assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
-    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
     assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
   });
 

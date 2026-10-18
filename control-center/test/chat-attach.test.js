@@ -285,3 +285,17 @@ describe("attachments in a message bubble (client)", () => {
     assert.equal(b.body.textContent, "hello");
   });
 });
+
+describe("the old 'no file inputs in chat' guard still bites", () => {
+  const GUARD = /<input(?![^>]*id=["']chat-file-input["'])[^>]*type=["']file["']/i;
+  it("allows only the Attach button's input and rejects any other file input", () => {
+    assert.doesNotMatch('<input type="file" id="chat-file-input" multiple/>', GUARD);
+    assert.match('<input type="file" id="other"/>', GUARD);
+    assert.match('<input id="x" type="file"/>', GUARD);
+  });
+  it("the chat page source has exactly one file input, the Attach button's", () => {
+    const src = fs.readFileSync(new URL("../lib/stage-a-pages.js", import.meta.url), "utf8");
+    assert.equal((src.match(/type="file"/g) || []).length, 1);
+    assert.doesNotMatch(src, GUARD);
+  });
+});

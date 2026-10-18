@@ -78,7 +78,8 @@ export const CHAT_THREAD_WALLS = Object.freeze({
   ROADMAP_ITEM_11: "NOT_STARTED",
   MEMORY_EXTRACTION: "NO",
   MEMORY_RETRIEVAL: "NO",
-  ATTACHMENTS: "NO",
+  // Files in chat (Michael 2026-10-17): allow-listed types only, checked content, owner-only (lib/chat-files.js).
+  ATTACHMENTS: "SAFE_TYPES_OWNER_ONLY",
   ARCHIVED_REACTIVATE: "NO",
   NEW_CHAT_GRANTS_AUTHORITY: false,
 });
