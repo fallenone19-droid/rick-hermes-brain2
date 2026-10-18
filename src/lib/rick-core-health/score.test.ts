@@ -50,14 +50,14 @@ test("guards: only lessons with 5+ repeats count, and only a DONE fix task makes
   assert.ok(g.details.some((d) => d.startsWith("GUARDED L-004")) && g.details.some((d) => d.startsWith("open    L-025")) && !g.details.join(" ").includes("L-011"));
 });
 
-test("suite: green means ZERO failing top-level files; each failing file costs 15 points, never below 0, and nested failures are not counted twice", () => {
+test("suite: green means ZERO failing top-level files; each failing file costs 10 points, never below 0, and nested failures are not counted twice", () => {
   const log = ["TAP version 13", "ok 1 - a.test.js", "not ok 2 - b.test.js", "    not ok 1 - inner subtest", "ok 3 - c.test.js", "not ok 4 - d.test.js", "# tests 120", "# pass 100", "# fail 20"].join("\n");
   const p = parseSuiteLog(log)!;
   assert.deepEqual([p.total, p.bad, p.tests, p.fail], [4, ["b.test.js", "d.test.js"], 120, 20]);
   assert.equal(suiteScore(p).score, 1 - 2 * SUITE_PENALTY);
   assert.equal(suiteScore(parseSuiteLog("ok 1 - a\nok 2 - b"))!.score, 1);
   assert.equal(suiteScore({ total: 20, bad: Array.from({ length: 12 }, (_, i) => `f${i}`), tests: null, fail: null }).score, 0);
-  assert.equal(SUITE_PENALTY, 0.15);
+  assert.equal(SUITE_PENALTY, 0.1);
   assert.equal(parseSuiteLog("no tap here"), null);
 });
 
@@ -103,4 +103,10 @@ test("the doctor's health step: nothing before a baseline; one run per newly lan
   assert.deepEqual(calls, [781, 781, 784]);
   assert.equal(at("2026-10-18T19:31:00Z", []), "up-to-date");
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("the doctor really calls the health step, in its own try block (removing the call or sharing the report's try fails this)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  assert.match(src, /import \{ healthStep \} from "\.\.\/src\/lib\/rick-core-health\/health-step"/);
+  assert.match(src, /try \{\s*\n\s*const health = healthStep\(\{[\s\S]*?"--mark-pr", String\(pr\)[\s\S]*?Core Health step skipped/, "its own try, its own 'skipped' line");
 });

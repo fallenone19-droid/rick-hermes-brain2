@@ -1962,6 +1962,7 @@ async function doctorPass() {
     const noPass = noPassStep(hermes, now);
     if (noPass) say(noPass);
     // Core Health: measure again after a pull request landed (a detached run, marked done by the script itself after it wrote the page).
+    try {
     const health = healthStep({
       hermesHome: hermes,
       now,
@@ -1976,6 +1977,9 @@ async function doctorPass() {
       },
     });
     if (health === "started") say("Core Health is being measured again after a landing (CORE HEALTH.md).");
+    } catch (error) {
+      say(`Core Health step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+    }
     if (result === "started") say("The no-limit test report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.");
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);

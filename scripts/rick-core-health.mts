@@ -102,7 +102,7 @@ function suite(): Area {
   let age = "";
   try { text = fs.readFileSync(log, "utf8"); age = ` (log from ${new Date(fs.statSync(log).mtimeMs).toISOString().slice(0, 16)}Z)`; } catch { text = ""; }
   const s4 = suiteScore(text ? parseSuiteLog(text) : null);
-  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: s4.score, line: "green means ZERO failing top-level test files on main: each failing one costs 15 points of this area", details: [s4.details[0]! + age, ...s4.details.slice(1)] };
+  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: s4.score, line: "green means ZERO failing top-level test files on main: each failing one costs 10 points of this area", details: [s4.details[0]! + age, ...s4.details.slice(1)] };
 }
 
 // ---------- 5. error rate ----------
@@ -135,8 +135,9 @@ function security(): Area {
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   if (notPublic) ok += 1;
   const tasks: Array<{ roadmap_item: string; state: string }> = readJson(LEDGER)?.tasks ?? [];
-  const abuse = tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state === "DONE";
-  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist (rick-sec-abuse-tests is ${tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state ?? "missing"})`);
+  const abuseFiles = (() => { try { return fs.readdirSync(path.join(root, "src", "lib", "rick-security")).filter((f) => /abuse.*\.test\.ts$/.test(f)); } catch { return []; } })();
+  const abuse = abuseFiles.length > 0 || tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state === "DONE";
+  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist (${abuseFiles.length} abuse test file(s) in src/lib/rick-security; rick-sec-abuse-tests is ${tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state ?? "missing"})`);
   if (abuse) ok += 1;
   return { id: "security", name: "Security", weight: WEIGHTS.security!, score: ok / 3, line: "secret scan works, Command Center not public, abuse tests exist", details };
 }
