@@ -18,3 +18,13 @@ export function chatClock(iso, now = new Date()) {
   const full = parts(d, { dateStyle: "medium", timeStyle: "medium" });
   return { text, full };
 }
+
+/** "today", "yesterday" or "earlier" (Michael's time zone), for the group headings in the chats list. */
+export function chatDayGroup(iso, now = new Date()) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return "earlier";
+  const key = (x) => parts(x, { year: "numeric", month: "2-digit", day: "2-digit" });
+  if (key(d) === key(now)) return "today";
+  if (key(d) === key(new Date(now.getTime() - 86_400_000))) return "yesterday";
+  return "earlier";
+}

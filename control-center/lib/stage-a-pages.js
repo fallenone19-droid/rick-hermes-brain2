@@ -1,7 +1,7 @@
 /**
  * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
-import { chatClock } from "./chat-clock.js";
+import { chatClock, chatDayGroup } from "./chat-clock.js";
 import { readChatStatusStrip, renderChatStatusStrip } from "./chat-status-strip.js";
 import { plainCardHtml } from "./plain-card-view.js";
 import { plainCode, plainText } from "./approval-words.js";
@@ -224,7 +224,22 @@ export function chatWithRickPageHtml(opts = {}) {
   };
   const viewLink = (v, label, n) =>
     `<a class="chat-view-link${view === v ? " on" : ""}" href="/chat${v === "chats" ? "" : `?view=${v}`}">${label} <span class="chat-view-count">${Number(n) || 0}</span></a>`;
-  const sessionsHtml = `<form class="chat-session-search" method="get" action="/chat">
+  // Group the list as in the mockup: the open chat first, then Today, Yesterday, Earlier (or Archived / Trash in those views).
+  const groupLabel = { today: "Today", yesterday: "Yesterday", earlier: "Earlier" };
+  const finishedHtml = (() => {
+    if (view !== "chats") return `<li class="chat-session-group">${view === "trash" ? "Trash (kept 30 days)" : "Archived"}</li>${archivedSessions.map(sessionItem).join("")}`;
+    let last = "";
+    return archivedSessions
+      .map((s) => {
+        const g = chatDayGroup(s.updatedAt || s.createdAt);
+        const head = g !== last ? `<li class="chat-session-group">${groupLabel[g]}</li>` : "";
+        last = g;
+        return head + sessionItem(s);
+      })
+      .join("");
+  })();
+  const sessionsHtml = `<button type="button" class="primary chat-new-in-list" data-rick-chat-new="1">＋ New chat</button>
+    <form class="chat-session-search" method="get" action="/chat">
       ${view !== "chats" ? `<input type="hidden" name="view" value="${escapeHtml(view)}"/>` : ""}
       <label class="sr-only" for="chat-session-q">Search chats</label>
       <input id="chat-session-q" type="search" name="q" value="${escapeHtml(searchText)}" placeholder="Search chats…" autocomplete="off"/>
@@ -234,13 +249,9 @@ export function chatWithRickPageHtml(opts = {}) {
       sessions.length
         ? `<ul class="chat-session-list" data-rick-chat-sessions="1" data-chat-view="${escapeHtml(view)}">
         ${activeSessions.map(sessionItem).join("")}
-        ${
-          archivedSessions.length
-            ? `<li class="chat-session-group">${view === "trash" ? "Trash (kept 30 days)" : view === "archived" ? "Archived" : "Earlier"}</li>${archivedSessions.map(sessionItem).join("")}`
-            : ""
-        }
+        ${finishedHtml}
       </ul>`
-        : `<p class="empty-state">${searchText ? "No chats match that search" : view === "trash" ? "Trash is empty" : view === "archived" ? "Nothing archived" : "No saved USER sessions yet"}</p>`
+        : `<p class="empty-state">${searchText ? "No chats match that search" : view === "trash" ? "Trash is empty" : view === "archived" ? "Nothing archived" : "No chats yet"}</p>`
     }`;
 
   const recentTasks = listManagedTasks({})

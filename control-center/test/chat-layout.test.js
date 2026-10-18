@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { chatClock } from "../lib/chat-clock.js";
+import { chatClock, chatDayGroup } from "../lib/chat-clock.js";
 import { lastInspectorGrade, renderChatStatusStrip, gradeClass } from "../lib/chat-status-strip.js";
 import { withTestServer, httpRequest, login, extractCsrf, extractActiveThreadId } from "./helpers.js";
 
@@ -30,6 +30,15 @@ describe("message times", () => {
     assert.equal(ctx.result.text, "Mar 5, 10:04 AM");
     vm.runInNewContext(`${fn}; result = chatClock('x');`, ctx);
     assert.equal(ctx.result.text, "");
+  });
+});
+
+describe("the chats list groups", () => {
+  it("today, yesterday and earlier in Michael's time zone", () => {
+    assert.equal(chatDayGroup("2026-10-18T01:00:00Z", NOW), "today");
+    assert.equal(chatDayGroup("2026-10-17T01:00:00Z", NOW), "yesterday");
+    assert.equal(chatDayGroup("2026-10-15T20:00:00Z", NOW), "earlier");
+    assert.equal(chatDayGroup("", NOW), "earlier");
   });
 });
 
@@ -77,6 +86,8 @@ describe("the real chat page", () => {
       assert.doesNotMatch(chat.replace(/datetime="[^"]*"/g, "").replace(/title="[^"]*"/g, ""), /\d{4}-\d\d-\d\dT\d\d:\d\d/, "no raw ISO times shown");
       assert.match(chat, /<time datetime="[^"]+" title="[^"]+">\d{1,2}:\d\d (AM|PM)<\/time>/);
       assert.match(chat, /<span class="who">You<\/span>/);
+      assert.match(chat, /<button type="button" class="primary chat-new-in-list" data-rick-chat-new="1">/);
+      assert.match(chat, /<li class="chat-session-group">Today<\/li>/);
       assert.match(chat, /<span class="who">Rick<\/span>/);
 
       // counts match what is listed
