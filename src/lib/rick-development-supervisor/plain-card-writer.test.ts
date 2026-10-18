@@ -242,3 +242,57 @@ test("legitimate new files are not flagged: tests, siblings and files named in t
   assert.deepEqual(findUnrelatedNewFiles(diff, scope), []);
   assert.deepEqual(findUnrelatedNewFiles(edit("a.ts"), scope), [], "edits are never flagged, only new files");
 });
+
+import { findUnbackedClaims, claimProblems } from "./card-claims";
+
+// PR 564 / L-025: the diff only touched app-api.js; an UNCHANGED import line named the kill switch.
+const diff564 = [
+  "diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js",
+  "--- a/control-center/lib/app-api.js",
+  "+++ b/control-center/lib/app-api.js",
+  "@@ -1,3 +1,4 @@",
+  ' import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";',
+  "+const ALERT_LIMIT = 40;",
+  " export function appAlerts() {}",
+].join("\n");
+const killCard = { whatItDoes: "Changes how the stop switch works so Rick stops faster.", whyItMatters: "x", whatChanges: "y", riskReason: "z" };
+
+test("L-025: a card claiming a stop-switch change when only an unchanged line mentions it is invalid; a card that does not claim it is fine", () => {
+  const bad = findUnbackedClaims(killCard, diff564);
+  assert.deepEqual(bad.map((b) => b.family), ["stop-switch"]);
+  assert.match(claimProblems(bad)[0]!, /no line this change adds or removes touches it/);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Raises the alert list limit so more alerts show.", whyItMatters: "a", whatChanges: "b", riskReason: "c" }, diff564), []);
+});
+
+test("L-025: the same claim IS fine when an added or removed line touches the stop switch; downside and undo text may mention it", () => {
+  const real = diff564.replace("+const ALERT_LIMIT = 40;", "+if (readKillSwitch(env)) return stopped();");
+  assert.deepEqual(findUnbackedClaims(killCard, real), []);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Raises the alert list limit.", whatCouldGoWrong: "If it fails, press the stop switch.", howToUndo: "Use the kill switch." }, diff564), []);
+});
+
+test("L-025: spending-cap and secret-scan claims need their own backing lines", () => {
+  const d = "diff --git a/a.js b/a.js\n+++ b/a.js\n+const x = 1;\n";
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Tightens the spending cap." }, d).map((b) => b.family), ["spend-limit"]);
+  assert.deepEqual(findUnbackedClaims({ whatChanges: "The secret scan now checks more files." }, d).map((b) => b.family), ["secret-scan"]);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Tightens the spending cap." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+const SPEND_CAP_USD = 30;\n"), []);
+});
+
+test("L-025 through the real card writer: an unbacked claim is rewritten once; if the rewrite still claims it, no card is written (no gate)", async () => {
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  const claim = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "Changes how the stop switch works so Rick stops faster." });
+  const fixed = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "Raises how many alerts the phone shows." });
+  const second = fake([claim, fixed]);
+  const ok = await writePlainCard(stopInput, { chat: second.chat });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.attempts, 2);
+  assert.match(second.calls[1]!.messages[1]!.content, /no line this change adds or removes touches it/, "the rewrite is told exactly why");
+  const stubborn = fake([claim, claim]);
+  const refused = await writePlainCard(stopInput, { chat: stubborn.chat });
+  assert.equal(refused.ok, false);
+  assert.match(!refused.ok ? refused.problems.join(" ") : "", /stop switch/);
+});
+
+test("L-025: the check reads the card exactly as the gate stores it (snake_case fields) as well as the model's camelCase", () => {
+  assert.deepEqual(findUnbackedClaims({ what_it_does: "Changes the kill switch.", why_it_matters: "a", what_changes: "b", risk_reason: "c" }, diff564).map((b) => b.family), ["stop-switch"]);
+  assert.deepEqual(findUnbackedClaims({ what_it_does: "Fixes alerts.", what_could_go_wrong: "the kill switch may be slow", how_to_undo: "pause Rick" }, diff564), []);
+});
