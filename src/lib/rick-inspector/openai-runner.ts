@@ -35,25 +35,42 @@ const MAX_TURNS = 90;
 const OUT_LIMIT = 24_000;
 const SECRET_NAME = /(^|[\\/])(\.env[^\\/]*|.*secret.*|.*credential.*|.*\.pem|id_rsa.*|hermes\.env|auth\.json|.*token.*\.json)$/i;
 const GIT_OK = new Set(["diff", "log", "show", "status", "ls-files", "blame", "rev-parse", "cat-file", "grep"]);
-const GIT_BAD = /^(-c|-C|-O|-f|--file|--contents|--ignore-revs-file|--ignore-rev|--exclude-from|--pathspec-from-file|--orderfile|--output|--ext-diff|--textconv|--exec-path|--git-dir|--work-tree|--no-index|--open-files-in-pager|--no-pager|--upload-pack|--receive-pack)(=|$)/;
 
 /**
- * Pure: may this git call run? Only read-only subcommands, none of the flags that open other files or other repositories, and no argument that
- * is a path outside the checkout (absolute, ~, or climbing out with ..). A `rev:path` argument is judged on its path part.
- * (The first version let `git diff --no-index /dev/null /any/file` read any file on the machine; PR 782's Inspector found it.)
+ * Pure: may this git call run? A WHITELIST: a read-only subcommand and, for each, only the exact flags below. Any other flag is refused
+ * (git accepts abbreviated long options, so a blacklist of file-taking flags can always be dodged), and no non-flag argument may be a path
+ * outside the checkout (absolute, ~, or climbing out with ..); a `rev:path` argument is judged on its path part. Everything also runs in the
+ * sandbox (see runTool), so a call that gets here still cannot see the PC's other files.
  */
+const FLAGS_COMMON = /^(--|--no-color|--color|--no-pager-none|-w|-b|--ignore-all-space|--ignore-space-change)$/;
+const GIT_FLAGS: Record<string, RegExp> = {
+  diff: /^(--stat|--shortstat|--numstat|--name-only|--name-status|--cached|--staged|-p|--patch|--no-patch|--check|--summary|--minimal|-M|--find-renames|-U\d{1,3}|--unified=\d{1,3}|--diff-filter=[A-Za-z]{1,6}|--no-ext-diff)$/,
+  log: /^(--oneline|--graph|--decorate|--stat|--name-only|--name-status|--no-merges|--merges|--first-parent|-n\d{1,4}|-\d{1,4}|--max-count=\d{1,4}|--pretty=(oneline|short|medium|full)|--format=[%A-Za-z0-9 :,.()|\-]{1,80}|--since=[A-Za-z0-9 .:\-]{1,30}|--until=[A-Za-z0-9 .:\-]{1,30}|-p|--patch)$/,
+  show: /^(--stat|--name-only|--name-status|-s|--no-patch|--oneline|--pretty=(oneline|short|medium|full)|--format=[%A-Za-z0-9 :,.()|\-]{1,80}|-p|--patch)$/,
+  status: /^(--short|-s|--porcelain|-b|--branch|--untracked-files=(no|normal|all)|-uno|-unormal|-uall)$/,
+  "ls-files": /^(-s|--stage|-m|--modified|-o|--others|-c|--cached|-d|--deleted|--exclude-standard|-z)$/,
+  blame: /^(-L\d+,\d+|-L\d+,\+\d+|-s|-e|--show-email|-l|--porcelain|--line-porcelain|--abbrev=\d{1,2})$/,
+  "rev-parse": /^(--short|--short=\d{1,2}|--abbrev-ref|--verify|--is-inside-work-tree|--show-toplevel)$/,
+  "cat-file": /^(-p|-t|-s|-e)$/,
+  grep: /^(-n|-i|-w|-I|-c|-l|-L|-F|-E|-e|--heading|--break|-h|-H|-A\d{1,2}|-B\d{1,2}|-C\d{1,2}|--line-number|--ignore-case|--word-regexp|--count|--files-with-matches|--cached)$/,
+};
+
 export function gitCallAllowed(args: readonly string[]): boolean {
   if (!args.length || !GIT_OK.has(args[0]!)) return false;
+  const cmd = args[0]!;
+  let afterDashDash = false;
+  let expectPattern = false;
   for (const a of args.slice(1)) {
-    if (GIT_BAD.test(a)) return false;
-    // `--opt=<value>`: the value is judged as a path too.
-    const eq = a.startsWith("-") && a.includes("=") ? a.slice(a.indexOf("=") + 1) : "";
-    if (eq && (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(eq) || /(^|[\\/])\.\.([\\/]|$)/.test(eq))) return false;
-    const pathPart = a.includes(":") && !a.startsWith("-") ? a.slice(a.indexOf(":") + 1) : a;
+    if (expectPattern) { expectPattern = false; continue; }
+    if (a === "--") { afterDashDash = true; continue; }
+    if (!afterDashDash && a.startsWith("-")) {
+      if (!(GIT_FLAGS[cmd]?.test(a) || FLAGS_COMMON.test(a))) return false;
+      if (cmd === "grep" && a === "-e") expectPattern = true;
+      continue;
+    }
+    // a revision, a pathspec or a search pattern: never a path outside the checkout
+    const pathPart = a.includes(":") ? a.slice(a.indexOf(":") + 1) : a;
     if (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(pathPart) || /^[A-Za-z]:[\\/]/.test(a) || /(^|[\\/])\.\.([\\/]|$)/.test(pathPart)) return false;
-    // An attached short flag value (-S/path, -f/path, -O/path, -C/path, -c<x>): the value is a path too, and the file-taking flags are refused outright.
-    if (/^-[cCfOS]./.test(a) && !/^-S[A-Za-z0-9_]+$/.test(a)) return false;
-    if (/^-[A-Za-z]+\/|^-[A-Za-z]+~|^-[A-Za-z]+\.\./.test(a)) return false;
   }
   return true;
 }
@@ -253,6 +270,7 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
       const doFetch: FetchLike = opts.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchLike>);
       const deadline = Date.now() + timeoutMs;
       const usage: Usage = { input: 0, cached: 0, output: 0 };
+      let lastTurnCost = 0;
       // Every way a run can end without a verdict still reports what it already cost, so the test cap never misses spend.
       const fail = (reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR", detail: string): RunnerResult => ({ kind: "unavailable", reason, detail, spentUsd: costUsd(model, usage) });
       const controller = new AbortController();
@@ -263,7 +281,7 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
         for (let turn = 0; turn < MAX_TURNS; turn += 1) {
           if (Date.now() > deadline) return fail("ERROR", `the OpenAI inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped`);
           // The test cap: this run may not spend more than what is left of it.
-          if (opts.maxCostUsd != null && costUsd(model, usage) >= opts.maxCostUsd) return fail("LIMIT", `the OpenAI test spend cap was reached during this inspection (about $${costUsd(model, usage).toFixed(2)} spent in it)`);
+          if (opts.maxCostUsd != null && costUsd(model, usage) + lastTurnCost >= opts.maxCostUsd) return fail("LIMIT", `the OpenAI test spend cap was reached during this inspection (about $${costUsd(model, usage).toFixed(2)} spent in it)`);
           let res: { status: number; json: () => Promise<unknown> } | null = null;
           for (let attempt = 0; attempt < 7; attempt += 1) {
             try {
@@ -303,9 +321,11 @@ export function openaiInspectorRunner(opts: OpenAiRunnerOptions = {}): Inspector
             if (res.status === 401 || res.status === 403) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: "OpenAI refused Rick's key", spentUsd };
             return { kind: "unavailable", reason: "ERROR", detail: msg, spentUsd };
           }
+          const before = costUsd(model, usage);
           usage.input += body.usage?.input_tokens ?? 0;
           usage.cached += body.usage?.input_tokens_details?.cached_tokens ?? 0;
           usage.output += body.usage?.output_tokens ?? 0;
+          lastTurnCost = costUsd(model, usage) - before;
           const out = body.output ?? [];
           const calls = out.filter((o) => o.type === "function_call");
           if (!calls.length) {

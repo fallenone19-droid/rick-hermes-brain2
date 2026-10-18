@@ -166,8 +166,8 @@ test("every way a run can end without a verdict reports what it already cost, an
   const capped = openaiInspectorRunner({ apiKey: "k", maxCostUsd: 2.5, fetchImpl: async () => step(`s${++m}`) });
   const r2 = await capped.run({ prompt: "x", cwd: c.dir, timeoutMs: 30_000 });
   assert.equal(r2.kind === "unavailable" && r2.reason, "LIMIT");
-  assert.equal(m, 3, "it stopped as soon as it was over what was left");
-  assert.equal(r2.kind === "unavailable" && r2.spentUsd, 3);
+  assert.equal(m, 2, "it stopped as soon as the NEXT step would pass what was left (each step cost $1, $2.5 left)");
+  assert.equal(r2.kind === "unavailable" && r2.spentUsd, 2);
   // 3. a timeout
   const slow = openaiInspectorRunner({ apiKey: "k", fetchImpl: async (_u, init) => new Promise((_res, rej) => init.signal?.addEventListener("abort", () => rej(new Error("aborted")))) });
   const r3 = await slow.run({ prompt: "x", cwd: c.dir, timeoutMs: 200 });
@@ -250,6 +250,25 @@ test("REAL git, real secret outside the checkout: every flag form that reads ano
   assert.match(await runTool(ctx, "git", { args: ["log", "--oneline", "-3"] }), /c\n?\[exit 0\]|\bc\b/);
   assert.match(await runTool(ctx, "git", { args: ["show", "HEAD:a.txt"] }), /one\ntwo\nthree/);
   assert.match(await runTool(ctx, "search", { pattern: "two", path: "." }), /a\.txt:2:two/);
+  fs.rmSync(outside, { recursive: true, force: true });
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});
+
+test("git is a WHITELIST: abbreviated long options (git accepts any unique prefix), unknown flags and attached values are all refused; through runTool a symlink in the checkout that points at an outside secret reveals nothing", async () => {
+  for (const args of [["blame", "--conten", "/etc/hostname", "a.txt"], ["blame", "--conten=/etc/hostname", "a.txt"], ["blame", "--ignore-rev", "x", "a.txt"], ["diff", "--no-ind", "a", "b"], ["diff", "--out=/tmp/x"], ["grep", "--file=/etc/hostname"], ["grep", "--fil", "/etc/hostname"], ["log", "--exec-path"], ["show", "--textcon"], ["blame", "-S/etc/hostname", "a.txt"], ["diff", "-O/etc/hostname"], ["log", "--all-match-nonsense"]]) assert.equal(gitCallAllowed(args), false, args.join(" "));
+  for (const args of [["diff", "--stat", "HEAD~1", "--", "src"], ["log", "--oneline", "-5", "--", "a.txt"], ["grep", "-n", "-e", "two", "--", "a.txt"], ["blame", "-L1,2", "a.txt"], ["show", "--stat", "HEAD"], ["status", "--short"], ["ls-files", "--others", "--exclude-standard"]]) assert.equal(gitCallAllowed(args), true, args.join(" "));
+  const c = checkout();
+  const sh = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: c.dir, encoding: "utf8" }).trim();
+  sh("init", "-q", "-b", "main", ".");
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "oai-outside3-"));
+  fs.writeFileSync(path.join(outside, "hermes.env"), "OPENAI_API_KEY=sk-leak-123\n");
+  fs.symlinkSync(path.join(outside, "hermes.env"), path.join(c.dir, "link.txt"));
+  sh("add", "a.txt", "link.txt");
+  sh("commit", "-qm", "c");
+  const ctx = ctxOf(c);
+  for (const args of [["blame", "--conten", "link.txt", "a.txt"], ["show", "HEAD:link.txt"], ["grep", "-n", "-e", "OPENAI", "--", "link.txt"], ["diff", "HEAD", "--", "link.txt"], ["blame", "link.txt"]]) assert.doesNotMatch(await runTool(ctx, "git", { args }), /sk-leak/, args.join(" "));
+  assert.doesNotMatch(await runTool(ctx, "search", { pattern: "OPENAI", path: "." }), /sk-leak/, "search through the symlink sees nothing either");
   fs.rmSync(outside, { recursive: true, force: true });
   fs.rmSync(c.dir, { recursive: true, force: true });
   fs.rmSync(c.scratch, { recursive: true, force: true });

@@ -632,7 +632,7 @@
       "title": "A tool you give a model must be unable to read outside its sandbox, and every way a paid run ends must report its cost",
       "area": "inspector",
       "signature": "git tool reads outside checkout|failed run cost not counted",
-      "root_cause": "The first OpenAI Inspector gave the model a git tool that only blocked a few flags, so 'git diff --no-index /dev/null <any file>' could read a secret file anywhere on the PC and send it to OpenAI; and several ways a run could fail (timeout, no text, all steps used) returned no cost, so the $40 test cap could be overshot. The Claude Inspector found both before it landed.",
+      "root_cause": "The first OpenAI Inspector gave the model a git tool that only blocked a few flags, so 'git diff --no-index /dev/null <any file>' could read a secret file anywhere on the PC and send it to OpenAI; and several ways a run could fail (timeout, no text, all steps used) returned no cost, so the $60 test cap could be overshot. The Claude Inspector found both before it landed.",
       "fix": "The OpenAI Inspector's git, search and run tools all execute inside a bubblewrap sandbox (no /mnt, no home, no network, no other temp files; the checkout read-only, the scratch copy the only writable place; with no sandbox nothing runs). gitCallAllowed also refuses the flags that take a file (--no-index, --contents, --ignore-revs-file, -f, -O, -S/<path>, --output) and any argument that is an absolute, ~ or .. path, attached or not. Every unavailable result carries spentUsd; a run stops at what is left of the cap. Tests probe every flag form with a real secret file outside a real repo.",
       "fixed_in": "PR 782 (openai-inspector)",
       "fixed_at": "2026-10-18T15:00:00Z",

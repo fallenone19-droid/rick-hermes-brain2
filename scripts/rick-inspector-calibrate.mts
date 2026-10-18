@@ -53,7 +53,7 @@ async function main() {
   if (process.argv.includes("--dry-list")) return;
   try { execFileSync("git", ["-C", picked[0]?.job.repoDir ?? "/home/omni/rick-dev", "fetch", "origin", "--quiet"], { timeout: 60_000, stdio: "ignore" }); } catch { /* the heads may already be here */ }
   const config = readOpenAiInspectorConfig(hermes);
-  // The test cap ($40 by default) counts calibration too: refuse to start at the cap, and no single run may spend past what is left of it or of this run's budget.
+  // The test cap ($60 by default) counts calibration too: refuse to start at the cap, and no single run may spend past what is left of it or of this run's budget.
   if (openaiSpentUsd(hermes) >= config.spendCapUsd) { console.log(`CALIBRATION_REFUSED the OpenAI test cap is already reached (about $${openaiSpentUsd(hermes).toFixed(2)} of $${config.spendCapUsd})`); process.exit(3); }
   const runnerFor = () => openaiInspectorRunner({ model: config.model, hermesHome: hermes, maxCostUsd: Math.max(0, Math.min(config.spendCapUsd - openaiSpentUsd(hermes), BUDGET - cost)) });
   const rows: Calibration["rows"] = [];
