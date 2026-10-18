@@ -9,3 +9,4 @@ Scored line by line by the Inspector: **pass with evidence** or the **exact miss
 - MUST 8. Docs only: no code or protected file changed.
 - A 9. Third-party evidence (competitor listings, price points, teardown) rather than a restatement of repo tooling.
 - A 10. Profit per sale worked through for the recommended option.
+- MUST 11. Each conclusion carries a confidence (high / medium / low). Where real data could not be read (Amazon and Etsy block bots) the claim is marked confidence LOW, says which allowed route (public data, Michael's screenshot) would fill the gap, and no number is made up.

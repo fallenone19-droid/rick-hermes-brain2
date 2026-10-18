@@ -211,7 +211,9 @@
       ],
       "roadmapItems": [
         "income-local-sites-proposals",
-        "michael-omni-pilot-customer-*"
+        "michael-omni-pilot-customer-*",
+        "michael-runelock-lead-finder-and-email-*",
+        "michael-runelock-quote-drafter-*"
       ],
       "route": "cursor",
       "jobType": "research_writing",
@@ -235,7 +237,8 @@
         "local cs"
       ],
       "roadmapItems": [
-        "income-local-cs-core"
+        "income-local-cs-core",
+        "michael-runelock-website-assistant-rick-*"
       ],
       "route": "cursor",
       "jobType": "code_build",
@@ -287,15 +290,15 @@
         "income-kdp-research",
         "income-etsy-research",
         "michael-skills-*",
-        "michael-income-idea-scoring-*",
-        "michael-income-unit-economics-*",
-        "michael-omni-business-setup-*",
         "michael-income-apps-games-store-expert-*",
         "michael-rick-hybrid-compute-*",
         "michael-rick-open-source-toolkit-*",
         "michael-rick-amd-gpu-trial-*",
         "michael-rick-studio-video-model-*",
-        "plan-*"
+        "plan-*",
+        "income-pod-research",
+        "income-shorts-research",
+        "income-stock-research"
       ],
       "route": "cursor",
       "jobType": "research_writing",
@@ -349,7 +352,10 @@
         "michael-rick-evals-supervisor-grader-*",
         "income-game-slice",
         "income-editor-*",
-        "income-mobile-apps"
+        "income-mobile-apps",
+        "income-weekly-report",
+        "income-editor-core",
+        "income-editor-preview-ui"
       ],
       "route": "cursor",
       "jobType": "code_build",
@@ -374,7 +380,6 @@
       ],
       "roadmapItems": [
         "income-websites",
-        "income-saas-niche",
         "income-saas-slice"
       ],
       "route": "cursor",
@@ -388,6 +393,146 @@
       "examples": [
         "skills/website-build/examples/gold/README.md",
         "skills/website-build/examples/bad/README.md"
+      ]
+    },
+    "business-plan": {
+      "recognise": [
+        "business plan",
+        "business setup",
+        "affiliate plan",
+        "personal assistant",
+        "income avenue",
+        "clipping",
+        "go to market"
+      ],
+      "roadmapItems": [
+        "michael-omni-business-setup-before-first-sale-*",
+        "income-affiliate-plan",
+        "income-assistant",
+        "michael-income-clipping-*",
+        "michael-income-sales-distribution-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Business plan or setup note (draft, no accounts, no spend)",
+      "status": "draft",
+      "files": [
+        "skills/business-plan/SKILL.md",
+        "skills/business-plan/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/business-plan/examples/gold/README.md",
+        "skills/business-plan/examples/bad/README.md"
+      ]
+    },
+    "scoring": {
+      "recognise": [
+        "scoring",
+        "keep or drop",
+        "unit economics",
+        "rank ideas",
+        "score ideas",
+        "discover avenues"
+      ],
+      "roadmapItems": [
+        "income-discover-avenues",
+        "income-saas-niche",
+        "michael-income-keep-or-drop-*",
+        "michael-income-idea-scoring-*",
+        "michael-income-unit-economics-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Scoring or ranking note (ideas, niches, keep-or-drop)",
+      "status": "draft",
+      "files": [
+        "skills/scoring/SKILL.md",
+        "skills/scoring/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/scoring/examples/gold/README.md",
+        "skills/scoring/examples/bad/README.md"
+      ]
+    },
+    "checklist": {
+      "recognise": [
+        "checklist",
+        "launch readiness",
+        "readiness",
+        "go live list",
+        "customer launch"
+      ],
+      "roadmapItems": [
+        "michael-launch-readiness-*",
+        "michael-launch-readiness-customer-launch-checklist-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Checklist or readiness list (order of steps, who does what)",
+      "status": "draft",
+      "files": [
+        "skills/checklist/SKILL.md",
+        "skills/checklist/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/checklist/examples/gold/README.md",
+        "skills/checklist/examples/bad/README.md"
+      ]
+    },
+    "draft-product": {
+      "recognise": [
+        "draft 3",
+        "sample products",
+        "print on demand sample",
+        "short video drafts",
+        "gumroad",
+        "newsletter issue",
+        "stock content sample",
+        "longform assemble"
+      ],
+      "roadmapItems": [
+        "income-kdp-draft-3",
+        "income-pod-draft-3",
+        "income-shorts-draft-3",
+        "income-gumroad-draft",
+        "income-newsletter-draft",
+        "income-stock-content",
+        "income-longform-assemble"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Draft product sample (KDP, print-on-demand, shorts, Gumroad, newsletter, stock) never published",
+      "status": "draft",
+      "files": [
+        "skills/draft-product/SKILL.md",
+        "skills/draft-product/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/draft-product/examples/gold/README.md",
+        "skills/draft-product/examples/bad/README.md"
+      ]
+    },
+    "batch-gate": {
+      "recognise": [
+        "batch gate",
+        "gate the drafts",
+        "approve the batch"
+      ],
+      "roadmapItems": [
+        "income-batch-gate-listings",
+        "income-shorts-batch-gate"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Batch gate for drafts (assemble the drafts into one approval, no publishing)",
+      "status": "draft",
+      "files": [
+        "skills/batch-gate/SKILL.md",
+        "skills/batch-gate/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/batch-gate/examples/gold/README.md",
+        "skills/batch-gate/examples/bad/README.md"
       ]
     }
   }

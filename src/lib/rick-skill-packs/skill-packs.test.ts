@@ -362,3 +362,35 @@ describe("END TO END: the real Inspector gate learns from a pass after a failed 
     assert.match(fs.readFileSync(path.join(hermes, "rick-skill-memory", "learned.log"), "utf8"), /item=michael-income-activity-book-pipeline-a98beb type=activity-book via=fixes/);
   });
 });
+
+describe("the business side (roadmap items 30 to 74) never sits idle for lack of a pack", () => {
+  const real = loadPackIndex(path.resolve(__dirname, "../../.."));
+  const ITEMS: Record<string, string> = {
+    "michael-skills-local-business-playbook-b96b13": "research-note", "michael-skills-etsy-digital-playbook-0a4e77": "research-note", "michael-skills-kdp-coloring-playbook-e4e7b4": "research-note",
+    "michael-skills-video-and-clipping-playbook-00cef1": "research-note", "michael-skills-remaining-areas-429dea": "research-note", "michael-income-apps-games-store-expert-ea8be2": "research-note",
+    "income-kdp-research": "research-note", "income-pod-research": "research-note", "income-shorts-research": "research-note", "income-stock-research": "research-note",
+    "michael-omni-business-setup-before-first-sale-80a1": "business-plan", "income-affiliate-plan": "business-plan", "income-assistant": "business-plan", "michael-income-clipping-f2abc3": "business-plan",
+    "michael-income-idea-scoring-all-14-be0203": "scoring", "michael-income-unit-economics-b07755": "scoring", "michael-income-keep-or-drop-6dd09c": "scoring", "income-discover-avenues": "scoring", "income-saas-niche": "scoring",
+    "michael-launch-readiness-063324": "checklist", "michael-launch-readiness-customer-launch-checklist-additions-1": "checklist",
+    "income-kdp-draft-3": "draft-product", "income-pod-draft-3": "draft-product", "income-shorts-draft-3": "draft-product", "income-gumroad-draft": "draft-product", "income-newsletter-draft": "draft-product", "income-stock-content": "draft-product", "income-longform-assemble": "draft-product",
+    "income-batch-gate-listings": "batch-gate", "income-shorts-batch-gate": "batch-gate",
+    "michael-omni-pilot-customer-c8e6c1": "proposal", "michael-runelock-lead-finder-and-email-2d57c5": "proposal", "michael-runelock-quote-drafter-7d728e": "proposal", "michael-runelock-website-assistant-rick-fa7aae": "customer-service-bot",
+    "income-websites": "website-build", "income-weekly-report": "code-feature", "income-editor-core": "code-feature", "income-mobile-apps": "code-feature",
+    "michael-income-coloring-book-pipeline-55465c": "coloring-book", "michael-income-activity-book-pipeline-a98beb": "activity-book",
+  };
+  it("every business item maps to exactly its pack (no 'no pack', no ambiguity), and every new pack has the files a worker reads", () => {
+    assert.ok(real, "skills/index.json loads");
+    for (const [item, type] of Object.entries(ITEMS)) assert.equal(packForTask({ roadmap_item: item }, real)?.type, type, item);
+    for (const type of ["business-plan", "scoring", "checklist", "draft-product", "batch-gate"]) {
+      const pack = readPack(path.resolve(__dirname, "../../.."), type);
+      assert.ok(pack && pack.skill.length > 500 && /MUST 1\./.test(pack.rubric), type);
+      assert.match(pack!.rubric, /MUST \d+\. [^\n]*(draft|nothing|Nothing|docs only)/i, `${type}: a draft-only / nothing-published line is a MUST`);
+      assert.match(pack!.skill, /Draft and plan only/, `${type}: the hard rules are in the pack`);
+    }
+  });
+  it("research that cannot read a source must say so with confidence LOW and invent nothing (in the research pack and every pack that researches)", () => {
+    const root = path.resolve(__dirname, "../../..");
+    assert.match(readPack(root, "research-note")!.rubric, /confidence LOW/);
+    for (const t of ["business-plan", "scoring", "draft-product"]) assert.match(readPack(root, t)!.skill, /confidence LOW/, t);
+  });
+});
