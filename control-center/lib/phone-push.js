@@ -2,7 +2,9 @@
  * Which alert rows may buzz Michael's phone. Everything else stays in the Alerts list, silent.
  *
  * Push only for: RICK STOPPED (once, then one "working again"), NEEDS MICHAEL (one per PR, never repeated),
- * GAVE UP (a task failed three times), and the 8 AM MORNING SUMMARY. One decision per row, kept in a small state file,
+ * GAVE UP (a task failed three times), and the 8 AM MORNING SUMMARY. QUIET HOURS: a needs-you row that first shows up between 22:00
+ * and 07:00 ET does not buzz (Rick stopped still does, at any hour); it stays in Approvals and the 8 AM summary counts it, and it is never
+ * pushed later. One decision per row, kept in a small state file,
  * so a row that was decided silent never turns into a push later. At most one push per 30 minutes, except
  * NEEDS MICHAEL and RICK STOPPED. No Discord alerts, no closed-PR alerts, no recovered pairs, no gate ids or hashes.
  */

@@ -74,3 +74,14 @@ test("an inbox that cannot be written is reported, not thrown", () => {
   assert.match(lines[0], /^App alert not written/);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("the doctor script really calls this path: the launch pass, the login stop and its recovery, and the gave-up row", () => {
+  const src = readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  assert.match(src, /stopRows\.launchPass\(hermes, actions\)/, "right after the plan, the launch pass writes 'Rick has stopped' / 'working again'");
+  assert.match(src, /stopRows\.markStopped\(hermes, stopNoticeForLogin\(\)\)/);
+  assert.match(src, /stopRows\.markCleared\(hermes, "login"\)/);
+  assert.match(src, /stopRows\.gaveUp\(hermes, String\(action\.roadmapItem/);
+  assert.doesNotMatch(src, /publishNtfy|ntfy-push\.mjs/, "no doctor message can skip the push policy through ntfy");
+  const plan = src.indexOf("planDoctorPass({");
+  assert.ok(plan > 0 && src.indexOf("stopRows.launchPass(hermes, actions)") > plan, "the launch pass runs after the plan");
+});
