@@ -1,17 +1,18 @@
 /**
  * Shows the model routing table (and how the CURRENT ready tasks would route) so Michael can approve it BEFORE it is turned on.
- *   npx tsx scripts/rick-model-routing-table.mts [--md]
+ *   npx tsx scripts/rick-model-routing-table.mts [--md] [--ledger <path to ROADMAP_TASKS.json>]
  */
 import fs from "node:fs";
 import { CODING_SCORES, EQUAL_WITHIN_POINTS, LADDERS, MODELS, classifyJobType, pickBest, routeJob, readRoutingConfig, type JobType } from "../src/lib/rick-worker-orchestrator/model-routing";
 
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
-const ledgerPath = process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json";
+const ledgerArg = process.argv.indexOf("--ledger");
+const ledgerPath = (ledgerArg >= 0 ? process.argv[ledgerArg + 1] : "") || process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json";
 const cfg = readRoutingConfig(hermes);
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 console.log(`ROUTING SWITCH: ${cfg.enabled ? "ON" : "OFF (nothing below is used yet)"}\n`);
-console.log("| Job type | Try 1 | Try 2 (after an Inspector fail) | Try 3 (only if 1 and 2 both failed; max 2 Grok a day) | Est. cost per task (try 1 / 2 / 3) |");
+console.log("| Job type | Try 1 | Try 2 (after an Inspector fail) | Try 3 (only if 1 and 2 both failed; no daily Grok limit) | Est. cost per task (try 1 / 2 / 3) |");
 console.log("|---|---|---|---|---|");
 const names: Record<string, string> = { code_build: "Building code (apps, sites, games, product pipelines)", research_writing: "Research, writing and plans (skill notes, listings, proposals, plan-*)", small_simple: "Small, simple jobs" };
 for (const [type, l] of Object.entries(LADDERS)) {

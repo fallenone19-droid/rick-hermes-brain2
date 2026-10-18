@@ -1,0 +1,174 @@
+{
+ "captured_at": "2026-10-18T22:25:27.227987Z",
+ "note": "READY / FAILED_RETRYABLE tasks of the live ledger; titles cut to one line. Use: npx tsx scripts/rick-model-routing-table.mts --ledger <this file>",
+ "tasks": [
+  {
+   "roadmap_item": "income-kdp-research",
+   "title": "Research Amazon KDP niches: low/no-content, coloring books, planners, then written books. Rank expected income versus effort. Update 07 Knowledge/Skills/books-kdp.md. Do not publish. Source: 01 Human/",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-pod-research",
+   "title": "Research print-on-demand niches for shirts, mugs, and posters on Etsy/Printify, Redbubble, and Merch by Amazon. No inventory. Update 07 Knowledge/Skills/print-on-demand.md. Do not publish. Source: 01 ",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-shorts-research",
+   "title": "Research current trends for TikTok, Facebook Reels, and YouTube Shorts. Rank ideas by expected views versus effort. Update short-videos.md. Do not post. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-affiliate-plan",
+   "title": "Plan affiliate links for descriptions, sites, and newsletters with FTC disclosure. Do not place them in public until a gate. Update affiliate.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-saas-slice",
+   "title": "Build the smallest Stripe subscription slice for that niche. Spending and account creation stay gated. Do not charge anyone. Update saas.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-game-slice",
+   "title": "Build one small Flappy Bird-style game slice and a test plan for paid $1-2 versus free plus ads or IAP. Apple $99/year and Google $25 are spending gates. Do not publish. Update mobile-games.md. Source",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-editor-core",
+   "title": "Build the local FFmpeg editor Rick controls: cut, stitch, transitions, captions, music, voiceover, thumbnails, exports 16:9 and 9:16. Paid AI video generation stays behind a spending gate. Update vide",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-gumroad-draft",
+   "title": "Draft one Gumroad or Payhip product (template, prompt pack, guide, or mini-course). Quality check. Do not list it. Update gumroad-payhip.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-newsletter-draft",
+   "title": "Draft the first faceless newsletter issue and the list-building step. Sending is a gate. Update newsletters.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-stock-content",
+   "title": "Find stock sites that accept AI images or videos and their disclosure rules. Draft one disclosed sample. Do not upload. Update stock-content.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-websites",
+   "title": "Draft the website plan for the products, the SaaS, and Michael. Do not publish. Update websites.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 1
+  },
+  {
+   "roadmap_item": "income-mobile-apps",
+   "title": "Scope one small iOS/Android app after the game slice. Dev-account spend stays gated. Do not publish. Update mobile-apps.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-stock-research",
+   "title": "Start the paper-trading log: track, analyze, and explain, with entry, exit, and result for every call. Never place a trade. Research only, not financial advice. Update stock-research.md. Source: 01 Hu",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-assistant",
+   "title": "Draft the personal-assistant path for email. Michael creates accounts. Rick drafts and sends only after Approve. Tokens by name only. Update personal-assistant.md. Source: 01 Human/Goals.md.",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-discover-avenues",
+   "title": "Use market research to find new legitimate income avenues beyond Goals.md, rank them by expected income versus effort, add the best ones to this roadmap, and propose them in Command Center. Source: 01",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "income-weekly-report",
+   "title": "Add the weekly Command Center and Rick app report: revenue by avenue, spend, best and worst performers, experiments scaled or killed, next week's plan, and anything waiting on Michael. Source: 01 Huma",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-income-coloring-book-pipeline-55465c",
+   "title": "income-coloring-book-pipeline. Reusable pipeline for KDP coloring books: themed line-art pages (self-made or licensed only, made with local/Ollama tools, never premium cloud models for production), KD",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-income-unit-economics-b07755",
+   "title": "income-unit-economics. Real profit per product = sales (from platform data) minus AI cost minus platform fees minus any ad spend. Feeds the experiment tracker so losers get killed and winners scaled o",
+   "state": "READY",
+   "quality_redos": 2
+  },
+  {
+   "roadmap_item": "michael-omni-business-setup-before-first-sale-803cdd",
+   "title": "omni-business-setup-before-first-sale. Before the first dollar: LLC, separate bank account, income-tax set-aside, sales-tax check for digital products, a simple client contract and privacy terms for t",
+   "state": "READY",
+   "quality_redos": 2
+  },
+  {
+   "roadmap_item": "michael-omni-pilot-customer-c8e6c1",
+   "title": "omni-pilot-customer. Sign ONE real pilot customer through the local-business AI service (Roadmap 1). It earns now and its learnings become the first Vertical Edition in Roadmap 2. DO NOT START until t",
+   "state": "FAILED_RETRYABLE",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-skills-etsy-digital-playbook-0a4e77",
+   "title": "skills-etsy-digital-playbook. SECOND area. Write the Etsy digital products skill note (manager agent_marketer; etsy-digital.md, plus print-on-demand.md and gumroad-payhip.md where they overlap): niche",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-skills-kdp-coloring-playbook-e4e7b4",
+   "title": "skills-kdp-coloring-playbook. THIRD area. Write the Amazon KDP skill note for low and no-content books, coloring books and activity books (manager agent_author; books-kdp.md): KDP rules incl. AI discl",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-skills-video-and-clipping-playbook-00cef0",
+   "title": "skills-video-and-clipping-playbook. FOURTH area. Write the skill notes for short videos, long-form YouTube, video editing and clipping (manager agent_director; short-videos.md, long-form-youtube.md, v",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-skills-remaining-areas-429dea",
+   "title": "skills-remaining-areas. Fill the remaining stub skill notes using the template, cheapest and shortest first: mobile-apps, mobile-games, saas, stock-content, stock-research, affiliate, newsletters, per",
+   "state": "FAILED_RETRYABLE",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-income-apps-games-store-expert-ea8be2",
+   "title": "income-apps-games-store-expert. Extends the mobile-apps and mobile-games skill notes (manager agent_forge; marketing with income-sales-distribution-expert). Michael: apps and kids' games with in-app p",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "michael-rick-studio-video-model-rick-studio-open-4d4405",
+   "title": "rick-studio-video-model. STATUS 2026-10-16 (Claude Code): DONE = stage A research (skill note video-generation.md, PR 639), the OpenReel (MIT) fork pushed to private repo fallenone19-droid/rick-studio",
+   "state": "READY",
+   "quality_redos": 0
+  },
+  {
+   "roadmap_item": "plan-loop-lesson-fix-l-018",
+   "title": "Level 1 plan for loop-lesson-fix-l-018: lesson-fix L-018. Rick has made this mistake 6 times: \"New control-center folder never reached the PC\". A note did not stop it, so make it impossible in code: a",
+   "state": "READY",
+   "quality_redos": 2
+  },
+  {
+   "roadmap_item": "plan-michael-rick-research-eval-spend-cap-daea20",
+   "title": "Level 1 plan for michael-rick-research-eval-spend-cap-daea20: rick-research-eval-spend-cap. Enforce Michael's cap of $5 per week for research and evals (set 2026-10-14). Track the weekly spend in the ",
+   "state": "READY",
+   "quality_redos": 2
+  }
+ ]
+}
