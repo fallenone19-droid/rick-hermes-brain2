@@ -41,6 +41,25 @@ export function readVerdicts(hermesHome: string, pr: number): InspectionVerdict[
   }
 }
 
+/** Every FAILED verdict ever saved for a roadmap item, oldest first (the failed tries a later pass is compared with). */
+export function failedVerdictsFor(hermesHome: string, roadmapItem: string, before: string): InspectionVerdict[] {
+  const out: InspectionVerdict[] = [];
+  try {
+    for (const name of fs.readdirSync(inspectorDir(hermesHome))) {
+      if (!/^pr-\d+\.json$/.test(name)) continue;
+      try {
+        const raw = JSON.parse(fs.readFileSync(path.join(inspectorDir(hermesHome), name), "utf8")) as { history?: InspectionVerdict[] };
+        for (const v of raw.history ?? []) if (v.roadmapItem === roadmapItem && v.verdict === "FAIL" && String(v.inspectedAt) < before) out.push(v);
+      } catch {
+        /* skip an unreadable file */
+      }
+    }
+  } catch {
+    return [];
+  }
+  return out.sort((a, b) => String(a.inspectedAt).localeCompare(String(b.inspectedAt)));
+}
+
 export type QueueEntry = { pr: number; branch: string; roadmapItem: string; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR"; detail: string; since: string; lastTried: string; tries: number };
 
 export function readQueue(hermesHome: string): QueueEntry[] {

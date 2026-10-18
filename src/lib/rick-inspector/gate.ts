@@ -8,9 +8,10 @@ import { pickLessons } from "../rick-report-card/feed";
 import { fixNote } from "./parse";
 import { inspectPullRequest } from "./inspect";
 import { cachedPass, patchIdOf, rememberPass } from "./pass-cache";
-import { readConfig, readQueue } from "./store";
+import { failedVerdictsFor, readConfig, readQueue } from "./store";
 import { loadPackIndex, packForTask, readPackConfig, rubricForType } from "../rick-skill-packs/packs";
 import { appendMemory } from "../rick-skill-packs/memory";
+import { learnFromPass, rulesLines, type Distiller } from "../rick-skill-packs/rules";
 import type { RubricLine } from "../rick-skill-packs/rubric-lines";
 import type { InspectionVerdict, InspectorRunner } from "./types";
 
@@ -114,13 +115,13 @@ export async function inspectBeforeGate(opts: {
   if (!rubric.trim()) return { kind: "queued", reason: "ERROR", detail: "the inspection rubric file is missing, so nothing can be inspected" };
   const lessons = pickLessons({ roadmapItem: opts.roadmapItem, title: opts.taskText, lessons: loadLessons(), hits: {}, max: 8 });
   // Skill packs on and this item type has a pack: the Inspector scores EVERY line of the pack's rubric (pass, or the exact miss).
-  let pack: { type: string; text: string; lines: RubricLine[] } | undefined;
+  let pack: { type: string; text: string; lines: RubricLine[]; rules?: string[] } | undefined;
   try {
     if (readPackConfig(opts.hermesHome).enabled) {
       const index = loadPackIndex(opts.repoDir);
       const match = packForTask({ roadmap_item: opts.roadmapItem, title: opts.taskText }, index);
       const r = match ? rubricForType(opts.repoDir, index, match.type) : null;
-      if (match && r) pack = { type: match.type, text: r.text, lines: r.lines };
+      if (match && r) pack = { type: match.type, text: r.text, lines: r.lines, rules: rulesLines(opts.hermesHome, match.type) };
     }
   } catch {
     pack = undefined;
@@ -142,12 +143,44 @@ export async function inspectBeforeGate(opts: {
   recordPackMemory(opts, v, now);
   if (v.verdict === "PASS") {
     rememberPass(opts.hermesHome, opts.pr, patchId, v, now);
+    await learnAfterPass(opts, v, now);
     return { kind: "pass", verdict: v };
   }
   const notes = fixNote(v);
   return afterFail(opts.redosSoFar, inspectorRedoLimit(opts.hermesHome)) === "escalate"
     ? { kind: "escalate", verdict: v, notes: `Failed inspection ${opts.redosSoFar + 1} times (latest grade ${v.grade}). ${notes}` }
     : { kind: "send_back", verdict: v, notes };
+}
+
+/**
+ * LEARN FROM EVERY B: a job that passes after failed tries is compared with those tries, and 1 to 3 "do this the first time" rules for its
+ * type are merged into the skill pack's rules (workers get them at the start of the next job of that type; the Inspector checks them).
+ * A first-try pass teaches nothing. Once per passing patch. Never throws.
+ */
+export async function learnAfterPass(opts: { hermesHome: string; repoDir: string; roadmapItem: string; taskText: string; /** The model call that writes the rules; unset (the default) means the Inspector's own fix lines become the rules. No network either way unless one is given. */ distill?: Distiller }, v: InspectionVerdict, now: Date): Promise<void> {
+  try {
+    if (!readPackConfig(opts.hermesHome).enabled) return;
+    const match = packForTask({ roadmap_item: opts.roadmapItem, title: opts.taskText }, loadPackIndex(opts.repoDir));
+    if (!match) return;
+    const failed = failedVerdictsFor(opts.hermesHome, opts.roadmapItem, v.inspectedAt).slice(-3);
+    if (!failed.length) return;
+    const marker = path.join(opts.hermesHome, "rick-skill-memory", "learned.json");
+    const key = `${opts.roadmapItem}|${v.headSha}`;
+    let learned: string[] = [];
+    try { learned = JSON.parse(fs.readFileSync(marker, "utf8")) as string[]; } catch { learned = []; }
+    if (learned.includes(key)) return;
+    const res = await learnFromPass({
+      hermesHome: opts.hermesHome, type: match.type, item: opts.roadmapItem, now,
+      failed: failed.map((f) => ({ grade: f.grade, wrong: f.wrong, fix: f.fix, pattern: f.pattern })),
+      passed: { grade: v.grade, ran: v.ran, pattern: v.pattern },
+      distill: opts.distill,
+    });
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, JSON.stringify([...learned, key].slice(-200)), "utf8");
+    if (res.learned) fs.appendFileSync(path.join(opts.hermesHome, "rick-skill-memory", "learned.log"), `${now.toISOString()} item=${opts.roadmapItem} type=${match.type} via=${res.via} new=${res.added.length} repeated=${res.merged}\n`, "utf8");
+  } catch {
+    /* a lesson that could not be written never fails an inspection */
+  }
 }
 
 /** One short memory record per inspected job of a type that has a skill pack (only when RICK_SKILL_PACKS.json is on). Never throws. */

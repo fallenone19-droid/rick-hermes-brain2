@@ -260,3 +260,56 @@ describe("END TO END: the real Inspector gate leaves the memory line (removing t
     assert.deepEqual(rows[0].failed, ["no age range on the cover"]);
   });
 });
+
+describe("learn from every B: a job that finally passes teaches the next job of its type", () => {
+  const ITEM = "michael-income-activity-book-pipeline-a98beb";
+  const verdict = (over: Partial<InspectionVerdict>): InspectionVerdict => ({ schemaVersion: 1, pr: 950, branch: "b", roadmapItem: ITEM, verdict: "FAIL", grade: "C", wrong: ["cover has no age range"], fix: ["Put the kids age range on the cover"], check: [], lesson: "new", pattern: "no age range", ran: ["opened cover.pdf"], model: "m", tokensIn: 0, tokensOut: 0, costUsd: 0, inspectedAt: "2026-10-18T10:00:00.000Z", headSha: "a".repeat(40), denials: [], ...over }) as InspectionVerdict;
+  const setup = () => {
+    const hermes = tmp("sp-learn-");
+    const repo = repoWithPack();
+    fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
+    return { hermes, repo };
+  };
+  it("a pass after a failed try saves rules once; a first-try pass saves none; workers and the Inspector are shown them", async () => {
+    const { learnAfterPass } = await import("../rick-inspector/gate");
+    const { saveVerdict } = await import("../rick-inspector/store");
+    const { readRules, rulesLines } = await import("./rules");
+    const { buildInspectorPrompt } = await import("../rick-inspector/prompt");
+    const { hermes, repo } = setup();
+    const opts = { hermesHome: hermes, repoDir: repo, roadmapItem: ITEM, taskText: "Build the activity book pipeline" };
+    const pass = verdict({ verdict: "PASS", grade: "B", wrong: [], fix: [], pr: 951, headSha: "b".repeat(40), inspectedAt: "2026-10-18T11:00:00.000Z" });
+    await learnAfterPass(opts, pass, new Date("2026-10-18T11:00:01Z"));
+    assert.equal(readRules(hermes, "activity-book").length, 0, "first try: nothing to learn");
+    saveVerdict(hermes, verdict({}));
+    await learnAfterPass(opts, pass, new Date("2026-10-18T11:00:02Z"));
+    const rules = readRules(hermes, "activity-book");
+    assert.ok(rules.length >= 1 && rules.length <= 3);
+    assert.match(rules.map((r) => r.text).join(" "), /age range/i);
+    await learnAfterPass(opts, pass, new Date("2026-10-18T11:00:03Z"));
+    assert.equal(readRules(hermes, "activity-book").length, rules.length, "once per passing patch");
+    assert.match(fs.readFileSync(path.join(hermes, "rick-skill-memory", "learned.log"), "utf8"), /type=activity-book/);
+    // the next worker of this type starts with the rules
+    const keys = ["HERMES_HOME", "RICK_REPO_ROOT"];
+    const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, { HERMES_HOME: hermes, RICK_REPO_ROOT: repo });
+    try {
+      const p = buildWorkerLaunchPrompt({ title: "Build the activity book pipeline", roadmap_item: ITEM, task_id: "rt_y" });
+      assert.match(p, /RULES LEARNED FROM EARLIER FAILED TRIES[\s\S]*age range/i);
+    } finally {
+      for (const k of keys) (before[k] === undefined ? delete process.env[k] : (process.env[k] = before[k]));
+    }
+    // and the Inspector is told to check them
+    const prompt = buildInspectorPrompt({ prNumber: 1, branch: "b", roadmapItem: ITEM, taskText: "t", prDescription: "d", changedFiles: ["a"], rubric: "R", lessons: [], pack: { type: "activity-book", text: "T", ids: ["MUST 1"], rules: rulesLines(hermes, "activity-book") } });
+    assert.match(prompt, /LEARNED RULES for "activity-book"[\s\S]*age range[\s\S]*Check that the work follows each learned rule/i);
+  });
+  it("with packs off nothing is learned", async () => {
+    const { learnAfterPass } = await import("../rick-inspector/gate");
+    const { saveVerdict } = await import("../rick-inspector/store");
+    const { readRules } = await import("./rules");
+    const { hermes, repo } = setup();
+    fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: false }));
+    saveVerdict(hermes, verdict({}));
+    await learnAfterPass({ hermesHome: hermes, repoDir: repo, roadmapItem: ITEM, taskText: "x" }, verdict({ verdict: "PASS", grade: "B", inspectedAt: "2026-10-18T11:00:00.000Z" }), new Date());
+    assert.equal(readRules(hermes, "activity-book").length, 0);
+  });
+});
