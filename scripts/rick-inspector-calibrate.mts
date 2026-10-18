@@ -22,6 +22,8 @@ const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/herm
 const COUNT = Number(arg("count", "10"));
 const PARALLEL = Number(arg("parallel", "3"));
 const BUDGET = Number(arg("budget", "15"));
+const ONLY = arg("only", "").split(",").filter(Boolean).map(Number);
+const SHOW = process.argv.includes("--show");
 
 type Job = { hermesHome: string; repoDir: string; headSha: string; pr: number; branch: string; roadmapItem: string; taskText: string; prDescription: string; changedFiles: string[]; redosSoFar: number };
 type Verdict = { pr: number; grade: string; model: string; headSha: string; inspectedAt: string };
@@ -42,7 +44,7 @@ function candidates(): Array<{ job: Job; claude: Verdict }> {
     if (!latest || !job || String(job.pr) !== String(pr) || latest.headSha !== job.headSha || String(latest.model).startsWith("openai:") || latest.model === "none" || isUiPr(job.changedFiles)) continue;
     out.push({ job: { ...job, pr, redosSoFar: Number(job.redosSoFar) || 0 }, claude: latest });
   }
-  return out.sort((a, b) => b.claude.inspectedAt.localeCompare(a.claude.inspectedAt)).slice(0, COUNT);
+  return out.sort((a, b) => b.claude.inspectedAt.localeCompare(a.claude.inspectedAt)).filter((c) => !ONLY.length || ONLY.includes(c.job.pr)).slice(0, COUNT);
 }
 
 async function main() {
@@ -70,6 +72,7 @@ async function main() {
       cost += usage.costUsd;
       if (usage.costUsd) recordOpenAiUsage(hermes, { at: new Date().toISOString(), purpose: "calibration", pr: c.job.pr, model: `openai:${config.model}`, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, costUsd: usage.costUsd });
       const verdict = "verdict" in decision ? decision.verdict : null;
+      if (SHOW && verdict) console.log(`  WRONG: ${verdict.wrong.slice(0, 6).join(" || ")}\n  RAN: ${verdict.ran.slice(0, 10).join(" || ")}\n  DENIALS: ${verdict.denials.join(" || ")}\n  TOKENS: ${verdict.tokensIn} in / ${verdict.tokensOut} out`);
       const openai = verdict?.grade ?? `none (${decision.kind}${"detail" in decision ? `: ${String(decision.detail).slice(0, 80)}` : ""})`;
       const match = verdict ? verdictsAgree(c.claude.grade, verdict.grade) : false;
       rows.push({ pr: c.job.pr, claude: c.claude.grade, openai, match });
@@ -80,7 +83,8 @@ async function main() {
   rows.sort((a, b) => a.pr - b.pr);
   const agreed = rows.filter((r) => r.match).length;
   const result: Calibration = { at: new Date().toISOString(), agreed, of: rows.length, passed: rows.length >= COUNT && agreed >= CALIBRATION_NEEDED_AGREEMENT, model: config.model, costUsd: Math.round(cost * 100) / 100, rows };
-  fs.writeFileSync(calibrationPath(hermes), `${JSON.stringify(result, null, 1)}\n`, "utf8");
+  // A look at one or two pull requests (--only) is a diagnosis, not a calibration: it never replaces the saved result.
+  if (!ONLY.length) fs.writeFileSync(calibrationPath(hermes), `${JSON.stringify(result, null, 1)}\n`, "utf8");
   console.log(`CALIBRATION RESULT: ${agreed} of ${rows.length} agree (8 needed): ${result.passed ? "PASSED" : "NOT PASSED"}. OpenAI cost this run about $${result.costUsd}; test total about $${openaiSpentUsd(hermes)}.`);
 }
 main().catch((e) => { console.error(`CALIBRATION_FAILED ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
