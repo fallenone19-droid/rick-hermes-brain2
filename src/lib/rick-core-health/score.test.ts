@@ -127,7 +127,7 @@ test("the break-test targets are real: every line the tool switches off still ex
 });
 
 test("the error pattern counts real doctor errors and leaves normal inspection flow alone", () => {
-  for (const line of ["Skipped a step: git timed out", "Command failed: /usr/bin/git", "Phone not sent (NTFY)", "DOCTOR_TREE_SYNTAX_ERROR=x", "Core Health step skipped: x".replace("Core Health step skipped", "Skipped a step")]) assert.match(line, ERR_PATTERN, line);
+  for (const line of ["Skipped a step: git timed out", "Command failed: /usr/bin/git", "Phone not sent (NTFY)", "DOCTOR_TREE_SYNTAX_ERROR=x", "Core Health step skipped: x"]) assert.match(line, ERR_PATTERN, line);
   for (const line of ["Could not publish a gate for pull request 5: INSPECTOR_QUEUED:RUNNING", "Launched the next task", "Pull request 3 is waiting for the Inspector."]) assert.doesNotMatch(line, ERR_PATTERN, line);
 });
 
@@ -214,4 +214,54 @@ test("assembly with --write --baseline --mark-pr: writes the page, baseline.json
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "STATE.json"), "utf8")).handled, [801, 802]);
   assert.ok(!fs.existsSync(path.join(d, "RUN.lock")), "lock released");
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+import { evaluateMutation, judgeRun, type MutationIo, type RunOut } from "./break-collector";
+
+const ok: RunOut = { status: 0, stdout: "# pass 5\n# fail 0\n" };
+const bad: RunOut = { status: 1, stdout: "# pass 3\n# fail 2\n" };
+const mut = { guard: "g", file: "f.ts", find: "return false;", replace: "return true;", run: ["t"] };
+/** A fake repo: one file, and a runner that answers by whether the guard line is still there. */
+function fakeIo(on: RunOut, off: RunOut, text = "x\nreturn false;\n") {
+  let file = text;
+  const writes: string[] = [];
+  const io: MutationIo = { read: () => file, write: (_f, t) => { file = t; writes.push(t); }, run: () => (file.includes("return false;") ? on : off) };
+  return { io, writes, current: () => file, original: text };
+}
+
+test("break collector: a guard is CAUGHT only when the control passes and the guard-off run really fails", () => {
+  const f = fakeIo(ok, bad);
+  assert.deepEqual(evaluateMutation(mut, f.io), { caught: true, why: "" });
+  assert.equal(f.current(), f.original, "the file is always put back");
+});
+
+test("break collector: a surviving mutation, a failing control and a missing guard line are misses with a reason", () => {
+  assert.match(evaluateMutation(mut, fakeIo(ok, ok).io).why, /left every test passing/);
+  assert.match(evaluateMutation(mut, fakeIo(bad, bad).io).why, /fail even with the guard on/);
+  assert.match(evaluateMutation(mut, fakeIo(ok, bad, "nothing here\n").io).why, /not found/);
+});
+
+test("break collector: timeouts, signals, spawn failures and output without a summary are never a catch (failure-as-success)", () => {
+  const timeout: RunOut = { status: null, signal: "SIGTERM", stdout: "" };
+  const spawnFail: RunOut = { status: null, stdout: "", error: "spawnSync npx ENOENT" };
+  const noSummary: RunOut = { status: 1, stdout: "TAP version 13\nnot ok 1 - x\n" };
+  for (const off of [timeout, spawnFail, noSummary]) {
+    const f = fakeIo(ok, off);
+    const r = evaluateMutation(mut, f.io);
+    assert.equal(r.caught, false);
+    assert.match(r.why, /broken, not a catch/);
+    assert.equal(f.current(), f.original);
+  }
+  assert.match(evaluateMutation(mut, fakeIo(timeout, bad).io).why, /control run is broken/);
+  assert.equal(judgeRun({ status: 0, stdout: "# pass 0\n# fail 0\n" }).state, "broken", "exit 0 with nothing run is not a pass");
+  assert.equal(judgeRun({ status: 1, stdout: "# pass 1\n# fail 0\n" }).state, "broken", "a non-zero exit with no failing test is not a catch");
+});
+
+test("break collector: a smoke script (no TAP) passes on exit 0 with its success line, fails when an assertion throws, and a timeout or a missing line is broken", () => {
+  const M = "SMOKE=PASS";
+  assert.equal(judgeRun({ status: 0, stdout: "a\nSMOKE=PASS\n" }, M).state, "pass");
+  assert.equal(judgeRun({ status: 1, stdout: "partial\n" }, M).state, "fail");
+  assert.equal(judgeRun({ status: 0, stdout: "nothing\n" }, M).state, "broken");
+  assert.equal(judgeRun({ status: null, signal: "SIGTERM", stdout: "" }, M).state, "broken");
+  assert.equal(judgeRun({ status: 1, stdout: "SMOKE=PASS\n" }, M).state, "broken");
 });

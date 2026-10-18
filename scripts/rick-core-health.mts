@@ -11,8 +11,9 @@ import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { evaluateMutation, type MutationIo } from "../src/lib/rick-core-health/break-collector";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
-import { abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
@@ -51,20 +52,13 @@ function breaks(): Area {
       return { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "safety guards where switching the guard off makes a test fail", details: ["INPUT MISSING: the throwaway copy of the repo could not be made (git worktree add failed), so no guard was tested (counted as 0%)."] };
     }
     try { fs.symlinkSync(fs.realpathSync(path.join(root, "node_modules")), path.join(copy, "node_modules")); } catch { /* none */ }
+    const io: MutationIo = {
+      read: (file) => fs.readFileSync(path.join(copy, file), "utf8"),
+      write: (file, text) => fs.writeFileSync(path.join(copy, file), text, "utf8"),
+      run: (cmd) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }); return { status: r.status, signal: r.signal, stdout: String(r.stdout), error: r.error?.message }; },
+    };
     for (const m of MUTATIONS) {
-      const f = path.join(copy, m.file);
-      const original = fs.readFileSync(f, "utf8");
-      const found = original.includes(m.find);
-      // The control run first: a guard counts as caught only if the same tests PASS with the guard on and FAIL with it off
-      // (otherwise a broken test command would look like a catch).
-      const control = found ? spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }) : null;
-      let mutatedPassed = true;
-      if (found && control?.status === 0) {
-        fs.writeFileSync(f, original.replace(m.find, m.replace), "utf8");
-        mutatedPassed = spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }).status === 0;
-        fs.writeFileSync(f, original, "utf8");
-      }
-      const c = classifyMutation({ found, controlPassed: control?.status === 0, mutatedPassed });
+      const c = evaluateMutation(m, io);
       if (c.caught) caught += 1;
       details.push(`${c.caught ? "CAUGHT " : "MISSED "} ${m.guard}${c.caught ? "" : `: ${c.why}`}`);
     }
