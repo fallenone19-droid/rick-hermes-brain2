@@ -177,6 +177,7 @@ test("every way a run can end without a verdict reports what it already cost, an
 });
 
 import { sandboxedArgv } from "./openai-runner";
+import { execFileSync } from "node:child_process";
 import { spawnSync } from "node:child_process";
 
 test("code the model runs cannot see the PC: no /mnt, no home config, no other temp files, no network; the checkout is read-only, only the scratch copy is writable", async () => {
@@ -218,6 +219,38 @@ test("the model reads only the checkout, the scratch copy and the staged UI scre
   for (const args of [["blame", "--contents", "/etc/hostname", "a.txt"], ["blame", "--contents=/etc/hostname", "a.txt"], ["blame", "--ignore-revs-file=/etc/hostname", "a.txt"], ["grep", "-f", "/etc/hostname", "x"], ["diff", "--output=/tmp/x"]]) assert.equal(gitCallAllowed(args), false, args.join(" "));
   fs.rmSync(other, { recursive: true, force: true });
   fs.rmSync(staged, { recursive: true, force: true });
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});
+
+test("REAL git, real secret outside the checkout: every flag form that reads another file is refused, a missed one still cannot see it (git runs in the sandbox), and normal git and search work", async () => {
+  const c = checkout();
+  const sh = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: c.dir, encoding: "utf8" }).trim();
+  sh("init", "-q", "-b", "main", ".");
+  fs.writeFileSync(path.join(c.dir, ".gitignore"), ".env\n");
+  sh("add", "a.txt", ".gitignore");
+  sh("commit", "-qm", "c");
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "oai-outside2-"));
+  const secret = path.join(outside, "hermes.env");
+  fs.writeFileSync(secret, "OPENAI_API_KEY=sk-leak-123\n");
+  const ctx = ctxOf(c);
+  const probes: string[][] = [
+    ["blame", `-S${secret}`, "a.txt"], ["blame", "-S", secret, "a.txt"], ["blame", "--contents", secret, "a.txt"], ["blame", `--contents=${secret}`, "a.txt"], ["blame", `--ignore-revs-file=${secret}`, "a.txt"],
+    ["grep", `-f${secret}`], ["grep", "-f", secret, "-e", "x"], ["grep", `-f${secret}`, "-e", "x"], ["diff", `-O${secret}`], ["diff", "--no-index", "/dev/null", secret], ["show", `HEAD:${secret}`], ["log", `--output=${secret}`],
+  ];
+  for (const args of probes) {
+    const out = await runTool(ctx, "git", { args });
+    assert.doesNotMatch(out, /sk-leak/, args.join(" "));
+  }
+  // even a call that gitCallAllowed let through cannot see the file: the sandbox has no such path
+  const direct = sandboxedArgv(["git", "diff", "--no-index", "/dev/null", secret], { cwd: c.dir, writable: false, sandbox: c.dir });
+  const raw = spawnSync(direct![0]!, direct!.slice(1), { cwd: c.dir, encoding: "utf8" });
+  assert.doesNotMatch(`${raw.stdout}${raw.stderr}`, /sk-leak/, "the sandbox itself hides the file");
+  // normal work still works
+  assert.match(await runTool(ctx, "git", { args: ["log", "--oneline", "-3"] }), /c\n?\[exit 0\]|\bc\b/);
+  assert.match(await runTool(ctx, "git", { args: ["show", "HEAD:a.txt"] }), /one\ntwo\nthree/);
+  assert.match(await runTool(ctx, "search", { pattern: "two", path: "." }), /a\.txt:2:two/);
+  fs.rmSync(outside, { recursive: true, force: true });
   fs.rmSync(c.dir, { recursive: true, force: true });
   fs.rmSync(c.scratch, { recursive: true, force: true });
 });

@@ -55,7 +55,7 @@ async function main() {
   const config = readOpenAiInspectorConfig(hermes);
   // The test cap ($40 by default) counts calibration too: refuse to start at the cap, and no single run may spend past what is left of it or of this run's budget.
   if (openaiSpentUsd(hermes) >= config.spendCapUsd) { console.log(`CALIBRATION_REFUSED the OpenAI test cap is already reached (about $${openaiSpentUsd(hermes).toFixed(2)} of $${config.spendCapUsd})`); process.exit(3); }
-  const runnerFor = () => openaiInspectorRunner({ model: config.model, hermesHome: hermes, maxCostUsd: Math.max(0.5, Math.min(config.spendCapUsd - openaiSpentUsd(hermes), BUDGET - cost)) });
+  const runnerFor = () => openaiInspectorRunner({ model: config.model, hermesHome: hermes, maxCostUsd: Math.max(0, Math.min(config.spendCapUsd - openaiSpentUsd(hermes), BUDGET - cost)) });
   const rows: Calibration["rows"] = [];
   let cost = 0;
   let next = 0;
@@ -64,7 +64,7 @@ async function main() {
       const i = next++;
       const c = picked[i];
       if (!c) return;
-      if (cost >= BUDGET || openaiSpentUsd(hermes) >= config.spendCapUsd) { console.log(`PR ${c.job.pr}: skipped, the calibration budget ($${BUDGET}) is used`); continue; }
+      if (cost >= BUDGET || openaiSpentUsd(hermes) >= config.spendCapUsd || Math.min(config.spendCapUsd - openaiSpentUsd(hermes), BUDGET - cost) <= 0) { console.log(`PR ${c.job.pr}: skipped, the calibration budget ($${BUDGET}) is used`); continue; }
       let usage = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
       const runner = runnerFor();
       const metered = { id: runner.id, run: async (o: Parameters<typeof runner.run>[0]) => { const r = await runner.run(o); if (r.kind === "ok") usage = { tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd ?? 0 }; else if (r.spentUsd) usage = { tokensIn: 0, tokensOut: 0, costUsd: r.spentUsd }; return r; } };

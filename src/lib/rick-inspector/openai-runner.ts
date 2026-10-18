@@ -10,7 +10,7 @@
  * Every child process gets the Inspector's clean environment: no OpenAI key, no Claude login, pushing disabled.
  * The key is loaded by Rick's own loader (loadSupervisorKey), is never printed, and is never passed to a tool.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +35,7 @@ const MAX_TURNS = 90;
 const OUT_LIMIT = 24_000;
 const SECRET_NAME = /(^|[\\/])(\.env[^\\/]*|.*secret.*|.*credential.*|.*\.pem|id_rsa.*|hermes\.env|auth\.json|.*token.*\.json)$/i;
 const GIT_OK = new Set(["diff", "log", "show", "status", "ls-files", "blame", "rev-parse", "cat-file", "grep"]);
-const GIT_BAD = /^(-c|-C|-O|-f|--file|--contents|--ignore-revs-file|--ignore-rev|--exclude-from|--pathspec-from-file|--orderfile|--output|--ext-diff|--textconv|--exec-path|--git-dir|--work-tree|--no-index|--open-files-in-pager|--no-pager|--upload-pack|--receive-pack)(=|$)/i;
+const GIT_BAD = /^(-c|-C|-O|-f|--file|--contents|--ignore-revs-file|--ignore-rev|--exclude-from|--pathspec-from-file|--orderfile|--output|--ext-diff|--textconv|--exec-path|--git-dir|--work-tree|--no-index|--open-files-in-pager|--no-pager|--upload-pack|--receive-pack)(=|$)/;
 
 /**
  * Pure: may this git call run? Only read-only subcommands, none of the flags that open other files or other repositories, and no argument that
@@ -51,7 +51,9 @@ export function gitCallAllowed(args: readonly string[]): boolean {
     if (eq && (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(eq) || /(^|[\\/])\.\.([\\/]|$)/.test(eq))) return false;
     const pathPart = a.includes(":") && !a.startsWith("-") ? a.slice(a.indexOf(":") + 1) : a;
     if (/^(\/|\\|~|[A-Za-z]:[\\/])/.test(pathPart) || /^[A-Za-z]:[\\/]/.test(a) || /(^|[\\/])\.\.([\\/]|$)/.test(pathPart)) return false;
-    if (/^-[a-zA-Z]*[OC]/.test(a)) return false;
+    // An attached short flag value (-S/path, -f/path, -O/path, -C/path, -c<x>): the value is a path too, and the file-taking flags are refused outright.
+    if (/^-[cCfOS]./.test(a) && !/^-S[A-Za-z0-9_]+$/.test(a)) return false;
+    if (/^-[A-Za-z]+\/|^-[A-Za-z]+~|^-[A-Za-z]+\.\./.test(a)) return false;
   }
   return true;
 }
@@ -97,7 +99,16 @@ const realOf = (p: string): string | null => { try { return fs.realpathSync(p); 
  * Windows drives, hermes.env), /home or any config; only the checkout (read-only), the scratch copy (read-write when asked), its node_modules,
  * node itself and the Inspector's own empty state folder are visible. Returns null when bubblewrap is missing: `run` then refuses (fail closed).
  */
-export function sandboxedArgv(argv: string[], opts: { cwd: string; scratchDir?: string; writable: boolean; sandbox: string; extraRoots?: string[] }, bwrap = "/usr/bin/bwrap"): string[] | null {
+function gitDirsOf(dir: string): string[] {
+  try {
+    return execFileSync("git", ["rev-parse", "--absolute-git-dir", "--git-common-dir"], { cwd: dir, encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] })
+      .split("\n").map((x) => x.trim()).filter(Boolean).map((x) => path.resolve(dir, x));
+  } catch {
+    return [];
+  }
+}
+
+export function sandboxedArgv(argv: string[], opts: { cwd: string; scratchDir?: string; writable: boolean; sandbox: string; extraRoots?: string[]; gitDirs?: string[] }, bwrap = "/usr/bin/bwrap"): string[] | null {
   if (!fs.existsSync(bwrap)) return null;
   const where = opts.writable && opts.scratchDir ? opts.scratchDir : opts.cwd;
   const args = ["--die-with-parent", "--unshare-net", "--unshare-pid", "--unshare-ipc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"];
@@ -112,6 +123,7 @@ export function sandboxedArgv(argv: string[], opts: { cwd: string; scratchDir?: 
     bind("--ro-bind", realOf(path.join(root, "node_modules")));
   }
   bind("--bind", opts.sandbox);
+  for (const g of opts.gitDirs ?? []) bind("--ro-bind", g);
   for (const x of opts.extraRoots ?? []) bind("--ro-bind", x);
   args.push("--setenv", "HOME", "/tmp", "--chdir", where, "--", ...argv);
   return [bwrap, ...args];
@@ -161,15 +173,20 @@ export async function runTool(ctx: Ctx, name: string, args: Record<string, unkno
       const p = safePath(ctx, String(args.path ?? "."));
       if (!p) { ctx.denials.push(`search: ${String(args.path).slice(0, 100)}`); return "refused: outside the checkout"; }
       const argv = ["grep", "-rnIE", "--exclude-dir=node_modules", "--exclude-dir=.git", ...(args.glob ? [`--include=${String(args.glob)}`] : []), "-e", String(args.pattern), p];
-      const out = await exec(argv, ctx.cwd, ctx.env, 60_000);
+      const wrappedSearch = sandboxedArgv(argv, { cwd: ctx.cwd, scratchDir: ctx.scratchDir, writable: false, sandbox: ctx.sandbox, extraRoots: ctx.extraRoots });
+      if (!wrappedSearch) { ctx.denials.push("search: no sandbox available"); return "refused: no process sandbox (bubblewrap) is available on this PC"; }
+      const out = await exec(wrappedSearch, ctx.cwd, ctx.env, 60_000);
       ctx.ran.push(`searched for ${String(args.pattern).slice(0, 60)}`);
       return clip(out.split("\n").slice(0, 200).join("\n"));
     }
     if (name === "git") {
       const a = (Array.isArray(args.args) ? args.args : []).map(String);
       if (!gitCallAllowed(a)) { ctx.denials.push(`git ${a.join(" ").slice(0, 100)}`); return "refused: only read-only git on this checkout (diff, log, show, status, ls-files, blame, rev-parse, cat-file, grep), with no path outside it"; }
+      // Even an allowed-looking call runs in the sandbox: a flag that slips past the check still cannot see the PC's other files.
+      const wrappedGit = sandboxedArgv(["git", ...a], { cwd: ctx.cwd, scratchDir: ctx.scratchDir, writable: false, sandbox: ctx.sandbox, extraRoots: ctx.extraRoots, gitDirs: gitDirsOf(ctx.cwd) });
+      if (!wrappedGit) { ctx.denials.push("git: no sandbox available"); return "refused: no process sandbox (bubblewrap) is available on this PC"; }
       ctx.ran.push(`git ${a.join(" ").slice(0, 100)}`);
-      return await exec(["git", ...a], ctx.cwd, ctx.env, 60_000);
+      return await exec(wrappedGit, ctx.cwd, ctx.env, 60_000);
     }
     if (name === "run") {
       const argv = (Array.isArray(args.argv) ? args.argv : []).map(String);
