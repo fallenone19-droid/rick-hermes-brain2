@@ -31,3 +31,76 @@ test("the CORE HEALTH page names the weakest area, the target and the weights", 
   assert.match(md, /Weakest \(most points to gain\): guards\./);
   assert.match(md, /Weights: guards 25, breaks 20, drills 15, suite 15, security 15, errors 10/);
 });
+
+import { classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
+
+test("a missing input is NOT a perfect score: no lessons file, no suite log and no doctor log all count as unknown (0%)", () => {
+  assert.equal(guardsScore(null, new Set()).score, 0);
+  assert.match(guardsScore(null, new Set()).details[0]!, /INPUT MISSING/);
+  assert.equal(suiteScore(null).score, 0);
+  assert.equal(countErrors(null, new Date(), /x/), null);
+  assert.equal(countErrors("   ", new Date(), /x/), null);
+  assert.equal(guardsScore([], new Set()).score, 1, "an empty list of repeat lessons is a real 'nothing to guard'");
+});
+
+test("guards: only lessons with 5+ repeats count, and only a DONE fix task makes one guarded", () => {
+  const lessons = [{ id: "L-025", repeats: 56, title: "a" }, { id: "L-004", repeats: 26, title: "b" }, { id: "L-011", repeats: 4, title: "small" }];
+  const g = guardsScore(lessons, new Set(["L-004"]));
+  assert.equal(g.score, 0.5);
+  assert.ok(g.details.some((d) => d.startsWith("GUARDED L-004")) && g.details.some((d) => d.startsWith("open    L-025")) && !g.details.join(" ").includes("L-011"));
+});
+
+test("suite: green means ZERO failing top-level files; each failing file costs 15 points, never below 0, and nested failures are not counted twice", () => {
+  const log = ["TAP version 13", "ok 1 - a.test.js", "not ok 2 - b.test.js", "    not ok 1 - inner subtest", "ok 3 - c.test.js", "not ok 4 - d.test.js", "# tests 120", "# pass 100", "# fail 20"].join("\n");
+  const p = parseSuiteLog(log)!;
+  assert.deepEqual([p.total, p.bad, p.tests, p.fail], [4, ["b.test.js", "d.test.js"], 120, 20]);
+  assert.equal(suiteScore(p).score, 1 - 2 * SUITE_PENALTY);
+  assert.equal(suiteScore(parseSuiteLog("ok 1 - a\nok 2 - b"))!.score, 1);
+  assert.equal(suiteScore({ total: 20, bad: Array.from({ length: 12 }, (_, i) => `f${i}`), tests: null, fail: null }).score, 0);
+  assert.equal(SUITE_PENALTY, 0.15);
+  assert.equal(parseSuiteLog("no tap here"), null);
+});
+
+test("drills: a scenario counts only when its drill passed; one with no drill never counts", () => {
+  const s = [{ name: "disk", drill: 3 }, { name: "login", drill: 2 }, { name: "sleep", drill: null }];
+  assert.equal(drillsScore(new Set([3]), s).score, 1 / 3);
+  assert.equal(drillsScore(new Set([3, 2, 9]), s).score, 2 / 3);
+  assert.deepEqual(drillsScore(new Set([3]), s).details.slice(1), ["DRILLED  disk", "FAILING  login", "no drill sleep"]);
+});
+
+test("break tests: caught only when the tests pass with the guard on and fail with it off", () => {
+  assert.equal(classifyMutation({ found: true, controlPassed: true, mutatedPassed: false }).caught, true);
+  assert.match(classifyMutation({ found: true, controlPassed: true, mutatedPassed: true }).why, /left every test passing/);
+  assert.match(classifyMutation({ found: true, controlPassed: false, mutatedPassed: false }).why, /nothing is proven/);
+  assert.match(classifyMutation({ found: false, controlPassed: true, mutatedPassed: false }).why, /not found/);
+});
+
+test("errors: counted per day and for the last 24 hours with the narrow pattern only", () => {
+  const log = ["2026-10-17T10:00:00.000Z Skipped a step: x", "2026-10-18T09:00:00.000Z All fine", "2026-10-18T10:00:00.000Z Command failed: git", "2026-10-18T11:00:00.000Z Phone not sent (x)"].join("\n");
+  const e = countErrors(log, new Date("2026-10-18T12:00:00Z"), /Skipped a step|Command failed|Phone not sent/)!;
+  assert.deepEqual([e.last24, e.byDay.get("2026-10-17"), e.byDay.get("2026-10-18")], [2, 1, 2], "the 10-17 10:00 line is more than 24 hours old");
+});
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { healthStep } from "./health-step";
+
+test("the doctor's health step: nothing before a baseline; one run per newly landed PR; a failed try waits 30 minutes; the script's own mark ends it", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-step-"));
+  const calls: number[] = [];
+  const at = (iso: string, prs: number[]) => healthStep({ hermesHome: home, now: new Date(iso), consumedPrs: prs, spawn: (n) => { calls.push(n); } });
+  assert.equal(at("2026-10-18T17:00:00Z", [780, 781]), "no-baseline");
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.writeFileSync(path.join(home, "rick-health", "baseline.json"), "{}");
+  assert.equal(at("2026-10-18T17:00:00Z", [780, 781]), "started");
+  assert.deepEqual(calls, [781]);
+  assert.equal(at("2026-10-18T17:10:00Z", [780, 781]), "recently-tried");
+  assert.equal(at("2026-10-18T17:31:00Z", [780, 781]), "started", "the script never marked it done: try again");
+  fs.writeFileSync(path.join(home, "rick-health", "STATE.json"), JSON.stringify({ lastPr: 781 }));
+  assert.equal(at("2026-10-18T18:30:00Z", [780, 781]), "up-to-date");
+  assert.equal(at("2026-10-18T18:31:00Z", [780, 781, 784]), "started", "a newer landing");
+  assert.deepEqual(calls, [781, 781, 784]);
+  assert.equal(at("2026-10-18T19:31:00Z", []), "up-to-date");
+  fs.rmSync(home, { recursive: true, force: true });
+});

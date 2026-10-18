@@ -11,7 +11,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { errorScore, pct, render, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
 const argv = process.argv.slice(2);
@@ -19,7 +19,9 @@ const flag = (n: string) => argv.includes(`--${n}`);
 const val = (n: string, d = "") => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1]! : d; };
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
-const PAGE = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/CORE HEALTH.md";
+const PAGE = process.env.RICK_CORE_HEALTH_PAGE || "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/CORE HEALTH.md";
+const LEDGER = process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json";
+const GIT_MS = 60_000;
 const baselineFile = path.join(hermes, "rick-health", "baseline.json");
 const historyFile = path.join(hermes, "rick-health", "history.jsonl");
 const readJson = (f: string): any => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
@@ -28,10 +30,10 @@ const now = new Date();
 // ---------- 1. repeat-mistake guards ----------
 function guards(): Area {
   const status = readJson(path.join(hermes, "rick-loop-doctor", "lessons-status.json"));
-  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json")?.tasks ?? [];
-  const rows = (status?.repeats ?? []).filter((r: { repeats: number }) => r.repeats >= 5).sort((a: { repeats: number }, b: { repeats: number }) => b.repeats - a.repeats);
-  const done = rows.filter((r: { id: string }) => tasks.find((t) => t.roadmap_item === `loop-lesson-fix-${r.id.toLowerCase()}`)?.state === "DONE");
-  return { id: "guards", name: "Repeat-mistake guards", weight: WEIGHTS.guards!, score: rows.length ? done.length / rows.length : 1, line: "lessons with 5+ repeats that have a code guard and a test (their loop-lesson-fix task is DONE)", details: [`${done.length} of ${rows.length} lessons are guarded.`, ...rows.map((r: { id: string; repeats: number; title: string }) => `${done.some((d: { id: string }) => d.id === r.id) ? "GUARDED" : "open   "} ${r.id} (${r.repeats} repeats): ${r.title}`)] };
+  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(LEDGER)?.tasks ?? [];
+  const ids = new Set<string>(((status?.repeats ?? []) as Array<{ id: string }>).filter((r) => tasks.find((t) => t.roadmap_item === `loop-lesson-fix-${r.id.toLowerCase()}`)?.state === "DONE").map((r) => r.id));
+  const g = guardsScore(status && Array.isArray(status.repeats) && tasks.length ? status.repeats : null, ids);
+  return { id: "guards", name: "Repeat-mistake guards", weight: WEIGHTS.guards!, score: g.score, line: "lessons with 5+ repeats that have a code guard and a test (their loop-lesson-fix task is DONE)", details: g.details };
 }
 
 // ---------- 2. break tests ----------
@@ -49,25 +51,27 @@ function breaks(): Area {
   const details: string[] = [];
   let caught = 0;
   try {
-    execFileSync("git", ["-C", root, "worktree", "add", "--detach", copy, "HEAD"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "worktree", "add", "--detach", copy, "HEAD"], { stdio: "ignore", timeout: GIT_MS });
     try { fs.symlinkSync(fs.realpathSync(path.join(root, "node_modules")), path.join(copy, "node_modules")); } catch { /* none */ }
     for (const m of MUTATIONS) {
       const f = path.join(copy, m.file);
       const original = fs.readFileSync(f, "utf8");
-      if (!original.includes(m.find)) { details.push(`MISSED  ${m.guard}: the line to switch off was not found (the guard moved: update the list)`); continue; }
+      const found = original.includes(m.find);
       // The control run first: a guard counts as caught only if the same tests PASS with the guard on and FAIL with it off
       // (otherwise a broken test command would look like a catch).
-      const control = spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 });
-      if (control.status !== 0) { details.push(`MISSED  ${m.guard}: the tests fail even with the guard on (${String(control.stdout + control.stderr).split("\n").filter(Boolean).slice(-1)[0]?.slice(0, 80) ?? "no output"}): nothing is proven`); continue; }
-      fs.writeFileSync(f, original.replace(m.find, m.replace), "utf8");
-      const r = spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 });
-      fs.writeFileSync(f, original, "utf8");
-      const ok = r.status !== 0;
-      if (ok) caught += 1;
-      details.push(`${ok ? "CAUGHT " : "MISSED "} ${m.guard}${ok ? "" : ": switching it off left every test passing"}`);
+      const control = found ? spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }) : null;
+      let mutatedPassed = true;
+      if (found && control?.status === 0) {
+        fs.writeFileSync(f, original.replace(m.find, m.replace), "utf8");
+        mutatedPassed = spawnSync(m.run[0]!, m.run.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }).status === 0;
+        fs.writeFileSync(f, original, "utf8");
+      }
+      const c = classifyMutation({ found, controlPassed: control?.status === 0, mutatedPassed });
+      if (c.caught) caught += 1;
+      details.push(`${c.caught ? "CAUGHT " : "MISSED "} ${m.guard}${c.caught ? "" : `: ${c.why}`}`);
     }
   } finally {
-    try { execFileSync("git", ["-C", root, "worktree", "remove", "--force", copy], { stdio: "ignore" }); } catch { fs.rmSync(copy, { recursive: true, force: true }); }
+    try { execFileSync("git", ["-C", root, "worktree", "remove", "--force", copy], { stdio: "ignore", timeout: GIT_MS }); } catch { fs.rmSync(copy, { recursive: true, force: true }); }
   }
   return { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: caught / MUTATIONS.length, line: "safety guards where switching the guard off makes a test fail", details: [`${caught} of ${MUTATIONS.length} guards are caught by a test when switched off.`, ...details] };
 }
@@ -87,42 +91,32 @@ function drills(): Area {
   const r = spawnSync("npx", ["tsx", "scripts/rick-reliability-drills.mts", "--all"], { cwd: root, encoding: "utf8", timeout: 280_000 });
   const passed = new Set<number>();
   for (const m of `${r.stdout}`.matchAll(/^PASS\s+drill (\d+):/gm)) passed.add(Number(m[1]));
-  const ok = SCENARIOS.filter((s) => s.drill != null && passed.has(s.drill)).length;
-  return { id: "drills", name: "Drills", weight: WEIGHTS.drills!, score: ok / SCENARIOS.length, line: "outage scenarios with a drill that passes (it recovers on its own)", details: [`${ok} of ${SCENARIOS.length} scenarios have a passing drill.`, ...SCENARIOS.map((s) => `${s.drill != null && passed.has(s.drill) ? "DRILLED " : s.drill != null ? "FAILING " : "no drill"} ${s.name}`)] };
+  const d = drillsScore(passed, SCENARIOS);
+  return { id: "drills", name: "Drills", weight: WEIGHTS.drills!, score: d.score, line: "outage scenarios with a drill that passes (it recovers on its own)", details: d.details };
 }
 
 // ---------- 4. test suite ----------
-/** "Green" is all or nothing for a person, so a plain pass fraction (99%) would hide a red suite: every failing top-level file costs 15 points of the area. */
-const SUITE_PENALTY = 0.15;
 function suite(): Area {
-  const log = val("suite-log");
-  const text = log && fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
-  const top = [...text.matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)].map((m) => ({ ok: m[1] === "ok", name: m[2]! }));
-  if (!top.length) return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: 0, line: "top-level test files and suites that pass on main", details: ["No suite log was given (--suite-log <file> of a full `npx tsx --test` run): counted as 0%."] };
-  const bad = top.filter((t) => !t.ok);
-  const tests = /^# tests (\d+)/m.exec(text)?.[1], fail = /^# fail (\d+)/m.exec(text)?.[1];
-  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: Math.max(0, 1 - SUITE_PENALTY * bad.length), line: `green means ZERO failing top-level test files on main: each failing one costs ${Math.round(SUITE_PENALTY * 100)} points of this area`, details: [`${top.length - bad.length} of ${top.length} top-level test files/suites pass; ${bad.length} failing${tests ? ` (${tests} tests, ${fail} failing)` : ""}.`, ...bad.slice(0, 40).map((b) => `FAILING ${b.name}`)] };
+  const log = val("suite-log") || path.join(hermes, "rick-health", "suite.log");
+  let text = "";
+  let age = "";
+  try { text = fs.readFileSync(log, "utf8"); age = ` (log from ${new Date(fs.statSync(log).mtimeMs).toISOString().slice(0, 16)}Z)`; } catch { text = ""; }
+  const s4 = suiteScore(text ? parseSuiteLog(text) : null);
+  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: s4.score, line: "green means ZERO failing top-level test files on main: each failing one costs 15 points of this area", details: [s4.details[0]! + age, ...s4.details.slice(1)] };
 }
 
 // ---------- 5. error rate ----------
 const ERR = /Skipped a step|STEP_TIMEOUT|Command failed|could not be (brought|checked|written|synced)|Doctor failed|DOCTOR_TREE_|launch failed|Phone not sent|refused to force-push|SUPERVISOR_BLOCKED|REFUSE_|crash|Error:|not parse|timed out|Could not (close|land|rebase|merge)/i;
 function errors(): Area {
-  const byDay = new Map<string, number>();
-  const lines: string[] = [];
-  try { lines.push(...fs.readFileSync(path.join(hermes, "rick-loop-doctor", "LOG.txt"), "utf8").split("\n")); } catch { /* none */ }
-  const cut24 = now.getTime() - 24 * 3_600_000;
-  let last24 = 0;
-  for (const l of lines) {
-    const m = /^(\d{4}-\d{2}-\d{2})T([\d:.]+)Z (.*)$/.exec(l);
-    if (!m || !ERR.test(m[3]!)) continue;
-    byDay.set(m[1]!, (byDay.get(m[1]!) ?? 0) + 1);
-    if (Date.parse(`${m[1]}T${m[2]}Z`) >= cut24) last24 += 1;
-  }
+  let text: string | null = null;
+  try { text = fs.readFileSync(path.join(hermes, "rick-loop-doctor", "LOG.txt"), "utf8"); } catch { text = null; }
+  const c = countErrors(text, now, ERR);
+  if (!c) return { id: "errors", name: "Error rate", weight: WEIGHTS.errors!, score: 0, line: "doctor-log errors in the last 24 hours against the 7-day baseline", details: ["INPUT MISSING: the doctor log could not be read, so the error rate is unknown (counted as 0%)."] };
   const base = readJson(baselineFile)?.errorsPerDayBaseline as number | undefined;
   const days: string[] = [];
   for (let i = 7; i >= 1; i -= 1) days.push(new Date(now.getTime() - i * 86_400_000).toISOString().slice(0, 10));
-  const baseline = base ?? Math.round((days.reduce((a, d) => a + (byDay.get(d) ?? 0), 0) / 7) * 10) / 10;
-  return { id: "errors", name: "Error rate", weight: WEIGHTS.errors!, score: errorScore(last24, baseline), line: "doctor-log errors in the last 24 hours against the 7-day baseline", details: [`${last24} errors in the last 24 hours; baseline ${baseline} per day (the 7 days before the baseline was saved).`, `Per day: ${[...byDay].slice(-8).map(([d, n]) => `${d.slice(5)}=${n}`).join(" ")}`] };
+  const baseline = base ?? Math.round((days.reduce((a, d) => a + (c.byDay.get(d) ?? 0), 0) / 7) * 10) / 10;
+  return { id: "errors", name: "Error rate", weight: WEIGHTS.errors!, score: errorScore(c.last24, baseline), line: "doctor-log errors in the last 24 hours against the 7-day baseline", details: [`${c.last24} errors in the last 24 hours; baseline ${baseline} per day (the 7 days before the baseline was saved).`, `Per day: ${[...c.byDay].slice(-8).map(([d, n]) => `${d.slice(5)}=${n}`).join(" ")}`] };
 }
 
 // ---------- 6. security ----------
@@ -140,7 +134,7 @@ function security(): Area {
   const notPublic = publicListener === "no";
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   if (notPublic) ok += 1;
-  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json")?.tasks ?? [];
+  const tasks: Array<{ roadmap_item: string; state: string }> = readJson(LEDGER)?.tasks ?? [];
   const abuse = tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state === "DONE";
   details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist (rick-sec-abuse-tests is ${tasks.find((t) => t.roadmap_item === "rick-sec-abuse-tests")?.state ?? "missing"})`);
   if (abuse) ok += 1;
@@ -156,12 +150,15 @@ const note = val("note");
 const base = flag("baseline") ? null : readJson(baselineFile);
 const history = (() => { try { return fs.readFileSync(historyFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })();
 const baselineObj = { at: now.toISOString(), total: sum, areas: Object.fromEntries(areas.map((a) => [a.id, pct(a.score)])), errorsPerDayBaseline: Number(/baseline ([\d.]+) per day/.exec(areas.find((a) => a.id === "errors")!.details[0]!)?.[1] ?? 0) };
-const md = render({ at: now.toISOString(), areas, baseline: base ?? (flag("baseline") ? null : null), history: [...history, ...(flag("write") ? [{ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") }] : [])].slice(-40) });
+const md = render({ at: now.toISOString(), areas, baseline: base, history: [...history, ...(flag("write") ? [{ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") }] : [])].slice(-40) });
 console.log(md);
 if (flag("write")) {
+  const markPr = Number(val("mark-pr", "0")) || 0;
   fs.mkdirSync(path.dirname(baselineFile), { recursive: true });
   if (flag("baseline")) fs.writeFileSync(baselineFile, `${JSON.stringify(baselineObj, null, 1)}\n`, "utf8");
   fs.appendFileSync(historyFile, `${JSON.stringify({ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") })}\n`, "utf8");
   fs.writeFileSync(PAGE, md, "utf8");
+  // Only after the page was written is the landing marked done (the doctor retries otherwise).
+  if (markPr) fs.writeFileSync(path.join(hermes, "rick-health", "STATE.json"), `${JSON.stringify({ lastPr: markPr, at: now.toISOString() })}\n`, "utf8");
   console.log(`CORE_HEALTH=WRITTEN ${PAGE} total=${sum}`);
 }

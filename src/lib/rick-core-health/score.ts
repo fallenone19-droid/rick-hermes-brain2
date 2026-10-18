@@ -46,3 +46,61 @@ export function render(opts: { at: string; areas: readonly Area[]; baseline?: { 
   out.push("", "## How the score is made", "Weights: " + Object.entries(WEIGHTS).map(([k, v]) => `${k} ${v}`).join(", ") + ". Each area is the fraction of its checks that pass (errors: see below). Re-measure with `npx tsx scripts/rick-core-health.mts --write`.", "Error rate: errors in the doctor log per day (counted by the narrow pattern in the script) against the 7-day baseline; at the baseline the area is 0%, at a quarter of it or less 100%.", "");
   return out.join("\n");
 }
+
+// ---------- the pure parts of each measurement (the script only gathers inputs) ----------
+
+/** Every failing top-level test file costs this much of the suite area: green means zero, and a pass fraction (99%) would hide a red suite. */
+export const SUITE_PENALTY = 0.15;
+
+export type Lesson = { id: string; repeats: number; title: string };
+
+/** Guards: lessons with 5+ repeats whose fix task is DONE. A missing lessons file is NOT a perfect score: it is unknown, so 0. */
+export function guardsScore(lessons: readonly Lesson[] | null, doneIds: ReadonlySet<string>): { score: number; details: string[] } {
+  if (!lessons) return { score: 0, details: ["INPUT MISSING: the doctor's lessons-status.json could not be read, so nothing is proven (counted as 0%)."] };
+  const rows = lessons.filter((l) => l.repeats >= 5).sort((a, b) => b.repeats - a.repeats);
+  if (!rows.length) return { score: 1, details: ["No lesson has 5 or more repeats."] };
+  const done = rows.filter((r) => doneIds.has(r.id));
+  return { score: done.length / rows.length, details: [`${done.length} of ${rows.length} lessons are guarded.`, ...rows.map((r) => `${doneIds.has(r.id) ? "GUARDED" : "open   "} ${r.id} (${r.repeats} repeats): ${r.title}`)] };
+}
+
+/** The top-level test files and suites in a TAP log from `node --test` ("ok 3 - name" / "not ok 4 - name" at column 0). Null when the log has none. */
+export function parseSuiteLog(text: string): { total: number; bad: string[]; tests: number | null; fail: number | null } | null {
+  const top = [...String(text).matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)].map((m) => ({ ok: m[1] === "ok", name: m[2]! }));
+  if (!top.length) return null;
+  const n = (re: RegExp) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
+  return { total: top.length, bad: top.filter((t) => !t.ok).map((t) => t.name), tests: n(/^# tests (\d+)/m), fail: n(/^# fail (\d+)/m) };
+}
+
+export function suiteScore(parsed: ReturnType<typeof parseSuiteLog>): { score: number; details: string[] } {
+  if (!parsed) return { score: 0, details: ["INPUT MISSING: no full-suite log (a `npx tsx --test` run saved to hermes/rick-health/suite.log): counted as 0%."] };
+  return { score: Math.max(0, 1 - SUITE_PENALTY * parsed.bad.length), details: [`${parsed.total - parsed.bad.length} of ${parsed.total} top-level test files/suites pass; ${parsed.bad.length} failing${parsed.tests != null ? ` (${parsed.tests} tests, ${parsed.fail} failing)` : ""}.`, ...parsed.bad.slice(0, 40).map((b) => `FAILING ${b}`)] };
+}
+
+export type DrillScenario = { name: string; drill: number | null };
+export function drillsScore(passed: ReadonlySet<number>, scenarios: readonly DrillScenario[]): { score: number; details: string[] } {
+  const ok = scenarios.filter((s) => s.drill != null && passed.has(s.drill)).length;
+  return { score: scenarios.length ? ok / scenarios.length : 0, details: [`${ok} of ${scenarios.length} scenarios have a passing drill.`, ...scenarios.map((s) => `${s.drill != null && passed.has(s.drill) ? "DRILLED " : s.drill != null ? "FAILING " : "no drill"} ${s.name}`)] };
+}
+
+/** A guard is CAUGHT only if the same tests pass with it on (the control) and fail with it off. Anything else is a miss, and says why. */
+export function classifyMutation(m: { found: boolean; controlPassed: boolean; mutatedPassed: boolean }): { caught: boolean; why: string } {
+  if (!m.found) return { caught: false, why: "the line to switch off was not found (the guard moved: update the list)" };
+  if (!m.controlPassed) return { caught: false, why: "the tests fail even with the guard on, so nothing is proven" };
+  if (m.mutatedPassed) return { caught: false, why: "switching it off left every test passing" };
+  return { caught: true, why: "" };
+}
+
+/** Errors per day and in the last 24 hours from the doctor's log. A missing or empty log is unknown (null), never zero errors. */
+export function countErrors(logText: string | null, now: Date, pattern: RegExp): { byDay: Map<string, number>; last24: number } | null {
+  if (!logText || !logText.trim()) return null;
+  const byDay = new Map<string, number>();
+  const cut = now.getTime() - 24 * 3_600_000;
+  let last24 = 0;
+  for (const l of logText.split("\n")) {
+    const m = /^(\d{4}-\d{2}-\d{2})T([\d:.]+)Z (.*)$/.exec(l);
+    if (!m || !pattern.test(m[3]!)) continue;
+    byDay.set(m[1]!, (byDay.get(m[1]!) ?? 0) + 1);
+    if (Date.parse(`${m[1]}T${m[2]}Z`) >= cut) last24 += 1;
+  }
+  return { byDay, last24 };
+}
