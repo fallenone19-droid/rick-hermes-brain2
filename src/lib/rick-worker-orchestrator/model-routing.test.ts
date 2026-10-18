@@ -71,3 +71,17 @@ describe("each launch counts at its own estimated cost against the cap", () => {
     assert.equal(s.reached, true);
   });
 });
+
+describe("trust-ladder plan tasks", () => {
+  it("are documents even when the title is full of building words", () => {
+  const r = classifyJobType("plan-skill-pack-coloring-book", "Level 1 plan for skill-pack-coloring-book: Skill pack: coloring book (every page matches the book's theme; kids age range on the cover)");
+  assert.equal(r.type, "research_writing");
+  assert.match(r.basis, /trust-ladder plan/);
+  // the real routing: a plan gets the research model, not the code model
+  const d = routeJob({ roadmapItem: "plan-ui-page-builder", title: "Level 1 plan for the page builder UI", qualityRedos: 0 });
+  assert.equal(d.type, "research_writing");
+  assert.equal(d.model?.id, "grok-4.7");
+  // the build itself (not the plan) is still classified by its own words
+  assert.equal(classifyJobType("income-coloring-book-pages", "Build the coloring book page generator").type, "code_build");
+});
+});
