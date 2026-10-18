@@ -66,7 +66,15 @@ export function monthlySpendStatus(opts: {
   return { launches, estimatedUsd, capUsd, reached: capUsd > 0 && estimatedUsd >= capUsd, periodStart: start.toISOString(), periodEnd: period.end ? period.end.toISOString() : null };
 }
 
+/**
+ * The estimated monthly cap is RETIRED for good (Michael 2026-10-18: the credit is gone). The estimate is still counted and shown, but it
+ * never stops a launch: the Pro+ buckets (stop at 100%, then the work goes to the Claude queue) and Cursor's own fixed $20 on-demand limit
+ * guard spend, and Rick never uses on-demand.
+ */
+export const ESTIMATED_SPEND_CAP_RETIRED = true;
+
 export function spendCapLine(s: SpendStatus): string {
+  if (ESTIMATED_SPEND_CAP_RETIRED) return `Cursor spend this period: about $${s.estimatedUsd.toFixed(2)} (${s.launches} launches). The estimated cap is retired; the Pro+ buckets and the fixed on-demand limit guard spend.`;
   return s.reached
     ? `Monthly Cursor spend cap reached: about $${s.estimatedUsd.toFixed(2)} of $${s.capUsd.toFixed(2)} (${s.launches} launches). Rick launches nothing until you raise the cap or the credits renew.`
     : `Cursor spend this period: about $${s.estimatedUsd.toFixed(2)} of $${s.capUsd.toFixed(2)} (${s.launches} launches).`;

@@ -17,7 +17,7 @@ import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/ad
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
-import { monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
+import { ESTIMATED_SPEND_CAP_RETIRED, monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
 import { runSpendBucketsStep } from "../src/lib/rick-loop-doctor/spend-buckets";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
@@ -54,7 +54,9 @@ import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertSc
 import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs";
 import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
 import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
-import { closeLandedClaudeTasks, cursorMayTake, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
+import { closeLandedClaudeTasks, cursorMayTake, parkForFullBucket, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
+import { capsForTest, hermesHomeOf, plannerCaps, readTestMode, syncMaxBackstop, testModeLine } from "../src/lib/rick-test-mode/test-mode";
+import { evaluateMax, parseMaxReading } from "../src/lib/rick-test-mode/claude-max";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
 import { requiredLadderModelIds } from "../src/lib/rick-worker-orchestrator/model-routing";
@@ -1012,7 +1014,7 @@ async function queueLessonFixTasks() {
 function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState, rows: GateRow[], facts: { launchesToday: number; quiet: boolean; nextReadyItem: string | null }): LoopContext {
   const running = jobs.filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state)).map((j) => j.roadmap_item);
   // The same caps the planner uses (night-shift settings when the switch is on), so the report never names a stale built-in number.
-  const caps = effectiveCaps(readNightShiftConfig(process.env), new Date());
+  const caps = capsForTest(effectiveCaps(readNightShiftConfig(process.env), new Date()), readTestMode());
   const pause = readPause(process.env);
   return {
     pausedReason: pause.paused ? pause.reason : null,
@@ -1959,6 +1961,31 @@ async function doctorPass() {
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
+  // A Cursor bucket is full: Cursor launches stop (above) and the next few ready tasks go to the Claude queue, so on-demand is never used.
+  if (spendStep.blockedCode === "BUCKET_AT_STOP") {
+    try {
+      const parked = await parkForFullBucket();
+      if (parked.length) say(`A Cursor bucket is full: ${parked.join(", ")} went to the Claude Code queue.`);
+    } catch (error) {
+      say(`Could not hand work to the Claude queue: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+    }
+  }
+  // The no-limit test: say where it stands, and cut it to one worker when Claude Max is on track to run out before Friday 8 PM ET.
+  try {
+    const mode = readTestMode(now);
+    say(testModeLine(mode));
+    if (mode.active) {
+      let reading = null;
+      try { reading = parseMaxReading(JSON.parse(readFileSync(path.join(hermesHomeOf(), "RICK_CLAUDE_MAX.json"), "utf8").replace(/^\uFEFF/, ""))); } catch { reading = null; }
+      const max = evaluateMax(reading, now);
+      say(max.line);
+      const did = syncMaxBackstop({ hermesHome: hermesHomeOf(), now, mode, evaluation: max });
+      if (did === "cut") await phone(env, "Rick", "Claude Max is on track to run out before Friday 8 PM ET, so the test dropped to one worker.", "default");
+      if (did === "lift") say("Claude Max is back on pace: the test is on two workers again.");
+    }
+  } catch (error) {
+    say(`No-limit test check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
   // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
   for (const gone of awaitingPlan.drop) {
@@ -1989,10 +2016,10 @@ async function doctorPass() {
     awaitingInspectionCount: stillWaiting.length,
     tmpUsedPercent: (() => { try { return tmpUsedPercent("/tmp"); } catch { return 0; } })(),
     pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
-    spendCapReached: spend.reached,
+    spendCapReached: spend.reached && !ESTIMATED_SPEND_CAP_RETIRED,
     spendBucketsBlocked,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
-    caps: nightShiftCaps(nsCfg, now),
+    caps: plannerCaps(nightShiftCaps(nsCfg, now), readTestMode(now), { dailyLaunch: DOCTOR_DAILY_LAUNCH_CAP, waitingGate: DOCTOR_WAITING_GATE_CAP }),
     now,
     jobs: views,
     runnableTaskCount: runnable,

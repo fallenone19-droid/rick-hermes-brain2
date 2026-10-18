@@ -10,6 +10,7 @@ import {
   LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
   LAUNCHER_CONCURRENCY_INITIAL,
 } from "@/lib/rick-multi-agent-completion/income-manager-wiring";
+import { readTestMode } from "@/lib/rick-test-mode/test-mode";
 import { LAND_LOOP_DAILY_LAUNCH_CAP, LAND_LOOP_SPEND_CAP_USD } from "./land-cursor-loop";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { rickRepoRoot } from "../rick-repo-root";
@@ -86,6 +87,20 @@ export function effectiveWorkerConcurrencyLimit(
   enforced?: { daily: boolean; monthlySpend: boolean },
   now = new Date(),
 ): number {
+  // A hold (set after failures) keeps Rick at one worker, test or not. Otherwise the 24-hour no-limit test: two workers at once (or one when
+  // a backstop cut it). Clash rules, reservations and the reaper still apply. The test number is NEVER saved: see storedConcurrencyLimit.
+  if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
+  const test = readTestMode(now);
+  if (test.active && !concurrencyBlockedReason(enforced)) return test.workers;
+  return storedConcurrencyLimit(state, enforced, now);
+}
+
+/** The limit the saved state describes (what a clean-land streak raises), without the test's temporary override. */
+export function storedConcurrencyLimit(
+  state: LauncherConcurrencyState,
+  enforced?: { daily: boolean; monthlySpend: boolean },
+  now = new Date(),
+): number {
   if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
   if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;
@@ -135,7 +150,8 @@ export function applyCleanLand(
   state: LauncherConcurrencyState,
   now = new Date(),
 ): LauncherConcurrencyState {
-  const limit = effectiveWorkerConcurrencyLimit(state, undefined, now);
+  // The stored limit, never the test's temporary two: after the 24 hours Rick is back to what the saved state says.
+  const limit = storedConcurrencyLimit(state, undefined, now);
   let streak = state.clean_land_streak + 1;
   // Stored limit stays as it is while a hold is on or auto-raise is off: only a person raises it then.
   let nextLimit = concurrencyHoldActive(state, now) || state.auto_raise === false ? Math.max(LAUNCHER_CONCURRENCY_INITIAL, Math.floor(state.worker_concurrency_limit)) : limit;

@@ -11,7 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const BUCKET_STOP_PCT = 90;
+/** Michael 2026-10-18: Rick keeps using a bucket until it is full (100%); then Cursor launches stop and the work goes to the Claude queue. On-demand is never used. */
+export const BUCKET_STOP_PCT = 100;
 export const BUCKET_ASK_PCT = 70;
 export const READING_ASK_DAYS = 7;
 export const READING_STOP_DAYS = 10;
@@ -107,7 +108,7 @@ export function evaluateSpend(opts: { reading: SpendReading; now: Date; estimate
     blocked = { code: "ON_DEMAND_IN_USE", reason: `on-demand is in use (${usd(onDemand.usedUsd)}${onDemand.limitUsd != null ? ` of ${usd(onDemand.limitUsd)}` : ""}); Rick stops until Michael says OK` };
   }
   const hot = buckets.find((b) => b.pct != null && b.pct >= BUCKET_STOP_PCT);
-  if (!blocked && hot) blocked = { code: "BUCKET_AT_STOP", reason: `${hot.label} is estimated at ${hot.pct}% of the Pro+ included usage (Rick stops at ${BUCKET_STOP_PCT}% so on-demand is not used without Michael's OK)` };
+  if (!blocked && hot) blocked = { code: "BUCKET_AT_STOP", reason: `${hot.label} is estimated at ${hot.pct}% of the Pro+ included usage (Rick stops Cursor launches at ${BUCKET_STOP_PCT}% and sends the work to the Claude queue, so on-demand is never used)` };
   if (!blocked && ageDays > READING_STOP_DAYS) blocked = { code: "READING_TOO_OLD", reason: `the last Cursor usage reading is ${Math.floor(ageDays)} days old (more than ${READING_STOP_DAYS}); Rick cannot see the Pro+ buckets, so it needs a fresh reading from the dashboard` };
 
   let ask: SpendAsk | null = null;
@@ -166,7 +167,7 @@ export function writeSpendBuckets(hermesHome: string, e: SpendEvaluation, now: D
   }
 }
 
-export type SpendStep = { lines: string[]; blocked: string | null; alert: string | null; notice: string | null; infraAlerted: Record<string, boolean> };
+export type SpendStep = { lines: string[]; blocked: string | null; blockedCode?: SpendBlock["code"] | null; alert: string | null; notice: string | null; infraAlerted: Record<string, boolean> };
 
 /**
  * The doctor's whole spend-readings step in one place (tested): read the file, evaluate, write BUCKETS.json, say it, and
@@ -194,7 +195,7 @@ export function runSpendBucketsStep(opts: { hermesHome: string; now: Date; jobs:
         notice = `Rick: ${evaluation.ask.reason}.`;
       }
     }
-    return { lines: [evaluation.summary], blocked: evaluation.blocked ? `Cursor spend: ${evaluation.blocked.reason}` : null, alert, notice, infraAlerted: infra };
+    return { lines: [evaluation.summary], blocked: evaluation.blocked ? `Cursor spend: ${evaluation.blocked.reason}` : null, blockedCode: evaluation.blocked?.code ?? null, alert, notice, infraAlerted: infra };
   } catch (error) {
     return { lines: [`Cursor usage readings could not be checked: ${error instanceof Error ? error.message.slice(0, 100) : "error"}`], blocked: null, alert: null, notice: null, infraAlerted: infra };
   }

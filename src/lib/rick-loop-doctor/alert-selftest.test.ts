@@ -79,7 +79,7 @@ test("a test alert reaches the Rick app inbox and is served by the app API", asy
   const inbox = fs.readFileSync(path.join(home, "rick-app-alerts", "inbox.json"), "utf8");
   assert.equal(inboxHasFreshTestAlert(inbox, new Date(Date.now() - 60_000)), true);
   const { appAlerts } = await import("../../../control-center/lib/app-api.js");
-  const served = appAlerts({ HERMES_HOME: home, RICK_APP_ALERTS_FILE: path.join(home, "rick-app-alerts", "inbox.json") } as never);
+  const served = appAlerts({ HERMES_HOME: home, RICK_APP_ALERTS_FILE: path.join(home, "rick-app-alerts", "inbox.json") } as never, { via: "list" });
   assert.ok(served.some((row: { id: string }) => row.id === TEST_ALERT_ID), JSON.stringify(served));
 });
 
