@@ -1,7 +1,7 @@
 /**
  * One pass of the phone-alert watch.
- * Posts at most one plain-English Discord message per open problem.
- * Prints status lines only. Never prints the bot token.
+ * Writes at most one plain-English row per open problem to the Rick app's Alerts list (silent; Discord is retired).
+ * Then runs the morning summary. Prints status lines only.
  */
 import {
   closeSync,
@@ -15,8 +15,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "./rick-app-alerts.mjs";
 import {
-  PHONE_ALERT_CHANNEL_ID,
   emptyPhoneAlertState,
   markPhoneAlertPosted,
   planPhoneAlerts,
@@ -39,17 +39,6 @@ function readJson(file) {
   }
 }
 
-function loadEnvFile(file) {
-  const env = {};
-  if (!existsSync(file)) return env;
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (!match) continue;
-    env[match[1]] = match[2].replace(/^["']|["']$/g, "");
-  }
-  return env;
-}
-
 function listJobs(dir) {
   if (!existsSync(dir)) return [];
   const jobs = [];
@@ -62,19 +51,13 @@ function listJobs(dir) {
 }
 
 export function loadPhoneAlertSnapshot(home, env = process.env) {
-  const identityPath = path.join(home, "DISCORD_RICK_IDENTITY.json");
-  const identity = readJson(identityPath) || {};
   const heartbeat = readJson(path.join(home, "rick-gates-ref-poll", "HEARTBEAT.json")) || {};
   const loop = readJson(path.join(home, "rick-cursor-loop", "STATUS.json")) || {};
   const backup = readJson(path.join(home, "rick-nightly-backup", "LAST_STATUS.json"));
-  const blocker = existsSync(path.join(home, "rick-discord-status", "heal-blocker.json"));
   const jobsDir = env.RICK_WORKER_JOBS_DIR || path.join(home, "rick-worker-jobs");
   const pollExpected =
     env.RICK_POLL_EXPECTED === "1" || existsSync(path.join(home, "rick-gates-ref-poll-launch.cmd"));
   return {
-    identityState: String(identity.activationState || ""),
-    discordIdentityMissing: !existsSync(identityPath),
-    discordHealBlocked: blocker,
     pollExpected,
     pollLastOkAt: String(heartbeat.at || ""),
     jobs: listJobs(jobsDir),
@@ -84,12 +67,6 @@ export function loadPhoneAlertSnapshot(home, env = process.env) {
     spendLastNote: String(loop.last_note || ""),
     backup: backup ? { present: true, ok: backup.ok === true } : { present: false, ok: null },
   };
-}
-
-export function readDiscordBotToken(home, env = process.env) {
-  if (env.DISCORD_BOT_TOKEN) return String(env.DISCORD_BOT_TOKEN);
-  const fileEnv = loadEnvFile(path.join(home, ".env"));
-  return String(fileEnv.DISCORD_BOT_TOKEN || "");
 }
 
 export function phoneAlertStatePath(home) {
@@ -106,27 +83,16 @@ export function savePhoneAlertState(home, state) {
   writeFileSync(file, `${JSON.stringify(state)}\n`, "utf8");
 }
 
-export async function postDiscordAlert({
-  content,
-  token,
-  channelId = PHONE_ALERT_CHANNEL_ID,
-  fetchImpl = globalThis.fetch,
-  dryRun = false,
-}) {
+/** The row goes to the app's Alerts list. A failed write is reported, never counted as posted. */
+export function postAppAlert({ key, text, home, env = process.env, now = new Date(), dryRun = false }) {
   if (dryRun) return { ok: false, reason: "DRY_RUN" };
-  if (!token) return { ok: false, reason: "NO_TOKEN" };
-  if (!/^\d{5,22}$/.test(String(channelId || ""))) return { ok: false, reason: "BAD_CHANNEL" };
-  // Discord is retired: the real network send needs RICK_DISCORD_ENABLED=1 (tests inject their own fetch).
-  if (fetchImpl === globalThis.fetch && process.env.RICK_DISCORD_ENABLED !== "1") return { ok: false, reason: "DISCORD_RETIRED" };
-  const res = await fetchImpl(`https://discord.com/api/v10/channels/${channelId}/messages`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bot ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ content }),
-  });
-  return { ok: Boolean(res.ok), reason: res.ok ? "POSTED" : `HTTP_${res.status}` };
+  try {
+    const inbox = applyAppAlerts(readAppAlertInbox(home, env), [{ kind: "alert", key: `phone-${key}`, title: "Rick", message: text }], now);
+    writeAppAlertInbox(home, inbox, env);
+    return { ok: true, reason: "POSTED" };
+  } catch {
+    return { ok: false, reason: "APP_INBOX_WRITE_FAILED" };
+  }
 }
 
 function lockFile(home) {
@@ -180,15 +146,9 @@ export async function runPhoneAlertWatch(opts = {}) {
     const snapshot = opts.snapshot || loadPhoneAlertSnapshot(home, env);
     const planned = planPhoneAlerts(snapshot, loadPhoneAlertState(home), now);
     let state = planned.state;
-    const token = dryRun ? "" : opts.token ?? readDiscordBotToken(home, env);
     let posted = 0;
     for (const send of planned.sends) {
-      const result = await postDiscordAlert({
-        content: send.content,
-        token,
-        fetchImpl: opts.fetchImpl,
-        dryRun,
-      });
+      const result = postAppAlert({ key: send.key, text: send.content, home, env, now, dryRun });
       if (result.ok) {
         state = markPhoneAlertPosted(state, send.key, now);
         posted += 1;
@@ -206,8 +166,6 @@ export async function runPhoneAlertWatch(opts = {}) {
       home,
       now,
       dryRun,
-      fetchImpl: opts.fetchImpl,
-      token: opts.token,
       skipLock: true,
     });
     return { posted, busy: false, state, morningPosted: morning.posted ?? 0 };

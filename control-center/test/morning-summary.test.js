@@ -134,3 +134,25 @@ test("config file round-trip in temp hermes home", () => {
   assert.equal(saved.enabled, true);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test("the phone summary: one line on the night, one on what to do, plain English, no ids", async () => {
+  const { buildMorningPush } = await import("../lib/morning-summary.js");
+  const now = new Date("2026-10-18T12:10:00Z"); // 08:10 ET
+  const src = {
+    tasks: [],
+    jobs: [{ state: "FAILED_TERMINAL", roadmap_item: "income-kdp-research", updated_at: "2026-10-18T05:00:00Z" }],
+    gates: [
+      { status: "CONSUMED", pr_number: 779, roadmap_item: "rick-chat-upgrade", consumed_at: "2026-10-18T03:00:00Z" },
+      { status: "PENDING", gate_id: "dhg_575a0818af0db041", pr_number: 780, created_at: "2026-10-18T04:00:00Z" },
+    ],
+  };
+  const out = buildMorningPush({ src, now, cfg, grades: [{ grade: "B", inspectedAt: "2026-10-18T03:08:00Z" }, { grade: "A", inspectedAt: "2026-10-10T03:08:00Z" }], spend: { estimatedUsd: 27.4, capUsd: 45 } });
+  const [one, two] = out.message.split("\n");
+  assert.equal(out.title, "Good morning");
+  assert.equal(one, "Overnight: 1 landed. 1 task failed. Inspector grades: B. Spend: about $27.4 of $45 (estimate).");
+  assert.equal(two, "1 item waits for you. Open Home.");
+  assert.doesNotMatch(out.message, /dhg_|[0-9a-f]{7,}/);
+  const stopped = buildMorningPush({ src: { tasks: [], jobs: [], gates: [] }, now, cfg, stoppedLine: "The monthly Cursor spend cap is reached" });
+  assert.equal(stopped.message, "Rick is stopped: The monthly Cursor spend cap is reached.\nOpen Home to see what to do.");
+  assert.equal(buildMorningPush({ src: { tasks: [], jobs: [], gates: [] }, now, cfg }).message.split("\n")[1], "Nothing needs you.");
+});

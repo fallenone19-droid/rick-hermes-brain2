@@ -23,7 +23,8 @@ import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
 import { resolveActiveUserThread } from "./chat-threads.js";
-import { gateIdInAlert, readAppAlertRows, shapeAppAlert } from "./app-alerts.js";
+import { gateIdInAlert, readAppAlertRows, readPushState, shapeAppAlert, writePushState } from "./app-alerts.js";
+import { applyPushPolicy } from "./phone-push.js";
 import { queueTestAlert, recordPhoneSeen, saveAppReport } from "./app-reports.js";
 
 export const APP_API_VERSION = 1;
@@ -149,7 +150,10 @@ export function approvalCards(env = process.env, opts = {}) {
   return cards;
 }
 
-export function appAlerts(env = process.env) {
+/** The phone's own notification checks (service, job, test) get only what may buzz it; the Alerts list gets the rest, silent. */
+const NOTIFY_VIA = new Set(["service", "job", "test"]);
+
+export function appAlerts(env = process.env, opts = {}) {
   const alerts = [];
   const seen = new Set();
   const push = (row) => {
@@ -182,17 +186,25 @@ export function appAlerts(env = process.env) {
       revision: card.gateId,
     });
   }
-  if (!alerts.length) {
-    push({
+  const pendingGates = new Map();
+  for (const card of approvalCards(env)) if (card.canDecide) pendingGates.set(card.gateId, card.prNumber ?? null);
+  const now = opts.now instanceof Date ? opts.now : new Date();
+  const decided = applyPushPolicy(alerts, { pendingGates }, readPushState(env), now);
+  writePushState(decided.state, env);
+  const shown = NOTIFY_VIA.has(String(opts.via || "")) ? decided.rows.filter((row) => row.push) : decided.rows;
+  if (!shown.length) {
+    shown.push({
       id: "quiet",
       kind: "quiet",
       title: "Nothing waiting",
       body: "No approval and no stop.",
       screen: "Alerts",
+      at: null,
       revision: "quiet",
+      push: false,
     });
   }
-  return alerts;
+  return shown;
 }
 
 export function releaseDir(env = process.env) {
@@ -330,7 +342,7 @@ export async function handleAppApi(req, res, ctx) {
     // Every alert check is the phone's heartbeat: the Health page shows when the phone last checked in.
     const q = new URL(req.url || "/", "http://local").searchParams;
     recordPhoneSeen({ appVersion: q.get("v"), via: q.get("via"), notifications: q.get("notif") }, env);
-    json(res, 200, { version: APP_API_VERSION, alerts: appAlerts(env) });
+    json(res, 200, { version: APP_API_VERSION, alerts: appAlerts(env, { via: q.get("via") }) });
     return true;
   }
   if (p === "/api/app/v1/crash" && method === "POST") {

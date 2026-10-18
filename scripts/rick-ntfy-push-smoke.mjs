@@ -66,25 +66,20 @@ const again = planNtfy(
 );
 assert.equal(again.sends.length, 0);
 const thirty = new Date(now.getTime() + 30 * 60 * 1000);
-const reminded = planNtfy(
-  { ...snapshot, ccUpdatedAt: thirty.toISOString(), lastActivityAt: thirty.toISOString() },
-  first.state,
-  thirty,
-);
-assert.equal(reminded.sends.length, 1);
-assert.equal(reminded.sends[0].kind, "reminder");
-assert.match(reminded.sends[0].message, /^Still waiting\. Rick needs you to approve:/);
-let state = reminded.state;
-for (let i = 0; i < 5; i += 1) {
-  const nextAt = new Date(now.getTime() + (60 + i * 30) * 60 * 1000);
+// One push per item, never repeated: no reminder after 30 minutes, nor ever.
+let state = first.state;
+for (let i = 0; i < 6; i += 1) {
+  const nextAt = new Date(thirty.getTime() + i * 30 * 60 * 1000);
   const step = planNtfy(
     { ...snapshot, ccUpdatedAt: nextAt.toISOString(), lastActivityAt: nextAt.toISOString() },
     state,
     nextAt,
   );
+  assert.equal(step.sends.filter((s) => s.kind === "reminder" || s.kind === "approval").length, 0);
   state = step.state;
 }
-assert.equal(state.approvals[gate.gate_id].reminders, 3);
+assert.equal(state.approvals[gate.gate_id].reminders, 0);
+assert.equal(approvalText(gate, true).startsWith("Still waiting."), true, "the old wording helper is unchanged; nothing calls it for a push");
 
 const stuck = detectProblems(
   {
@@ -100,8 +95,8 @@ const stuck = detectProblems(
   now,
 );
 const keys = stuck.map((p) => p.key);
-assert.ok(keys.includes("identity-stuck"));
-assert.ok(keys.includes("gate-not-posted:dhg_b5abe5cf2a5e7735"));
+assert.ok(!keys.includes("identity-stuck"), "Discord is retired: no Discord alerts");
+assert.ok(!keys.some((k) => k.startsWith("gate-not-posted")), "Discord is retired: no 'not posted to Discord' alert");
 assert.ok(keys.includes("worker-stuck:wj_1"));
 assert.ok(keys.includes("no-activity"));
 assert.ok(keys.includes("cc-down"));
@@ -117,11 +112,10 @@ assert.equal(alertOnce.sends.filter((s) => s.kind === "alert").length, 0);
 const alerted = planNtfy(alertSnap, alertOnce.state, now);
 assert.equal(alerted.sends.filter((s) => s.kind === "alert").length, 1);
 const flicker = planNtfy({ ...snapshot, gates: [] }, alerted.state, now);
-assert.equal(flicker.sends.filter((s) => s.kind === "recovered").length, 0);
+assert.equal(flicker.sends.filter((s) => s.kind === "resolve").length, 0);
 const recovered = planNtfy({ ...snapshot, gates: [] }, flicker.state, now);
-const recoveredSend = recovered.sends.find((s) => s.kind === "recovered");
-assert.ok(recoveredSend);
-assert.match(recoveredSend.message, /Command Center is up/);
+assert.equal(recovered.sends.filter((s) => s.kind === "recovered").length, 0, "no 'recovered' row any more");
+assert.deepEqual(recovered.sends.find((s) => s.kind === "resolve"), { kind: "resolve", id: "alert:cc-down" });
 const quietNight = new Date("2026-10-11T03:30:00.000Z");
 const nightJob = {
   worker_job_id: "wj_night",
@@ -143,6 +137,7 @@ const nightTwice = planNtfy(nightSnap, nightOnce.state, quietNight);
 const nightAlert = nightTwice.sends.find((s) => s.kind === "alert");
 assert.ok(nightAlert);
 assert.match(nightAlert.message, /rick-survive-reboots/);
+assert.doesNotMatch(nightAlert.message, /^Rick alert:/);
 
 const consumedSibling = {
   ...gate,
@@ -167,26 +162,18 @@ const regateTwice = planNtfy(
 );
 assert.equal(regateTwice.sends.filter((s) => s.kind === "alert").length, 0);
 
+// At night the row is still written at once; the phone side holds the buzz for the morning summary. No morning queue push here.
 const night = new Date("2026-10-11T03:00:00.000Z");
-const queued = planNtfy(snapshot, emptyNtfyState(), night);
-assert.equal(queued.sends.filter((s) => s.kind === "approval").length, 0);
-assert.equal(queued.state.queued[gate.gate_id], true);
+const atNight = planNtfy(snapshot, emptyNtfyState(), night);
+assert.equal(atNight.sends.filter((s) => s.kind === "approval").length, 1);
+assert.equal(atNight.sends.filter((s) => s.kind === "morning").length, 0);
 const morningAt = new Date("2026-10-11T11:00:00.000Z");
 const morning = planNtfy(
   { ...snapshot, ccUpdatedAt: morningAt.toISOString(), lastActivityAt: morningAt.toISOString() },
-  queued.state,
+  atNight.state,
   morningAt,
 );
-assert.equal(morning.sends.filter((s) => s.kind === "morning").length, 1);
-assert.equal(morning.sends[0].title, "1 item ready to approve");
-assert.match(morning.sends[0].message, /pull request 484/);
-assert.equal(morning.sends.filter((s) => s.kind === "approval").length, 0);
-const againMorning = planNtfy(
-  { ...snapshot, ccUpdatedAt: morningAt.toISOString(), lastActivityAt: morningAt.toISOString() },
-  morning.state,
-  morningAt,
-);
-assert.equal(againMorning.sends.filter((s) => s.kind === "morning").length, 0);
+assert.equal(morning.sends.length, 0, "nothing is sent twice");
 
 const oldStale = planNtfy(
   {

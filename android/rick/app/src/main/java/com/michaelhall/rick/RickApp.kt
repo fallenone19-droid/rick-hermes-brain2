@@ -375,7 +375,7 @@ private fun AlertsScreen(api: RickApi, activity: MainActivity, guard: Guard, res
     val scope = rememberCoroutineScope()
     suspend fun load() {
         val text = guard.attempt("load Alerts", { lines = it }) {
-            jsonList(api.alerts("app", AppHealth.notificationsAllowed(activity)).optJSONArray("alerts")).joinToString("\n\n") {
+            jsonList(api.alerts("list", AppHealth.notificationsAllowed(activity)).optJSONArray("alerts")).joinToString("\n\n") {
                 "${it.optString("title")}\n${it.optString("body")}"
             }
         }

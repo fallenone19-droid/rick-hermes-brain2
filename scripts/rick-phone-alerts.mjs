@@ -1,10 +1,10 @@
 /**
- * One plain-English Discord alert when self-heal cannot fix a break in 15 minutes.
- * Source: 01 Human/Goals.md · roadmap_item=rick-phone-alerts
+ * Plain-English problems that Rick could not fix in 15 minutes. They go to the Alerts list in the Rick app, silent:
+ * a phone buzz is only for Rick stopping, something that needs Michael, a task that gave up, and the morning summary.
+ * Discord is retired, so there is no Discord check and no Discord post here.
  *
- * Cases: Discord down, poll stopped, worker stuck more than 2 hours,
- * spend cap hit, backup failed.
- * One alert per open problem. A repeat waits until that problem clears.
+ * Cases: poll stopped, worker stuck more than 2 hours, spend cap hit, backup failed.
+ * One row per open problem. A repeat waits until that problem clears.
  */
 
 const MIN = 60 * 1000;
@@ -14,8 +14,6 @@ export const PHONE_ALERT_LIMITS = {
   workerStuckMs: 2 * 60 * MIN,
   pollStaleMs: 3 * MIN,
 };
-
-export const PHONE_ALERT_CHANNEL_ID = "1555002829209600060";
 
 export function emptyPhoneAlertState() {
   return { open: {} };
@@ -49,19 +47,6 @@ export function spendCapHit(snapshot) {
 
 export function detectPhoneProblems(snapshot, now = new Date(), limits = PHONE_ALERT_LIMITS) {
   const problems = [];
-  const identity = String(snapshot?.identityState || "");
-  const discordDown =
-    snapshot?.discordIdentityMissing === true ||
-    snapshot?.discordHealBlocked === true ||
-    snapshot?.discordReachable === false ||
-    (identity !== "" && identity !== "ACTIVE_VERIFIED_CURRENT");
-  if (discordDown) {
-    problems.push({
-      key: "discord-down",
-      text: "Discord is down. Rick tried to fix it for 15 minutes and could not.",
-    });
-  }
-
   if (snapshot?.pollExpected) {
     const last = new Date(snapshot.pollLastOkAt || "").getTime();
     const stale = !Number.isFinite(last) || now.getTime() - last >= limits.pollStaleMs;
@@ -108,7 +93,7 @@ export function detectPhoneProblems(snapshot, now = new Date(), limits = PHONE_A
 }
 
 export function renderPhoneAlert(problem) {
-  return ["Rick needs you.", "", problem.text, "", "One alert for this problem."].join("\n");
+  return problem.text;
 }
 
 export function planPhoneAlerts(snapshot, state, now = new Date(), limits = PHONE_ALERT_LIMITS) {

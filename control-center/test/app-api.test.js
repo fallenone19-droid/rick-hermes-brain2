@@ -201,3 +201,36 @@ test("app update route checks version and serves apk bytes", async () => {
     { serverEnv: { RICK_APP_RELEASE_DIR: dir } },
   );
 });
+
+test("the phone's own checks get only what may buzz it; the Alerts list gets the rest, silent", () => {
+  const dir = path.join(os.tmpdir(), `rick-app-push-${Date.now()}`);
+  const gates = path.join(dir, "gates");
+  mkdirSync(gates, { recursive: true });
+  const inbox = path.join(dir, "inbox.json");
+  const now = new Date("2026-10-18T16:00:00Z");
+  const at = new Date(now.getTime() - 60_000).toISOString();
+  const row = (id, kind, body) => ({ id, kind, title: "t", body, at, revision: at });
+  const env = { RICK_APP_ALERTS_FILE: inbox, RICK_DISCORD_GATE_INBOX_DIR: gates, RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json") };
+  // The very first check only records history (nothing old ever buzzes); rows that arrive after it are news.
+  writeFileSync(inbox, JSON.stringify({ alerts: [] }));
+  appAlerts(env, { via: "service", now: new Date(now.getTime() - 120_000) });
+  writeFileSync(
+    inbox,
+    JSON.stringify({
+      alerts: [
+        row("alert:cc-down", "alert", "Command Center is down."),
+        row("alert:gate-not-posted:dhg_575a0818af0db041", "alert", "approval dhg_575a0818af0db041 was not posted to Discord"),
+        row("recovered:cc-down", "recovered", "Rick recovered: Command Center is up."),
+        row("stopped:launch", "stopped", "The monthly Cursor spend cap is reached, so Rick cannot start new work.\nRaise the spend cap."),
+      ],
+    }),
+  );
+  const buzz = appAlerts(env, { via: "service", now });
+  assert.deepEqual(buzz.map((r) => [r.id, r.push, r.screen]), [["stopped:launch", true, "Home"]]);
+  const list = appAlerts(env, { via: "list", now });
+  assert.deepEqual(list.map((r) => r.id).sort(), ["alert:cc-down", "stopped:launch"], "Discord and recovered rows are gone");
+  assert.equal(list.find((r) => r.id === "alert:cc-down").push, false);
+  assert.doesNotMatch(JSON.stringify(list), /dhg_|Discord/);
+  const again = appAlerts(env, { via: "service", now: new Date(now.getTime() + 60_000) });
+  assert.equal(again[0].push, true, "a poll that missed the first one still gets it (the decision is kept)");
+});
