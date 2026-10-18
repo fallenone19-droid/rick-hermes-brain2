@@ -2,6 +2,7 @@
  * Control Center Stage B/C/E — Rick chat adapter.
  * Ollama Cloud glm-5.3. Chat ≠ sensitive authority. No raw secrets in context.
  */
+import { CURRENT_SETUP_LINES } from "./rick-current-setup.js";
 import { expandFileTokensForModel } from "./chat-files.js";
 import { openChatStream, pushChatStream, endChatStream, readProviderSse } from "./chat-stream.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
@@ -765,6 +766,7 @@ export function buildContextSystem() {
   return [
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
+    ...CURRENT_SETUP_LINES,
     "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, provider write, or deploy authority.",
     "CHAT_CAN_BYPASS_AUTHORITY = NO. CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = NO.",
     "CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY = NO. Opportunity scores are not revenue forecasts.",

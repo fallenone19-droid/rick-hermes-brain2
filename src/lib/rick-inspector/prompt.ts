@@ -1,3 +1,4 @@
+import { uiCheckPromptSection } from "./ui-check";
 import type { Lesson } from "../rick-lessons/lessons";
 
 /**
@@ -18,6 +19,8 @@ export function buildInspectorPrompt(opts: {
   scratchDir?: string;
   /** The item type's skill pack rubric: score EVERY line. */
   pack?: { type: string; text: string; ids: readonly string[] };
+  /** UI pull requests: staged screenshots + the approved mockup to open and compare. */
+  uiCheckFiles?: Record<string, string>;
 }): string {
   const lessons = opts.lessons.map((l) => `- ${l.id} ${l.title}: ${l.rule}`).join("\n");
   return [
@@ -40,6 +43,7 @@ export function buildInspectorPrompt(opts: {
     "",
     `PASS MARK: grade ${opts.passGrade ?? "B"} or better. Any automatic FAIL in the rubric caps the grade at D (F for placeholder output presented as finished).`,
     "",
+    ...(opts.uiCheckFiles ? [uiCheckPromptSection(opts.uiCheckFiles), ""] : []),
     `PULL REQUEST ${opts.prNumber} on branch ${opts.branch} (roadmap item ${opts.roadmapItem})`,
     `Changed files (${opts.changedFiles.length}): ${opts.changedFiles.slice(0, 80).join(", ")}`,
     "",

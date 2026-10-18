@@ -30,6 +30,8 @@ export async function inspectPullRequest(opts: {
   nodeModulesFrom?: string;
   /** The item type's skill pack rubric (when packs are on): the Inspector scores every line. */
   pack?: { type: string; text: string; lines: readonly RubricLine[] };
+  /** Staged screenshots of the live page and the approved mockup (UI pull requests): the Inspector opens and compares them. */
+  uiCheckFiles?: Record<string, string>;
 }): Promise<InspectOutcome> {
   const now = opts.now ?? new Date();
   const checkout = makeCheckout(opts.repoDir, opts.headSha, { nodeModulesFrom: opts.nodeModulesFrom });
@@ -45,6 +47,7 @@ export async function inspectPullRequest(opts: {
     passGrade: opts.config.passGrade,
     scratchDir: checkout.scratchDir,
     pack: opts.pack ? { type: opts.pack.type, text: opts.pack.text, ids: opts.pack.lines.map((l) => l.id) } : undefined,
+    uiCheckFiles: opts.uiCheckFiles,
   });
   let result: Awaited<ReturnType<InspectorRunner["run"]>>;
   let untouched: ReturnType<typeof checkout.isUntouched>;
