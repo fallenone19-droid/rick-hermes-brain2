@@ -109,13 +109,28 @@ tree_syntax_bad() {
 # a topic that this shell never has, so it printed NTFY_ALERT=SKIP on every failed pass and nobody was told (2026-10-16).
 # The same key updates one row instead of stacking.
 phone_alert() {
-  RICK_ALERT_HOME="$HERMES_DIR" RICK_ALERT_KEY="${2:-doctor-failing}" timeout --kill-after=5s 30s node --input-type=module -e '
+  RICK_ALERT_HOME="$HERMES_DIR" RICK_ALERT_KEY="${2:-doctor-failing}" RICK_ALERT_KIND="${3:-alert}" timeout --kill-after=5s 30s node --input-type=module -e '
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
 const home = process.env.RICK_ALERT_HOME;
 const inbox = readAppAlertInbox(home);
-writeAppAlertInbox(home, applyAppAlerts(inbox, [{ kind: "alert", key: process.env.RICK_ALERT_KEY, title: "Rick alert", message: process.argv[1] }]));
+writeAppAlertInbox(home, applyAppAlerts(inbox, [{ kind: process.env.RICK_ALERT_KIND, key: process.env.RICK_ALERT_KEY, title: process.env.RICK_ALERT_KIND === "stopped" ? "Rick has stopped" : "Rick", message: process.argv[1] }]));
 console.log("APP_ALERT=WRITTEN key=" + process.env.RICK_ALERT_KEY);
 ' "$1" 2>&1 | tail -1 || echo "APP_ALERT=FAILED"
+}
+
+# The doctor passes again: its "stopped" row goes, and when nothing else is stopped there is ONE "Rick is working again".
+phone_clear_doctor_stop() {
+  RICK_ALERT_HOME="$HERMES_DIR" timeout --kill-after=5s 30s node --input-type=module -e '
+import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "'"$REPO"'/scripts/rick-app-alerts.mjs";
+const home = process.env.RICK_ALERT_HOME;
+const inbox = readAppAlertInbox(home);
+const ids = inbox.alerts.map((a) => String(a?.id || ""));
+if (!ids.includes("stopped:doctor")) process.exit(0);
+const sends = [{ kind: "resolve", id: "stopped:doctor" }];
+if (!ids.some((id) => id.startsWith("stopped:") && id !== "stopped:doctor")) sends.push({ kind: "working", key: "rick", title: "Rick is working again", message: "Rick can start work again.\nNothing for you to do." });
+writeAppAlertInbox(home, applyAppAlerts(inbox, sends));
+console.log("APP_ALERT=CLEARED key=doctor");
+' 2>&1 | tail -1 || true
 }
 
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
@@ -188,7 +203,7 @@ write_code_freshness() {
   printf '{"checked_at":"%s","repo_checkout_behind_main":"%s","doctor_tree_behind_main":"%s","doctor_tree_commit":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$repo_behind" "$tree_behind" "$tree_head" > "$HERMES_DIR/rick-loop-doctor/code-freshness.json" 2>/dev/null || true
   if [ "$tree_behind" != "0" ] || [ "$repo_behind" != "0" ]; then
     log_line "Doctor code is behind main: doctor copy $tree_behind commits, repo checkout $repo_behind commits"
-    phone_alert "Rick alert: the loop doctor's code is behind main (doctor copy $tree_behind, repo checkout $repo_behind commits)." doctor-code-behind </dev/null 9>&- || true
+    phone_alert "The loop doctor's code is behind main (doctor copy $tree_behind, repo checkout $repo_behind commits)." doctor-code-behind </dev/null 9>&- || true
   fi
 }
 
@@ -214,7 +229,7 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
     elif [ -n "${BADSYNTAX:-}" ]; then
       log_line "The new doctor copy does not parse (${BADSYNTAX}); the last good copy keeps running"
       echo "DOCTOR_TREE_SYNTAX_ERROR=${BADSYNTAX} (last good copy kept)"
-      phone_alert "Rick alert: the newest loop code does not parse (${BADSYNTAX}). Rick keeps running the last good copy until it is fixed." doctor-syntax-error || true
+      phone_alert "The newest loop code does not parse (${BADSYNTAX}). Rick keeps running the last good copy until it is fixed." doctor-syntax-error || true
       timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$NEW" >/dev/null 2>&1 || true
       rm -rf "$NEW"
     else
@@ -305,9 +320,12 @@ if [ "$RESULT" != "PASS" ]; then
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
   if [ "$n" -ge 2 ]; then
-    phone_alert "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null 9>&- || true
+    # Rick is not starting or landing work: this is a RICK STOPPED case (one push, then one "working again" when a pass succeeds).
+    phone_alert "The loop doctor failed ${n} passes in a row, so Rick is not starting or landing work.
+If it does not fix itself, the guard restarts it a few times; after that open the PC and check Rick." doctor stopped </dev/null 9>&- || true
   fi
 else
+  if [ -f "$LOGDIR/fail-streak" ]; then phone_clear_doctor_stop </dev/null 9>&- || true; fi
   rm -f "$LOGDIR/fail-streak"
   echo "LOOP_DOCTOR_ONCE=DONE"
 fi

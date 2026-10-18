@@ -58,11 +58,11 @@ export function clearSends(key: string, inbox: InboxView, alsoIds: string[] = []
   return sends;
 }
 
-/** This pass's plan said "no launch" for a hard reason: stopped. It said "launch" (or only a busy reason): working again. Otherwise nothing changes. */
+/** This pass's plan said "no launch" for a hard reason: stopped. It said "launch" or "plan tasks" (nothing blocks it), or only a busy reason: working again. Otherwise nothing changes. */
 export function launchStopSends(actions: ReadonlyArray<{ kind: string; reason?: string }>, inbox: InboxView): AppSend[] {
   const blocked = actions.find((a) => a.kind === "no_launch");
   if (blocked && isHardStop(String(blocked.reason || ""))) return stopSends(stopNoticeForLaunchBlock(String(blocked.reason)), inbox);
-  if (blocked || actions.some((a) => a.kind === "launch_next")) return clearSends("launch", inbox, ["alert:guard-no-progress"]);
+  if (blocked || actions.some((a) => a.kind === "launch_next" || a.kind === "plan_tasks")) return clearSends("launch", inbox, ["alert:guard-no-progress"]);
   return [];
 }
 

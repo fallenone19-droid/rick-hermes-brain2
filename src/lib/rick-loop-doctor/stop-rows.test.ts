@@ -30,6 +30,14 @@ test("spend cap: one stopped row; the same cap on the next pass changes nothing;
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("the cap clearing while no task is runnable (the plan says plan_tasks) still clears the stop", () => {
+  const { dir, env, rows } = fixture();
+  launchPass(dir, [{ kind: "no_launch", reason: "the monthly Cursor spend cap is reached" }], env);
+  assert.deepEqual(launchPass(dir, [{ kind: "plan_tasks" }], env), ["Rick is working again."]);
+  assert.deepEqual(rows().map((r) => r.id), ["working:rick"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("lost Inspector login and the launch stop are separate causes: 'working again' only after the last one clears", () => {
   const { dir, env, rows } = fixture();
   markStopped(dir, stopNoticeForLogin(), env);
