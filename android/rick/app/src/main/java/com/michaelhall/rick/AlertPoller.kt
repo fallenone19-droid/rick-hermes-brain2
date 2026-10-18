@@ -33,8 +33,7 @@ object AlertPoller {
                 val id = item.optString("id")
                 if (id.isEmpty() || id == "quiet") continue
                 current.add(id)
-                // Only a row the PC marked "push" may buzz the phone; everything else is just in the Alerts list.
-                if (item.optBoolean("push", false) && prefs.getString(id, "") != item.optString("revision", id)) fresh.add(item)
+                if (prefs.getString(id, "") != item.optString("revision", id)) fresh.add(item)
             }
             val editor = prefs.edit()
             var posted = 0
