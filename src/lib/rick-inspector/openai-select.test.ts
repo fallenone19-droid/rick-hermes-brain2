@@ -152,3 +152,17 @@ test("THE REAL ENTRY: a background inspection job picks the OpenAI brain during 
   fs.rmSync(hermes, { recursive: true, force: true });
   fs.rmSync(repo, { recursive: true, force: true });
 });
+
+test("the cap in the real job path: the OpenAI run gets exactly what is left of the cap, and a run that could not finish still counts its cost and Claude takes the pull request", async () => {
+  const dir = home({ enabled: true, spend_cap_usd: 60, during_test: true });
+  recordOpenAiUsage(dir, { at: "2026-10-18T16:00:00Z", purpose: "inspection", pr: 1, model: "m", tokensIn: 1, tokensOut: 1, costUsd: 59.5 });
+  let received: number | undefined;
+  const job = { roadmapItem: "income-x", changedFiles: ["a.md"], pr: 5 };
+  const factory = (o: { maxCostUsd?: number }) => { received = o.maxCostUsd; return { id: "openai:x", run: async () => ({ kind: "unavailable" as const, reason: "LIMIT" as const, detail: "cap", spentUsd: 1.2 }) }; };
+  const r = chooseAndWrap(dir, job, fake("claude"), factory as never);
+  assert.equal(received, 0.5, "cap 60 minus 59.5 spent");
+  const out = await r.run({ prompt: "x", cwd: dir, timeoutMs: 1000 });
+  assert.equal(out.kind === "ok" && out.model, "claude", "Claude took it");
+  assert.equal(openaiSpentUsd(dir), 60.7, "the failed run's $1.20 is counted");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

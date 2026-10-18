@@ -3,10 +3,10 @@
  *  - Claude stays the Inspector for CORE work: security, loop, approvals, the merger, spending and notification pull requests (few a day).
  *  - The OpenAI Inspector takes the rest, but ONLY after it was calibrated against the Claude Inspector (8 of 10 of the last graded
  *    pull requests agree: same pass or fail, grade within one letter) and only while the test's OpenAI spend is under its cap.
- *  - At the cap ($40 estimated) it stops, Claude takes over again, the test drops to one worker, and Michael is told.
+ *  - At the cap ($60 estimated) it stops, Claude takes over again, the test drops to one worker, and Michael is told.
  * The pass mark stays B for both. Michael may override the core list with `openai_for_core` and the two lists in the config file.
  *
- *   RICK_OPENAI_INSPECTOR.json   { "enabled": true, "model": "gpt-6.1-sol", "spend_cap_usd": 40, "openai_for_core": false, "claude_only": [], "openai_only": [] }
+ *   RICK_OPENAI_INSPECTOR.json   { "enabled": true, "model": "gpt-6.1-sol", "spend_cap_usd": 60, "during_test": true, "openai_for_core": false, "claude_only": [], "openai_only": [] }
  *   rick-inspections/openai-calibration.json   written by scripts/rick-inspector-calibrate.mts
  *   rick-inspections/openai-usage.jsonl        one line per OpenAI inspection or calibration run (what it cost)
  */
