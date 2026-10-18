@@ -264,7 +264,7 @@ test("L-025: a card claiming a stop-switch change when only an unchanged line me
   assert.deepEqual(findUnbackedClaims({ whatItDoes: "Raises the alert list limit so more alerts show.", whyItMatters: "a", whatChanges: "b", riskReason: "c" }, diff564), []);
 });
 
-test("L-025: the same claim IS fine when an added or removed line touches the stop switch; downside and undo text may mention it", () => {
+test("L-025: the same claim IS fine when an added or removed line touches the stop switch; instructions and does-not-change-it sentences may mention it", () => {
   const real = diff564.replace("+const ALERT_LIMIT = 40;", "+if (readKillSwitch(env)) return stopped();");
   assert.deepEqual(findUnbackedClaims(killCard, real), []);
   assert.deepEqual(findUnbackedClaims({ whatItDoes: "Raises the alert list limit.", whatCouldGoWrong: "If it fails, press the stop switch.", howToUndo: "Use the kill switch." }, diff564), []);
@@ -294,5 +294,24 @@ test("L-025 through the real card writer: an unbacked claim is rewritten once; i
 
 test("L-025: the check reads the card exactly as the gate stores it (snake_case fields) as well as the model's camelCase", () => {
   assert.deepEqual(findUnbackedClaims({ what_it_does: "Changes the kill switch.", why_it_matters: "a", what_changes: "b", risk_reason: "c" }, diff564).map((b) => b.family), ["stop-switch"]);
-  assert.deepEqual(findUnbackedClaims({ what_it_does: "Fixes alerts.", what_could_go_wrong: "the kill switch may be slow", how_to_undo: "pause Rick" }, diff564), []);
+  assert.deepEqual(findUnbackedClaims({ what_it_does: "Fixes alerts.", what_could_go_wrong: "The kill switch is unchanged by this.", how_to_undo: "Pause Rick if it misbehaves." }, diff564), []);
+});
+
+test("L-025 (Inspector D fixes): every card field counts, only the disclaiming SENTENCE is exempt, wider stop wording, implementation-specific backing", () => {
+  const plainLines = "diff --git a/a.js b/a.js\n+++ b/a.js\n+const paused = false;\n+// stopped counting\n";
+  // 1. a claim in business_effect / the downside field is caught
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Fixes alerts.", businessEffect: "Rick now honours the kill switch faster." }, plainLines).map((b) => b.family), ["stop-switch"]);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Fixes alerts.", what_could_go_wrong: "The spending cap could now be bypassed." }, plainLines).map((b) => b.family), ["spend-limit"]);
+  // 2. a disclaimer exempts its own sentence, not the rest of the field
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "It does not change the stop switch. It also tightens the spending cap." }, plainLines).map((b) => b.family), ["spend-limit"]);
+  // 3. wider stop wording, no false positive on the plain word "stop"
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Now stops all work when the bucket is full." }, plainLines).map((b) => b.family), ["stop-switch"]);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Adds a stop button to the app." }, plainLines).map((b) => b.family), ["stop-switch"]);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "The table scroll stops at the last row." }, plainLines), []);
+  // 4. the plain words "paused" / "stopped" on a changed line are not evidence about the stop switch
+  assert.equal(findUnbackedClaims({ whatItDoes: "Changes the stop switch." }, plainLines).length, 1);
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Changes the stop switch." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+if (readKillSwitch()) return;\n"), []);
+  // 5. a generic word like "limit" or "token" does not back a spending-cap or secret-scan claim
+  assert.equal(findUnbackedClaims({ whatItDoes: "Raises the spending cap." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+const limit = 5;\n").length, 1);
+  assert.equal(findUnbackedClaims({ whatItDoes: "The secret scan is stricter." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+const token = next();\n").length, 1);
 });

@@ -9,28 +9,53 @@ import { changedLinesOnly } from "./plain-card-writer";
 export type SafetyFamily = { id: string; label: string; claim: RegExp; backing: RegExp };
 
 export const SAFETY_FAMILIES: SafetyFamily[] = [
-  { id: "stop-switch", label: "the stop switch (kill switch, pause or resume)", claim: /\b(stop|kill|emergency)[ -]?switch\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bemergency stop\b/i, backing: /kill.?switch|stop.?switch|emergency.?stop|RICK_PAUSE|\bpaus(e|ed|ing)\b|\bresum(e|ed|ing)\b|\bstopped\b/i },
-  { id: "spend-limit", label: "the spending cap or limit", claim: /\bspend(ing)? (cap|limit)\b|\b(monthly|weekly|daily) (cap|budget)\b|\bbudget (cap|limit)\b|\bspending (stop|guard)\b/i, backing: /spend|budget|\bcap\b|usd|dollar|\blimit\b/i },
-  { id: "secret-scan", label: "the secret scan", claim: /\bsecret (scan|check|scanner)\b|\bscans? (for|the code for) (secrets|keys|passwords)\b|\bkey (leak|scan)\b/i, backing: /secret|scanForSecrets|token|api.?key|password/i },
+  {
+    id: "stop-switch",
+    label: "the stop switch (kill switch, pause or resume)",
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b/i,
+    // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
+    backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
+  },
+  {
+    id: "spend-limit",
+    label: "the spending cap or limit",
+    claim: /\bspend(ing)?[ -](cap|limit)\b|\b(monthly|weekly|daily) (cap|budget|limit)\b|\bbudget (cap|limit)\b|\bspending (stop|guard)\b|\bcost (cap|limit)\b|\bstops? (spending|at 100)\b/i,
+    backing: /spend[-_ ]?(cap|limit)|spendCap|budget[-_ ]?(cap|limit)|SPEND_|RICK_CURSOR_SPEND|BUCKET_AT_STOP|spend_cap_usd|capReached/i,
+  },
+  {
+    id: "secret-scan",
+    label: "the secret scan",
+    claim: /\bsecret[ -](scan|check|scanner|scanning)\b|\bscans? (for|the code for|diffs? for) (secrets|keys|passwords|tokens)\b|\bkey (leak|scan)\b|\bleak(ed|ing)? (of )?(keys|secrets)\b/i,
+    backing: /secret[-_ ]?scan|scan(UnifiedDiff)?ForSecrets|scrubText|SECRET_(PATTERN|RE)/i,
+  },
 ];
 
 /** The card as the writer returns it (snake_case, as stored on the gate) or as the model wrote it (camelCase). */
 export type CardTextFields = Record<string, unknown>;
 
-/** Only what the card says the change DOES: the downside and undo sections may talk about safety features without claiming to change them. */
-const CLAIM_FIELDS: Array<[string, string]> = [["whatItDoes", "what_it_does"], ["whyItMatters", "why_it_matters"], ["whatChanges", "what_changes"], ["riskReason", "risk_reason"]];
+/** A sentence that says the change does NOT touch a feature is not a claim that it does. Only that sentence is exempt, never the whole field. */
+const INSTRUCTION = /^(if [^,]{0,60}, )?(press|use|click|tap|flip|hit|ask|run|pause|stop|resume|switch)\b|\byou can (press|use|click|tap|flip|hit|pause|stop|resume)\b/i;
+const DISCLAIMER = /\b(does not|doesn'?t|do not|don'?t|did not|didn'?t|never|no change to|not (touch|change|alter|affect)|unchanged|leaves? [^.]{0,40} (alone|as it is|untouched)|without (touching|changing))\b/i;
+
+const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+
+/** Every text value on the card (any field, camel or snake case, nested lists too): a claim made in business_effect or the downside counts as much as one in what_it_does. */
+function cardStrings(value: unknown, depth = 0): string[] {
+  if (typeof value === "string") return [value];
+  if (depth > 3 || !value || typeof value !== "object") return [];
+  return Object.values(value as Record<string, unknown>).flatMap((v) => cardStrings(v, depth + 1));
+}
 
 /** The safety claims in a card that no added or removed line backs. Pure. Empty = every claim is true of the changes (or there are none). */
 export function findUnbackedClaims(card: CardTextFields, diff: string): Array<{ family: string; label: string; said: string }> {
   const changed = changedLinesOnly(diff).split("\n").filter((l) => !l.startsWith("FILE ")).join("\n");
+  const claims = cardStrings(card).flatMap(sentences).filter((x) => !DISCLAIMER.test(x) && !INSTRUCTION.test(x));
   const out: Array<{ family: string; label: string; said: string }> = [];
   for (const f of SAFETY_FAMILIES) {
-    for (const field of CLAIM_FIELDS) {
-      const text = String(card[field[0]] ?? card[field[1]] ?? "");
-      const m = f.claim.exec(text);
-      if (!m) continue;
-      if (!f.backing.test(changed)) out.push({ family: f.id, label: f.label, said: m[0] });
-      break;
+    if (f.backing.test(changed)) continue;
+    for (const sentence of claims) {
+      const m = f.claim.exec(sentence);
+      if (m) { out.push({ family: f.id, label: f.label, said: m[0] }); break; }
     }
   }
   return out;
