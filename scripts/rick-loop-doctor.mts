@@ -1272,6 +1272,31 @@ async function main() {
     for (const m of listed.models) console.log(`${m.id}${m.name ? `  (${m.name})` : ""}`);
     return;
   }
+  const detailsFlag = process.argv.indexOf("--cursor-model-details");
+  if (detailsFlag >= 0) {
+    // Read-only: the raw list entries (id, name, parameters such as effort) for the named models. Never the key. Spends nothing.
+    envFile();
+    const want = new Set((process.argv[detailsFlag + 1] || "").split(",").filter(Boolean));
+    const res = await createCursorApiTransport().request({ method: "GET", path: "/models" });
+    const root = res.json as Record<string, unknown> | unknown[];
+    const arr = (Array.isArray(root) ? root : ((root as Record<string, unknown>)?.models ?? (root as Record<string, unknown>)?.items ?? (root as Record<string, unknown>)?.data ?? [])) as Array<Record<string, unknown>>;
+    for (const m of arr) if (want.has(String(m.id ?? m.name))) console.log(scrubText(JSON.stringify(m)));
+    return;
+  }
+  if (process.argv.includes("--cursor-probe")) {
+    // Read-only: does Cursor's API expose usage or billing? GETs only; prints the HTTP status and the top-level field names, never values.
+    envFile();
+    for (const p of ["/me", "/usage", "/me/usage", "/billing", "/account/usage", "/teams/usage"]) {
+      try {
+        const res = await createCursorApiTransport().request({ method: "GET", path: p });
+        const j = res.json as Record<string, unknown> | unknown[] | null;
+        console.log(`${p} -> ${res.status} ${j && typeof j === "object" ? (Array.isArray(j) ? `array(${j.length})` : `fields: ${Object.keys(j).join(",")}`) : ""}`);
+      } catch (e) {
+        console.log(`${p} -> error ${e instanceof Error ? e.message.slice(0, 80) : ""}`);
+      }
+    }
+    return;
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
