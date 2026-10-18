@@ -142,9 +142,11 @@ if (flag("write")) {
   process.on("exit", () => releaseLock(lockFile, process.pid));
 }
 // --refresh-suite: a full run of every test, saved for the suite area (only a log that contains results replaces the old one).
+let refreshFailed = false;
 if (flag("refresh-suite")) {
   const out = path.join(hermes, "rick-health", "suite.log");
-  const r = spawnSync("node", ["scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"], { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
+  const suiteCmd: string[] = process.env.RICK_HEALTH_SUITE_CMD ? JSON.parse(process.env.RICK_HEALTH_SUITE_CMD) : ["node", "scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"];
+  const r = spawnSync(suiteCmd[0]!, suiteCmd.slice(1), { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
   if (parseSuiteLog(String(r.stdout))) {
     fs.writeFileSync(out, String(r.stdout), "utf8");
     const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", timeout: GIT_MS });
@@ -152,7 +154,7 @@ if (flag("refresh-suite")) {
     if (commit.startsWith("unknown")) console.log(`CORE_HEALTH=GIT_REV_PARSE_FAILED ${commit}`);
     fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit, at: now.toISOString() })}\n`, "utf8");
   }
-  else console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)");
+  else { refreshFailed = true; console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)"); }
 }
 const areas: Area[] = [guards()];
 areas.push(flag("no-mutations") ? { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "skipped", details: ["skipped (--no-mutations)"] } : breaks());
@@ -172,6 +174,8 @@ if (flag("write")) {
   fs.appendFileSync(historyFile, `${JSON.stringify({ at: now.toISOString(), total: sum, note: note || (flag("baseline") ? "baseline" : "") })}\n`, "utf8");
   fs.writeFileSync(PAGE, md, "utf8");
   // Only after the page was written is the landing marked done (the doctor retries otherwise).
-  if (markPrs.length) markHandled(path.join(hermes, "rick-health"), markPrs, now);
+  // A failed suite refresh is not a finished measurement: the landings stay pending (the doctor retries after 30 minutes) and the exit is non-zero.
+  if (markPrs.length && !refreshFailed) markHandled(path.join(hermes, "rick-health"), markPrs, now);
   console.log(`CORE_HEALTH=WRITTEN ${PAGE} total=${sum}`);
+  if (refreshFailed) process.exitCode = 2;
 }

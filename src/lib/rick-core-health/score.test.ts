@@ -265,3 +265,51 @@ test("break collector: a smoke script (no TAP) passes on exit 0 with its success
   assert.equal(judgeRun({ status: null, signal: "SIGTERM", stdout: "" }, M).state, "broken");
   assert.equal(judgeRun({ status: 1, stdout: "SMOKE=PASS\n" }, M).state, "broken");
 });
+
+test("assembly, all six areas and the total from known inputs: guards, suite and security come out as computed; missing guard evidence is 0%, never 100%", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-six-"));
+  fs.mkdirSync(path.join(home, "rick-loop-doctor"));
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "not ok 1 - a\n  ---\n  location: '/r/control-center/test/a.test.js:1:1'\n  ...\nok 2 - b\n# tests 4\n# fail 1\n");
+  fs.writeFileSync(path.join(home, "rick-loop-doctor", "LOG.txt"), "2026-10-18T10:00:00.000Z All fine\n");
+  const ledger = path.join(home, "tasks.json");
+  fs.writeFileSync(ledger, JSON.stringify({ tasks: [{ roadmap_item: "loop-lesson-fix-l-001", state: "DONE" }, { roadmap_item: "loop-lesson-fix-l-002", state: "READY" }] }));
+  const run = () => spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--no-mutations", "--no-drills"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: path.join(home, "P.md"), RICK_ROADMAP_TASKS_PATH: ledger }, timeout: 240_000 });
+  const row = (out: string, name: string) => new RegExp(`\\| ${name} \\| \\d+ \\| ([\\d.]+)%`).exec(out)?.[1];
+  // no lessons-status.json: the most heavily weighted area has no evidence and must be 0
+  let r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(row(r.stdout, "Repeat-mistake guards"), "0");
+  assert.equal(row(r.stdout, "Test suite green"), "90", "one failing file costs 10 points");
+  assert.equal(row(r.stdout, "Break tests"), "0", "skipped is 0");
+  assert.equal(row(r.stdout, "Drills"), "0", "skipped is 0");
+  // with the lesson evidence: 1 of 2 repeat lessons is guarded
+  fs.writeFileSync(path.join(home, "rick-loop-doctor", "lessons-status.json"), JSON.stringify({ repeats: [{ id: "L-001", repeats: 6, title: "a" }, { id: "L-002", repeats: 9, title: "b" }] }));
+  r = run();
+  assert.equal(row(r.stdout, "Repeat-mistake guards"), "50");
+  assert.match(r.stdout, /GUARDED L-001/);
+  assert.match(r.stdout, /open +L-002/);
+  const security = Number(row(r.stdout, "Security"));
+  assert.ok(security > 0 && security <= 100);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("a failed suite refresh keeps the old log, leaves the landing pending and exits non-zero; a complete refresh replaces the log and marks it handled", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-refresh-"));
+  const d = path.join(home, "rick-health");
+  fs.mkdirSync(d);
+  fs.mkdirSync(path.join(home, "rick-loop-doctor"));
+  const old = "ok 1 - x/old.test.js\n# tests 1\n# fail 0\n";
+  fs.writeFileSync(path.join(d, "suite.log"), old);
+  const run = (cmd: string[]) => spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--write", "--no-mutations", "--no-drills", "--refresh-suite", "--mark-pr", "810"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: path.join(home, "P.md"), RICK_HEALTH_SUITE_CMD: JSON.stringify(cmd) }, timeout: 240_000 });
+  let r = run(["node", "-e", "console.log('ok 1 - x/a.test.js')"]);
+  assert.equal(r.status, 2, "cut-off run: non-zero");
+  assert.match(r.stdout, /SUITE_REFRESH_FAILED/);
+  assert.equal(fs.readFileSync(path.join(d, "suite.log"), "utf8"), old, "the old log is kept");
+  assert.ok(!fs.existsSync(path.join(d, "STATE.json")), "the landing stays pending");
+  r = run(["node", "-e", "console.log('ok 1 - x/new.test.js\\n# tests 3\\n# fail 0')"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(fs.readFileSync(path.join(d, "suite.log"), "utf8"), /new\.test\.js/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "STATE.json"), "utf8")).handled, [810]);
+  fs.rmSync(home, { recursive: true, force: true });
+});
