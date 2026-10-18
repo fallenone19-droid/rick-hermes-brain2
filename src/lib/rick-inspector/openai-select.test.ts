@@ -84,3 +84,12 @@ test("at the cap: Claude again, the test is cut to one worker, and the Alerts li
   assert.equal(readOpenAiInspectorConfig(dir).spendCapUsd, 40);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("the real entry point uses the chooser: job-main asks chooseAndWrap for each pull request's brain", () => {
+  const src = fs.readFileSync(path.join(__dirname, "job-main.ts"), "utf8");
+  assert.match(src, /import \{ chooseAndWrap \} from "\.\/openai-wire"/);
+  assert.match(src, /runInspectionJob\(hermesHome, pr, \(job\) => chooseAndWrap\(hermesHome, job, claudeHeadlessRunner\(\)\)\)/);
+  const cal = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-inspector-calibrate.mts"), "utf8");
+  assert.match(cal, /CALIBRATION_REFUSED/, "calibration refuses to start at the cap");
+  assert.match(cal, /maxCostUsd/, "and no calibration run may pass what is left of the cap");
+});

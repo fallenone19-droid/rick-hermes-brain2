@@ -129,3 +129,49 @@ test("a rate limit (tokens per minute) is waited out, a spent quota stops at onc
   fs.rmSync(c.dir, { recursive: true, force: true });
   fs.rmSync(c.scratch, { recursive: true, force: true });
 });
+
+import { gitCallAllowed } from "./openai-runner";
+
+test("git cannot read anything outside the checkout (the hole PR 782's Inspector found: git diff --no-index <any file>)", async () => {
+  for (const args of [
+    ["diff", "--no-index", "/dev/null", "/etc/hostname"], ["diff", "--no-index", "a", "b"], ["show", "HEAD:../../etc/passwd"], ["show", "/etc/passwd"], ["diff", "HEAD", "--", "../secret"],
+    ["log", "~/x"], ["diff", "-O/tmp/x"], ["diff", "--open-files-in-pager"], ["grep", "-e", "x", "--no-index", "/etc"], ["show", "C:\\Windows\\win.ini"], ["diff", "--output=/tmp/o"], ["-c", "core.pager=sh", "log"], ["push"],
+  ]) assert.equal(gitCallAllowed(args), false, args.join(" "));
+  for (const args of [["diff", "HEAD~1", "--", "src/a.ts"], ["show", "HEAD:src/a.ts"], ["log", "--oneline", "-5"], ["status", "--short"], ["ls-files"], ["grep", "-n", "foo", "--", "src"], ["rev-parse", "HEAD"], ["blame", "src/a.ts"]]) assert.equal(gitCallAllowed(args), true, args.join(" "));
+  // and through the real tool, with a secret file outside the checkout
+  const c = checkout();
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "oai-outside-"));
+  fs.writeFileSync(path.join(outside, "hermes.env"), "OPENAI_API_KEY=sk-leak-123\n");
+  const ctx = ctxOf(c);
+  for (const args of [["diff", "--no-index", "/dev/null", path.join(outside, "hermes.env")], ["show", `HEAD:${path.join(outside, "hermes.env")}`]]) {
+    const out = await runTool(ctx, "git", { args });
+    assert.match(out, /^refused/);
+    assert.doesNotMatch(out, /sk-leak/);
+  }
+  fs.rmSync(outside, { recursive: true, force: true });
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});
+
+test("every way a run can end without a verdict reports what it already cost, and a run stops at what is left of the test cap", async () => {
+  const c = checkout();
+  const step = (id: string) => ({ status: 200, json: async () => ({ id, output: [{ type: "function_call", call_id: id, name: "list_dir", arguments: '{"path":"."}' }], usage: { input_tokens: 500_000, output_tokens: 0, input_tokens_details: { cached_tokens: 0 } } }) });
+  // 1. no text at the end
+  let n = 0;
+  const noText = openaiInspectorRunner({ apiKey: "k", fetchImpl: async () => (++n === 1 ? step("a") : { status: 200, json: async () => ({ id: "z", output: [], usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } }) }) });
+  const r1 = await noText.run({ prompt: "x", cwd: c.dir, timeoutMs: 30_000 });
+  assert.deepEqual([r1.kind, r1.kind === "unavailable" && r1.spentUsd !== undefined && r1.spentUsd >= 1], ["unavailable", true]);
+  // 2. the cap: each step costs $1; with $2.5 left the run stops after the third step instead of running on
+  let m = 0;
+  const capped = openaiInspectorRunner({ apiKey: "k", maxCostUsd: 2.5, fetchImpl: async () => step(`s${++m}`) });
+  const r2 = await capped.run({ prompt: "x", cwd: c.dir, timeoutMs: 30_000 });
+  assert.equal(r2.kind === "unavailable" && r2.reason, "LIMIT");
+  assert.equal(m, 3, "it stopped as soon as it was over what was left");
+  assert.equal(r2.kind === "unavailable" && r2.spentUsd, 3);
+  // 3. a timeout
+  const slow = openaiInspectorRunner({ apiKey: "k", fetchImpl: async (_u, init) => new Promise((_res, rej) => init.signal?.addEventListener("abort", () => rej(new Error("aborted")))) });
+  const r3 = await slow.run({ prompt: "x", cwd: c.dir, timeoutMs: 200 });
+  assert.deepEqual([r3.kind, r3.kind === "unavailable" && r3.spentUsd], ["unavailable", 0]);
+  fs.rmSync(c.dir, { recursive: true, force: true });
+  fs.rmSync(c.scratch, { recursive: true, force: true });
+});

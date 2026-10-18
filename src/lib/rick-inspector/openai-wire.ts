@@ -42,7 +42,7 @@ export function chooseAndWrap(hermesHome: string, job: { roadmapItem: string; ch
   logLine(hermesHome, `pr=${job.pr} item=${job.roadmapItem} brain=${choice.brain} why=${choice.why}`);
   if (choice.capHit) noteCapReached(hermesHome, spent, config.spendCapUsd);
   if (choice.brain === "claude") return claude;
-  const openai = openaiFactory({ model: config.model, hermesHome });
+  const openai = openaiFactory({ model: config.model, hermesHome, maxCostUsd: Math.max(0, config.spendCapUsd - spent) });
   return {
     id: openai.id,
     run: async (opts): Promise<RunnerResult> => {
