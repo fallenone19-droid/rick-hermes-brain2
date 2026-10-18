@@ -80,7 +80,7 @@ export function plainMessage(cls, row) {
   if (cls === "stopped" && /^alert:guard-/.test(String(row?.id || ""))) {
     const key = String(row.id).slice("alert:guard-".length);
     if (key === "no-progress") {
-      const why = (/because:\s*(.+)$/is.exec(body)?.[1] || "").replace(/\.$/, "");
+      const why = (/because:\s*(.+)$/is.exec(body)?.[1] || "").replace(/^No new worker started:\s*/i, "").replace(/\.$/, "");
       return { title: "Rick has stopped", body: `Rick is not starting new work${why ? `: ${why}` : ""}.\nOpen Home to see what to do.` };
     }
     if (key === "tmp-full") return { title: "Rick has stopped", body: "The PC's temporary space is almost full, so Rick stopped new work.\nFree up disk space on the PC, then open Home." };

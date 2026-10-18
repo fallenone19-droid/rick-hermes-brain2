@@ -72,7 +72,7 @@ import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "./rick-app-alerts.mjs";
-import { gaveUpNotice, isHardStop, stopNoticeForLaunchBlock, stopNoticeForLogin, WORKING_AGAIN, type StopNotice } from "../src/lib/rick-loop-doctor/rick-stopped";
+import { clearSends, gaveUpSend, launchStopSends, stopNoticeForLogin, stopSends, type InboxView, type StopNotice } from "../src/lib/rick-loop-doctor/rick-stopped";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
@@ -258,38 +258,25 @@ function appRows(sends: Array<Record<string, unknown>>) {
   }
 }
 
-function inboxIds(): string[] {
+function inboxView(): InboxView {
   try {
-    return (readAppAlertInbox(hermes).alerts as Array<{ id?: string }>).map((a) => String(a?.id || ""));
+    return Object.fromEntries((readAppAlertInbox(hermes).alerts as Array<{ id?: string; body?: string }>).map((a) => [String(a?.id || ""), String(a?.body || "")]));
   } catch {
-    return [];
+    return {};
   }
 }
 
-/** Rick cannot launch: one row per cause, written once (the same words again change nothing, so nothing buzzes twice). */
-function markStopped(notice: StopNotice) {
-  const id = `stopped:${notice.key}`;
-  try {
-    const same = (readAppAlertInbox(hermes).alerts as Array<{ id?: string; body?: string }>).some((a) => a?.id === id && a?.body === notice.message);
-    if (same) return;
-  } catch {
-    /* write it */
+function writeStopSends(sends: Array<Record<string, unknown>>) {
+  if (!sends.length) return;
+  appRows(sends);
+  for (const send of sends) {
+    if (send.kind === "stopped") say(`Rick stopped: ${String(send.message).split("\n")[0]}`);
+    if (send.kind === "working") say("Rick is working again.");
   }
-  appRows([{ kind: "stopped", key: notice.key, title: notice.title, message: notice.message }]);
-  say(`Rick stopped: ${notice.message.split("\n")[0]}`);
 }
 
-/** A cause cleared: its row goes; when none is left, one "Rick is working again". */
-function markCleared(key: string, extraIds: string[] = []) {
-  const ids = inboxIds();
-  const mine = ids.filter((id) => id === `stopped:${key}` || extraIds.includes(id));
-  if (!mine.length) return;
-  appRows(mine.map((id) => ({ kind: "resolve", id })));
-  if (!ids.some((id) => id.startsWith("stopped:") && !mine.includes(id))) {
-    appRows([{ kind: "working", key: "rick", title: WORKING_AGAIN.title, message: WORKING_AGAIN.message }]);
-    say("Rick is working again.");
-  }
-}
+const markStopped = (notice: StopNotice) => writeStopSends(stopSends(notice, inboxView()));
+const markCleared = (key: string) => writeStopSends(clearSends(key, inboxView()));
 
 function copyMissingTools(): { key: string; line: string } | null {
   const names = ["set-youtube-key.ps1", "set-etsy-key.ps1", "rick-close-landed-jobs.mts", "rick-loop-doctor.ps1", "rick-loop-doctor.mts", ...ALERT_SCRIPTS];
@@ -1697,11 +1684,9 @@ async function doctorPass() {
         readiness.line = login.line;
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
           state.infraAlerted["inspector_auth_lost"] = true;
-          await phone(env, "Rick alert", "Rick alert: the Inspector lost its Claude login. Builds continue; nothing lands uninspected. Fix: in the Ubuntu terminal run `claude auth login`. One alert only; I tell you when it is back.", "urgent");
           markStopped(stopNoticeForLogin());
         } else if (login.transition === "recovered") {
           delete state.infraAlerted["inspector_auth_lost"];
-          await phone(env, "Rick loop", "Rick: the Inspector is back (Claude login works). Waiting inspections resume.", "default");
           markCleared("login");
         }
       }
@@ -2037,11 +2022,7 @@ async function doctorPass() {
   });
 
   // Tell Michael once when Rick cannot launch (cap, limit, pause, disk) and once when it can again. A busy slot or a waiting approval is not a stop.
-  {
-    const blocked = actions.find((a) => a.kind === "no_launch") as { reason: string } | undefined;
-    if (blocked && isHardStop(blocked.reason)) markStopped(stopNoticeForLaunchBlock(blocked.reason));
-    else if (blocked || actions.some((a) => a.kind === "launch_next")) markCleared("launch", ["alert:guard-no-progress"]);
-  }
+  writeStopSends(launchStopSends(actions, inboxView()));
 
   // Retry the waiting pull requests (two per pass at most). They are added AFTER the plan so that an inspection in progress never blocks a
   // launch: only a pull request fresh from a worker does that ("a pull request is being gated this pass").
@@ -2179,9 +2160,7 @@ async function doctorPass() {
           }
           if (sent.escalated || message.startsWith("INSPECTOR_ESCALATE")) {
             say(`Pull request ${action.prNumber} failed inspection too many times. It needs Michael.`);
-            await phone(env, "Rick alert", `Rick alert: ${action.roadmapItem} failed its inspection ${(sent.task?.quality_redos ?? 2) + 1} times, so it needs you. ${scrubText(notes).slice(0, 160)}`, "urgent");
-            const gaveUp = gaveUpNotice(String(action.roadmapItem || ""), (sent.task?.quality_redos ?? 2) + 1);
-            appRows([{ kind: "gave-up", key: gaveUp.key.replace(/^gave-up:/, ""), title: gaveUp.title, message: gaveUp.message }]);
+            appRows([gaveUpSend(String(action.roadmapItem || ""), (sent.task?.quality_redos ?? 2) + 1)]);
           } else {
             say(`The Inspector failed pull request ${action.prNumber}; the task goes back to a worker with exact fix notes (try ${sent.task?.quality_redos ?? 1} of 2).`);
           }

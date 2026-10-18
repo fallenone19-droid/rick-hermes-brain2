@@ -90,7 +90,7 @@ test("the outside guard's no-progress row is the same stop, in plain English, an
   const out = applyPushPolicy([guard], pend(), live(), NOON).rows[0];
   assert.equal(out.push, true);
   assert.equal(out.title, "Rick has stopped");
-  assert.match(out.body, /^Rick is not starting new work: No new worker started: the monthly Cursor spend cap is reached\.\nOpen Home/);
+  assert.match(out.body, /^Rick is not starting new work: the monthly Cursor spend cap is reached\.\nOpen Home/);
   const doctorFirst = applyPushPolicy([row("stopped:launch", "stopped", "x\ny", at(NOON, 5)), guard], pend(), live(), NOON).rows;
   assert.deepEqual(doctorFirst.map((r) => r.push), [true, false]);
 });
