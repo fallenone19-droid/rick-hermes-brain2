@@ -133,3 +133,29 @@ test("the stored hold and auto_raise survive a read, and the Command Center copy
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the no-limit test: two workers at once for 24 hours, one after it ends or when a backstop cuts it", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-test-mode-"));
+  const prev = { f: process.env.RICK_TEST_MODE_FILE, h: process.env.HERMES_HOME };
+  try {
+    process.env.HERMES_HOME = dir;
+    process.env.RICK_TEST_MODE_FILE = path.join(dir, "RICK_TEST_MODE.json");
+    const state = defaultLauncherState();
+    const start = new Date("2026-10-18T14:30:00Z");
+    fs.writeFileSync(process.env.RICK_TEST_MODE_FILE, JSON.stringify({ started_at: start.toISOString(), hours: 24, workers: 2 }));
+    assert.equal(effectiveWorkerConcurrencyLimit(state, undefined, new Date(start.getTime() + 3_600_000)), 2);
+    assert.equal(effectiveWorkerConcurrencyLimit(state, undefined, new Date(start.getTime() + 25 * 3_600_000)), 1, "over: back to the normal limit");
+    fs.mkdirSync(path.join(dir, "rick-test"));
+    fs.writeFileSync(path.join(dir, "rick-test", "BACKSTOP.json"), JSON.stringify({ workers_cap: 1, reason: "Claude Max" }));
+    assert.equal(effectiveWorkerConcurrencyLimit(state, undefined, new Date(start.getTime() + 3_600_000)), 1, "a backstop cuts it to one");
+  } finally {
+    for (const [k, v] of [["RICK_TEST_MODE_FILE", prev.f], ["HERMES_HOME", prev.h]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

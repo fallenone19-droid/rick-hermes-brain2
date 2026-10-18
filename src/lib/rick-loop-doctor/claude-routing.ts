@@ -49,6 +49,28 @@ export async function parkLoopTasksForClaude(now: Date = new Date()): Promise<st
   return parked;
 }
 
+export const FOR_CLAUDE_BUCKET_REASON = "FOR_CLAUDE_CODE: a Cursor bucket is full (Rick never uses on-demand), so Claude Code takes this task";
+/** How many tasks the full-bucket rule parks at once: it must never flood the Claude queue (and Claude Max). */
+export const BUCKET_PARK_MAX = 3;
+
+/** Pure: the next ready tasks (lowest priority number first) to hand to Claude while a Cursor bucket is full, keeping the queue at BUCKET_PARK_MAX. */
+export function tasksToParkForBucket<T extends TaskLike & { priority: number }>(tasks: readonly T[], alreadyForClaude: number): T[] {
+  const room = Math.max(0, BUCKET_PARK_MAX - alreadyForClaude);
+  return tasks.filter((t) => t.state === "READY" || t.state === "FAILED_RETRYABLE").sort((a, b) => a.priority - b.priority).slice(0, room);
+}
+
+/** A Cursor bucket is full: park the next few ready tasks for Claude Code (through the state machine). Returns the roadmap items parked. */
+export async function parkForFullBucket(): Promise<string[]> {
+  const ledger = await loadTaskLedger();
+  const already = ledger.tasks.filter((t) => t.state === "PARKED_AWAITING_HUMAN" && String(t.blocked_reason || "").startsWith("FOR_CLAUDE_CODE")).length;
+  const parked: string[] = [];
+  for (const t of tasksToParkForBucket(ledger.tasks as Array<RoadmapTask & { priority: number }>, already)) {
+    await transitionTask(t.task_id, "PARKED_AWAITING_HUMAN", { blocked_reason: FOR_CLAUDE_BUCKET_REASON, active_worker_job_id: null });
+    parked.push(t.roadmap_item);
+  }
+  return parked;
+}
+
 export type ClaudeQueueEntry = { task_id: string; roadmap_item: string; title: string; since: string | null; /** Level 1: the plan Rick wrote for this task, when its file exists in the repo checkout. */ plan?: string; planReady?: boolean };
 
 /** The queue Claude Code reads: every task parked FOR_CLAUDE_CODE, oldest first. */

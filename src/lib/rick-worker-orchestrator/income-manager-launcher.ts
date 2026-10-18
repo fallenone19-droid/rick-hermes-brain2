@@ -10,6 +10,7 @@ import {
   LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
   LAUNCHER_CONCURRENCY_INITIAL,
 } from "@/lib/rick-multi-agent-completion/income-manager-wiring";
+import { readTestMode } from "@/lib/rick-test-mode/test-mode";
 import { LAND_LOOP_DAILY_LAUNCH_CAP, LAND_LOOP_SPEND_CAP_USD } from "./land-cursor-loop";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import { rickRepoRoot } from "../rick-repo-root";
@@ -86,6 +87,9 @@ export function effectiveWorkerConcurrencyLimit(
   enforced?: { daily: boolean; monthlySpend: boolean },
   now = new Date(),
 ): number {
+  // The 24-hour no-limit test: two workers at once (or one, when a backstop cut it). Clash rules, reservations and the reaper still apply.
+  const test = readTestMode(now);
+  if (test.active) return test.workers;
   if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
   if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;

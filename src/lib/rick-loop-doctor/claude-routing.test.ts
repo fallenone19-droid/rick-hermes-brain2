@@ -113,3 +113,15 @@ describe("loop and security work goes to Claude Code, not to a Cursor worker", (
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, "rick-loop-doctor", "for-claude-code.json"), "utf8")).queue[0].plan, "rick/plans/loop-planned-demo.md");
   });
 });
+
+import { BUCKET_PARK_MAX, tasksToParkForBucket } from "./claude-routing";
+import { test } from "node:test";
+
+test("a full Cursor bucket parks only the next few ready tasks for Claude, lowest priority number first, never flooding the queue", () => {
+  const t = (id: string, priority: number, state = "READY") => ({ roadmap_item: id, title: id, state, blocked_reason: null, priority }) as never;
+  const tasks = [t("c", 3), t("a", 1), t("b", 2), t("d", 4), t("running", 0, "RUNNING"), t("done", 0, "DONE")];
+  assert.deepEqual(tasksToParkForBucket(tasks, 0).map((x: { roadmap_item: string }) => x.roadmap_item), ["a", "b", "c"]);
+  assert.equal(BUCKET_PARK_MAX, 3);
+  assert.deepEqual(tasksToParkForBucket(tasks, 2).map((x: { roadmap_item: string }) => x.roadmap_item), ["a"], "room for one more");
+  assert.deepEqual(tasksToParkForBucket(tasks, 3), [], "the queue is already full");
+});

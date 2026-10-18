@@ -19,7 +19,7 @@ test("only cursor launches inside the period count, and the cap stops at the cap
   assert.equal(s.launches, 2);
   assert.equal(s.estimatedUsd, 1);
   assert.equal(s.reached, true);
-  assert.match(spendCapLine(s), /cap reached/);
+  assert.match(spendCapLine(s), /estimated cap is retired/, "the estimate is still counted, but it never stops a launch (retired 2026-10-18)");
   assert.equal(monthlySpendStatus({ jobs, now, renewsOn: "2026-10-15", capUsd: 1.01, costPerLaunchUsd: 0.5 }).reached, false);
 });
 
