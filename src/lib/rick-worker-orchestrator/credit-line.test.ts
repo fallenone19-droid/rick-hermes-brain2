@@ -11,7 +11,8 @@ describe("creditLine", () => {
     assert.doesNotMatch(l, /left of/);
     assert.match(l, /2 day\(s\) before the credit expires/);
     assert.match(l, /\$4\.57/);
-    assert.match(l, /Pro\+ included usage/);
+    assert.match(l, /Pro\+ included usage \(Cursor Models, Other Models, Grok Bot\)/);
+    assert.match(l, /stops at 90% of ANY bucket/);
   });
   it("with a balance it subtracts the estimated credit spend since and counts the days", () => {
     const l = creditLine({ now, creditSpentUsd: 10, poolSpentUsd: 3, credit: { free_credit_usd: 50, as_of: "2026-10-17", expires: "2026-10-20" } });

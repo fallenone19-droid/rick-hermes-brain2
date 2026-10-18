@@ -41,7 +41,7 @@ export function creditLine(opts: { now: Date; creditSpentUsd: number; poolSpentU
   const note = opts.unknownModels?.length ? ` Models not in the routing table (counted as credit-billed): ${opts.unknownModels.join(", ")}.` : "";
   const expires = credit?.expires && Number.isFinite(Date.parse(credit.expires)) ? credit.expires : "2026-10-20";
   const days = Math.max(0, Math.ceil((Date.parse(expires) - opts.now.getTime()) / 86_400_000));
-  const after = `After ${expires.slice(0, 10)}: models billed to credit (Gemini, Opus, Sonnet, GPT) have nothing to draw from and would use on-demand (the $20 hard limit; $0 used so far per Michael), while Composer and Grok draw from the Pro+ included usage (0% used so far). Check both on the Cursor usage page.`;
+  const after = `After ${expires.slice(0, 10)}: launches draw from the Pro+ included usage (Cursor Models, Other Models, Grok Bot), and Rick stops at 90% of ANY bucket so on-demand (the $20 hard limit) is never used without Michael's OK. Rick cannot see the buckets, so it relies on Michael's dashboard readings.`;
   if (typeof credit?.free_credit_usd === "number" && credit.free_credit_usd >= 0) {
     const left = Math.max(0, credit.free_credit_usd - opts.creditSpentUsd);
     return `Free credit: about ${usd(left)} left of ${usd(credit.free_credit_usd)} (balance${credit.as_of ? ` as of ${credit.as_of.slice(0, 10)}` : ""} minus ${usd(opts.creditSpentUsd)} of estimated credit-billed launches since), ${days} day(s) before it expires. ${after}${note}`;
