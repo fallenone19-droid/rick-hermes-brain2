@@ -165,3 +165,10 @@ test("the 'Send test notification' row buzzes (it exists to prove the phone gets
   const out = applyPushPolicy([row("test:abc", "test", "It works.", at(NOON, 1))], pend(), live(), NOON).rows;
   assert.deepEqual(out.map((r) => [r.id, r.push]), [["test:abc", true]]);
 });
+
+test("a stop that is still standing is told even if the phone was off for hours; an old needs-you row is not", () => {
+  const stop = row("stopped:launch", "stopped", "x\ny", at(NOON, 6 * 60));
+  assert.equal(applyPushPolicy([stop], pend(), live(), NOON).rows[0].push, true);
+  const old = row("approval:dhg_0ad", "approval", "Rick needs you to approve: [GREEN] y", at(NOON, 6 * 60));
+  assert.equal(applyPushPolicy([old], pend(["dhg_0ad", 1]), live(), NOON).rows[0].push, false);
+});

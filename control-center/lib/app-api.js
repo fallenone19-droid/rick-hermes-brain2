@@ -187,6 +187,7 @@ export function appAlerts(env = process.env, opts = {}) {
       title: "Needs your approval",
       body: card.title,
       screen: "Approvals",
+      at: card.createdAt || null,
       revision: card.gateId,
     });
   }

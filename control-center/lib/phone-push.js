@@ -127,7 +127,10 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
     if (push === undefined) {
       push = false;
       const told = `pr:${pending.get(gate) ?? gate}`;
-      if (first || ageMs(row.at, now) > FRESH_MS) {
+      // A stop is only a row while it stands (the doctor removes it when Rick can launch again), so it is never "too old" to tell
+      // Michael about: a phone that was off all night still hears about it. Everything else older than FRESH_MS is history.
+      const stale = cls === "stopped" ? false : ageMs(row.at, now) > FRESH_MS;
+      if (first || stale) {
         // History (the very first run, or an old row): remember it, never push it.
         if (cls === "needs-michael") next.told[told] = row.at || now.toISOString();
         if (cls === "stopped" && first && ageMs(row.at, now) <= FRESH_MS) next.stopOpen = { at: row.at || now.toISOString() };
