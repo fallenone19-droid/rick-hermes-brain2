@@ -1,6 +1,5 @@
 /**
- * The real scheduler on a temp ledger: a third try (Grok) waits once two Grok launches were made today;
- * tries 1 and 2 and routing-off are never held. And a task that failed twice goes back twice, then to Michael.
+ * The real scheduler on a temp ledger: no try is held for a daily Grok limit (Grok is first-line since 2026-10-18). And a task that failed twice goes back twice, then to Michael.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -37,20 +36,16 @@ async function grokJobs(n: number, taskId: string) {
   }
 }
 
-describe("daily Grok allowance in the real scheduler", () => {
-  it("a task on its third try is not selected after two Grok launches today, and is when only one was made", async () => {
+describe("no daily Grok limit in the real scheduler", () => {
+  it("a task on its third try is NOT held for a daily Grok limit any more, however many Grok launches were made today", async () => {
     await withSandbox(async ({ hermes }) => {
       fs.writeFileSync(path.join(hermes, "RICK_MODEL_ROUTING.json"), JSON.stringify({ enabled: true }));
       const t = await createRoadmapTask({ roadmap_item: "michael-income-activity-book-pipeline", title: "Activity book pipeline", priority: 1, state: "READY" });
       await sendBackAfterInspection(t.task_id, "notes one", 2);
       await sendBackAfterInspection(t.task_id, "notes two", 2); // now on its third try (quality_redos 2), READY
-      await grokJobs(2, "someone-else");
-      const held = await tick();
-      assert.notEqual(held.selected_task_id, t.task_id, "two Grok launches today: the third try waits for tomorrow");
-      const dir = process.env.RICK_WORKER_JOBS_DIR as string;
-      fs.rmSync(path.join(dir, fs.readdirSync(dir)[0]));
-      const free = await tick();
-      assert.equal(free.selected_task_id, t.task_id, "one Grok launch today: the third try may go");
+      await grokJobs(6, "someone-else");
+      const go = await tick();
+      assert.equal(go.selected_task_id, t.task_id, "Grok is the first-line model now: nothing waits for tomorrow");
     });
   });
 

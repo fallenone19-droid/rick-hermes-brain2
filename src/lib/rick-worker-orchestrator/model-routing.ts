@@ -1,29 +1,25 @@
 /**
- * Model routing by JOB TYPE (Michael 2026-10-17, extends Rick's hybrid routing #22), updated 2026-10-18 ("Medium models by default").
+ * Model routing by JOB TYPE (Michael 2026-10-17), REPLACED 2026-10-18 14:50 ET (Other Models read 48% against a 6% estimate):
  *
- *   code_build        apps, sites, games, product pipelines           Gemini 4 Argon (Medium)
- *   research_writing  research, skill notes, listings, plans (plan-*)  GPT-5.6 Sol (Medium)
- *   small_simple      small, simple jobs                              Composer 2.5 (Auto if it ever stops being launchable)
- *   claude_only       loop and security                               NOT Cursor: Claude Code builds it (claude-routing.ts)
+ *   small_simple                          1 Composer 2.5 Fast   2 Grok 4.6   3 Grok 4.7
+ *   code, plans, research, writing        1 Grok 4.6 (Medium)   2 Claude Opus 5.5 (the only Other Models use left)   3 Grok 4.7
+ *   claude_only (loop and security)       NOT Cursor: Claude Code builds it (claude-routing.ts)
  *
- * ESCALATION LADDER (the try number = how often the Inspector already sent the task back):
- *   try 1  the job type's Medium model
- *   try 2  Claude Opus 5.5 (Medium)
- *   try 3  ONLY after tries 1 and 2 both failed the Inspector: Grok (Grok Bot if the account's list ever offers it, else Grok 4.7 High),
- *          at most MAX_GROK_PER_DAY a day (a third try waits for tomorrow's allowance), and Michael is told in the app each time.
- *   if Grok also fails: INSPECTOR_ESCALATE to Michael (the redo limit is 2 send-backs while routing is ON).
- * Muse Wonder and Claude Fable stay OFF (NEVER_ROUTE) until Michael says so.
+ * The try number is how often the Inspector already sent the task back; after the third failed try the task goes to the Claude Code queue
+ * or to Michael (the redo limit), as before. Grok and Composer draw on Cursor Models; Opus draws on Other Models.
+ * OTHER MODELS GUARD: when Other Models is estimated at OTHER_MODELS_GUARD_PCT or more, or the level is unknown (assume high), try 2 is
+ * Grok 4.7 as well, so nothing uses Other Models. On-demand is never used. Muse Wonder and Claude Fable stay OFF (NEVER_ROUTE).
  *
- * Tie-breaker (CODING_SCORES / pickBest, kept for the report): a non-Claude model within EQUAL_WITHIN_POINTS of the best wins, because the
- * Inspector is Claude and a judge should not mostly grade its own family's work.
+ * Tie-breaker (CODING_SCORES / pickBest) is kept for the report only.
  *
- * Every launch is counted at its estimated cost against the cap. Estimates are CursorBench cost per task times SPEND_CALIBRATION, which
- * Michael's dashboard showed was low (real $41 against Rick's $31.57 on 2026-10-17); they are ESTIMATES, never Cursor's invoice.
+ * Every launch is counted at its estimated cost against the buckets. Estimates are CursorBench cost per task times SPEND_CALIBRATION;
+ * they are ESTIMATES, never Cursor's invoice (the reading file RICK_CURSOR_SPEND.json carries Michael's real dashboard numbers).
  * Nothing here is used unless RICK_MODEL_ROUTING.json says {"enabled": true}; until then the cheap model runs every first try, as now.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { taskNeedsRealCoder } from "./cursor-model";
+import { bucketOfModel } from "../rick-loop-doctor/spend-buckets";
 
 /** Same value as CURSOR_CHEAP_MODEL_ID in cursor-model.ts (a literal here so the two files can import each other without an initialisation cycle). */
 const CHEAP = "composer-2.5";
@@ -33,8 +29,11 @@ export type JobType = "code_build" | "research_writing" | "small_simple" | "clau
 /** Models Rick never routes to unless Michael says so (2026-10-18). */
 export const NEVER_ROUTE: ReadonlySet<string> = new Set(["muse-wonder-1.0", "claude-fable-5-1", "claude-fable-5"]);
 
-/** At most this many Grok escalations (try 3) per UTC day (the same day as the daily launch limit). */
-export const MAX_GROK_PER_DAY = 2;
+/** No daily Grok limit any more (Grok is the first-line model since 2026-10-18; the old limit of 2 a day applied when it was only a third try). */
+export const MAX_GROK_PER_DAY = 1_000_000;
+
+/** Other Models at or above this estimated percentage (or unknown): nothing routes to it. */
+export const OTHER_MODELS_GUARD_PCT = 85;
 
 /** Michael's dashboard (2026-10-17): real spend about $41 against Rick's tracked $31.57. Estimates are multiplied by this and always labelled estimates. */
 export const SPEND_CALIBRATION = 1.3;
@@ -46,7 +45,9 @@ const est = (usd: number) => Math.round(usd * SPEND_CALIBRATION * 100) / 100;
 /** Estimated cost of one Rick task per model (CursorBench figure times SPEND_CALIBRATION): CursorBench 4.0 "cost per task" at High effort (cursor.com/cursorbench, read 2026-10-17). An ESTIMATE, not Rick's own measurement. */
 export const MODELS: Record<string, RoutedModel> = {
   // The params are the Medium variants from Cursor's own model list (read 2026-10-18 with --cursor-model-details).
-  "composer-2.5": { id: "composer-2.5", params: [{ id: "fast", value: "false" }], label: "Composer 2.5", estCostUsd: est(0.68), billing: "pool", claude: false },
+  "composer-2.5": { id: "composer-2.5", params: [{ id: "fast", value: "true" }], label: "Composer 2.5 (Fast)", estCostUsd: est(0.68), billing: "pool", claude: false },
+  // Standard = Medium effort, not Fast (Cursor's list for grok-4.6 offers fast=false). The cost is a guess (no CursorBench figure): half of Grok 4.7 High.
+  "grok-4.6": { id: "grok-4.6", params: [{ id: "effort", value: "medium" }, { id: "fast", value: "false" }], label: "Grok 4.6 (Medium)", estCostUsd: est(2.4), billing: "pool", claude: false },
   default: { id: "default", label: "Auto", estCostUsd: est(1), billing: "pool", claude: false },
   "gemini-4-argon": { id: "gemini-4-argon", params: [{ id: "reasoning_effort", value: "medium" }], label: "Gemini 4 Argon (Medium)", estCostUsd: est(4.57), billing: "credit", claude: false },
   "gpt-5.6-sol": { id: "gpt-5.6-sol", params: [{ id: "context", value: "272k" }, { id: "reasoning", value: "medium" }, { id: "fast", value: "false" }], label: "GPT-5.6 Sol (Medium)", estCostUsd: est(2.85), billing: "credit", claude: false },
@@ -77,12 +78,11 @@ export function pickBest(scores: ReadonlyArray<{ id: string; score: number }>, a
 
 /** The model ids per try. Each try lists fallbacks in order (used when the first is not valid for the account). */
 export type Ladder = { tries: [string[], string[], string[]] };
-// Opus 5.5 (Medium); if Cursor refuses it, Sonnet 5.5, never the same refused id again.
-const OPUS_TRY2 = ["claude-opus-5-5", "claude-sonnet-5-5"];
-// Grok Bot (its own weekly allowance) is preferred by the spec, but Cursor's list for this account does not offer it, so it is skipped until it appears under one of these ids.
-const GROK_TRY3 = ["grok-bot", "grok-4.7"];
+// Opus 5.5 (Medium) is the only Other Models use left; if Cursor refuses it, or the guard is on, Grok 4.7 (never Sonnet, which is also Other Models).
+const OPUS_TRY2 = ["claude-opus-5-5", "grok-4.7"];
+const GROK_TRY3 = ["grok-4.7"];
 /** Ids the ladders try first when the account lists them, but that are not required to exist (no alert when absent). */
-export const OPTIONAL_MODEL_IDS: ReadonlySet<string> = new Set(["grok-bot"]);
+export const OPTIONAL_MODEL_IDS: ReadonlySet<string> = new Set([]);
 
 /** Every required model id in the ladders (what the startup check validates). */
 export function requiredLadderModelIds(): string[] {
@@ -90,9 +90,9 @@ export function requiredLadderModelIds(): string[] {
 }
 
 export const LADDERS: Record<Exclude<JobType, "claude_only">, Ladder> = {
-  code_build: { tries: [["gemini-4-argon"], OPUS_TRY2, GROK_TRY3] },
-  research_writing: { tries: [["gpt-5.6-sol"], OPUS_TRY2, GROK_TRY3] },
-  small_simple: { tries: [[CHEAP, "default"], OPUS_TRY2, GROK_TRY3] },
+  code_build: { tries: [["grok-4.6"], OPUS_TRY2, GROK_TRY3] },
+  research_writing: { tries: [["grok-4.6"], OPUS_TRY2, GROK_TRY3] },
+  small_simple: { tries: [[CHEAP, "default"], ["grok-4.6"], GROK_TRY3] },
 };
 
 /** Try number from how often the Inspector sent the task back: 0 -> try 1, 1 -> try 2, 2 or more -> try 3 (Grok). */
@@ -178,19 +178,21 @@ export function readRoutingConfig(hermesHome: string): RoutingConfig {
 export type RouteDecision = { type: JobType; basis: string; model: RoutedModel | null; tier: "first" | "tier_up" | "grok"; try: 1 | 2 | 3; reason: string };
 
 /** Pure. The model for one launch. `available` = ids valid for the account (null = unknown: trust the table). `qualityRedos` = how often the Inspector sent this task back. */
-export function routeJob(opts: { roadmapItem: string; title: string; qualityRedos: number; available?: ReadonlySet<string> | null; overrides?: Record<string, JobType> }): RouteDecision {
+export function routeJob(opts: { roadmapItem: string; title: string; qualityRedos: number; available?: ReadonlySet<string> | null; overrides?: Record<string, JobType>; /** Estimated Other Models percentage; null or undefined = unknown, treated as high. */ otherModelsPct?: number | null }): RouteDecision {
   const { type, basis } = classifyJobType(opts.roadmapItem, opts.title, opts.overrides);
   const idx = tryIndex(opts.qualityRedos);
   const tier = idx === 2 ? "grok" : idx === 1 ? "tier_up" : "first";
   const tryNo = (idx + 1) as 1 | 2 | 3;
   if (type === "claude_only") return { type, basis, model: null, tier: "first", try: 1, reason: "loop and security work goes to Claude Code, not Cursor" };
   // The account list is only trusted when it is known; an id on the NEVER_ROUTE list is never chosen, whatever the table or an override says.
-  const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]);
+  // Other Models guard: at 85% or more, or when the level is not known, nothing routes to a model that draws on Other Models.
+  const guardOn = !(typeof opts.otherModelsPct === "number" && Number.isFinite(opts.otherModelsPct) && opts.otherModelsPct < OTHER_MODELS_GUARD_PCT);
+  const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]) && !(guardOn && bucketOfModel(id) === "other_models");
   const ladder = LADDERS[type].tries[idx];
   // Nothing valid in the rung: Auto (Cursor's own default) rather than asking again for an id the account refuses.
   const id = ladder.find(ok) ?? (ok("default") ? "default" : ladder[0]);
   const model = MODELS[id] ?? { id, label: id, estCostUsd: 1, billing: "credit" as const, claude: id.startsWith("claude") };
-  const reason = idx === 2 ? "3rd try: tries 1 and 2 both failed the Inspector, so Grok" : idx === 1 ? "2nd try after an Inspector fail: Claude Opus 5.5 (Medium)" : "first try";
+  const reason = idx === 2 ? "3rd try: tries 1 and 2 both failed the Inspector, so Grok 4.7" : idx === 1 ? (model.claude ? "2nd try after an Inspector fail: Claude Opus 5.5 (Medium)" : "2nd try after an Inspector fail") : "first try";
   return { type, basis, model, tier, try: tryNo, reason };
 }
 
@@ -199,6 +201,19 @@ export function readAvailableModelIds(hermesHome: string): Set<string> | null {
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(hermesHome, "rick-loop-doctor", "cursor-models.json"), "utf8")) as { ok?: boolean; ids?: string[] };
     return raw.ok && Array.isArray(raw.ids) && raw.ids.length ? new Set(raw.ids) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The estimated Other Models percentage the doctor wrote this pass (rick-spend/BUCKETS.json), or null when it is missing, unreadable or older than 3 hours: unknown means high. */
+export function readOtherModelsPct(hermesHome: string, now: Date = new Date()): number | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(hermesHome, "rick-spend", "BUCKETS.json"), "utf8")) as { updated_at?: string; buckets?: Array<{ id?: string; pct?: number | null }> };
+    const at = Date.parse(String(raw.updated_at || ""));
+    if (!Number.isFinite(at) || now.getTime() - at > 3 * 3_600_000) return null;
+    const pct = raw.buckets?.find((b) => b.id === "other_models")?.pct;
+    return typeof pct === "number" && Number.isFinite(pct) ? pct : null;
   } catch {
     return null;
   }

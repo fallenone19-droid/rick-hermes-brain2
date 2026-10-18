@@ -45,7 +45,7 @@ export function taskTouchesCoreLoop(roadmapItem: string, title: string): boolean
   return CORE_LOOP_MARKERS.some((marker) => blob.includes(marker.toLowerCase()));
 }
 
-export type RoutingInput = { enabled: boolean; available?: ReadonlySet<string> | null; overrides?: Record<string, import("./model-routing").JobType>; refused?: ReadonlySet<string> };
+export type RoutingInput = { enabled: boolean; available?: ReadonlySet<string> | null; overrides?: Record<string, import("./model-routing").JobType>; refused?: ReadonlySet<string>; /** Estimated Other Models percentage; null = unknown (treated as high). */ otherModelsPct?: number | null };
 
 export function chooseCursorWorkerModel(opts: {
   roadmapItem: string;
@@ -63,7 +63,7 @@ export function chooseCursorWorkerModel(opts: {
   if (opts.routing?.enabled) {
     // The ids it may use: the account's valid list (or every known model when unknown) minus any Cursor already refused.
     const avail = new Set([...(opts.routing.available ?? Object.keys(MODELS))].filter((id) => !opts.routing!.refused?.has(id)));
-    const decision = routeJob({ roadmapItem: opts.roadmapItem, title: opts.title, qualityRedos: opts.qualityRedos ?? 0, available: avail, overrides: opts.routing.overrides });
+    const decision = routeJob({ roadmapItem: opts.roadmapItem, title: opts.title, qualityRedos: opts.qualityRedos ?? 0, available: avail, overrides: opts.routing.overrides, otherModelsPct: opts.routing.otherModelsPct });
     if (decision.model) {
       const m = decision.model;
       return { id: m.id, params: m.params, reason: decision.tier === "first" ? "default" : "retry", jobType: decision.type, estCostUsd: m.estCostUsd };
