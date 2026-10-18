@@ -374,7 +374,7 @@ describe("the business side (roadmap items 30 to 74) never sits idle for lack of
     "michael-launch-readiness-063324": "checklist", "michael-launch-readiness-customer-launch-checklist-additions-1": "checklist",
     "income-kdp-draft-3": "draft-product", "income-pod-draft-3": "draft-product", "income-shorts-draft-3": "draft-product", "income-gumroad-draft": "draft-product", "income-newsletter-draft": "draft-product", "income-stock-content": "draft-product", "income-longform-assemble": "draft-product",
     "income-batch-gate-listings": "batch-gate", "income-shorts-batch-gate": "batch-gate",
-    "michael-omni-pilot-customer-c8e6c1": "proposal", "michael-runelock-lead-finder-and-email-2d57c5": "proposal", "michael-runelock-quote-drafter-7d728e": "proposal", "michael-runelock-website-assistant-rick-fa7aae": "customer-service-bot",
+    "michael-income-sales-distribution-1": "business-plan", "michael-omni-pilot-customer-c8e6c1": "proposal", "michael-runelock-lead-finder-and-email-2d57c5": "proposal", "michael-runelock-quote-drafter-7d728e": "proposal", "michael-runelock-website-assistant-rick-fa7aae": "customer-service-bot",
     "income-websites": "website-build", "income-weekly-report": "code-feature", "income-editor-core": "code-feature", "income-mobile-apps": "code-feature",
     "michael-income-coloring-book-pipeline-55465c": "coloring-book", "michael-income-activity-book-pipeline-a98beb": "activity-book",
   };
@@ -386,6 +386,17 @@ describe("the business side (roadmap items 30 to 74) never sits idle for lack of
       assert.ok(pack && pack.skill.length > 500 && /MUST 1\./.test(pack.rubric), type);
       assert.match(pack!.rubric, /MUST \d+\. [^\n]*(draft|nothing|Nothing|docs only)/i, `${type}: a draft-only / nothing-published line is a MUST`);
       assert.match(pack!.skill, /Draft and plan only/, `${type}: the hard rules are in the pack`);
+    }
+  });
+  it("every pack that points at skills/RESEARCH-BLOCKER-OPTIONS.md points at a file that exists", () => {
+    const root = path.resolve(__dirname, "../../..");
+    assert.ok(fs.existsSync(path.join(root, "skills", "RESEARCH-BLOCKER-OPTIONS.md")));
+    for (const t of ["business-plan", "scoring", "checklist", "draft-product", "batch-gate"]) assert.match(readPack(root, t)!.skill, /skills\/RESEARCH-BLOCKER-OPTIONS\.md/, t);
+  });
+  it("no business item matches two packs by roadmap item (the first match wins, so a double match would hide a wrong pack)", () => {
+    for (const item of Object.keys(ITEMS)) {
+      const hits = Object.entries(real!.types).filter(([, m]) => (m.roadmapItems ?? []).some((p) => (p.endsWith("*") ? item.startsWith(p.slice(0, -1)) : item === p || item.startsWith(`${p}-`)))).map(([k]) => k);
+      assert.equal(hits.length, 1, `${item}: ${hits.join(",")}`);
     }
   });
   it("research that cannot read a source must say so with confidence LOW and invent nothing (in the research pack and every pack that researches)", () => {
