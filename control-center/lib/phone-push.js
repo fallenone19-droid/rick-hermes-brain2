@@ -128,6 +128,10 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
         // History (the very first run, or an old row): remember it, never push it.
         if (cls === "needs-michael") next.told[told] = row.at || now.toISOString();
         if (cls === "stopped" && first && ageMs(row.at, now) <= FRESH_MS) next.stopOpen = { at: row.at || now.toISOString() };
+      } else if (!EXEMPT.has(cls) && ageMs(next.lastPushAt, now) < PUSH_LIMIT_MS) {
+        // The 30-minute rule only ever applies to the classes that are not exempt, and it is checked BEFORE any state changes,
+        // so holding a push back can never leave a stop "open" that nobody was told about.
+        push = false;
       } else if (cls === "needs-michael") {
         if (!next.told[told]) {
           next.told[told] = row.at || now.toISOString();
@@ -146,7 +150,6 @@ export function applyPushPolicy(rows, ctx, state, now = new Date()) {
       } else if (cls !== "silent") {
         push = true;
       }
-      if (push && !EXEMPT.has(cls) && ageMs(next.lastPushAt, now) < PUSH_LIMIT_MS) push = false;
       if (push) next.lastPushAt = now.toISOString();
       next.decided[key] = push;
     }

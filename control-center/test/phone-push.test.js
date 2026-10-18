@@ -95,14 +95,36 @@ test("the outside guard's no-progress row is the same stop, in plain English, an
   assert.deepEqual(doctorFirst.map((r) => r.push), [true, false]);
 });
 
-test("at most one push per 30 minutes, except needs-you and stopped", () => {
+test("at most one push per 30 minutes, but needs-you, stopped, working-again, the morning summary and the test push are never held back", () => {
   const gaveUp1 = row("gave-up:a", "gave-up", "a failed 3 times", at(NOON, 2));
   const gaveUp2 = row("gave-up:b", "gave-up", "b failed 3 times", at(NOON, 1));
-  const out = applyPushPolicy([gaveUp1, gaveUp2], pend(), live(), NOON).rows;
-  assert.deepEqual(out.map((r) => r.push), [true, false]);
+  assert.deepEqual(applyPushPolicy([gaveUp1, gaveUp2], pend(), live(), NOON).rows.map((r) => r.push), [true, false], "a second gave-up inside 30 minutes is silent");
+  // each exempt class, right after a gave-up push
   const need = row("approval:dhg_dd7", "approval", "Rick needs you to approve: [GREEN] y", at(NOON, 0));
-  const withNeed = applyPushPolicy([gaveUp1, need], pend(["dhg_dd7", 9]), live(), NOON).rows;
-  assert.deepEqual(withNeed.map((r) => r.push), [true, true]);
+  assert.deepEqual(applyPushPolicy([gaveUp1, need], pend(["dhg_dd7", 9]), live(), NOON).rows.map((r) => r.push), [true, true], "needs-you");
+  const stopped = row("stopped:launch", "stopped", "x\ny", at(NOON, 0));
+  const afterStop = applyPushPolicy([gaveUp1, stopped], pend(), live(), NOON);
+  assert.deepEqual(afterStop.rows.map((r) => r.push), [true, true], "stopped");
+  assert.ok(afterStop.state.stopOpen, "and the stop is open, so the next one is not announced twice");
+  const working = row("working:rick", "working", "x\ny", at(NOON, 0));
+  assert.deepEqual(applyPushPolicy([gaveUp1, stopped, working], pend(), live(), NOON).rows.map((r) => r.push), [true, true, true], "working again");
+  const morning = row("morning:morning-summary:2026-10-18", "morning", "x\ny", at(NOON, 0));
+  assert.deepEqual(applyPushPolicy([gaveUp1, morning], pend(), live(), NOON).rows.map((r) => r.push), [true, true], "morning summary");
+  const test = row("test:abc", "test", "x", at(NOON, 0));
+  assert.deepEqual(applyPushPolicy([gaveUp1, test], pend(), live(), NOON).rows.map((r) => r.push), [true, true], "test push");
+});
+
+test("holding a push back never leaves a stop open that nobody was told about", () => {
+  // A gave-up inside the window is held back; it must not touch the stop state either.
+  const gaveUp1 = row("gave-up:a", "gave-up", "a", at(NOON, 5));
+  const first = applyPushPolicy([gaveUp1], pend(), live(), NOON);
+  const gaveUp2 = row("gave-up:b", "gave-up", "b", at(NOON, 1));
+  const second = applyPushPolicy([gaveUp1, gaveUp2], pend(), first.state, NOON);
+  assert.equal(second.rows.find((r) => r.id === "gave-up:b").push, false);
+  assert.equal(second.state.stopOpen, null);
+  // And a stop right after is still announced.
+  const stopped = row("stopped:launch", "stopped", "x\ny", at(NOON, 0));
+  assert.equal(applyPushPolicy([gaveUp1, gaveUp2, stopped], pend(), second.state, NOON).rows.find((r) => r.id === "stopped:launch").push, true);
 });
 
 test("old rows and the very first run are history: nothing buzzes", () => {
