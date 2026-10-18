@@ -150,8 +150,12 @@ export function approvalCards(env = process.env, opts = {}) {
   return cards;
 }
 
-/** The phone's own notification checks (service, job, test) get only what may buzz it; the Alerts list gets the rest, silent. */
-const NOTIFY_VIA = new Set(["service", "job", "test"]);
+/**
+ * Only via=list (the Alerts list) gets the silent rows. Every other check (the phone's watcher, its 15-minute job, "Check now", the test
+ * button, and the installed app's own Alerts tab, which cannot be told apart from "Check now") gets only what may buzz the phone,
+ * so a silent row can never be posted as a notification.
+ */
+const FULL_LIST_VIA = "list";
 
 export function appAlerts(env = process.env, opts = {}) {
   const alerts = [];
@@ -191,7 +195,7 @@ export function appAlerts(env = process.env, opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date();
   const decided = applyPushPolicy(alerts, { pendingGates }, readPushState(env), now);
   writePushState(decided.state, env);
-  const shown = NOTIFY_VIA.has(String(opts.via || "")) ? decided.rows.filter((row) => row.push) : decided.rows;
+  const shown = String(opts.via || "") === FULL_LIST_VIA ? decided.rows : decided.rows.filter((row) => row.push);
   if (!shown.length) {
     shown.push({
       id: "quiet",

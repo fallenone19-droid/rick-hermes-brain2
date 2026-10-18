@@ -70,7 +70,7 @@ import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, readRoutingConfig } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
-import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
+import { createHash } from "node:crypto";
 import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "./rick-app-alerts.mjs";
 import { clearSends, gaveUpSend, launchStopSends, stopNoticeForLogin, stopSends, type InboxView, type StopNotice } from "../src/lib/rick-loop-doctor/rick-stopped";
 
@@ -231,19 +231,15 @@ function prGated(pr: number, rows: Array<Record<string, unknown>>): boolean {
   return rows.some((g) => Number(g.pr_number) === pr && ["PENDING", "APPROVED", "CONSUMED"].includes(String(g.status)));
 }
 
-async function phone(env: Record<string, string>, title: string, message: string, priority: string) {
-  if (priority !== "urgent") {
-    // Night shift ON: quiet until the report hour. OFF: 22:00 to 07:00 as before.
-    const ns = readNightShiftConfig(process.env);
-    if (inPhoneQuietHours(new Date(), ns.enabled ? ns.timezone : "America/New_York", ns.enabled ? ns.reportHour : 7, ns.enabled ? ns.quietStartHour : 22)) return;
-  }
-  // An alert that cannot be sent must never abort the pass (one network blip once did).
-  try {
-    const result = await publishNtfy({ title, message, priority, actions: [], actionsHeader: "" }, env);
-    say(result.ok ? `Phone ${priority}: ${message}` : `Phone not sent (${result.reason}).`);
-  } catch (error) {
-    say(`Phone not sent (${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 80)}).`);
-  }
+/**
+ * Every doctor "phone" message is now a SILENT row in the Rick app's Alerts list (one row per message, so a repeat updates it). Nothing here
+ * can buzz the phone and nothing goes to ntfy: only Rick stopped, needs you, gave up and the morning summary push, and those are written by
+ * their own code (control-center/lib/phone-push.js decides). Plain words only: the old "Rick alert:" label is dropped.
+ */
+async function phone(_env: Record<string, string>, _title: string, message: string, priority: string) {
+  const text = scrubText(message.replace(/^Rick( alert| loop)?:\s*/i, "")).trim();
+  appRows([{ kind: "alert", key: `doctor-${createHash("sha1").update(text.slice(0, 80)).digest("hex").slice(0, 10)}`, title: "Rick", message: text }]);
+  say(`App alert (${priority}): ${text}`);
 }
 
 /**

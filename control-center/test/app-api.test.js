@@ -112,7 +112,7 @@ test("app alerts serve the inbox once and drop a token", () => {
     RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json"),
   };
   writeKillSwitch(true, env);
-  const alerts = appAlerts(env);
+  const alerts = appAlerts(env, { via: "list" });
   assert.equal(alerts[0].id, "kill");
   assert.equal(alerts[0].screen, "Stop");
   assert.equal(alerts.filter((row) => row.id === "approval:dhg_abc123").length, 1);
@@ -140,7 +140,7 @@ test("app alerts serve the inbox once and drop a token", () => {
     RICK_APP_ALERTS_FILE: inbox,
     RICK_DISCORD_GATE_INBOX_DIR: gates,
     RICK_KILL_SWITCH_FILE: path.join(dir, "missing-kill.json"),
-  });
+  }, { via: "list" });
   assert.equal(single.some((row) => row.id === "alert:one"), true);
 });
 
@@ -231,6 +231,9 @@ test("the phone's own checks get only what may buzz it; the Alerts list gets the
   assert.deepEqual(list.map((r) => r.id).sort(), ["alert:cc-down", "stopped:launch"], "Discord and recovered rows are gone");
   assert.equal(list.find((r) => r.id === "alert:cc-down").push, false);
   assert.doesNotMatch(JSON.stringify(list), /dhg_|Discord/);
+  for (const via of ["app", "service", "job", "test", undefined]) {
+    assert.deepEqual(appAlerts(env, { via, now }).map((r) => r.id), ["stopped:launch"], `via=${via}: a silent row can never be posted as a notification`);
+  }
   const again = appAlerts(env, { via: "service", now: new Date(now.getTime() + 60_000) });
   assert.equal(again[0].push, true, "a poll that missed the first one still gets it (the decision is kept)");
 });

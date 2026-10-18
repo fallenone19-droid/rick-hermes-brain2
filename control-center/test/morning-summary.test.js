@@ -18,7 +18,7 @@ const cfg = { ...MORNING_SUMMARY_DEFAULTS, enabled: true };
 const EIGHT_FIVE = new Date("2026-10-14T12:05:00.000Z"); // 08:05 America/New_York
 const SEVEN_THIRTY = new Date("2026-10-14T11:30:00.000Z");
 
-test("ships switched off: planner sends nothing", () => {
+test("when the config says enabled:false the planner sends nothing", () => {
   const planned = planMorningSummary(
     { morningSummaryCfg: { ...cfg, enabled: false }, ledger: { tasks: [], jobs: [], gates: [] } },
     emptyMorningSummaryState(),
