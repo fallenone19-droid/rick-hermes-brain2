@@ -351,6 +351,8 @@ export function planDoctorPass(opts: {
   /** Michael's pause switch (RICK_PAUSE.json): no new worker starts, whatever else is true. Reason in plain words. */
   pausedReason?: string | null;
   spendCapReached?: boolean;
+  /** Why Michael's Cursor dashboard readings stop launches (a Pro+ bucket at 90%, on-demand in use, a reading too old once the credit is gone), or null. */
+  spendBucketsBlocked?: string | null;
   /** How many workers may run at once (the launcher limit). Left out: 1. */
   maxWorkers?: number;
 }): DoctorAction[] {
@@ -439,6 +441,8 @@ export function planDoctorPass(opts: {
     ? `Rick is paused (${opts.pausedReason})`
     : opts.spendCapReached
     ? "the monthly Cursor spend cap is reached"
+    : opts.spendBucketsBlocked
+    ? opts.spendBucketsBlocked
     : opts.launchesToday >= dailyCap
       ? `today's launch limit (${dailyCap}) is used up`
       : (opts.tmpUsedPercent ?? 0) >= TMP_STOP_PERCENT

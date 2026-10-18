@@ -4,6 +4,7 @@
  * every number comes from lib/home-data.js. Missing data shows "—".
  * Name, persona, art, and colors come from the theme (lib/theme.js).
  */
+import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
@@ -137,6 +138,32 @@ function hidden(csrf) {
   return `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>`;
 }
 
+/** The Cursor spend tile: free credit, the three Pro+ included buckets, on-demand, and why launches stopped. Every figure is labelled an estimate or a reading. */
+export function spendPanel(env = process.env) {
+  const b = readSpendBuckets(undefined, env);
+  if (!b.reported) {
+    return `<section class="panel spend" aria-labelledby="spend-h"><h2 id="spend-h">Cursor spend <small>no reading yet</small></h2><p class="spend-note">${escapeHtml(spendBucketLines(b)[0])}</p></section>`;
+  }
+  const bucket = (x) =>
+    `<div><span>${escapeHtml(x.label)} <strong>${x.pct == null ? "?" : `${x.pct}%`}</strong></span><progress value="${x.pct == null ? 0 : x.pct}" max="100" aria-label="${escapeHtml(x.label)} Pro+ included usage"></progress></div>`;
+  const credit =
+    b.creditTotalUsd == null
+      ? "unknown"
+      : b.creditExhausted
+        ? "used up or expired"
+        : `about $${(b.creditLeftEstUsd ?? 0).toFixed(2)} of $${b.creditTotalUsd.toFixed(2)} left`;
+  return `<section class="panel spend" aria-labelledby="spend-h">
+    <h2 id="spend-h">Cursor spend <small>estimate</small></h2>
+    ${b.blockedReason ? `<p class="spend-stop">Launches stopped: ${escapeHtml(b.blockedReason)}</p>` : ""}
+    <div class="spend-grid">
+      <div><span>Free credit</span><strong>${escapeHtml(credit)}</strong></div>
+      ${b.buckets.map(bucket).join("")}
+      <div><span>On-demand (hard limit${b.onDemandLimitUsd != null ? ` $${b.onDemandLimitUsd.toFixed(0)}` : ""})</span><strong>$${b.onDemandUsedUsd.toFixed(2)}</strong></div>
+    </div>
+    <p class="spend-note">Rick stops launching at 90% of any Pro+ bucket. Cursor shows Rick no live usage: these are Michael's dashboard readings (${escapeHtml(b.asOf.slice(0, 16).replace("T", " "))}Z${b.ageHours != null ? `, ${Math.round(b.ageHours)} h old` : ""}) plus Rick's estimates since.</p>
+  </section>`;
+}
+
 export function renderModernHome(_counts, extras = {}) {
   const m = extras.model || buildHomeModel(readHomeSources());
   const csrf = extras.csrf || "";
@@ -207,6 +234,8 @@ export function renderModernHome(_counts, extras = {}) {
     </div>
     ${t.art.avatar ? `<img class="rick-art" src="${escapeHtml(t.art.avatar)}" alt="" width="195" height="255" decoding="async"/>` : ""}
   </section>
+
+  ${spendPanel()}
 
   <section class="panel perf" aria-labelledby="perf-h">
     <h2 id="perf-h">Performance (24h)</h2>

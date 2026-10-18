@@ -2,6 +2,7 @@
  * Versioned JSON API for the Rick phone app.
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
+import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -77,6 +78,7 @@ export function homePayload(env = process.env) {
       ? "The loop is healthy. A worker is running, a gate is waiting, or the queue is empty."
       : "The loop is stuck. Nothing is running and nothing is waiting on you.",
     killSwitch: readKillSwitch(env) ? "stopped" : "running",
+    spend: spendBucketLines(readSpendBuckets(undefined, env)).join("\n"),
   };
 }
 

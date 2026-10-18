@@ -82,7 +82,7 @@ import {
   CLEAN_LANDS_TO_RAISE,
   LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
 } from "./lib/income-manager-launcher.js";
-import { readSpendStatus, spendStatusRow } from "./lib/spend-status.js";
+import { readSpendStatus, spendStatusRow, readSpendBuckets, spendBucketLines } from "./lib/spend-status.js";
 import { renderPermanentAiTeamPageHtml } from "./lib/permanent-ai-team-page.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { addInboxEntry, readRoadmapList, renderRoadmapListBody, syncRoadmapMd } from "./lib/roadmap-list.js";
@@ -777,6 +777,7 @@ function facHealthPage(req, res, flash = "") {
          loop.launchesToday + " / " + loop.dailyLaunchCap,
        ],
        ["Cursor spend this period", spendStatusRow(readSpendStatus())],
+       ["Cursor credit and Pro+ buckets", spendBucketLines(readSpendBuckets()).join(" | ")],
        ["Cursor spend cap", "$" + loop.spendCapUsd],
        ["Rick worker concurrency", String(workerLimit)],
        [
