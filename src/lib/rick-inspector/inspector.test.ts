@@ -450,3 +450,24 @@ describe("an inspection that could not run things is retried, not graded (found 
     assert.match(p, /use the Edit tool on a path inside it/);
   });
 });
+
+describe("calibration (dry run): judged exactly as normal, nothing saved", () => {
+  it("a dry run returns the verdict but writes no verdict file, no usage line, no report-card grade and no queue entry", async () => {
+    const { dir, head } = repoWith({ "a.ts": "export const a = 1;\n" });
+    const hermes = tmp("insp-home-");
+    const out = await inspectPullRequest({ ...base(dir, head, hermes, scripted(goodJson({ grade: "B" }))), dryRun: true });
+    assert.equal(out.kind, "verdict");
+    assert.equal(readVerdicts(hermes, 900).length, 0);
+    assert.equal(readUsage(hermes).length, 0);
+    assert.equal(readInspections(hermes).size, 0);
+    const down = await inspectPullRequest({ ...base(dir, head, hermes, unavailable("LIMIT")), dryRun: true });
+    assert.equal(down.kind, "queued");
+    assert.equal(readQueue(hermes).length, 0, "a dry run never queues");
+    const unreadable = await inspectPullRequest({ ...base(dir, head, hermes, scripted("looks fine to me")), dryRun: true });
+    assert.equal(unreadable.kind, "invalid");
+    assert.equal(readQueue(hermes).length, 0);
+    // and the same run NOT dry does save
+    await inspectPullRequest(base(dir, head, hermes, scripted(goodJson({ grade: "B" }))));
+    assert.equal(readVerdicts(hermes, 900).length, 1);
+  });
+});
