@@ -1939,6 +1939,7 @@ async function doctorPass() {
   state.infraAlerted = spendStep.infraAlerted;
   const spendBucketsBlocked = spendStep.blocked;
   if (spendStep.alert) await phone(env, "Rick alert", spendStep.alert, "urgent");
+  if (spendStep.notice) await phone(env, "Rick", spendStep.notice, "default");
   // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
   for (const gone of awaitingPlan.drop) {

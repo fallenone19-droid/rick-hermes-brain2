@@ -1459,3 +1459,9 @@ h2 {
   color: var(--muted);
   font-size: 12px;
 }
+
+.spend-ask {
+  margin: 0 0 8px;
+  color: var(--warn);
+  font-weight: 700;
+}

@@ -154,13 +154,13 @@ export function spendPanel(env = process.env) {
         : `about $${(b.creditLeftEstUsd ?? 0).toFixed(2)} of $${b.creditTotalUsd.toFixed(2)} left`;
   return `<section class="panel spend" aria-labelledby="spend-h">
     <h2 id="spend-h">Cursor spend <small>estimate</small></h2>
-    ${b.blockedReason ? `<p class="spend-stop">Launches stopped: ${escapeHtml(b.blockedReason)}</p>` : ""}
+    ${b.blockedReason ? `<p class="spend-stop">Launches stopped: ${escapeHtml(b.blockedReason)}</p>` : b.askReason ? `<p class="spend-ask">Fresh reading needed: ${escapeHtml(b.askReason)}</p>` : ""}
     <div class="spend-grid">
       <div><span>Free credit</span><strong>${escapeHtml(credit)}</strong></div>
       ${b.buckets.map(bucket).join("")}
       <div><span>On-demand (hard limit${b.onDemandLimitUsd != null ? ` $${b.onDemandLimitUsd.toFixed(0)}` : ""})</span><strong>$${b.onDemandUsedUsd.toFixed(2)}</strong></div>
     </div>
-    <p class="spend-note">Rick stops launching at 90% of any Pro+ bucket. Cursor shows Rick no live usage: these are Michael's dashboard readings (${escapeHtml(b.asOf.slice(0, 16).replace("T", " "))}Z${b.ageHours != null ? `, ${Math.round(b.ageHours)} h old` : ""}) plus Rick's estimates since.</p>
+    <p class="spend-note">Rick asks you for a fresh reading at 70% of a bucket (or after 7 days) and stops launching at 90% (or after 10 days). Cursor shows Rick no live usage: these are Michael's dashboard readings (${escapeHtml(b.asOf.slice(0, 16).replace("T", " "))}Z${b.ageHours != null ? `, ${Math.round(b.ageHours)} h old` : ""}) plus Rick's estimates since.</p>
   </section>`;
 }
 
