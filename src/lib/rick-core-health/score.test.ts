@@ -50,11 +50,12 @@ test("guards: only lessons with 5+ repeats count, and only a DONE fix task makes
   assert.ok(g.details.some((d) => d.startsWith("GUARDED L-004")) && g.details.some((d) => d.startsWith("open    L-025")) && !g.details.join(" ").includes("L-011"));
 });
 
-test("suite: green means ZERO failing test files; nested cases are not counted twice, a cut-off log is rejected, each failing file costs 10 points", () => {
-  const log = ["TAP version 13", "ok 1 - control-center/test/a.test.js", "not ok 2 - control-center/test/b.test.js", "    not ok 1 - inner subtest", "ok 4 - src/lib/c.test.ts", "not ok 5 - src/lib/d.test.ts", "# tests 120", "# pass 100", "# fail 20"].join("\n");
+test("suite: failures are counted by FILE (from each failing entry's location line), once per file however many cases fail; a cut-off log is rejected", () => {
+  const fail = (n: number, name: string, file: string) => `not ok ${n} - ${name}\n  ---\n  location: '/home/x/repo/${file}:80:1'\n  ...`;
+  const log = ["TAP version 13", "ok 1 - a case", fail(2, "case one", "control-center/test/b.test.js"), fail(3, "case two", "control-center/test/b.test.js"), fail(4, "case three", "control-center/test/b.test.js"), "ok 5 - another", fail(6, "src/lib/d.test.ts", "src/lib/d.test.ts"), "# tests 120", "# pass 100", "# fail 20"].join("\n");
   const p = parseSuiteLog(log)!;
-  assert.deepEqual([p.total, p.bad, p.tests, p.fail], [4, ["control-center/test/b.test.js", "src/lib/d.test.ts"], 120, 20]);
-  assert.equal(suiteScore(p).score, 1 - 2 * SUITE_PENALTY);
+  assert.deepEqual([p.bad, p.tests, p.fail], [["control-center/test/b.test.js", "src/lib/d.test.ts"], 120, 20]);
+  assert.equal(suiteScore(p).score, 1 - 2 * SUITE_PENALTY, "three failing cases in one file cost 10 points, not 30");
   assert.equal(suiteScore(parseSuiteLog("ok 1 - x/a.test.js\n# tests 1\n# fail 0"))!.score, 1);
   assert.equal(parseSuiteLog("ok 1 - x/a.test.js\nok 2 - x/b.test.js"), null, "no summary lines = the run was cut off");
   assert.equal(suiteScore({ total: 20, bad: Array.from({ length: 12 }, (_, i) => `f${i}`), tests: null, fail: null }).score, 0);
@@ -176,7 +177,7 @@ test("assembly: the real script, run against a temporary home with a saved suite
   const r = spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--no-mutations", "--no-drills"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: page }, timeout: 120_000 });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /FAILING x\/b\.test\.js/);
-  assert.match(r.stdout, /1 of 2 top-level test files\/suites pass/);
+  assert.match(r.stdout, /1 test file\(s\) failing/);
   assert.match(r.stdout, /INPUT MISSING: the doctor log/, "a missing log is unknown, never perfect");
   assert.ok(!fs.existsSync(page), "no --write, no page");
   fs.rmSync(home, { recursive: true, force: true });

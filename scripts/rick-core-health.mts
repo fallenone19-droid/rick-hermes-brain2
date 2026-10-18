@@ -131,12 +131,20 @@ function security(): Area {
   const notPublic = publicListener === "no";
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   if (notPublic) ok += 1;
-  // Real artifact only: abuse test files that exist in the repo AND are not among the failing entries of the saved suite log (a task marked DONE proves nothing).
-  const abuseFiles = (() => { try { return fs.readdirSync(path.join(root, "src", "lib", "rick-security")).filter((f) => /abuse.*\.test\.ts$/.test(f)); } catch { return []; } })();
-  const suiteBad = (() => { try { return parseSuiteLog(fs.readFileSync(path.join(hermes, "rick-health", "suite.log"), "utf8"))?.bad ?? []; } catch { return []; } })();
-  const failingAbuse = suiteBad.filter((b) => /abuse/i.test(b));
-  const abuse = abuseFiles.length > 0 && failingAbuse.length === 0;
-  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests exist and pass (${abuseFiles.length} abuse test file(s) in src/lib/rick-security; ${failingAbuse.length} failing in the saved suite log)`);
+  // Real evidence only: the abuse test files are RUN here, and credit needs a completed run with passes and no failures (a task marked DONE, a filename or an old log prove nothing).
+  const abuseDir = path.join(root, "src", "lib", "rick-security");
+  const abuseFiles = (() => { try { return fs.readdirSync(abuseDir).filter((f) => /abuse.*\.test\.ts$/.test(f)).map((f) => path.join("src", "lib", "rick-security", f)); } catch { return []; } })();
+  let abuse = false;
+  let abuseWhy = `${abuseFiles.length} abuse test file(s) in src/lib/rick-security`;
+  if (abuseFiles.length) {
+    const r = spawnSync("npx", ["tsx", "--test", ...abuseFiles], { cwd: root, encoding: "utf8", timeout: 5 * 60_000 });
+    const out = String(r.stdout);
+    const pass = Number(/^# pass (\d+)/m.exec(out)?.[1] ?? 0);
+    const failed = /^# fail (\d+)/m.exec(out)?.[1];
+    abuse = r.status === 0 && pass > 0 && failed === "0";
+    abuseWhy += abuse ? `; run now: ${pass} passed, 0 failed` : `; run now: no credit (${r.error ? r.error.message : `exit ${r.status}, ${pass} passed, fail=${failed ?? "unknown"}`})`;
+  } else abuseWhy += "; nothing to run";
+  details.push(`${abuse ? "PASS" : "FAIL"} prompt-injection and abuse tests pass (${abuseWhy})`);
   if (abuse) ok += 1;
   return { id: "security", name: "Security", weight: WEIGHTS.security!, score: ok / 3, line: "secret scan works, Command Center not public, abuse tests exist", details };
 }
@@ -153,8 +161,10 @@ if (flag("refresh-suite")) {
   const r = spawnSync("node", ["scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"], { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
   if (parseSuiteLog(String(r.stdout))) {
     fs.writeFileSync(out, String(r.stdout), "utf8");
-    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
-    fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit: String(head.stdout).trim(), at: now.toISOString() })}\n`, "utf8");
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", timeout: GIT_MS });
+    const commit = head.status === 0 ? String(head.stdout).trim() : `unknown (${head.error ? head.error.message : `git exit ${head.status}`})`;
+    if (commit.startsWith("unknown")) console.log(`CORE_HEALTH=GIT_REV_PARSE_FAILED ${commit}`);
+    fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit, at: now.toISOString() })}\n`, "utf8");
   }
   else console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)");
 }

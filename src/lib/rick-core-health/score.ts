@@ -63,20 +63,29 @@ export function guardsScore(lessons: readonly Lesson[] | null, doneIds: Readonly
   return { score: done.length / rows.length, details: [`${done.length} of ${rows.length} lessons are guarded.`, ...rows.map((r) => `${doneIds.has(r.id) ? "GUARDED" : "open   "} ${r.id} (${r.repeats} repeats): ${r.title}`)] };
 }
 
-/** The top-level entries (files and suites; node prints both at column 0) in a TAP log from `node --test`, counted once each; nested cases are indented and never counted. Null when there are no files or the run is incomplete (no "# tests" and "# fail" summary lines), so a cut-off log is never scored. */
+/** Failing test FILES in a TAP log from `node --test`. node prints a failing case at column 0 too, so names are not files: each failing entry's `location:` line (file:line:col) names the file, and every failing file counts once however many of its cases fail. An entry without a location counts under its own name. Null when there are no entries or the run is incomplete (no "# tests" and "# fail" summary lines), so a cut-off log is never scored. */
 export function parseSuiteLog(text: string): { total: number; bad: string[]; tests: number | null; fail: number | null } | null {
-  const top = [...String(text).matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)]
-    .map((m) => ({ ok: m[1] === "ok", name: m[2]! }));
-  const n = (re: RegExp) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
+  const src = String(text);
+  const heads = [...src.matchAll(/^(not ok|ok) \d+ - (.+?)(?: #.*)?$/gm)];
+  const n = (re: RegExp) => { const m = re.exec(src); return m ? Number(m[1]) : null; };
   const tests = n(/^# tests (\d+)/m);
   const fail = n(/^# fail (\d+)/m);
-  if (!top.length || tests == null || fail == null) return null;
-  return { total: top.length, bad: [...new Set(top.filter((t) => !t.ok).map((t) => t.name))], tests, fail };
+  if (!heads.length || tests == null || fail == null) return null;
+  const files = new Set<string>();
+  const bad = new Set<string>();
+  heads.forEach((m, i) => {
+    const block = src.slice(m.index!, i + 1 < heads.length ? heads[i + 1]!.index : undefined);
+    const loc = /^\s+location: '(.+?):\d+:\d+'/m.exec(block)?.[1];
+    const file = loc ? loc.replace(/^.*?\/((?:src|scripts|control-center|test|tests|lib)\/.*)$/, "$1") : m[2]!;
+    files.add(file);
+    if (m[1] === "not ok") bad.add(file);
+  });
+  return { total: files.size, bad: [...bad], tests, fail };
 }
 
 export function suiteScore(parsed: ReturnType<typeof parseSuiteLog>): { score: number; details: string[] } {
   if (!parsed) return { score: 0, details: ["INPUT MISSING: no full-suite log (a `npx tsx --test` run saved to hermes/rick-health/suite.log): counted as 0%."] };
-  return { score: Math.max(0, 1 - SUITE_PENALTY * parsed.bad.length), details: [`${parsed.total - parsed.bad.length} of ${parsed.total} top-level test files/suites pass; ${parsed.bad.length} failing${parsed.tests != null ? ` (${parsed.tests} tests, ${parsed.fail} failing)` : ""}.`, ...parsed.bad.slice(0, 40).map((b) => `FAILING ${b}`)] };
+  return { score: Math.max(0, 1 - SUITE_PENALTY * parsed.bad.length), details: [`${parsed.bad.length} test file(s) failing${parsed.tests != null ? ` (${parsed.tests} tests, ${parsed.fail} failing)` : ""}.`, ...parsed.bad.slice(0, 40).map((b) => `FAILING ${b}`)] };
 }
 
 export type DrillScenario = { name: string; drill: number | null };
