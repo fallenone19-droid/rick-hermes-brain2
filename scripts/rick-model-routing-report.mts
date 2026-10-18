@@ -4,6 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { MODELS } from "../src/lib/rick-worker-orchestrator/model-routing";
+import { creditLine, sumByBilling } from "../src/lib/rick-worker-orchestrator/credit-line";
 
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
 const jobsDir = process.env.RICK_WORKER_JOBS_DIR || "/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs";
@@ -41,3 +43,16 @@ for (const j of jobs) {
 console.log(`\nPer job type and model:\n\n| Job type / model | Launches | Est. cost | Inspector grades |\n|---|---|---|---|`);
 for (const [k, v] of Object.entries(byType)) console.log(`| ${k} | ${v.n} | ${usd(v.usd)} | ${v.grades.join(" ")} |`);
 console.log(`\nTotal: ${jobs.length} launches, about ${usd(total)} (cap $45). Estimates come from CursorBench cost per task, not from Cursor's invoice: compare with the Cursor usage page.`);
+
+// Free credit before it expires, and what happens after (Michael 2026-10-18: Pro+ usage 0%, on-demand $0 of a $20 hard limit, free credit ends Oct 20).
+let credit: { free_credit_usd?: number; expires?: string; as_of?: string } | null = null;
+try {
+  credit = JSON.parse(fs.readFileSync(path.join(hermes, "RICK_CURSOR_CREDIT.json"), "utf8").replace(/^\uFEFF/, ""));
+} catch {
+  credit = null;
+}
+const sums = sumByBilling(
+  jobs.map((j) => ({ model: j.result_metadata?.cursor_model, estCostUsd: j.result_metadata?.cursor_est_cost_usd ?? null, createdAt: j.created_at })),
+  credit?.as_of,
+);
+console.log(`\n${creditLine({ now: new Date(), creditSpentUsd: sums.credit, poolSpentUsd: sums.pool, credit, unknownModels: sums.unknownModels })}`);
