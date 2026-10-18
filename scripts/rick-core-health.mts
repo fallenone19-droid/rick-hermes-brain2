@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { classifyMutation, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
 const argv = process.argv.slice(2);
@@ -37,21 +38,17 @@ function guards(): Area {
 }
 
 // ---------- 2. break tests ----------
-type Mutation = { guard: string; file: string; find: string; replace: string; run: string[] };
-const MUTATIONS: Mutation[] = [
-  { guard: "approvals: only an APPROVED gate may be landed", file: "src/lib/rick-loop-doctor/decide.ts", find: 'if (String(gate.status) !== "APPROVED") return false;', replace: "if (false) return false;", run: ["npx", "tsx", "scripts/rick-loop-doctor-smoke.mts"] },
-  { guard: "merger: never push main, never force-push a merged PR", file: "src/lib/rick-loop-doctor/decide.ts", find: 'if (name === "main" || name === "master") return "REFUSE_PUSH_MAIN";', replace: "", run: ["npx", "tsx", "scripts/rick-loop-doctor-smoke.mts"] },
-  { guard: "spending cap: no launch once the cap is reached", file: "src/lib/rick-loop-doctor/decide.ts", find: "    : opts.spendCapReached\n    ?", replace: "    : false\n    ?", run: ["npx", "tsx", "--test", "src/lib/rick-loop-doctor/spend-cap.test.ts"] },
-  { guard: "notification rule: only four kinds may push", file: "control-center/lib/phone-push.js", find: '  if (kind === "test" || id === "alert:test") return "test";\n  return "silent";', replace: '  if (kind === "test" || id === "alert:test") return "test";\n  return "morning";', run: ["npx", "tsx", "--test", "control-center/test/phone-push.test.js"] },
-  { guard: "secret scan: a key in a diff is caught", file: "src/lib/rick-security/secret-scan.ts", find: "sk-[A-Za-z0-9_-]{20,}`) }", replace: "sk-[A-Za-z0-9_-]{2000,}`) }", run: ["npx", "tsx", "--test", "src/lib/rick-security/secret-scan.test.ts", "src/lib/rick-security/pr-diff-secret-scan.test.ts"] },
-  { guard: "kill switch: ON means stopped", file: "control-center/lib/kill-switch.js", find: "return parsed.enabled === true;", replace: "return false;", run: ["npx", "tsx", "--test", "control-center/test/kill-switch.test.js"] },
-];
 function breaks(): Area {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), "rick-health-mut-"));
   const details: string[] = [];
   let caught = 0;
   try {
-    execFileSync("git", ["-C", root, "worktree", "add", "--detach", copy, "HEAD"], { stdio: "ignore", timeout: GIT_MS });
+    try {
+      execFileSync("git", ["-C", root, "worktree", "add", "--detach", copy, "HEAD"], { stdio: "ignore", timeout: GIT_MS });
+    } catch {
+      // No throwaway copy: the area is unknown (0%), the rest of the page is still written.
+      return { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "safety guards where switching the guard off makes a test fail", details: ["INPUT MISSING: the throwaway copy of the repo could not be made (git worktree add failed), so no guard was tested (counted as 0%)."] };
+    }
     try { fs.symlinkSync(fs.realpathSync(path.join(root, "node_modules")), path.join(copy, "node_modules")); } catch { /* none */ }
     for (const m of MUTATIONS) {
       const f = path.join(copy, m.file);
@@ -106,11 +103,10 @@ function suite(): Area {
 }
 
 // ---------- 5. error rate ----------
-const ERR = /Skipped a step|STEP_TIMEOUT|Command failed|could not be (brought|checked|written|synced)|Doctor failed|DOCTOR_TREE_|launch failed|Phone not sent|refused to force-push|SUPERVISOR_BLOCKED|REFUSE_|crash|Error:|not parse|timed out|Could not (close|land|rebase|merge)/i;
 function errors(): Area {
   let text: string | null = null;
   try { text = fs.readFileSync(path.join(hermes, "rick-loop-doctor", "LOG.txt"), "utf8"); } catch { text = null; }
-  const c = countErrors(text, now, ERR);
+  const c = countErrors(text, now, ERR_PATTERN);
   if (!c) return { id: "errors", name: "Error rate", weight: WEIGHTS.errors!, score: 0, line: "doctor-log errors in the last 24 hours against the 7-day baseline", details: ["INPUT MISSING: the doctor log could not be read, so the error rate is unknown (counted as 0%)."] };
   const base = readJson(baselineFile)?.errorsPerDayBaseline as number | undefined;
   const days: string[] = [];
@@ -142,6 +138,22 @@ function security(): Area {
   return { id: "security", name: "Security", weight: WEIGHTS.security!, score: ok / 3, line: "secret scan works, Command Center not public, abuse tests exist", details };
 }
 
+// One measurement at a time (the doctor also checks this lock): a fresh lock held by another run means stop.
+const lockFile = path.join(hermes, "rick-health", "RUN.lock");
+if (flag("write")) {
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  const held = Date.parse(String(readJson(lockFile)?.at ?? ""));
+  if (Number.isFinite(held) && now.getTime() - held < 90 * 60_000 && readJson(lockFile)?.pid !== process.pid) { console.log("CORE_HEALTH=ALREADY_RUNNING"); process.exit(0); }
+  fs.writeFileSync(lockFile, `${JSON.stringify({ pid: process.pid, at: now.toISOString() })}\n`, "utf8");
+  process.on("exit", () => { try { fs.rmSync(lockFile, { force: true }); } catch { /* the lock goes stale in 90 minutes */ } });
+}
+// --refresh-suite: a full run of every test, saved for the suite area (only a log that contains results replaces the old one).
+if (flag("refresh-suite")) {
+  const out = path.join(hermes, "rick-health", "suite.log");
+  const r = spawnSync("node", ["scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"], { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
+  if (parseSuiteLog(String(r.stdout))) fs.writeFileSync(out, String(r.stdout), "utf8");
+  else console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)");
+}
 const areas: Area[] = [guards()];
 areas.push(flag("no-mutations") ? { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "skipped", details: ["skipped (--no-mutations)"] } : breaks());
 areas.push(flag("no-drills") ? { id: "drills", name: "Drills", weight: WEIGHTS.drills!, score: 0, line: "skipped", details: ["skipped (--no-drills)"] } : drills());

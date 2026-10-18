@@ -110,3 +110,36 @@ test("the doctor really calls the health step, in its own try block (removing th
   assert.match(src, /import \{ healthStep \} from "\.\.\/src\/lib\/rick-core-health\/health-step"/);
   assert.match(src, /try \{\s*\n\s*const health = healthStep\(\{[\s\S]*?"--mark-pr", String\(pr\)[\s\S]*?Core Health step skipped/, "its own try, its own 'skipped' line");
 });
+
+import { ERR_PATTERN, MUTATIONS } from "./targets";
+
+test("the break-test targets are real: every line the tool switches off still exists in the repo (a moved guard is noticed here, not silently scored)", () => {
+  const root = path.resolve(__dirname, "../../..");
+  for (const m of MUTATIONS) assert.ok(fs.readFileSync(path.join(root, m.file), "utf8").includes(m.find), `${m.guard}: ${m.file} no longer contains the line to switch off`);
+  assert.equal(new Set(MUTATIONS.map((m) => m.guard)).size, MUTATIONS.length);
+  assert.ok(MUTATIONS.length >= 6, "approvals, merger, spending cap, notification rule, secret scan, kill switch");
+});
+
+test("the error pattern counts real doctor errors and leaves normal inspection flow alone", () => {
+  for (const line of ["Skipped a step: git timed out", "Command failed: /usr/bin/git", "Phone not sent (NTFY)", "DOCTOR_TREE_SYNTAX_ERROR=x", "Core Health step skipped: x".replace("Core Health step skipped", "Skipped a step")]) assert.match(line, ERR_PATTERN, line);
+  for (const line of ["Could not publish a gate for pull request 5: INSPECTOR_QUEUED:RUNNING", "Launched the next task", "Pull request 3 is waiting for the Inspector."]) assert.doesNotMatch(line, ERR_PATTERN, line);
+});
+
+test("health step: a fresh run lock means 'running' (no pile-up); a stale lock does not; an old suite log asks for a refresh and a young one does not", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-lock-"));
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.writeFileSync(path.join(home, "rick-health", "baseline.json"), "{}");
+  const spawned: Array<[number, boolean]> = [];
+  const at = (iso: string) => healthStep({ hermesHome: home, now: new Date(iso), consumedPrs: [900], spawn: (pr, refresh) => { spawned.push([pr, refresh]); } });
+  fs.writeFileSync(path.join(home, "rick-health", "RUN.lock"), JSON.stringify({ at: "2026-10-18T17:00:00Z" }));
+  assert.equal(at("2026-10-18T17:30:00Z"), "running");
+  assert.deepEqual(spawned, []);
+  assert.equal(at("2026-10-18T19:00:00Z"), "started", "a lock older than 90 minutes is stale");
+  assert.deepEqual(spawned, [[900, true]], "no suite log yet: refresh it");
+  fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "ok 1 - a");
+  fs.rmSync(path.join(home, "rick-health", "RUN.lock"), { force: true });
+  fs.rmSync(path.join(home, "rick-health", "TRIED.json"), { force: true });
+  assert.equal(at(new Date(Date.now() + 60_000).toISOString()), "started");
+  assert.deepEqual(spawned[1], [900, false], "a young suite log is not refreshed");
+  fs.rmSync(home, { recursive: true, force: true });
+});
