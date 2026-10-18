@@ -90,7 +90,38 @@ export function concurrencyHoldActive(state, now = new Date()) {
   return Number.isFinite(until) && now.getTime() < until;
 }
 
+/** The 24-hour no-limit test (mirror of src/lib/rick-test-mode/test-mode.ts): workers at once, or null when no test runs. */
+export function testWorkers(now = new Date(), env = process.env) {
+  const home = env.HERMES_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "hermes") : "/mnt/c/Users/falle/AppData/Local/hermes");
+  const read = (file) => {
+    try {
+      const v = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const raw = read(env.RICK_TEST_MODE_FILE || path.join(home, "RICK_TEST_MODE.json"));
+  const start = Date.parse(String(raw?.started_at ?? ""));
+  if (!raw || !Number.isFinite(start)) return null;
+  const hours = Number(raw.hours);
+  const span = (Number.isFinite(hours) && hours > 0 && hours <= 72 ? hours : 24) * 3_600_000;
+  if (now.getTime() < start || now.getTime() >= start + span) return null;
+  const asked = Number(raw.workers);
+  let workers = Math.min(2, Math.max(1, Number.isFinite(asked) ? Math.floor(asked) : 2));
+  const cap = Number(read(path.join(home, "rick-test", "BACKSTOP.json"))?.workers_cap);
+  if (Number.isFinite(cap) && cap >= 1 && cap < workers) workers = Math.floor(cap);
+  return workers;
+}
+
 export function effectiveWorkerConcurrencyLimit(state, enforced, now = new Date()) {
+  if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
+  const test = testWorkers(now);
+  if (test != null && !concurrencyBlockedReason(enforced)) return test;
+  return storedConcurrencyLimit(state, enforced, now);
+}
+
+export function storedConcurrencyLimit(state, enforced, now = new Date()) {
   if (concurrencyBlockedReason(enforced)) return LAUNCHER_CONCURRENCY_INITIAL;
   if (concurrencyHoldActive(state, now)) return LAUNCHER_CONCURRENCY_INITIAL;
   const n = state.worker_concurrency_limit;

@@ -10,6 +10,7 @@ import {
   concurrencyHoldActive,
   defaultLauncherState,
   effectiveWorkerConcurrencyLimit,
+  storedConcurrencyLimit,
 } from "./income-manager-launcher";
 import { CLEAN_LANDS_TO_RAISE_CONCURRENCY } from "@/lib/rick-multi-agent-completion/income-manager-wiring";
 
@@ -151,6 +152,65 @@ test("the no-limit test: two workers at once for 24 hours, one after it ends or 
     fs.mkdirSync(path.join(dir, "rick-test"));
     fs.writeFileSync(path.join(dir, "rick-test", "BACKSTOP.json"), JSON.stringify({ workers_cap: 1, reason: "Claude Max" }));
     assert.equal(effectiveWorkerConcurrencyLimit(state, undefined, new Date(start.getTime() + 3_600_000)), 1, "a backstop cuts it to one");
+  } finally {
+    for (const [k, v] of [["RICK_TEST_MODE_FILE", prev.f], ["HERMES_HOME", prev.h]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the test's two workers are never saved: a clean land during the test keeps the stored limit, and a hold still wins", async () => {
+  const fsm = await import("node:fs");
+  const osm = await import("node:os");
+  const pathm = await import("node:path");
+  const dir = fsm.mkdtempSync(pathm.join(osm.tmpdir(), "rick-test-mode2-"));
+  const prev = { f: process.env.RICK_TEST_MODE_FILE, h: process.env.HERMES_HOME };
+  try {
+    process.env.HERMES_HOME = dir;
+    process.env.RICK_TEST_MODE_FILE = pathm.join(dir, "RICK_TEST_MODE.json");
+    const start = new Date("2026-10-18T14:30:00Z");
+    const during = new Date(start.getTime() + 3_600_000);
+    fsm.writeFileSync(process.env.RICK_TEST_MODE_FILE, JSON.stringify({ started_at: start.toISOString(), hours: 24, workers: 2 }));
+    const state = defaultLauncherState();
+    assert.equal(effectiveWorkerConcurrencyLimit(state, undefined, during), 2);
+    const landed = applyCleanLand(state, during);
+    assert.equal(landed.worker_concurrency_limit, 1, "the saved limit is still one: after the 24 hours Rick is back to it");
+    assert.equal(storedConcurrencyLimit(landed, undefined, during), 1);
+    const held = { ...state, concurrency_hold_until: new Date(during.getTime() + 3_600_000).toISOString(), concurrency_hold_reason: "failed lands" };
+    assert.equal(effectiveWorkerConcurrencyLimit(held, undefined, during), 1, "a hold keeps one worker even during the test");
+  } finally {
+    for (const [k, v] of [["RICK_TEST_MODE_FILE", prev.f], ["HERMES_HOME", prev.h]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fsm.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the JS mirror shows the same worker limit as the code that launches, during and after the test, with a hold and with a backstop", async () => {
+  const ts = await import("./income-manager-launcher");
+  const js = await import("../../../control-center/lib/income-manager-launcher.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-mirror-"));
+  const prev = { f: process.env.RICK_TEST_MODE_FILE, h: process.env.HERMES_HOME };
+  try {
+    process.env.HERMES_HOME = dir;
+    process.env.RICK_TEST_MODE_FILE = path.join(dir, "RICK_TEST_MODE.json");
+    const start = new Date("2026-10-18T14:30:00Z");
+    const during = new Date(start.getTime() + 3_600_000);
+    const after = new Date(start.getTime() + 25 * 3_600_000);
+    const state = ts.defaultLauncherState();
+    fs.writeFileSync(process.env.RICK_TEST_MODE_FILE, JSON.stringify({ started_at: start.toISOString(), hours: 24, workers: 2 }));
+    assert.equal(js.effectiveWorkerConcurrencyLimit(state, undefined, during), 2);
+    assert.equal(js.effectiveWorkerConcurrencyLimit(state, undefined, during), ts.effectiveWorkerConcurrencyLimit(state, undefined, during));
+    assert.equal(js.effectiveWorkerConcurrencyLimit(state, undefined, after), ts.effectiveWorkerConcurrencyLimit(state, undefined, after));
+    const held = { ...state, concurrency_hold_until: new Date(during.getTime() + 3_600_000).toISOString() };
+    assert.equal(js.effectiveWorkerConcurrencyLimit(held, undefined, during), 1);
+    fs.mkdirSync(path.join(dir, "rick-test"));
+    fs.writeFileSync(path.join(dir, "rick-test", "BACKSTOP.json"), JSON.stringify({ workers_cap: 1 }));
+    assert.equal(js.effectiveWorkerConcurrencyLimit(state, undefined, during), 1);
+    assert.equal(ts.effectiveWorkerConcurrencyLimit(state, undefined, during), 1);
   } finally {
     for (const [k, v] of [["RICK_TEST_MODE_FILE", prev.f], ["HERMES_HOME", prev.h]] as const) {
       if (v === undefined) delete process.env[k];

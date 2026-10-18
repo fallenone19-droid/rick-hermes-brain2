@@ -44,3 +44,41 @@ test("Claude Max: a reading that paces past 100% by Friday 8 PM ET means 'on tra
   assert.equal(evaluateMax(parseMaxReading({ as_of: "2026-10-20T12:00:00Z", percent_used: 30, resets_at: reset }), new Date("2026-10-25T00:00:00Z")).known, false, "a reading from a finished week says nothing");
   assert.equal(parseMaxReading({ percent_used: 130, as_of: "x", resets_at: reset }), null);
 });
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { plannerCaps, syncMaxBackstop } from "./test-mode";
+
+test("planner caps: the daily limit is lifted during the test even when night shift is off; outside the test nothing changes", () => {
+  const builtIn = { dailyLaunch: 10, waitingGate: 3 };
+  const on = evaluateTestMode(file, null, at(1));
+  const off = evaluateTestMode(file, null, at(30));
+  assert.deepEqual(plannerCaps(undefined, on, builtIn), { dailyLaunch: NO_DAILY_LIMIT, waitingGate: 3 });
+  assert.deepEqual(plannerCaps({ dailyLaunch: 4, waitingGate: 8 }, on, builtIn), { dailyLaunch: NO_DAILY_LIMIT, waitingGate: 8 }, "night-shift waiting cap kept");
+  assert.equal(plannerCaps(undefined, off, builtIn), undefined);
+  assert.deepEqual(plannerCaps({ dailyLaunch: 4, waitingGate: 8 }, off, builtIn), { dailyLaunch: 4, waitingGate: 8 });
+});
+
+test("the Claude Max backstop: written once when on track to run out, removed when back on pace, and it never touches another rule's backstop", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backstop-"));
+  const mode = evaluateTestMode(file, null, at(2));
+  const hot = { known: true, onTrackToRunOut: true };
+  const ok = { known: true, onTrackToRunOut: false };
+  const f = path.join(dir, "rick-test", "BACKSTOP.json");
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(2), mode, evaluation: hot }), "cut");
+  assert.equal(JSON.parse(fs.readFileSync(f, "utf8")).workers_cap, 1);
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(3), mode, evaluation: hot }), "kept", "no second alert");
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(4), mode, evaluation: { known: false, onTrackToRunOut: false } }), "none", "no reading: it cannot lift");
+  assert.equal(fs.existsSync(f), true);
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(5), mode, evaluation: ok }), "lift");
+  assert.equal(fs.existsSync(f), false);
+  // the OpenAI cap's backstop is not this rule's
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ workers_cap: 1, reason: "the OpenAI Inspector test reached its cap" }));
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(6), mode, evaluation: ok }), "none");
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(6), mode, evaluation: hot }), "kept");
+  assert.match(fs.readFileSync(f, "utf8"), /OpenAI Inspector/);
+  assert.equal(syncMaxBackstop({ hermesHome: dir, now: at(40), mode: evaluateTestMode(file, null, at(40)), evaluation: hot }), "none", "after the test it does nothing");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

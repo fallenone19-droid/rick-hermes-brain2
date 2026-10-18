@@ -79,3 +79,33 @@ export function testModeLine(mode: TestMode): string {
   if (!mode.active) return "No-limit test: not running.";
   return `No-limit test running until ${mode.endsAt}: ${mode.workers} worker${mode.workers === 1 ? "" : "s"} at once${mode.removeDailyLimit ? ", no daily launch limit" : ""}${mode.backstop ? `. Cut to one worker: ${mode.backstop}` : ""}.`;
 }
+
+/**
+ * The caps the doctor's planner uses: the night-shift caps when that switch is on (else none, so the built-in ones apply), except that
+ * during the test the daily launch limit is lifted. Returns undefined when nothing changes.
+ */
+export function plannerCaps(night: { dailyLaunch: number; waitingGate: number } | undefined, mode: TestMode, builtIn: { dailyLaunch: number; waitingGate: number }): { dailyLaunch: number; waitingGate: number } | undefined {
+  return mode.active && mode.removeDailyLimit ? capsForTest(night ?? builtIn, mode) : night;
+}
+
+/**
+ * The Claude Max backstop, one pass. On track to run out before Friday 8 PM ET: write the backstop (workers cap 1) and report "cut" the first
+ * time; back on pace: remove it and report "lift". No reading or no test running: nothing changes. Returns what happened, for the log and the alert.
+ */
+export function syncMaxBackstop(opts: { hermesHome: string; now: Date; mode: TestMode; evaluation: { known: boolean; onTrackToRunOut: boolean } }): "cut" | "kept" | "lift" | "none" {
+  if (!opts.mode.active) return "none";
+  const file = path.join(opts.hermesHome, "rick-test", "BACKSTOP.json");
+  if (opts.evaluation.onTrackToRunOut) {
+    // A backstop another rule wrote (the OpenAI test cap) stays as it is: it is already one worker, and it is not this rule's to lift.
+    if (fs.existsSync(file) && !/Claude Max/.test(String(readJson(file)?.reason ?? ""))) return "kept";
+    const first = !fs.existsSync(file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify({ workers_cap: 1, reason: "Claude Max is on track to run out before Friday 8 PM ET", at: opts.now.toISOString() })}\n`, "utf8");
+    return first ? "cut" : "kept";
+  }
+  if (opts.evaluation.known && fs.existsSync(file) && /Claude Max/.test(String(readJson(file)?.reason ?? ""))) {
+    fs.unlinkSync(file);
+    return "lift";
+  }
+  return "none";
+}

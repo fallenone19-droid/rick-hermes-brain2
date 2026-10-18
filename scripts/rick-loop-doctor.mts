@@ -55,7 +55,7 @@ import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs
 import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
 import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, cursorMayTake, parkForFullBucket, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
-import { capsForTest, readTestMode, testModeLine, backstopPath, hermesHomeOf } from "../src/lib/rick-test-mode/test-mode";
+import { capsForTest, hermesHomeOf, plannerCaps, readTestMode, syncMaxBackstop, testModeLine } from "../src/lib/rick-test-mode/test-mode";
 import { evaluateMax, parseMaxReading } from "../src/lib/rick-test-mode/claude-max";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
@@ -1979,16 +1979,9 @@ async function doctorPass() {
       try { reading = parseMaxReading(JSON.parse(readFileSync(path.join(hermesHomeOf(), "RICK_CLAUDE_MAX.json"), "utf8").replace(/^\uFEFF/, ""))); } catch { reading = null; }
       const max = evaluateMax(reading, now);
       say(max.line);
-      const file = backstopPath();
-      mkdirSync(path.dirname(file), { recursive: true });
-      if (max.onTrackToRunOut) {
-        const first = !existsSync(file);
-        writeFileSync(file, `${JSON.stringify({ workers_cap: 1, reason: "Claude Max is on track to run out before Friday 8 PM ET", at: now.toISOString() })}\n`, "utf8");
-        if (first) await phone(env, "Rick", "Claude Max is on track to run out before Friday 8 PM ET, so the test dropped to one worker.", "default");
-      } else if (existsSync(file) && max.known) {
-        unlinkSync(file);
-        say("Claude Max is back on pace: the test is on two workers again.");
-      }
+      const did = syncMaxBackstop({ hermesHome: hermesHomeOf(), now, mode, evaluation: max });
+      if (did === "cut") await phone(env, "Rick", "Claude Max is on track to run out before Friday 8 PM ET, so the test dropped to one worker.", "default");
+      if (did === "lift") say("Claude Max is back on pace: the test is on two workers again.");
     }
   } catch (error) {
     say(`No-limit test check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
@@ -2026,7 +2019,7 @@ async function doctorPass() {
     spendCapReached: spend.reached && !ESTIMATED_SPEND_CAP_RETIRED,
     spendBucketsBlocked,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
-    caps: (() => { const night = nightShiftCaps(nsCfg, now); const test = readTestMode(now); return test.active && test.removeDailyLimit ? capsForTest(night ?? { dailyLaunch: DOCTOR_DAILY_LAUNCH_CAP, waitingGate: DOCTOR_WAITING_GATE_CAP }, test) : night; })(),
+    caps: plannerCaps(nightShiftCaps(nsCfg, now), readTestMode(now), { dailyLaunch: DOCTOR_DAILY_LAUNCH_CAP, waitingGate: DOCTOR_WAITING_GATE_CAP }),
     now,
     jobs: views,
     runnableTaskCount: runnable,
