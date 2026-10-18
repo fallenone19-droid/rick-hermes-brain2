@@ -2,6 +2,7 @@
  * Control Center Stage B/C/E — Rick chat adapter.
  * Ollama Cloud glm-5.3. Chat ≠ sensitive authority. No raw secrets in context.
  */
+import { expandFileTokensForModel } from "./chat-files.js";
 import { openChatStream, pushChatStream, endChatStream, readProviderSse } from "./chat-stream.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
@@ -404,11 +405,14 @@ export function buildProviderChatHistory(
   limit = RICK_PROVIDER_HISTORY_LIMIT,
 ) {
   const rows = listChatMessages(threadId, limit);
+  // Attached files: the model gets the fenced text of text files (data, never instructions), owner's files only.
+  const bind = getChatThreadById(threadId)?.tenant_bind_key;
+  const expand = (t) => (typeof t === "string" && t.includes("[[file:") ? expandFileTokensForModel(t, bind) : t);
   const history = rows.map((m) => ({
     role: m.role === "assistant" ? "assistant" : "user",
-    content: m.content,
+    content: m.role === "assistant" ? m.content : expand(m.content),
   }));
-  return ensureCurrentUserMessageFinal(history, currentUserText);
+  return ensureCurrentUserMessageFinal(history, expand(currentUserText));
 }
 
 /**

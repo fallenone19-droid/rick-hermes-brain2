@@ -1347,3 +1347,84 @@ body.home-shell.auth-shell {
   padding: 2px 10px;
   font-size: 12px;
 }
+
+.inner .chat-attach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 0;
+}
+
+.inner .chat-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  font-size: 12px;
+}
+
+.inner .chat-attach-x {
+  min-height: 20px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.inner .chat-composer textarea {
+  width: 100%;
+}
+
+.inner .chat-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border: 3px dashed var(--accent2);
+  color: var(--accent2);
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+.inner .chat-drop[hidden] {
+  display: none;
+}
+
+.inner .chat-drop small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.inner .chat-atts {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.inner .chat-att-img {
+  display: block;
+  max-width: 320px;
+  max-height: 240px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.inner .chat-att-media {
+  display: block;
+  max-width: 320px;
+}
+
+.inner .chat-att-link {
+  font-size: 12px;
+}

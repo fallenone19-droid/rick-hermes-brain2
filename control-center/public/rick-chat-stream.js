@@ -187,6 +187,76 @@
     bubble.appendChild(tools);
   }
 
+  const FILE_TOKEN = /\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]{1,120})\]\]/g;
+
+  /** Split a message into its text and its attached files (pure; used by the page and the tests). */
+  function parseAttachments(src) {
+    const files = [];
+    const text = String(src || "").replace(FILE_TOKEN, function (_m, id, name) {
+      files.push({ id: id, name: name });
+      return "";
+    });
+    return { text: text.replace(/\n{3,}/g, "\n\n").trim(), files: files };
+  }
+
+  function kindOf(name) {
+    const ext = (/\.([A-Za-z0-9]{1,5})$/.exec(name) || [])[1];
+    const e = (ext || "").toLowerCase();
+    if (/^(png|jpe?g|gif|webp)$/.test(e)) return "image";
+    if (/^(mp3|m4a|wav|ogg)$/.test(e)) return "audio";
+    if (/^(mp4|webm)$/.test(e)) return "video";
+    if (e === "pdf") return "pdf";
+    return "text";
+  }
+
+  /** Show attached files under a user message: image previews, audio and video players, links for the rest. */
+  function formatUser(bubble) {
+    if (bubble.getAttribute("data-att") === "1") return;
+    const body = bubble.querySelector(".chat-bubble-body");
+    if (!body || (body.textContent || "").indexOf("[[file:") < 0) return;
+    const parsed = parseAttachments(body.textContent);
+    if (!parsed.files.length) return;
+    bubble.setAttribute("data-att", "1");
+    body.textContent = parsed.text;
+    const box = document.createElement("div");
+    box.className = "chat-atts";
+    parsed.files.forEach(function (f) {
+      const url = "/api/chat/files/" + encodeURIComponent(f.id);
+      const kind = kindOf(f.name);
+      const wrap = document.createElement("div");
+      wrap.className = "chat-att chat-att-" + kind;
+      if (kind === "image") {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = f.name;
+        img.className = "chat-att-img";
+        img.loading = "lazy";
+        a.appendChild(img);
+        wrap.appendChild(a);
+      } else if (kind === "audio" || kind === "video") {
+        const m = document.createElement(kind);
+        m.controls = true;
+        m.preload = "metadata";
+        m.src = url;
+        m.className = "chat-att-media";
+        wrap.appendChild(m);
+      }
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "chat-att-link";
+      link.textContent = (kind === "pdf" ? "📄 " : kind === "text" ? "📃 " : "") + f.name + (kind === "image" || kind === "audio" || kind === "video" ? "" : " · Download ⬇");
+      wrap.appendChild(link);
+      box.appendChild(wrap);
+    });
+    bubble.appendChild(box);
+  }
+
   function boot() {
     const thread = document.getElementById("chat-thread");
     if (!thread) return;
@@ -273,6 +343,7 @@
         if (b.getAttribute("data-live") === "1") return;
         const role = b.getAttribute("data-role");
         const rid = b.getAttribute("data-client-request-id");
+        if (role === "user") formatUser(b);
         if (role === "user" && b.classList.contains("chat-pending") && rid && !seen.has(rid)) {
           seen.add(rid);
           startLive(rid);
@@ -287,7 +358,7 @@
     scan();
   }
 
-  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline };
+  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf };
   if (typeof document !== "undefined" && document.getElementById) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
     else boot();
