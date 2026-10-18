@@ -1,6 +1,18 @@
-# Evidence for the routing change (read-only, non-secret), taken 2026-10-18 22:16Z
+# Evidence for the routing change (read-only, non-secret), captured 2026-10-18T22:25:27Z
 
-Provenance: Michael's dashboard readings pasted into the session (5:35 PM ET) and saved by Claude Code to RICK_CURSOR_SPEND.json; account model list from the doctor's startup check (rick-loop-doctor/cursor-models.json, read from Cursor's GET /models); READY tasks from the live ledger. Routing was not enabled and no worker was launched for this.
+Provenance: Michael's dashboard readings pasted into the session and saved by Claude Code to RICK_CURSOR_SPEND.json (5:35 PM ET reading); account model list from the doctor's startup check (Cursor GET /models); READY tasks from the live ledger (snapshot in EVIDENCE-2026-10-18-routing-ready-tasks.json, reproduce with `npx tsx scripts/rick-model-routing-table.mts --ledger <it>`). No worker was launched for this.
+
+## Routing switch: history (honest)
+- 2026-10-18 ~21:20Z Michael ordered it OFF; Claude Code set enabled:false (backup RICK_MODEL_ROUTING.before-2118z.json).
+- 2026-10-18 ~21:41Z PR 803 (first version) landed; as Michael ordered, a watcher set it back to enabled:true.
+- Rick is currently stopped by the old on-demand rule until THIS PR lands (log 21:40Z: 'on-demand is in use ($0.07 of $20.00)'); this PR is what lets it run on Grok 4.6 / 4.7 / Composer.
+Captured at 2026-10-18T22:25:27Z:
+```json
+{
+  "enabled": true,
+  "note": "ON again after PR 803 landed (Michael's order)."
+}
+```
 
 ## RICK_CURSOR_SPEND.json (as saved)
 ```json
@@ -32,18 +44,10 @@ Provenance: Michael's dashboard readings pasted into the session (5:35 PM ET) an
 }
 ```
 
-## RICK_MODEL_ROUTING.json
-```json
-{
-  "enabled": true,
-  "note": "ON again after PR 803 landed (Michael's order)."
-}
-```
+## Account model list (checked 2026-10-18T18:28:08.099Z)
+{'grok-4.6': True, 'grok-4.7': True, 'composer-2.5': True} listed models: 46
 
-## cursor-models.json (checked 2026-10-18T18:28:08.099Z, ids the ladders use)
-{'grok-4.6': True, 'grok-4.7': True, 'composer-2.5': True} count 46
-
-## dry run (npx tsx, read-only)
+## Dry run of the spend rules on the real reading
 ```
 reading 2026-10-18T21:35:00Z {"cursor_models":1,"other_models":100,"grok_bot":0} {"used_usd":0.07,"limit_usd":20,"fixed":true,"accepted_usd":0.07,"accepted_note":"The $0.07 is Other Models overflow Michael has seen; nothing may use Other Models now, so it must not grow. Rick stops if it rises above accepted_usd."}
 on-demand 0.07 -> none | 0.08 -> ON_DEMAND_IN_USE
@@ -53,7 +57,7 @@ account has grok-4.6/grok-4.7/composer-2.5: true,true,true
 first try for the 26 READY tasks: {"grok-4.6":21,"composer-2.5":5}
 ```
 
-## READY tasks and the model each try would use (live ledger, Other Models level 100)
+## READY tasks and the model each try would use (Other Models level 100)
 
 | task | type | first try | try 2 | try 3 |
 |---|---|---|---|---|
