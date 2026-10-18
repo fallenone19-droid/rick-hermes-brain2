@@ -1,16 +1,24 @@
 /**
- * Model routing by JOB TYPE (Michael 2026-10-17, extends Rick's hybrid routing #22). ONE-DAY TEST, shipped OFF.
+ * Model routing by JOB TYPE (Michael 2026-10-17, extends Rick's hybrid routing #22), updated 2026-10-18 ("Medium models by default").
  *
- *   code_build        apps, sites, games, product pipelines           the strongest coding model on the account's list
- *   research_writing  market research, skill notes, listings, proposals   the strongest reasoning model (Grok if available)
- *   small_simple      small, simple jobs                              composer-2.5
+ *   code_build        apps, sites, games, product pipelines           Gemini 4 Argon (Medium)
+ *   research_writing  research, skill notes, listings, plans (plan-*)  GPT-5.6 Sol (Medium)
+ *   small_simple      small, simple jobs                              Composer 2.5 (Auto if it ever stops being launchable)
  *   claude_only       loop and security                               NOT Cursor: Claude Code builds it (claude-routing.ts)
- *   a 2nd try after an Inspector fail                                 one tier up (the next model in the type's ladder)
  *
- * Tie-breaker: when two models are equal on the benchmark, the non-Claude one wins, because the Inspector is Claude and a judge should not
- * mostly grade its own family's work. "Equal" = within EQUAL_WITHIN_POINTS on CursorBench.
+ * ESCALATION LADDER (the try number = how often the Inspector already sent the task back):
+ *   try 1  the job type's Medium model
+ *   try 2  Claude Opus 5.5 (Medium)
+ *   try 3  ONLY after tries 1 and 2 both failed the Inspector: Grok (Grok Bot if the account's list ever offers it, else Grok 4.7 High),
+ *          at most MAX_GROK_PER_DAY a day (a third try waits for tomorrow's allowance), and Michael is told in the app each time.
+ *   if Grok also fails: INSPECTOR_ESCALATE to Michael (the redo limit is 2 send-backs while routing is ON).
+ * Muse Wonder and Claude Fable stay OFF (NEVER_ROUTE) until Michael says so.
  *
- * Every launch is counted at its estimated cost (below, from CursorBench's own cost per task) against the cap, not at one flat number.
+ * Tie-breaker (CODING_SCORES / pickBest, kept for the report): a non-Claude model within EQUAL_WITHIN_POINTS of the best wins, because the
+ * Inspector is Claude and a judge should not mostly grade its own family's work.
+ *
+ * Every launch is counted at its estimated cost against the cap. Estimates are CursorBench cost per task times SPEND_CALIBRATION, which
+ * Michael's dashboard showed was low (real $41 against Rick's $31.57 on 2026-10-17); they are ESTIMATES, never Cursor's invoice.
  * Nothing here is used unless RICK_MODEL_ROUTING.json says {"enabled": true}; until then the cheap model runs every first try, as now.
  */
 import fs from "node:fs";
@@ -22,16 +30,29 @@ const CHEAP = "composer-2.5";
 
 export type JobType = "code_build" | "research_writing" | "small_simple" | "claude_only";
 
+/** Models Rick never routes to unless Michael says so (2026-10-18). */
+export const NEVER_ROUTE: ReadonlySet<string> = new Set(["muse-wonder-1.0", "claude-fable-5-1", "claude-fable-5"]);
+
+/** At most this many Grok escalations (try 3) per UTC day (the same day as the daily launch limit). */
+export const MAX_GROK_PER_DAY = 2;
+
+/** Michael's dashboard (2026-10-17): real spend about $41 against Rick's tracked $31.57. Estimates are multiplied by this and always labelled estimates. */
+export const SPEND_CALIBRATION = 1.3;
+
 export type RoutedModel = { id: string; params?: Array<{ id: string; value: string }>; label: string; estCostUsd: number; billing: "pool" | "credit"; claude: boolean };
 
-/** Estimated cost of one Rick task per model: CursorBench 4.0 "cost per task" at High effort (cursor.com/cursorbench, read 2026-10-17). An ESTIMATE, not Rick's own measurement. */
+const est = (usd: number) => Math.round(usd * SPEND_CALIBRATION * 100) / 100;
+
+/** Estimated cost of one Rick task per model (CursorBench figure times SPEND_CALIBRATION): CursorBench 4.0 "cost per task" at High effort (cursor.com/cursorbench, read 2026-10-17). An ESTIMATE, not Rick's own measurement. */
 export const MODELS: Record<string, RoutedModel> = {
-  "composer-2.5": { id: "composer-2.5", params: [{ id: "fast", value: "false" }], label: "Composer 2.5", estCostUsd: 0.68, billing: "pool", claude: false },
-  "grok-4.7": { id: "grok-4.7", label: "Grok 4.7", estCostUsd: 4.69, billing: "pool", claude: false },
-  "gemini-4-argon": { id: "gemini-4-argon", label: "Gemini 4 Argon", estCostUsd: 4.57, billing: "credit", claude: false },
-  "claude-opus-5-5": { id: "claude-opus-5-5", label: "Claude Opus 5.5", estCostUsd: 3.97, billing: "credit", claude: true },
-  "claude-sonnet-5-5": { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", estCostUsd: 1.2, billing: "credit", claude: true },
-  "gpt-5.6-sol": { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", estCostUsd: 2.85, billing: "credit", claude: false },
+  // The params are the Medium variants from Cursor's own model list (read 2026-10-18 with --cursor-model-details).
+  "composer-2.5": { id: "composer-2.5", params: [{ id: "fast", value: "false" }], label: "Composer 2.5", estCostUsd: est(0.68), billing: "pool", claude: false },
+  default: { id: "default", label: "Auto", estCostUsd: est(1), billing: "pool", claude: false },
+  "gemini-4-argon": { id: "gemini-4-argon", params: [{ id: "reasoning_effort", value: "medium" }], label: "Gemini 4 Argon (Medium)", estCostUsd: est(4.57), billing: "credit", claude: false },
+  "gpt-5.6-sol": { id: "gpt-5.6-sol", params: [{ id: "context", value: "272k" }, { id: "reasoning", value: "medium" }, { id: "fast", value: "false" }], label: "GPT-5.6 Sol (Medium)", estCostUsd: est(2.85), billing: "credit", claude: false },
+  "claude-opus-5-5": { id: "claude-opus-5-5", params: [{ id: "context", value: "300k" }, { id: "effort", value: "medium" }, { id: "fast", value: "false" }], label: "Claude Opus 5.5 (Medium)", estCostUsd: est(3.97), billing: "credit", claude: true },
+  "grok-4.7": { id: "grok-4.7", params: [{ id: "context", value: "256k" }, { id: "reasoning_effort", value: "high" }, { id: "fast", value: "false" }], label: "Grok 4.7 (High)", estCostUsd: est(4.69), billing: "pool", claude: false },
+  "claude-sonnet-5-5": { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", estCostUsd: est(1.2), billing: "credit", claude: true },
 };
 
 export const EQUAL_WITHIN_POINTS = 5;
@@ -54,15 +75,52 @@ export function pickBest(scores: ReadonlyArray<{ id: string; score: number }>, a
   return (nonClaude ?? best).id;
 }
 
-/** The ladder per type, first = first try, second = one tier up. Each rung lists fallbacks in order (used when the first is not valid for the account). */
-export const LADDERS: Record<Exclude<JobType, "claude_only">, { first: string[]; tierUp: string[] }> = {
-  // Coding: best by benchmark with the non-Claude tie-break (Argon within 5 points of Opus), one tier up = Opus 5.5.
-  code_build: { first: ["gemini-4-argon", "claude-opus-5-5", "grok-4.7"], tierUp: ["claude-opus-5-5", "gemini-4-argon"] },
-  // Research and writing: Michael's pick, Grok (Cursor's flagship, in the plan pool). Cursor has no writing benchmark, so this is a choice, not a score. One tier up = Opus 5.5.
-  research_writing: { first: ["grok-4.7", "gemini-4-argon"], tierUp: ["claude-opus-5-5", "gemini-4-argon"] },
-  // Small jobs: the cheap pool model; one tier up = Grok 4.7.
-  small_simple: { first: [CHEAP], tierUp: ["grok-4.7", "claude-sonnet-5-5"] },
+/** The model ids per try. Each try lists fallbacks in order (used when the first is not valid for the account). */
+export type Ladder = { tries: [string[], string[], string[]] };
+const OPUS_TRY2 = ["claude-opus-5-5"];
+// Grok Bot (its own weekly allowance) is preferred by the spec, but Cursor's list for this account does not offer it, so it is skipped until it appears under one of these ids.
+const GROK_TRY3 = ["grok-bot", "grok-4.7"];
+/** Ids the ladders try first when the account lists them, but that are not required to exist (no alert when absent). */
+export const OPTIONAL_MODEL_IDS: ReadonlySet<string> = new Set(["grok-bot"]);
+
+/** Every required model id in the ladders (what the startup check validates). */
+export function requiredLadderModelIds(): string[] {
+  return [...new Set(Object.values(LADDERS).flatMap((l) => l.tries.flat()))].filter((id) => !OPTIONAL_MODEL_IDS.has(id));
+}
+
+export const LADDERS: Record<Exclude<JobType, "claude_only">, Ladder> = {
+  code_build: { tries: [["gemini-4-argon"], OPUS_TRY2, GROK_TRY3] },
+  research_writing: { tries: [["gpt-5.6-sol"], OPUS_TRY2, GROK_TRY3] },
+  small_simple: { tries: [[CHEAP, "default"], OPUS_TRY2, GROK_TRY3] },
 };
+
+/** Try number from how often the Inspector sent the task back: 0 -> try 1, 1 -> try 2, 2 or more -> try 3 (Grok). */
+export function tryIndex(qualityRedos: number): 0 | 1 | 2 {
+  return qualityRedos >= 2 ? 2 : qualityRedos >= 1 ? 1 : 0;
+}
+
+/** Pure. How many Grok launches were made on the UTC day of `now`. */
+export function grokLaunchesToday(jobs: ReadonlyArray<{ created_at?: string | null; result_metadata?: { cursor_model?: string | null } | null }>, now: Date): number {
+  const day = now.toISOString().slice(0, 10);
+  return jobs.filter((j) => String(j.created_at || "").slice(0, 10) === day && String(j.result_metadata?.cursor_model || "").startsWith("grok")).length;
+}
+
+/** The notice Michael gets in the app when a third try runs on Grok. */
+export function grokNotice(task: string): string {
+  return `Used Grok on ${task}: tries 1-2 failed the Inspector.`;
+}
+
+/** Pure. The roadmap items of runnable tasks that are only waiting for tomorrow's Grok allowance. */
+export function grokWaiting(tasks: ReadonlyArray<{ roadmap_item: string; quality_redos?: number | null }>, jobs: Parameters<typeof grokLaunchesToday>[0], now: Date): string[] {
+  return tasks.filter((t) => !grokAllowance({ enabled: true, qualityRedos: t.quality_redos ?? 0, jobs, now }).allowed).map((t) => t.roadmap_item);
+}
+
+/** Pure. May this task start now? A third try (Grok) waits for tomorrow once MAX_GROK_PER_DAY Grok launches were made today. Routing off: always. */
+export function grokAllowance(opts: { enabled: boolean; qualityRedos: number; jobs: ReadonlyArray<{ created_at?: string | null; result_metadata?: { cursor_model?: string | null } | null }>; now: Date }): { allowed: boolean; usedToday: number } {
+  const used = grokLaunchesToday(opts.jobs, opts.now);
+  if (!opts.enabled || tryIndex(opts.qualityRedos) < 2) return { allowed: true, usedToday: used };
+  return { allowed: used < MAX_GROK_PER_DAY, usedToday: used };
+}
 
 const CODE_MARKERS = /\b(app|apps|site|sites|website|game|games|pipeline|builder|generator|page|pages|ui|command center|phone|script|src\/|code|test|tests|api|integration|bot|wire|wired)\b/i;
 const RESEARCH_MARKERS = /\b(research|market|skill|skills|playbook|listing|listings|proposal|proposals|notes?|score|scoring|idea|ideas|summary|copy|write|writing|report|analysis|compare|survey|brief|outline|setup|adopt|evals?|economics)\b/i;
@@ -106,18 +164,22 @@ export function readRoutingConfig(hermesHome: string): RoutingConfig {
   }
 }
 
-export type RouteDecision = { type: JobType; basis: string; model: RoutedModel | null; tier: "first" | "tier_up"; reason: string };
+export type RouteDecision = { type: JobType; basis: string; model: RoutedModel | null; tier: "first" | "tier_up" | "grok"; try: 1 | 2 | 3; reason: string };
 
 /** Pure. The model for one launch. `available` = ids valid for the account (null = unknown: trust the table). `qualityRedos` = how often the Inspector sent this task back. */
 export function routeJob(opts: { roadmapItem: string; title: string; qualityRedos: number; available?: ReadonlySet<string> | null; overrides?: Record<string, JobType> }): RouteDecision {
   const { type, basis } = classifyJobType(opts.roadmapItem, opts.title, opts.overrides);
-  if (type === "claude_only") return { type, basis, model: null, tier: "first", reason: "loop and security work goes to Claude Code, not Cursor" };
-  const tier = opts.qualityRedos >= 1 ? "tier_up" : "first";
-  const ladder = LADDERS[type][tier === "tier_up" ? "tierUp" : "first"];
-  const ok = (id: string) => !opts.available || opts.available.has(id);
-  const id = ladder.find(ok) ?? (ok(CHEAP) ? CHEAP : ladder[0]);
+  const idx = tryIndex(opts.qualityRedos);
+  const tier = idx === 2 ? "grok" : idx === 1 ? "tier_up" : "first";
+  const tryNo = (idx + 1) as 1 | 2 | 3;
+  if (type === "claude_only") return { type, basis, model: null, tier: "first", try: 1, reason: "loop and security work goes to Claude Code, not Cursor" };
+  // The account list is only trusted when it is known; an id on the NEVER_ROUTE list is never chosen, whatever the table or an override says.
+  const ok = (id: string) => !NEVER_ROUTE.has(id) && (!opts.available || opts.available.has(id)) && Boolean(MODELS[id]);
+  const ladder = LADDERS[type].tries[idx];
+  const id = ladder.find(ok) ?? (idx === 0 ? (ok("default") ? "default" : ladder[0]) : ladder.find((m) => !NEVER_ROUTE.has(m) && MODELS[m]) ?? ladder[ladder.length - 1]);
   const model = MODELS[id] ?? { id, label: id, estCostUsd: 1, billing: "credit" as const, claude: id.startsWith("claude") };
-  return { type, basis, model, tier, reason: tier === "tier_up" ? "2nd try after an Inspector fail: one tier up" : "first try" };
+  const reason = idx === 2 ? "3rd try: tries 1 and 2 both failed the Inspector, so Grok" : idx === 1 ? "2nd try after an Inspector fail: Claude Opus 5.5 (Medium)" : "first try";
+  return { type, basis, model, tier, try: tryNo, reason };
 }
 
 /** The account's valid model ids as last read by the doctor's startup check (rick-loop-doctor/cursor-models.json), or null when unknown. */
