@@ -6,7 +6,7 @@
  *  25  Repeat-mistake guards  the loop has paid the most for these (L-025 56 repeats, L-004 26, L-026 21); a guard that makes a mistake impossible is worth the most
  *  20  Break tests            a guard nobody tests is decoration: switching a safety guard off must fail a test
  *  15  Drills                 outages (WSL crash, full disk, expired login, stuck job...) are rare but they stop everything while Michael is away
- *  15  Test suite green       the net under every other change; a red suite hides new breaks
+ *  15  Test suite green       the net under every other change; a red suite hides new breaks. Green means ZERO failing files: each failing top-level test file costs 15 points of this area
  *  15  Security               a gate that can only fail once, loudly: secret scan, not public, abuse tests
  *  10  Error rate             real but noisy (it moves with how busy Rick is), so it counts least
  * TARGET: 90% overall. Each area is shown so the weakest is worked first.

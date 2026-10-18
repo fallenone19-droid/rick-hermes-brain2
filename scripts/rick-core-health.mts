@@ -92,6 +92,8 @@ function drills(): Area {
 }
 
 // ---------- 4. test suite ----------
+/** "Green" is all or nothing for a person, so a plain pass fraction (99%) would hide a red suite: every failing top-level file costs 15 points of the area. */
+const SUITE_PENALTY = 0.15;
 function suite(): Area {
   const log = val("suite-log");
   const text = log && fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
@@ -99,7 +101,7 @@ function suite(): Area {
   if (!top.length) return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: 0, line: "top-level test files and suites that pass on main", details: ["No suite log was given (--suite-log <file> of a full `npx tsx --test` run): counted as 0%."] };
   const bad = top.filter((t) => !t.ok);
   const tests = /^# tests (\d+)/m.exec(text)?.[1], fail = /^# fail (\d+)/m.exec(text)?.[1];
-  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: (top.length - bad.length) / top.length, line: "top-level test files and suites that pass on main", details: [`${top.length - bad.length} of ${top.length} top-level test files/suites pass${tests ? ` (${tests} tests, ${fail} failing)` : ""}.`, ...bad.slice(0, 40).map((b) => `FAILING ${b.name}`)] };
+  return { id: "suite", name: "Test suite green", weight: WEIGHTS.suite!, score: Math.max(0, 1 - SUITE_PENALTY * bad.length), line: `green means ZERO failing top-level test files on main: each failing one costs ${Math.round(SUITE_PENALTY * 100)} points of this area`, details: [`${top.length - bad.length} of ${top.length} top-level test files/suites pass; ${bad.length} failing${tests ? ` (${tests} tests, ${fail} failing)` : ""}.`, ...bad.slice(0, 40).map((b) => `FAILING ${b.name}`)] };
 }
 
 // ---------- 5. error rate ----------
