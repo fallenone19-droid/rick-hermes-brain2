@@ -56,16 +56,18 @@ test("the phone heartbeat and test alert reach the alert list the phone polls", 
   assert.equal(status.minutesAgo, 3);
   assert.equal(status.notifications, "on");
   assert.match(status.label, /checked in 3 min ago/);
+  // The first check on a fresh PC only records history; the test alert arrives after it.
+  appAlerts({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }, { via: "list", now: new Date(now.getTime() - 60_000) });
   const queued = queueTestAlert({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }, now);
   assert.equal(queued.ok, true);
-  const alerts = appAlerts({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") });
+  const alerts = appAlerts({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }, { via: "test", now });
   const test = alerts.find((a) => a.id === queued.id);
   assert.ok(test, "the test alert is in the list");
   assert.equal(test.kind, "test");
   assert.equal(test.title, "Rick test notification");
   // pressing it again keeps only the last few
   for (let i = 0; i < 5; i += 1) queueTestAlert({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }, new Date(now.getTime() + (i + 1) * 1000));
-  const after = appAlerts({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }).filter((a) => a.kind === "test");
+  const after = appAlerts({ ...env, RICK_APP_ALERTS_FILE: path.join(home, "inbox.json") }, { via: "list", now: new Date(now.getTime() + 10_000) }).filter((a) => a.kind === "test");
   assert.equal(after.length, 3);
 });
 

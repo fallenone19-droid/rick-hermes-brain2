@@ -130,3 +130,8 @@ test("an old alert that has a newer 'recovered' row is over and not listed", () 
   const rows = [row("alert:cc-down", "alert", "Command Center is down.", at(NOON, 120)), row("recovered:cc-down", "recovered", "up", at(NOON, 10)), row("alert:other", "alert", "x", at(NOON, 5))];
   assert.deepEqual(applyPushPolicy(rows, pend(), live(), NOON).rows.map((r) => r.id), ["alert:other"]);
 });
+
+test("the 'Send test notification' row buzzes (it exists to prove the phone gets pushes)", () => {
+  const out = applyPushPolicy([row("test:abc", "test", "It works.", at(NOON, 1))], pend(), live(), NOON).rows;
+  assert.deepEqual(out.map((r) => [r.id, r.push]), [["test:abc", true]]);
+});

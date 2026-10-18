@@ -47,7 +47,7 @@ export function classifyAlert(row) {
   if (id === "morning:guard-alive") return "silent";
   if (kind === "morning") return "morning";
   if (kind === "approval") return "needs-michael";
-  if (id === "alert:test") return "test";
+  if (kind === "test" || id === "alert:test") return "test";
   return "silent";
 }
 
