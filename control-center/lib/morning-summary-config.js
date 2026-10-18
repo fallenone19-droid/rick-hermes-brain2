@@ -1,6 +1,6 @@
 /**
- * Daily 8am Discord morning summary (Goals.md · roadmap_item=rick-morning-summary).
- * Switched OFF by default: RICK_MORNING_SUMMARY.json has "enabled": false.
+ * Daily 8am morning summary, a push to the Rick app (Goals.md · roadmap_item=rick-morning-summary).
+ * ON by default since 2026-10-18 (it replaces the old "guard alive" push); "enabled": false in RICK_MORNING_SUMMARY.json turns it off.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ function hermesHomeDir(env) {
 }
 
 export const MORNING_SUMMARY_DEFAULTS = Object.freeze({
-  enabled: false,
+  enabled: true,
   quietStartHour: 22,
   reportHour: 8,
   timezone: "America/New_York",
@@ -37,7 +37,8 @@ export function normalizeMorningSummaryConfig(raw) {
     return { ...d };
   }
   return {
-    enabled: r.enabled === true,
+    // A file that only sets the hour must not switch the summary off: only an explicit false does.
+    enabled: r.enabled === undefined ? d.enabled : r.enabled === true,
     quietStartHour: hourOr(r.quiet_start_hour ?? r.quietStartHour, d.quietStartHour),
     reportHour: hourOr(r.report_hour ?? r.reportHour, d.reportHour),
     timezone: tz,

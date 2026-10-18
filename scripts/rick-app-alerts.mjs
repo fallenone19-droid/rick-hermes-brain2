@@ -27,7 +27,8 @@ function cleanText(value, max) {
 }
 
 function screenFor(kind) {
-  if (kind === "approval" || kind === "reminder" || kind === "morning") return "Approvals";
+  if (kind === "approval" || kind === "reminder") return "Approvals";
+  if (kind === "stopped" || kind === "working" || kind === "gave-up" || kind === "morning") return "Home";
   if (kind === "stop") return "Stop";
   return "Alerts";
 }
@@ -73,6 +74,12 @@ export function applyAppAlerts(inbox, sends, now = new Date()) {
   const next = { alerts: [...(inbox?.alerts || [])] };
   const at = now.toISOString();
   for (const send of sends || []) {
+    // A problem that cleared leaves no "recovered" row behind: its row just goes.
+    if (send?.kind === "resolve") {
+      const gone = String(send.id || "").replace(/[^A-Za-z0-9_.:-]/g, "");
+      if (gone) next.alerts = next.alerts.filter((item) => !(item && item.id === gone));
+      continue;
+    }
     const row = alertFromSend(send, at);
     if (!row) continue;
     const index = next.alerts.findIndex((item) => item && item.id === row.id);

@@ -3,7 +3,7 @@
  * Source: 01 Human/Goals.md · roadmap_item=rick-morning-summary
  *
  * Weekly opportunity scout stays on Sundays only (a one-line pointer, not the full report).
- * Ships switched OFF by default (RICK_MORNING_SUMMARY.json).
+ * ON by default (it replaces the old "guard alive" push); RICK_MORNING_SUMMARY.json with "enabled": false turns it off.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -120,7 +120,7 @@ export function summarizeMoneyFromLedger(ledger) {
   };
 }
 
-function overnightDone(src, win) {
+export function overnightDone(src, win) {
   const startMs = win.start.getTime();
   const endMs = win.end.getTime();
   const landed = [];
@@ -270,6 +270,43 @@ export function buildMorningSummaryMessage({
   return { title, message: sections.join("\n"), pendingCount: pending.length, batch };
 }
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The phone version of the summary: plain English, one line on how the night went and one on what to do.
+ * Landed, Inspector grades, failures, estimated spend, and anything waiting for Michael. No ids, no hashes.
+ * grades: [{ grade, inspectedAt }]. spend: { estimatedUsd, capUsd } or null. stoppedLine: why Rick is stopped, or "".
+ */
+export function buildMorningPush({ src, now = new Date(), cfg = MORNING_SUMMARY_DEFAULTS, grades = [], spend = null, stoppedLine = "" }) {
+  const win = windowFor(now, {
+    enabled: true,
+    quietStartHour: cfg.quietStartHour,
+    reportHour: cfg.reportHour,
+    timezone: cfg.timezone,
+    waitingGateCap: 12,
+    dailyLaunchCap: 10,
+  });
+  const done = overnightDone(src, win);
+  const waiting = pendingGates(src.gates).length;
+  const startMs = win.start.getTime();
+  const endMs = win.end.getTime();
+  const night = (grades || []).filter((g) => inWindow(g.inspectedAt, startMs, endMs) && /^[A-F]$/.test(String(g.grade || "")));
+  const first = [];
+  if (stoppedLine) first.push(`Rick is stopped: ${stoppedLine}.`);
+  first.push(`Overnight: ${done.landed.length} landed.`);
+  if (done.failed.length) first.push(`${plural(done.failed.length, "task", "tasks")} failed.`);
+  if (night.length) first.push(`Inspector grades: ${night.slice(-6).map((g) => g.grade).join(", ")}.`);
+  const est = Number(spend?.estimatedUsd);
+  const cap = Number(spend?.capUsd);
+  if (Number.isFinite(est) && Number.isFinite(cap) && cap > 0) first.push(`Spend: about ${moneyLine(est)} of ${moneyLine(cap)} (estimate).`);
+  const second = waiting
+    ? `${plural(waiting, "item waits", "items wait")} for you. Open Home.`
+    : stoppedLine
+      ? "Open Home to see what to do."
+      : "Nothing needs you.";
+  return { title: "Good morning", message: `${first.join(" ")}\n${second}` };
+}
+
 export function emptyMorningSummaryState() {
   return { postedDate: "" };
 }
@@ -299,11 +336,13 @@ export function planMorningSummary(snapshot, state, now = new Date(), cfg = snap
     nightShiftEnabled: snapshot.nightShiftEnabled === true,
     nightShiftBulkCount: Number(snapshot.nightShiftBulkCount) || 0,
   });
+  const push = buildMorningPush({ src, now, cfg, grades: snapshot.grades || [], spend: snapshot.spend || null, stoppedLine: snapshot.stoppedLine || "" });
   sends.push({
     kind: "morning_summary",
     key: `morning-summary:${dateKey}`,
     content: built.message,
     title: built.title,
+    push,
     dateKey,
   });
   return { state: next, sends, skipped: "" };

@@ -1,6 +1,6 @@
 /**
- * Phone alerts: one plain-English Discord message per problem,
- * only after self-heal has had 15 minutes. No live Discord.
+ * Phone alerts: one plain-English row per problem in the app's Alerts list (silent),
+ * only after self-heal has had 15 minutes. Discord is retired: no Discord check, no Discord post.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -15,7 +15,7 @@ import {
 } from "./rick-phone-alerts.mjs";
 import {
   loadPhoneAlertSnapshot,
-  postDiscordAlert,
+  postAppAlert,
   runPhoneAlertWatch,
 } from "./rick-phone-alert-watch.mjs";
 
@@ -24,9 +24,6 @@ const MIN = 60 * 1000;
 
 function healthy() {
   return {
-    identityState: "ACTIVE_VERIFIED_CURRENT",
-    discordIdentityMissing: false,
-    discordHealBlocked: false,
     pollExpected: true,
     pollLastOkAt: new Date(now.getTime() - 30 * 1000).toISOString(),
     jobs: [
@@ -56,7 +53,6 @@ assert.deepEqual(quiet.state.open, {});
 
 const broken = {
   ...healthy(),
-  identityState: "INSTALLED_PENDING_VERIFICATION",
   pollLastOkAt: new Date(now.getTime() - 10 * MIN).toISOString(),
   jobs: [
     {
@@ -73,7 +69,6 @@ const broken = {
 
 const keys = detectPhoneProblems(broken, now).map((problem) => problem.key);
 assert.deepEqual(keys, [
-  "discord-down",
   "poll-stopped",
   "worker-stuck:wj_stuck",
   "spend-cap",
@@ -82,21 +77,19 @@ assert.deepEqual(keys, [
 
 const waiting = planPhoneAlerts(broken, emptyPhoneAlertState(), now);
 assert.equal(waiting.sends.length, 0, "self-heal still has the 15 minute window");
-assert.equal(Object.keys(waiting.state.open).length, 5);
+assert.equal(Object.keys(waiting.state.open).length, 4);
 
 const due = afterHeal(broken, waiting.state);
-assert.equal(due.sends.length, 5);
+assert.equal(due.sends.length, 4);
 const bodies = due.sends.map((send) => send.content).join("\n");
-assert.match(bodies, /Discord is down/);
+assert.doesNotMatch(bodies, /Discord/i);
 assert.match(bodies, /gate poll stopped/);
 assert.match(bodies, /Phone alerts/);
 assert.match(bodies, /more than 2 hours/);
 assert.match(bodies, /\$20 spend cap was hit/);
 assert.match(bodies, /backup failed/);
 for (const send of due.sends) {
-  assert.match(send.content, /^Rick needs you\./);
   assert.match(send.content, /Rick tried to fix it for 15 minutes and could not/);
-  assert.match(send.content, /One alert for this problem\.$/);
   assert.doesNotMatch(send.content, /approve|deny|token|bearer|sk-/i);
 }
 
@@ -115,7 +108,7 @@ assert.deepEqual(cleared.state.open, {});
 const recurWait = planPhoneAlerts(broken, cleared.state, new Date(now.getTime() + 60 * MIN));
 assert.equal(recurWait.sends.length, 0);
 const recur = planPhoneAlerts(broken, recurWait.state, new Date(now.getTime() + 80 * MIN));
-assert.equal(recur.sends.length, 5);
+assert.equal(recur.sends.length, 4);
 
 const freshWorker = detectPhoneProblems(
   {
@@ -139,23 +132,16 @@ assert.equal(
 );
 assert.equal(detectPhoneProblems({ ...healthy(), backup: { present: false, ok: null } }, now).length, 0);
 assert.equal(
-  detectPhoneProblems({ ...healthy(), discordIdentityMissing: true, identityState: "" }, now)[0].key,
-  "discord-down",
-);
-assert.equal(
-  detectPhoneProblems({ ...healthy(), discordHealBlocked: true }, now)[0].key,
-  "discord-down",
+  detectPhoneProblems({ ...healthy(), discordIdentityMissing: true, identityState: "", discordHealBlocked: true }, now).length,
+  0,
+  "Discord is retired: no Discord problem exists",
 );
 assert.equal(
   detectPhoneProblems({ ...healthy(), spendLastNote: "SKIP_SPEND_CAP", spentUsd: 0 }, now)[0].key,
   "spend-cap",
 );
 
-const sample = renderPhoneAlert({ text: "Discord is down. Self-heal could not fix it in 15 minutes." });
-assert.equal(
-  sample,
-  "Rick needs you.\n\nDiscord is down. Self-heal could not fix it in 15 minutes.\n\nOne alert for this problem.",
-);
+assert.equal(renderPhoneAlert({ text: "The backup failed." }), "The backup failed.");
 
 const home = mkdtempSync(path.join(os.tmpdir(), "rick-phone-alerts-"));
 mkdirSync(path.join(home, "rick-worker-jobs"), { recursive: true });
@@ -163,11 +149,6 @@ mkdirSync(path.join(home, "rick-gates-ref-poll"), { recursive: true });
 mkdirSync(path.join(home, "rick-cursor-loop"), { recursive: true });
 mkdirSync(path.join(home, "rick-nightly-backup"), { recursive: true });
 writeFileSync(path.join(home, "rick-gates-ref-poll-launch.cmd"), "@echo off\n", "utf8");
-writeFileSync(
-  path.join(home, "DISCORD_RICK_IDENTITY.json"),
-  JSON.stringify({ activationState: "ACTIVE_VERIFIED_CURRENT" }),
-  "utf8",
-);
 writeFileSync(
   path.join(home, "rick-gates-ref-poll", "HEARTBEAT.json"),
   JSON.stringify({ ok: true, at: new Date(now.getTime() + 2 * 60 * MIN).toISOString() }),
@@ -193,10 +174,8 @@ writeFileSync(
   }),
   "utf8",
 );
-writeFileSync(path.join(home, ".env"), "DISCORD_BOT_TOKEN=bot-token-not-real\nOTHER=1\n", "utf8");
 
 const loaded = loadPhoneAlertSnapshot(home, {});
-assert.equal(loaded.identityState, "ACTIVE_VERIFIED_CURRENT");
 assert.equal(loaded.pollExpected, true);
 assert.equal(loaded.backup.ok, false);
 assert.equal(loaded.jobs.length, 1);
@@ -214,42 +193,32 @@ const seen = JSON.parse(readFileSync(path.join(home, "rick-phone-alerts", "state
 assert.ok(seen.open["backup-failed"].seenAt);
 assert.equal(seen.open["backup-failed"].alertedAt, null);
 
-const token = "bot-token-not-real";
-let calls = 0;
-const fetchImpl = async (_url, init) => {
-  calls += 1;
-  assert.doesNotMatch(init.body, new RegExp(token));
-  assert.match(init.body, /backup failed/);
-  assert.equal(init.headers.Authorization, `Bot ${token}`);
-  return { ok: true, status: 200 };
-};
+const inboxPath = path.join(home, "rick-app-alerts", "inbox.json");
 const sent = await runPhoneAlertWatch({
   home,
-  env: { DISCORD_BOT_TOKEN: token },
+  env: {},
   now: new Date(now.getTime() + 15 * MIN),
-  fetchImpl,
   skipLock: true,
 });
 assert.equal(sent.posted, 1);
-assert.equal(calls, 1);
+const row = JSON.parse(readFileSync(inboxPath, "utf8")).alerts.find((a) => a.id === "alert:phone-backup-failed");
+assert.ok(row, "the backup problem is a row in the Alerts list");
+assert.match(row.body, /backup failed/);
 const saved = JSON.parse(readFileSync(path.join(home, "rick-phone-alerts", "state.json"), "utf8"));
 assert.ok(saved.open["backup-failed"].alertedAt);
 
 const second = await runPhoneAlertWatch({
   home,
-  env: { DISCORD_BOT_TOKEN: token },
+  env: {},
   now: new Date(now.getTime() + 20 * MIN),
-  fetchImpl,
   skipLock: true,
 });
 assert.equal(second.posted, 0);
-assert.equal(calls, 1);
 
-const dry = await postDiscordAlert({ content: "Rick needs you.", token, dryRun: true });
+const dry = postAppAlert({ key: "x", text: "Rick needs you.", home, dryRun: true });
 assert.equal(dry.reason, "DRY_RUN");
-assert.doesNotMatch(dry.reason, /bot-token/);
-const missing = await postDiscordAlert({ content: "Rick needs you.", token: "", dryRun: false });
-assert.equal(missing.reason, "NO_TOKEN");
+const watchSource = readFileSync("scripts/rick-phone-alert-watch.mjs", "utf8");
+assert.doesNotMatch(watchSource, /discord\.com|DISCORD_BOT_TOKEN|postDiscordAlert|fetchImpl/);
 
 const poll = readFileSync("scripts/rick-gates-ref-poll.ps1", "utf8");
 const pollCopy = readFileSync("control-center/lib/rick-gates-ref-poll.ps1", "utf8");

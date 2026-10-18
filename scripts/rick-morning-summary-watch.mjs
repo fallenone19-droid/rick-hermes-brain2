@@ -1,6 +1,6 @@
 /**
  * Daily 8am morning summary (Goals.md · roadmap_item=rick-morning-summary), delivered to the RICK APP inbox. Discord is retired: nothing here
- * posts to Discord, needs a token, or makes a network call. Ships switched OFF by default. Prints status lines only.
+ * posts to Discord, needs a token, or makes a network call. ON by default (RICK_MORNING_SUMMARY.json with "enabled": false turns it off). Prints status lines only.
  *
  * Installed copy lives under %LOCALAPPDATA%\\hermes\\scripts; control-center/lib is on the
  * Windows runtime checkout — resolveMorningSummaryLib() finds it (L-044).
@@ -182,7 +182,24 @@ export async function runMorningSummaryWatch(opts = {}) {
 
   try {
     const inputs = opts.inputs || loadMorningSummaryInputs(env, { fresh: true });
+    const readJson = (...parts) => {
+      try {
+        return JSON.parse(readFileSync(path.join(home, ...parts), "utf8").replace(/^\uFEFF/, ""));
+      } catch {
+        return null;
+      }
+    };
+    let stoppedLine = "";
+    try {
+      const stop = (readAppAlertInbox(home, env).alerts || []).find((a) => String(a?.id || "").startsWith("stopped:"));
+      if (stop) stoppedLine = String(stop.body || "").split("\n")[0].replace(/, so Rick cannot start new work\.?$/, "").replace(/\.$/, "");
+    } catch {
+      stoppedLine = "";
+    }
     const snapshot = {
+      grades: readJson("rick-inspections", "grades.json")?.grades || [],
+      spend: readJson("rick-spend", "STATUS.json"),
+      stoppedLine,
       morningSummaryCfg: cfg,
       ledger: inputs.ledger,
       goalsPlan: inputs.goalsPlan,
@@ -207,7 +224,7 @@ export async function runMorningSummaryWatch(opts = {}) {
       }
       // The Rick app inbox is the delivery: write the row first, and only a row that was written counts as posted (a failed write is reported, never a silent PASS).
       try {
-        const inbox = applyAppAlerts(readAppAlertInbox(home, env), [{ kind: "morning", key: send.key, title: send.title, message: send.content }], now);
+        const inbox = applyAppAlerts(readAppAlertInbox(home, env), [{ kind: "morning", key: send.key, title: send.push?.title || send.title, message: send.push?.message || send.content }], now);
         writeAppAlertInbox(home, inbox, env);
       } catch {
         console.log(`MORNING_SUMMARY=APP_INBOX_WRITE_FAILED key=${send.key}`);

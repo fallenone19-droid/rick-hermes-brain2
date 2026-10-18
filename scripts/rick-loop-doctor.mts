@@ -70,7 +70,9 @@ import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, readRoutingConfig } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../src/lib/rick-loop-doctor/roadmap-inbox";
-import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
+import { createHash } from "node:crypto";
+import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
+import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
@@ -229,20 +231,18 @@ function prGated(pr: number, rows: Array<Record<string, unknown>>): boolean {
   return rows.some((g) => Number(g.pr_number) === pr && ["PENDING", "APPROVED", "CONSUMED"].includes(String(g.status)));
 }
 
-async function phone(env: Record<string, string>, title: string, message: string, priority: string) {
-  if (priority !== "urgent") {
-    // Night shift ON: quiet until the report hour. OFF: 22:00 to 07:00 as before.
-    const ns = readNightShiftConfig(process.env);
-    if (inPhoneQuietHours(new Date(), ns.enabled ? ns.timezone : "America/New_York", ns.enabled ? ns.reportHour : 7, ns.enabled ? ns.quietStartHour : 22)) return;
-  }
-  // An alert that cannot be sent must never abort the pass (one network blip once did).
-  try {
-    const result = await publishNtfy({ title, message, priority, actions: [], actionsHeader: "" }, env);
-    say(result.ok ? `Phone ${priority}: ${message}` : `Phone not sent (${result.reason}).`);
-  } catch (error) {
-    say(`Phone not sent (${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 80)}).`);
-  }
+/**
+ * Every doctor "phone" message is now a SILENT row in the Rick app's Alerts list (one row per message, so a repeat updates it). Nothing here
+ * can buzz the phone and nothing goes to ntfy: only Rick stopped, needs you, gave up and the morning summary push, and those are written by
+ * their own code (control-center/lib/phone-push.js decides). Plain words only: the old "Rick alert:" label is dropped.
+ */
+async function phone(_env: Record<string, string>, _title: string, message: string, priority: string) {
+  const text = scrubText(message.replace(/^Rick( alert| loop)?:\s*/i, "")).trim();
+  const failed = stopRows.writeRows(hermes, [{ kind: "alert", key: `doctor-${createHash("sha1").update(text.slice(0, 80)).digest("hex").slice(0, 10)}`, title: "Rick", message: text }]);
+  say(failed ? `App alert not written (${scrubText(failed).slice(0, 80)}).` : `App alert (${priority}): ${text}`);
 }
+
+const sayAll = (lines: string[]) => lines.forEach((line) => say(line));
 
 function copyMissingTools(): { key: string; line: string } | null {
   const names = ["set-youtube-key.ps1", "set-etsy-key.ps1", "rick-close-landed-jobs.mts", "rick-loop-doctor.ps1", "rick-loop-doctor.mts", ...ALERT_SCRIPTS];
@@ -1650,10 +1650,10 @@ async function doctorPass() {
         readiness.line = login.line;
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
           state.infraAlerted["inspector_auth_lost"] = true;
-          await phone(env, "Rick alert", "Rick alert: the Inspector lost its Claude login. Builds continue; nothing lands uninspected. Fix: in the Ubuntu terminal run `claude auth login`. One alert only; I tell you when it is back.", "urgent");
+          sayAll(stopRows.markStopped(hermes, stopNoticeForLogin()));
         } else if (login.transition === "recovered") {
           delete state.infraAlerted["inspector_auth_lost"];
-          await phone(env, "Rick loop", "Rick: the Inspector is back (Claude login works). Waiting inspections resume.", "default");
+          sayAll(stopRows.markCleared(hermes, "login"));
         }
       }
       writeReadiness(hermes, readiness);
@@ -1987,6 +1987,9 @@ async function doctorPass() {
     refresh,
   });
 
+  // Tell Michael once when Rick cannot launch (cap, limit, pause, disk) and once when it can again. A busy slot or a waiting approval is not a stop.
+  sayAll(stopRows.launchPass(hermes, actions));
+
   // Retry the waiting pull requests (two per pass at most). They are added AFTER the plan so that an inspection in progress never blocks a
   // launch: only a pull request fresh from a worker does that ("a pull request is being gated this pass").
   for (const wait of stillWaiting.filter((e) => e.branch).slice(0, AWAITING_RETRIES_PER_PASS)) runMeta.set(wait.jobId, { branch: wait.branch });
@@ -2123,7 +2126,7 @@ async function doctorPass() {
           }
           if (sent.escalated || message.startsWith("INSPECTOR_ESCALATE")) {
             say(`Pull request ${action.prNumber} failed inspection too many times. It needs Michael.`);
-            await phone(env, "Rick alert", `Rick alert: ${action.roadmapItem} failed its inspection ${(sent.task?.quality_redos ?? 2) + 1} times, so it needs you. ${scrubText(notes).slice(0, 160)}`, "urgent");
+            sayAll(stopRows.gaveUp(hermes, String(action.roadmapItem || ""), (sent.task?.quality_redos ?? 2) + 1));
           } else {
             say(`The Inspector failed pull request ${action.prNumber}; the task goes back to a worker with exact fix notes (try ${sent.task?.quality_redos ?? 1} of 2).`);
           }

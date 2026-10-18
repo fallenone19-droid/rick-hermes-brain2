@@ -82,8 +82,8 @@ const queued = planNtfy(
   emptyNtfyState(),
   quietNight,
 );
-assert.equal(queued.sends.filter((row) => row.kind === "approval").length, 0);
-assert.equal(queued.state.queued[gate.gate_id], true);
+// The row is written at night too; the phone side holds the buzz for the morning summary.
+assert.equal(queued.sends.filter((row) => row.kind === "approval").length, 1);
 
 const singleHome = mkdtempSync(path.join(os.tmpdir(), "rick-app-alerts-one-"));
 const singleFile = path.join(singleHome, "inbox.json");

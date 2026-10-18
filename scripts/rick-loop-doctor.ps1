@@ -46,7 +46,9 @@ if [ "$ec" -ne 0 ]; then
   n=$((n + 1))
   echo "$n" > "$STREAK"
   if [ "$n" -ge 2 ]; then
-    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed $n passes. $line" </dev/null || true
+    # Rick is not starting or landing work: one "Rick has stopped" row in the app (the push policy decides what buzzes; no ntfy).
+    node --input-type=module -e 'import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "/home/omni/rick-dev/scripts/rick-app-alerts.mjs"; const home = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes"; writeAppAlertInbox(home, applyAppAlerts(readAppAlertInbox(home), [{ kind: "stopped", key: "doctor", title: "Rick has stopped", message: process.argv[1] }])); console.log("APP_ALERT=WRITTEN key=doctor");' "The loop doctor failed $n passes in a row, so Rick is not starting or landing work.
+If it does not fix itself, the guard restarts it a few times; after that open the PC and check Rick." </dev/null || true
   fi
   exit "$ec"
 fi
