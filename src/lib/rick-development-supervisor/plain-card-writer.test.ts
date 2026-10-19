@@ -432,3 +432,19 @@ test("L-025 (Inspector D, seventh round): 'unchanged' counts only when it is abo
   const codeAfterComment = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "@@ -1,1 +1,3 @@", "+/* note */ if (readKillSwitch()) stopEverything();"].join("\n");
   assert.deepEqual(f({ whatItDoes: "The kill switch now stops every worker." }, codeAfterComment), [], "code on the same line as a comment still counts");
 });
+
+test("L-025 (Inspector D, eighth round): a negation covers only its direct object; a qualified 'unchanged' does not; spending and speed wording; a log line is no evidence", async () => {
+  const f = (card: Record<string, string>, diff = diff564) => findUnbackedClaims(card, diff).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "It does not change alert delivery as the stop switch responds faster." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "The stop switch is unchanged in appearance but reacts faster." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "Caps daily spending at ten dollars." }), ["spend-limit"]);
+  assert.deepEqual(f({ whatItDoes: "Limits spend to $5 a week." }), ["spend-limit"]);
+  const logOnly = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "+console.log(\"readKillSwitch() is unchanged\");"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The stop switch halts all work instantly." }, logOnly), ["stop-switch"], "a log message is no evidence");
+  for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "No change to how the stop switch works." }, { whatItDoes: "It does not change how the kill switch behaves." }, { whatItDoes: "The stop switch is unchanged by this." }, { whatItDoes: "The stop switch is unchanged." }] as Array<Record<string, string>>) assert.deepEqual(f(ok), [], JSON.stringify(ok));
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  for (const whatItDoes of ["It does not change alert delivery as the stop switch responds faster.", "The stop switch is unchanged in appearance but reacts faster.", "Caps daily spending at ten dollars."]) {
+    const claim = JSON.stringify({ ...JSON.parse(plain), whatItDoes });
+    assert.equal((await writePlainCard(stopInput, { chat: fake([claim, claim]).chat })).ok, false, whatItDoes);
+  }
+});

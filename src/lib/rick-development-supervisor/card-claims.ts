@@ -48,6 +48,8 @@ export function runtimeChangedLines(diff: string): string {
     if (!body) continue;
     // A line that is only a string or template literal is a label or message, not behaviour.
     if (/^["'`][^]*["'`][,;)]*$/.test(body) && !/[=({]/.test(body.replace(/^["'`][^]*?["'`]/, ""))) continue;
+    // A log or print call only SAYS something: console.log("readKillSwitch() is unchanged") changes no behaviour.
+    if (/^(console|logger|log)\.[a-z]+\(|^(say|print|println|echo|printf|puts)\s*\(/i.test(body)) continue;
     if (/^(claim|backing)\s*:/.test(body) || /\bNEGATION\b|\bINSTRUCTION\b/.test(body)) continue;
     // Labels and messages are words about a feature, not the feature: `label: "the stop switch"`, `const message = "..."`.
     if (/^(label|id|title|message|msg|reason|text|note|description|name)\s*:/.test(body) || /^(const|let|var)\s+(label|message|msg|title|text|note|reason|description|name)\w*\s*=\s*["'`]/.test(body)) continue;
@@ -62,14 +64,14 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "stop-switch",
     label: "the stop switch (kill switch, pause or resume)",
-    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(reacts?|responds?|works?|acts?|runs?|stops?) (much |far |a lot )?(faster|sooner|quicker|instantly|immediately)\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
     // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
     backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
   },
   {
     id: "spend-limit",
     label: "the spending cap or limit",
-    claim: /\bspend(ing)?[ -](cap|limit)\b|\b(monthly|weekly|daily) (cap|budget|limit)\b|\bbudget (cap|limit)\b|\bspending (stop|guard)\b|\bcost (cap|limit)\b|\bstops? (spending|at 100)\b/i,
+    claim: /\bspend(ing)?[ -](cap|limit)\b|\b(monthly|weekly|daily) (cap|budget|limit)\b|\bbudget (cap|limit)\b|\b(caps?|capped|limits?|limited) (the |daily |weekly |monthly |total |our |rick'?s )*(spending|spend|costs?)\b|\bspending (at|to|of|under) [^.]{0,20}(dollars?|usd)\b|\$\s?\d+(\.\d+)? (a|per|each) (day|week|month)\b|\bspending (stop|guard)\b|\bcost (cap|limit)\b|\bstops? (spending|at 100)\b/i,
     backing: /spend[-_ ]?(cap|limit)|spendCap|budget[-_ ]?(cap|limit)|SPEND_|RICK_CURSOR_SPEND|BUCKET_AT_STOP|spend_cap_usd|capReached/i,
   },
   {
@@ -125,12 +127,16 @@ function negates(clause: string, claimStart: number, claimEnd: number): boolean 
   for (let m = re.exec(clause); m; m = re.exec(clause)) {
     const end = m.index + m[0].length;
     if (/\b(unchanged|untouched|the same)\b/i.test(m[0])) {
-      // "unchanged" negates the claim only when it is ABOUT the claim: right after it ("the stop switch is unchanged", "the stop switch: unchanged"),
-      // not when it describes another subject ("works faster with unchanged alerts").
-      if (m.index >= claimEnd && /^\s*[:\-]?\s*((is|are|stays?|remains?)\s+)?$/i.test(clause.slice(claimEnd, m.index))) return true;
+      // "unchanged" negates the claim only when it is ABOUT the claim and finishes the thought: "the stop switch is unchanged", not
+      // "works faster with unchanged alerts" (another subject) and not "is unchanged in appearance" (a qualified, narrower statement).
+      const between = clause.slice(claimEnd, m.index);
+      const after = clause.slice(end);
+      if (m.index >= claimEnd && /^\s*[:\-]?\s*((is|are|stays?|remains?)\s+)?$/i.test(between) && /^([\s.!?]*|\s+(by (this|the) (change|pull request|update|fix)|by this|at all|here|anywhere)[\s.!?]*)$/i.test(after)) return true;
       continue;
     }
-    if (end <= claimStart + 1 && claimStart - end <= 60 && !/\b(now|also|instead|but|so)\b/i.test(clause.slice(end, claimStart))) return true;
+    // A negation in front of the claim covers it only when the claim words are its direct object ("does not change the stop switch", "no change to how the
+    // stop switch works"): nothing but articles and the like between them. "does not change alert delivery as the stop switch responds faster" negates alert delivery.
+    if (end <= claimStart + 1 && /^\s*((the|a|an|any|that|this|its|how|of|to|about|anything|what|whether)\s+)*$/i.test(clause.slice(end, claimStart))) return true;
   }
   return false;
 }
