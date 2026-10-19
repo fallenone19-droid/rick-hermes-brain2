@@ -16,6 +16,8 @@ import {
   runtimeSyncManifestCandidates,
   windowsPathToWslMount,
   DEFAULT_WSL_CANONICAL_RUNTIME,
+  DEFAULT_WINDOWS_HERMES_WSL_MOUNT,
+  DEFAULT_WINDOWS_RUNTIME_WSL_MOUNT,
   RUNTIME_SYNC_MANIFEST_FILENAME,
 } from "../lib/runtime-sync-status.js";
 import { buildSyncRepairView } from "../lib/sync-components.js";
@@ -473,7 +475,7 @@ describe("runtime-sync-repair", () => {
 });
 
 describe("the /mnt opt-out switch (RICK_RUNTIME_SYNC_NO_WSL_MOUNTS)", () => {
-  const defaultMountHasManifest = [DEFAULT_WSL_CANONICAL_RUNTIME, "/mnt/c/Users/falle/AppData/Local/hermes", "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain"].some((d) => fs.existsSync(path.join(d, RUNTIME_SYNC_MANIFEST_FILENAME)));
+  const defaultMountHasManifest = [DEFAULT_WINDOWS_HERMES_WSL_MOUNT, DEFAULT_WINDOWS_RUNTIME_WSL_MOUNT].some((d) => fs.existsSync(path.join(d, RUNTIME_SYNC_MANIFEST_FILENAME)));
   const candidates = (env) => withEnv({ RICK_ROOT: undefined, RICK_WINDOWS_RUNTIME: undefined, LOCALAPPDATA: undefined, RICK_WSL_CANONICAL_RUNTIME: undefined, ...env }, () => runtimeSyncManifestCandidates({ rickRoot: fs.mkdtempSync(path.join(os.tmpdir(), "rsr-cand-")) }));
   const mounts = (list) => list.filter((d) => d.startsWith("/mnt/c/"));
   it("with the switch OFF (the default) an existing Windows manifest under /mnt is still a candidate (skipped when this machine has none)", { skip: !defaultMountHasManifest }, () => {
