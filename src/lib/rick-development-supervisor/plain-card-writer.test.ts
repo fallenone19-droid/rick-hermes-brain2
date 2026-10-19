@@ -420,3 +420,15 @@ test("L-025 (Inspector D, sixth round): the claim after 'yet' or 'now' is its ow
   const honest = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "Raises how many alerts the phone shows.", riskReason: floor });
   assert.equal((await writePlainCard(amberInput, { chat: fake([honest]).chat })).ok, true);
 });
+
+test("L-025 (Inspector D, seventh round): 'unchanged' counts only when it is about the claim, and a multiline block comment is no evidence", async () => {
+  const f = (card: Record<string, string>, diff = diff564) => findUnbackedClaims(card, diff).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "The stop switch works faster with unchanged alerts." }), ["stop-switch"], "unchanged describes the alerts, not the stop switch");
+  for (const ok of [{ whatItDoes: "The stop switch is unchanged." }, { whatItDoes: "The kill switch stays untouched." }] as Array<Record<string, string>>) assert.deepEqual(f(ok), [], JSON.stringify(ok));
+  const block = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "@@ -1,2 +1,6 @@", " const a = 1;", "+/*", "+ readKillSwitch() is described here", "+   and readKillSwitch() again", "+ */", "+const limit = 20;"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "Rick now stops faster: the kill switch now cancels every worker." }, block), ["stop-switch"], "a block comment is not evidence");
+  const startsInContext = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "@@ -1,4 +1,5 @@", " /* the old note", "+ readKillSwitch() was added to the note", " */", "+const limit = 20;"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The kill switch now cancels every worker." }, startsInContext), ["stop-switch"], "a comment that begins on a context line");
+  const codeAfterComment = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "@@ -1,1 +1,3 @@", "+/* note */ if (readKillSwitch()) stopEverything();"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The kill switch now stops every worker." }, codeAfterComment), [], "code on the same line as a comment still counts");
+});

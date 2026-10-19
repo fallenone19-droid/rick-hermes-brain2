@@ -11,18 +11,40 @@
 export function runtimeChangedLines(diff: string): string {
   const out: string[] = [];
   let skip = false;
+  let inBlock = false; // inside a /* ... */ comment (context lines count for the state, only added and removed lines can be output)
   for (const line of diff.split("\n")) {
     const header = /^diff --git a\/.+? b\/(.+)$/.exec(line);
     if (header) {
       const file = header[1]!.trim();
       skip = /(^|\/)(test|tests|__tests__|docs?|lessons?|plans?|reviews?)\/|\.(test|spec)\.[cm]?[jt]sx?$|\.(md|txt)$/i.test(file);
+      inBlock = false;
       continue;
     }
-    if (skip || /^(\+\+\+|---) /.test(line) || !(line.startsWith("+") || line.startsWith("-"))) continue;
+    if (line.startsWith("@@")) { inBlock = false; continue; }
+    if (/^(\+\+\+|---) /.test(line) || !(line.startsWith("+") || line.startsWith("-") || line.startsWith(" "))) continue;
+    const changed = line[0] !== " ";
     let body = line.slice(1).trim();
-    if (!body || /^(\/\/|\/\*|\*|#|<!--)/.test(body)) continue;
+    // Block comments: drop what is inside, keep what is outside (code before "/*" and after "*/" on the same line).
+    let code = "";
+    let rest = body;
+    while (rest.length) {
+      if (inBlock) {
+        const end = rest.indexOf("*/");
+        if (end < 0) { rest = ""; break; }
+        inBlock = false;
+        rest = rest.slice(end + 2);
+      } else {
+        const start = rest.indexOf("/*");
+        if (start < 0) { code += rest; rest = ""; break; }
+        code += rest.slice(0, start);
+        inBlock = true;
+        rest = rest.slice(start + 2);
+      }
+    }
+    body = code.trim();
+    if (skip || !changed || !body || /^(\/\/|\*|#|<!--)/.test(body)) continue;
     // A trailing comment is not code: "const a = 1; // kill switch unchanged" has no kill switch in it.
-    body = body.replace(/\s+\/\/.*$/, "").replace(/\s+\/\*.*\*\/\s*$/, "").replace(/\s+#\s.*$/, "").trim();
+    body = body.replace(/\s+\/\/.*$/, "").replace(/\s+#\s.*$/, "").trim();
     if (!body) continue;
     // A line that is only a string or template literal is a label or message, not behaviour.
     if (/^["'`][^]*["'`][,;)]*$/.test(body) && !/[=({]/.test(body.replace(/^["'`][^]*?["'`]/, ""))) continue;
@@ -102,7 +124,12 @@ function negates(clause: string, claimStart: number, claimEnd: number): boolean 
   const re = new RegExp(NEGATION.source, "gi");
   for (let m = re.exec(clause); m; m = re.exec(clause)) {
     const end = m.index + m[0].length;
-    if (/\b(unchanged|untouched|the same)\b/i.test(m[0])) { if (m.index >= claimStart && m.index - claimEnd <= 25) return true; continue; }
+    if (/\b(unchanged|untouched|the same)\b/i.test(m[0])) {
+      // "unchanged" negates the claim only when it is ABOUT the claim: right after it ("the stop switch is unchanged", "the stop switch: unchanged"),
+      // not when it describes another subject ("works faster with unchanged alerts").
+      if (m.index >= claimEnd && /^\s*[:\-]?\s*((is|are|stays?|remains?)\s+)?$/i.test(clause.slice(claimEnd, m.index))) return true;
+      continue;
+    }
     if (end <= claimStart + 1 && claimStart - end <= 60 && !/\b(now|also|instead|but|so)\b/i.test(clause.slice(end, claimStart))) return true;
   }
   return false;
