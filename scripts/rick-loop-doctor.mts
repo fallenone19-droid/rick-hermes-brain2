@@ -55,6 +55,7 @@ import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs
 import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
 import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, cursorMayTake, parkForFullBucket, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
+import { askSupervisorProviders, readSupervisorProviderConfig } from "../src/lib/rick-development-supervisor/supervisor-providers";
 import { capsForTest, hermesHomeOf, plannerCaps, readTestMode, syncMaxBackstop, testModeLine } from "../src/lib/rick-test-mode/test-mode";
 import { evaluateMax, parseMaxReading } from "../src/lib/rick-test-mode/claude-max";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
@@ -1277,6 +1278,19 @@ async function main() {
     }
     console.log(`CURSOR_MODELS=OK count=${listed.models.length}`);
     for (const m of listed.models) console.log(`${m.id}${m.name ? `  (${m.name})` : ""}`);
+    return;
+  }
+  if (process.argv.includes("--supervisor-provider-check")) {
+    // Read-only: asks each Supervisor provider (RICK_SUPERVISOR_PROVIDER.json order, plus the other one) for a tiny JSON answer and prints whether it works and how long it took.
+    // Spends a few tokens. Never prints a key.
+    envFile();
+    const cfg = readSupervisorProviderConfig(hermesHomeOf());
+    console.log(`SUPERVISOR_PROVIDER_ORDER=${cfg.order.join(",")} ollama_model=${cfg.ollamaModel}`);
+    for (const provider of ["ollama", "openai"] as const) {
+      const t0 = Date.now();
+      const r = await askSupervisorProviders({ messages: [{ role: "system", content: "Return JSON only." }, { role: "user", content: '{"reply":"Return the JSON object {\\"ok\\": true}."}' }], config: { order: [provider], ollamaModel: cfg.ollamaModel }, timeoutMs: 30_000 });
+      console.log(`${provider}: ${r.answer.ok ? "WORKS" : `FAILED ${r.answer.status}${r.answer.error ? ` (${r.answer.error})` : ""}`} in ${Date.now() - t0} ms${r.answer.model ? ` model=${r.answer.model}` : ""}`);
+    }
     return;
   }
   const detailsFlag = process.argv.indexOf("--cursor-model-details");

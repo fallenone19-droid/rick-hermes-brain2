@@ -8,6 +8,7 @@ import {
   openaiSecretStatus,
   resolveOpenAIReviewModel,
 } from "@/lib/rick-dev-review/openai-client";
+import { askSupervisorProviders, providerConfigured, readSupervisorProviderConfig } from "./supervisor-providers";
 import { validateSupervisorDecision } from "./decision-validator";
 import { serializePacketForProvider } from "./review-packet";
 import type {
@@ -179,7 +180,9 @@ export async function reviewWithSupervisor(
     return validated.ok ? validated.result : validated.failClosed;
   }
 
-  if (openaiSecretStatus() === "ABSENT") {
+  // Which providers are asked, in what order (RICK_SUPERVISOR_PROVIDER.json; OpenAI alone when the file is absent).
+  const providerConfig = readSupervisorProviderConfig(process.env.HERMES_HOME);
+  if (!providerConfig.order.some((p) => providerConfigured(p)) && openaiSecretStatus() === "ABSENT") {
     return {
       stageId: packet.stageId,
       decision: "ESCALATE",
@@ -206,7 +209,7 @@ export async function reviewWithSupervisor(
 
   const model = resolveOpenAIReviewModel();
   const system = [
-    "You are the independent Rick Development Supervisor (OpenAI).",
+    "You are the independent Rick Development Supervisor.",
     "You do NOT write or edit Rick source code.",
     "Decide APPROVE | REVISE | BLOCK | ESCALATE only.",
     "APPROVE only if deterministic validation, scope, and regressions pass,",
@@ -235,23 +238,27 @@ export async function reviewWithSupervisor(
     2,
   );
 
-  const completion = await openaiChatCompletion({
+  const { answer: completion, tried } = await askSupervisorProviders({
     messages: [
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    model,
-    temperature: 0,
+    config: providerConfig,
+    openaiModel: model,
     timeoutMs: 60_000,
   });
+  const providerName = completion.provider;
+  const providerLabel = providerName === "ollama" ? "Ollama" : "OpenAI";
 
   if (!completion.ok || completion.status !== "OK" || !completion.content) {
+    // The first words are the same as before for a single provider (the doctor reads PROVIDER_QUOTA_EXHAUSTED from here); the other providers' fates follow.
+    const others = tried.length > 1 ? ` [tried: ${tried.map((t) => `${t.provider} ${t.outcome}`).join("; ")}]` : "";
     return {
       stageId: packet.stageId,
       decision: "ESCALATE",
       severity: "blocker",
       summary:
-        `OpenAI supervisor unavailable: ${completion.status} ${completion.error || ""}`.trim(),
+        `${providerLabel} supervisor unavailable: ${completion.status} ${completion.error || ""}${others}`.trim(),
       issues: [
         {
           code: "OPENAI_SUPERVISOR_UNAVAILABLE",
@@ -264,7 +271,7 @@ export async function reviewWithSupervisor(
       evidenceReviewed: [],
       reviewedDiffHash: packet.diffHash,
       reviewId: `unavail_${randomUUID().slice(0, 12)}`,
-      provider: "openai",
+      provider: providerName,
       model: completion.model || model,
       timestamp: new Date().toISOString(),
       nextAction: "PERSIST_RECOVERABLE_AND_WAIT",
@@ -282,7 +289,7 @@ export async function reviewWithSupervisor(
     stageId: packet.stageId,
     reviewedDiffHash: packet.diffHash,
     raw: parsed,
-    provider: "openai",
+    provider: providerName,
     model: completion.model || model,
   });
   return validated.ok ? validated.result : validated.failClosed;
