@@ -72,8 +72,8 @@ const SCENARIOS: Array<{ name: string; drill: number | null }> = [
   { name: "full disk (/tmp at 91%)", drill: 3 },
   { name: "expired Claude login", drill: 2 },
   { name: "stuck job", drill: 1 },
-  { name: "rebase conflict", drill: null },
-  { name: "duplicate gate", drill: null },
+  { name: "rebase conflict", drill: 6 },
+  { name: "duplicate gate", drill: 7 },
   { name: "Cursor timeout", drill: null },
   { name: "PC sleep and wake", drill: null },
 ];

@@ -6,6 +6,8 @@
  *   3 /tmp at 91%: new launches stop, finished artifacts untouched, cleanup frees space
  *   4 the doctor's scheduled task dies: the Windows guard restarts it (dry run against a sandbox) and alerts once
  *   5 the guard dies: no 8 AM message; and while it lives, exactly one per day (dead man's switch)
+ *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused and the tree left clean
+ *   7 duplicate gate: a second gate for the same pull request, head and main is never published; a moved head or main may be
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -20,6 +22,8 @@ import { AWAITING_INSPECTION_CAP, planDoctorPass, TMP_STOP_PERCENT, type DoctorJ
 import { stopDecision } from "./confirm-stop";
 import { liveReservations } from "./reservations";
 import { removeStaleTestRuns } from "./tmp-guard";
+import { mergeMainIntoWorktree } from "./merge-main-fallback";
+import { findDuplicateOpenGate } from "./carry-over";
 
 export type DrillResult = { id: number; name: string; pass: boolean; skipped?: boolean; checks: Array<{ ok: boolean; what: string }> };
 type Checks = DrillResult["checks"];
@@ -236,9 +240,62 @@ export async function drillGuardDies(): Promise<DrillResult> {
   return done(5, "guard killed: no 8 AM message; alive it sends one a day", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies];
+/** Drill 6: a rebase conflict. A real conflict is refused and leaves the tree clean; a branch main only moved past is merged. */
+export async function drillRebaseConflict(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const root = tmpDir("drill-rebase-");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "drill", GIT_AUTHOR_EMAIL: "drill@example.invalid", GIT_COMMITTER_NAME: "drill", GIT_COMMITTER_EMAIL: "drill@example.invalid" } as NodeJS.ProcessEnv;
+  const git = (args: string[]) => execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const write = (f: string, text: string) => fs.writeFileSync(path.join(root, f), text);
+  try {
+    git(["init", "-q", "-b", "main"]);
+    write("a.txt", "one\n");
+    write("b.txt", "base\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "base"]);
+    // origin/main stands in for the real remote: a ref on the same repo
+    git(["checkout", "-q", "-b", "pr-branch"]);
+    write("a.txt", "branch change\n");
+    git(["commit", "-q", "-am", "branch edits a.txt"]);
+    git(["checkout", "-q", "main"]);
+    write("b.txt", "main moved b.txt\n");
+    git(["commit", "-q", "-am", "main edits another file"]);
+    git(["update-ref", "refs/remotes/origin/main", "main"]);
+    git(["checkout", "-q", "pr-branch"]);
+    const clean = mergeMainIntoWorktree(root, { pr: 901, env });
+    check(checks, clean.ok === true && fs.readFileSync(path.join(root, "b.txt"), "utf8") === "main moved b.txt\n", "main moved past the branch with no overlap: the merge works and the branch has main's change");
+    // now a real conflict: main edits the same line of a.txt
+    git(["checkout", "-q", "main"]);
+    write("a.txt", "main change\n");
+    git(["commit", "-q", "-am", "main edits a.txt too"]);
+    git(["update-ref", "refs/remotes/origin/main", "main"]);
+    git(["checkout", "-q", "pr-branch"]);
+    const before = git(["rev-parse", "HEAD"]);
+    const real = mergeMainIntoWorktree(root, { pr: 901, env });
+    check(checks, real.ok === false && real.reason === "REBASE_CONFLICT" && real.unmerged.includes("a.txt"), "a real conflict is refused as REBASE_CONFLICT and names the file");
+    check(checks, git(["rev-parse", "HEAD"]) === before && git(["status", "--porcelain"]) === "", "after the refusal the branch is untouched and the tree is clean (nothing half-merged)");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  return done(6, "rebase conflict: overlap-free merge works, a real conflict is refused and the tree is left clean", checks);
+}
+
+/** Drill 7: a second gate for the same change. */
+export async function drillDuplicateGate(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const open = [{ gate_id: "dhg_a", status: "PENDING", pr_number: 77, bound_head: "AAA111", bound_base_sha: "BBB222" }];
+  check(checks, findDuplicateOpenGate(open, 77, "aaa111", "bbb222")?.gate_id === "dhg_a", "the same PR, head and main as an open gate is found (case does not matter), so no second gate is published");
+  check(checks, findDuplicateOpenGate([{ ...open[0]!, status: "APPROVED" }], 77, "aaa111", "bbb222") !== undefined, "an APPROVED gate that has not landed also blocks a second one");
+  check(checks, findDuplicateOpenGate(open, 77, "ccc333", "bbb222") === undefined, "a changed head is a different change and may be gated");
+  check(checks, findDuplicateOpenGate(open, 77, "aaa111", "ddd444") === undefined, "a moved main is a different change and may be gated");
+  check(checks, findDuplicateOpenGate(open, 78, "aaa111", "bbb222") === undefined, "another pull request is never blocked by this one");
+  check(checks, findDuplicateOpenGate([{ ...open[0]!, status: "DENIED" }, { ...open[0]!, status: "SUPERSEDED" }], 77, "aaa111", "bbb222") === undefined, "a denied or superseded gate does not block a new one");
+  return done(7, "duplicate gate: the same change is never gated twice", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
-export const PURE_DRILLS = DRILLS.slice(0, 3);
+export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 
