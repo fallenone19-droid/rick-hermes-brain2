@@ -95,6 +95,8 @@ export async function withTestServer(fn, opts = {}) {
     "utf8",
   );
 
+  // An EMPTY hermes folder (it must exist: when it does not, the server falls back to the repository's own tracked .hermes snapshot, whose controller state then beats the test's files).
+  mkdirSync(path.join(dataDir, "hermes"), { recursive: true });
   const port = 4700 + Math.floor(Math.random() * 400);
   const setupFile = path.join(dataDir, "_setup.mjs");
   writeFileSync(
@@ -133,6 +135,13 @@ export async function withTestServer(fn, opts = {}) {
       CONTROL_CENTER_DATA_DIR: dataDir,
       RICK_ROOT: rickRoot,
       RICK_CC_HOME_SNAPSHOT: "0", // tests write fixture files and read the page at once; snapshot behaviour has its own tests
+      // The server must never read Rick's LIVE state (the real hermes folder, ledger, jobs and gates): with them a test passes or fails depending on what Rick is doing
+      // right now (stage B/C failed because the chat said "Working on <the live task>"). Empty temporary folders instead; a test that needs data passes serverEnv.
+      HERMES_HOME: path.join(dataDir, "hermes"),
+      RICK_ROADMAP_TASKS_PATH: path.join(dataDir, "ledger", "ROADMAP_TASKS.json"),
+      RICK_WORKER_JOBS_DIR: path.join(dataDir, "ledger", "worker-jobs"),
+      RICK_DISCORD_HUMAN_GATE_DIR: path.join(dataDir, "ledger", "gates"),
+      RICK_BRAIN_LEDGER: path.join(dataDir, "ledger", "brain"),
       ...(opts.serverEnv || {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -163,4 +172,20 @@ export async function login(base) {
   });
   const cookie = cookieHeader(res.headers["set-cookie"]);
   return { cookie, status: res.status };
+}
+
+/** For tests that call library code in this process: points the live-state folders at empty temporary ones and returns the function that puts them back. */
+export function isolateLiveRickState(dir = mkdtempSync(path.join(tmpdir(), "cc-isolated-"))) {
+  const keys = ["HERMES_HOME", "RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_DISCORD_HUMAN_GATE_DIR", "RICK_BRAIN_LEDGER"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  process.env.HERMES_HOME = path.join(dir, "hermes");
+  mkdirSync(process.env.HERMES_HOME, { recursive: true });
+  process.env.RICK_ROADMAP_TASKS_PATH = path.join(dir, "ledger", "ROADMAP_TASKS.json");
+  process.env.RICK_WORKER_JOBS_DIR = path.join(dir, "ledger", "worker-jobs");
+  process.env.RICK_DISCORD_HUMAN_GATE_DIR = path.join(dir, "ledger", "gates");
+  process.env.RICK_BRAIN_LEDGER = path.join(dir, "ledger", "brain");
+  return () => {
+    for (const k of keys) (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]));
+    cleanupDir(dir);
+  };
 }

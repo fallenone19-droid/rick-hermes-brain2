@@ -21,7 +21,9 @@ describe("control-center smoke", () => {
 
       const sw = await httpRequest(base, "GET", "/sw.js");
       assert.equal(sw.status, 200);
-      assert.match(sw.body, /never HTML/i);
+      // Pages (navigations) and the API are never handled by the service worker: the code that skips them, not a comment about it.
+      assert.match(sw.body, /req\.mode === "navigate"/);
+      assert.match(sw.body, /\(\?:api\|login\|setup\|logout\|reset-site\)/);
 
       const gated = await httpRequest(base, "GET", "/inbox");
       assert.equal(gated.status, 302);

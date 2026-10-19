@@ -304,9 +304,14 @@ describe("control-center Stage C", () => {
         assert.doesNotMatch(page.body, /sk-[A-Za-z0-9]{10,}|GOOGLE_CLIENT_SECRET=\S+/);
       }
 
+      // Money and night-shift detail moved off Home to their own pages (plain English).
       const home = await httpRequest(base, "GET", "/", { headers });
-      assert.match(home.body, /NOT CONNECTED|NO DATA/);
-      assert.match(home.body, /PARKED_HUMAN/);
+      assert.equal(home.status, 200);
+      assert.match(home.body, /Chat with Rick/);
+      const incomePage = await httpRequest(base, "GET", "/income", { headers });
+      assert.match(incomePage.body, /Not connected yet|No data yet/i);
+      const nightPage = await httpRequest(base, "GET", "/night-shift", { headers });
+      assert.match(nightPage.body, /Night shift report/);
 
       const tasks = await httpRequest(base, "GET", "/tasks", { headers });
       const tCsrf = extractCsrf(tasks.body);
@@ -347,7 +352,7 @@ describe("control-center Stage C", () => {
 
       const appr = await httpRequest(base, "GET", "/approvals", { headers });
       assert.equal(appr.status, 200);
-      assert.match(appr.body, /ORIGIN_TOKEN_SCOPE|PARKED_HUMAN/);
+      assert.match(appr.body, /waiting for your yes or no/);
       const aCsrf = extractCsrf(appr.body);
       if (appr.body.includes(a.approvalId)) {
         const decided = await httpRequest(base, "POST", "/approvals/bound", {
