@@ -32,7 +32,7 @@ test("the CORE HEALTH page names the weakest area, the target and the weights", 
   assert.match(md, /Weights: guards 25, breaks 20, drills 15, suite 15, security 15, errors 10/);
 });
 
-import { listenerCheck, abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
+import { listenerCheckWithRetry, listenerCheck, abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
 
 test("a missing input is NOT a perfect score: no lessons file, no suite log and no doctor log all count as unknown (0%)", () => {
   assert.equal(guardsScore(null, new Set()).score, 0);
@@ -422,4 +422,23 @@ test("lock: a file created a moment ago whose JSON is not written yet is HELD (t
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the listener query is retried: a first run that times out and a second that completes earns the credit; two timeouts earn nothing; a completed bad answer is not retried", () => {
+  const seq = (...runs: Array<Parameters<typeof listenerCheck>[0]>) => { let i = 0; const calls = { n: 0 }; return { run: () => { calls.n++; return runs[Math.min(i++, runs.length - 1)]!; }, calls }; };
+  const timeout = { status: null, signal: "SIGTERM", stdout: "" } as const;
+  const good = { status: 0, stdout: "127.0.0.1\n" } as const;
+  const exposed = { status: 0, stdout: "0.0.0.0\n" } as const;
+  let s = seq(timeout, good);
+  assert.deepEqual([listenerCheckWithRetry(s.run).ok, listenerCheckWithRetry(seq(timeout, good).run).attempts], [true, 2]);
+  s = seq(timeout, timeout);
+  const two = listenerCheckWithRetry(s.run);
+  assert.equal(two.ok, false);
+  assert.equal(s.calls.n, 2);
+  assert.match(two.why, /killed/);
+  s = seq(exposed, good);
+  assert.equal(listenerCheckWithRetry(s.run).ok, false, "a completed answer with a public listener is the answer");
+  assert.equal(s.calls.n, 1, "and is not retried");
+  s = seq(good);
+  assert.equal(listenerCheckWithRetry(s.run).attempts, 1);
 });

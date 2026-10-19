@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { collectBreaks, suiteRunCompleted, type MutationIo } from "../src/lib/rick-core-health/break-collector";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
-import { listenerCheck, abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { listenerCheckWithRetry, abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
@@ -114,8 +114,11 @@ function security(): Area {
   const key = ["sk", "proj", "abcdefghijklmnopqrstuvwxyz123456"].join("-");
   const caught = !scanUnifiedDiffForSecrets(`+++ b/a.ts\n+const k = "${key}";\n`).ok;
   details.push(`${caught ? "PASS" : "FAIL"} secret scan catches a key added in a diff`);
-  const ps = spawnSync("powershell.exe", ["-NoProfile", "-Command", "Get-NetTCPConnection -State Listen -LocalPort 8788 | Select-Object -ExpandProperty LocalAddress"], { encoding: "utf8", timeout: 20_000 });
-  const listener = listenerCheck({ status: ps.status, signal: ps.signal, error: ps.error?.message, stdout: String(ps.stdout) });
+  // stdin is closed and PowerShell is told not to wait for input (a detached run has no terminal); up to two tries of 45 s.
+  const listener = listenerCheckWithRetry(() => {
+    const ps = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-NetTCPConnection -State Listen -LocalPort 8788 | Select-Object -ExpandProperty LocalAddress"], { encoding: "utf8", timeout: 45_000, stdio: ["ignore", "pipe", "pipe"] });
+    return { status: ps.status, signal: ps.signal, error: ps.error?.message, stdout: String(ps.stdout) };
+  });
   const notPublic = listener.ok;
   details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${listener.addrs.join(", ") || "none read"}${listener.why ? `; ${listener.why}` : ""}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   // Real evidence only: Rick's existing abuse smoke and its injection / least-privilege tests are RUN here; credit needs every run to complete affirmatively.
