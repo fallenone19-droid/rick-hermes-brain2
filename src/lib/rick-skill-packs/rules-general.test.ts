@@ -24,6 +24,8 @@ const GENERAL = [
   "Put the order of start-up steps in the plan, not only the list of steps.",
   "Give every claim in the plan the evidence that would prove it wrong.",
   "Say which existing behaviour a change must keep, and test that first.",
+  "Hold an A4 buyer bar: compare with three real end-to-end, up-to-date products and the 3-5 things that make them sell.",
+  "Test the iPhone and the JavaScript path the same way you test the Android one.",
 ];
 
 test("every rule the test actually wrote is too specific, and says why; the general lessons are accepted", () => {
@@ -36,6 +38,11 @@ test("every rule the test actually wrote is too specific, and says why; the gene
   assert.match(whyTooSpecific("Call writeRickEvalReport before saving."), /identifier/);
   assert.equal(whyTooSpecific("Write the plan first.", "plan-weekly-learned-card-9a9d32"), "");
   assert.match(whyTooSpecific("Finish the weekly learned card plan first.", "weekly-learned-card"), /task/);
+});
+
+test("ordinary words that look like names are not mistaken for them: end-to-end, up-to-date, 3-5, A4, iPhone, JavaScript", () => {
+  for (const t of ["Prove it works end-to-end before calling it done.", "Check the up-to-date price list.", "Offer 3-5 options, not twelve.", "Match the A4 page size.", "Test on an iPhone and in JavaScript.", "Use the read-only, no-write mode."]) assert.equal(whyTooSpecific(t), "", t);
+  for (const t of ["Finish plan-weekly-learned-card first.", "Finish loop-lesson-fix-l-022 first.", "Finish the thing from weekly-card-9a9d32 first.", "Call getUserName() first.", "Set RICK_EVALS_REFUSED_GRADER before it runs."]) assert.notEqual(whyTooSpecific(t), "", t);
 });
 
 test("merging keeps only general candidates, drops specific old rules, merges duplicates, and stops at 10", () => {
@@ -81,6 +88,7 @@ test("learning from a pass: a model that answers with specific rules teaches not
     assert.deepEqual(fallbackDistill({ type: "t", item: "i", failed: [{ grade: "C", wrong: [], fix: ["Edit src/a.ts line 5."], pattern: "" }], passed }), [], "only a specific fix line: no rule at all");
     const none = await learnFromPass({ hermesHome: home, type: "loop-fix", item: "i", failed: [{ grade: "C", wrong: [], fix: ["Edit src/a.ts line 5."], pattern: "" }], passed, distill: async () => TOO_SPECIFIC });
     assert.equal(none.learned, false);
+    assert.equal(none.rejected?.length, TOO_SPECIFIC.length, "the reasons come back even when nothing is kept");
     assert.deepEqual(readRules(home, "loop-fix"), [], "nothing is written for a type with only specific lessons");
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

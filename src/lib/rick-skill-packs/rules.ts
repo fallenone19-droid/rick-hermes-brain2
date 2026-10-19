@@ -60,10 +60,13 @@ const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 export function whyTooSpecific(text: string, item = ""): string {
   const t = String(text ?? "");
   if (/(?:^|[\s(`'"])(?:[\w.-]+\/)+[\w.-]+/.test(t) || /\b[\w-]+\.(?:ts|tsx|mts|js|mjs|json|md|sh|ps1|py|css|html)\b/i.test(t)) return "names a file or path";
-  if (/\blines?\s*\d|\bat lines?\b|:\d{2,}\b|\b\d+\s*-\s*\d+\b/i.test(t)) return "names a line number or range";
-  if (/\b(?:test|step|section|sections|milestone|row|item)s?\s*#?\d+\b|\b[A-Z]\d\b(?=\W|$)/i.test(t)) return "names a numbered test, step or section";
-  if (/\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/.test(t) || (norm(item).length > 5 && norm(t).includes(norm(item.replace(/-[0-9a-f]{6}$/, ""))))) return "names a task or item";
-  if (/\b[a-z]+[A-Z]\w*\(|\b[a-z]+[A-Z][A-Za-z]+\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/.test(t)) return "names a code identifier";
+  // A line reference needs the word "line" (or a file:line form): ranges like "3-5 options" or "end-to-end" are ordinary words and numbers.
+  if (/\blines?\s*\d|\bat lines?\b|\.[a-z]{1,4}:\d+\b/i.test(t)) return "names a line number or range";
+  if (/\b(?:test|step|section|sections|milestone|row)s?\s*#?\d+\b/i.test(t)) return "names a numbered test, step or section";
+  // A task name looks like a roadmap item: a known prefix, or a hex tail, or the item itself.
+  if (/\b(?:plan|loop|michael|income|skill|rick|cc|omni|lesson|loop-lesson-fix)-[a-z0-9]+(?:-[a-z0-9]+)+\b/.test(t) || /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+-[0-9a-f]{6}\b/.test(t) || (norm(item).length > 5 && norm(t).includes(norm(item.replace(/-[0-9a-f]{6}$/, ""))))) return "names a task or item";
+  // A code identifier: a call, snake_case or UPPER_SNAKE, or camelCase with two humps ("iPhone" and "JavaScript" are words).
+  if (/\b[a-z]+[A-Z]\w*\(|\b[a-z]+[A-Z][a-z]+[A-Z]\w*\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b[a-z]+_[a-z0-9_]+\b/.test(t)) return "names a code identifier";
   if (/\bthat (?:test|plan|writer|section)\b|\bthe (?:failed|failing) (?:rejection|assertion) in\b/i.test(t)) return "points at one specific document";
   return "";
 }
@@ -189,7 +192,7 @@ export async function learnFromPass(opts: { hermesHome: string; type: string; it
     }
   }
   if (!candidates.length) candidates = fallbackDistill(input);
-  if (!candidates.length) return { learned: false, added: [], merged: 0, via: "none" };
+  if (!candidates.length) return { learned: false, added: [], merged: 0, via: "none", rejected: modelRejected };
   const merged = mergeRules(readRules(opts.hermesHome, opts.type), candidates, opts.item, now);
   try {
     writeRules(opts.hermesHome, opts.type, merged.rules);
