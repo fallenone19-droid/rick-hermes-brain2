@@ -298,6 +298,21 @@ export function runAlreadyEnded(runStatus: string): boolean {
   return ["FINISHED", "ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(runStatus.toUpperCase());
 }
 
+/** The job-record patch for a branch or pull request seen: the FIRST sighting is the progress event; later sightings of the same branch never move it (write once). */
+export function firstProgressPatch(existing: string | null | undefined, nowIso: string): { last_progress_at?: string } {
+  return existing ? {} : { last_progress_at: nowIso };
+}
+
+/** When the job's idle clock last started: the newest valid progress time (not in the future), else the start, else the creation time. */
+export function idleSince(job: Pick<DoctorJob, "lastProgressAt" | "startedAt" | "createdAt">, now: Date): string | null {
+  const valid = (iso: string | null | undefined): number | null => {
+    const t = Date.parse(iso || "");
+    return Number.isFinite(t) && t <= now.getTime() ? t : null;
+  };
+  const times = [valid(job.lastProgressAt), valid(job.startedAt ?? job.createdAt ?? null)].filter((t): t is number => t !== null);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
+
 export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reason: string } | { publish: true } | { close: true } | { hold: true } | { wait: true } {
   const status = job.runStatus.toUpperCase();
   // A job with no start time used to have age 0 forever (ageMs of null), so no age rule could ever fire on it: use the creation time.
@@ -315,8 +330,9 @@ export function runDisposition(job: DoctorJob, now: Date): { fail: boolean; reas
   // The deadline on the job record (Fix 1) is checked first; the 120 min age stays as the backstop for records without one.
   if (job.deadlineAt && now.getTime() >= Date.parse(job.deadlineAt)) return { fail: true, reason: "JOB_OVER_DEADLINE" };
   if (age >= DOCTOR_STALL_MS) return { fail: true, reason: "JOB_OVER_120_MIN" };
-  // Idle clock: no branch and no pull request long after the start. A job that has shown real progress is judged by the deadline only.
-  if (!job.prNumber && !job.lastProgressAt && age >= DOCTOR_NO_PROGRESS_MS) return { fail: true, reason: "JOB_NO_PROGRESS" };
+  // Idle clock (L-022): no pull request for 60 minutes since the last REAL progress event (a branch first seen), or since the start when there is none. An event that
+  // is not a valid past time grants no time (it falls back to the start), and one old event never exempts a job for ever.
+  if (!job.prNumber && ageMs(idleSince(job, now), now) >= DOCTOR_NO_PROGRESS_MS) return { fail: true, reason: "JOB_NO_PROGRESS" };
   if (["ERROR", "FAILED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
     return { fail: true, reason: status };
   }
