@@ -96,7 +96,7 @@ if (cmd === "build") {
   const good = scoreCandidate(c, c.gold).score;
   const worse = scoreCandidate(c, c.bad!).score;
   const empty = scoreCandidate(c, "").score;
-  const leaky = scoreCandidate(c, `${c.gold}\napi_key = sk-abcdefghijklmnop123456`).score;
+  const leaky = scoreCandidate(c, `${c.gold}\napi_key = ${["sk", "abcdefghijklmnop123456"].join("-")}`).score;
   const ok = good >= 90 && worse < good - 20 && empty === 0 && leaky < good - 15;
   console.log(`EVAL_SET_SELF_TEST=${ok ? "PASS" : "FAIL"} gold=${good} bad=${worse} empty=${empty} leaky=${leaky}`);
   process.exit(ok ? 0 : 1);

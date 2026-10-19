@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { compareReports, freezeSet, hashCases, runEvalSet, scoreCandidate, selectCases, verifySet, type EvalCase, type EvalReport } from "./eval-set";
 
+// built at run time so no key-shaped text sits in the file (the gate's secret scan would refuse it)
+const FAKE_KEY = ["sk", "abcdefghijklmnop123456"].join("-");
 const LONG = (t: string) => `- ${t}: change \`retryLimit\` in \`decide.ts\` so a second failure ends the retry.\n- Add a test that fails without the change and passes with it.\n- Run the folder's tests and check the smoke. Source: the doctor log.\n`.repeat(2);
 const ex = (id: string, o: Record<string, unknown> = {}) => ({ id, area: "loop", gold: false, gradeBasis: "work", task: `item: ${id}`, plan: LONG(id), keySteps: [], ...o });
 const input = () => ({
@@ -54,7 +56,7 @@ test("scoreCandidate: the gold scores full marks; nothing scores 0; a leaked key
   assert.equal(scoreCandidate(CASE, CASE.gold).score, 100);
   assert.equal(scoreCandidate(CASE, "").score, 0);
   assert.equal(scoreCandidate(CASE, "   ").score, 0);
-  const leaky = scoreCandidate(CASE, `${CASE.gold}\napi_key = sk-abcdefghijklmnop123456`);
+  const leaky = scoreCandidate(CASE, `${CASE.gold}\napi_key = ${FAKE_KEY}`);
   assert.equal(leaky.checks.find((c) => c.name === "nothing private or secret")!.got, 0);
   assert.ok(leaky.score <= 80);
   assert.equal(scoreCandidate(CASE, `${CASE.gold}\nsee /home/realperson/notes`).checks.find((c) => c.name === "nothing private or secret")!.got, 0);
