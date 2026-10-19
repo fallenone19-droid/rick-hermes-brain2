@@ -152,3 +152,20 @@ export function listenerCheck(r: { status: number | null; signal?: string | null
   if (!addrs.length) return { ok: false, addrs, why: "no listener was reported (nothing to check)" };
   return addrs.every((a) => a === "127.0.0.1" || a === "::1") ? { ok: true, addrs, why: "" } : { ok: false, addrs, why: "a listener is on a non-loopback address" };
 }
+
+/**
+ * The listener query can be slow or hang when the doctor starts the measurement detached (2026-10-19: it timed out at 20 s and the area dropped from 100% to
+ * 66.7%). It is tried up to `attempts` times; the first run that COMPLETED (no error, no signal) is judged by listenerCheck; if none completed, the last one's
+ * reason is returned (and earns nothing).
+ */
+export function listenerCheckWithRetry(run: () => { status: number | null; signal?: string | null; error?: string; stdout: string }, attempts = 2): { ok: boolean; addrs: string[]; why: string; attempts: number } {
+  let last = { ok: false, addrs: [] as string[], why: "the query never ran" };
+  for (let i = 1; i <= attempts; i++) {
+    const r = run();
+    const c = listenerCheck(r);
+    last = c;
+    const completed = !r.error && !r.signal && r.status === 0;
+    if (completed) return { ...c, attempts: i };
+  }
+  return { ...last, attempts };
+}
