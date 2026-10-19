@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { mayPrepare, pickCulprit, prOfSubject, readLandings, readSignals, runAutoRevertStep, revertBody, type Landing, type Runner, type Signal } from "./auto-revert";
+
+const now = new Date("2026-10-19T12:00:00Z");
+const ago = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
+const landings: Landing[] = [
+  { sha: "c3", subject: "Revert pull request 801 (#803)", landedAt: ago(5), files: ["scripts/rick-loop-doctor.mts"] },
+  { sha: "c2", subject: "Break the doctor (#802)", landedAt: ago(20), files: ["scripts/rick-loop-doctor.mts", "src/lib/x.ts"] },
+  { sha: "c1", subject: "Add alerts (#801)", landedAt: ago(50), files: ["control-center/lib/app-api.js"] },
+  { sha: "c0", subject: "Old work (#700)", landedAt: ago(500), files: ["scripts/rick-loop-doctor.mts"] },
+];
+const sig = (o: Partial<Signal>): Signal => ({ kind: "fail-streak", detail: "", at: ago(3), ...o });
+
+test("the pull request number comes from the squash subject", () => {
+  assert.equal(prOfSubject("URGENT: routing (#803)"), 803);
+  assert.equal(prOfSubject("no number"), null);
+  assert.equal(prOfSubject("Fix (#12) and more"), null);
+});
+
+test("culprit rules: syntax picks the newest landing that changed a bad file; fail-streak the newest real landing; a revert commit and old landings are never picked; a stale signal picks nothing", () => {
+  assert.equal(pickCulprit({ signal: sig({ kind: "syntax", files: ["scripts/rick-loop-doctor.mts"] }), landings, now })?.pr, 802, "the revert commit c3 is skipped; c2 touched the file");
+  assert.equal(pickCulprit({ signal: sig({ kind: "syntax", files: ["control-center/lib/app-api.js"] }), landings, now })?.pr, 801);
+  assert.equal(pickCulprit({ signal: sig({ kind: "syntax", files: ["somewhere/else.ts"] }), landings, now }), null, "no landing touched it");
+  assert.equal(pickCulprit({ signal: sig({}), landings, now })?.pr, 802, "newest real landing");
+  assert.equal(pickCulprit({ signal: sig({}), landings: landings.slice(3), now }), null, "only an old landing: outside the 2-hour window");
+  assert.equal(pickCulprit({ signal: sig({ at: ago(61) }), landings, now }), null, "signal older than 60 minutes");
+  assert.equal(pickCulprit({ signal: sig({ at: "garbage" }), landings, now }), null);
+  const asked = pickCulprit({ signal: sig({ kind: "requested", pr: 700, detail: "it feels wrong" }), landings, now });
+  assert.equal(asked?.pr, 700, "Michael named it: age does not matter");
+  assert.match(asked!.why, /Michael asked/);
+  assert.equal(pickCulprit({ signal: sig({ kind: "requested", pr: 999 }), landings, now }), null, "not on main");
+});
+
+test("limits: one revert per pull request ever, at most two a day", () => {
+  assert.equal(mayPrepare({ reverts: [] }, 802, now).ok, true);
+  assert.equal(mayPrepare({ reverts: [{ pr: 802, at: ago(10000), revertPr: null, status: "failed" }] }, 802, now).ok, false, "a failed try is not retried every pass");
+  const two = { reverts: [{ pr: 1, at: ago(60), revertPr: 9, status: "gated" as const }, { pr: 2, at: ago(120), revertPr: 10, status: "gated" as const }] };
+  assert.equal(mayPrepare(two, 3, now).ok, false);
+  assert.equal(mayPrepare({ reverts: [{ pr: 1, at: ago(60 * 25), revertPr: 9, status: "gated" }, { pr: 2, at: ago(120), revertPr: 10, status: "gated" }] }, 3, now).ok, true);
+});
+
+const realRun: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) }; };
+const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" }).trim();
+
+/** A real origin (bare), a clone, and landings made as squash commits "Title (#N)". */
+function repoWithLandings() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "auto-revert-"));
+  const origin = path.join(root, "origin.git");
+  const repo = path.join(root, "repo");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(root, "clone", "-q", origin, repo);
+  fs.mkdirSync(path.join(repo, "scripts"));
+  fs.writeFileSync(path.join(repo, "scripts", "doctor.mts"), "export const ok = 1;\n");
+  fs.writeFileSync(path.join(repo, "alerts.js"), "a\n");
+  git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "Base (#700)"); git(repo, "push", "-q", "origin", "main");
+  const land = (title: string, file: string, text: string) => { fs.writeFileSync(path.join(repo, file), text); git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", title); git(repo, "push", "-q", "origin", "main"); return git(repo, "rev-parse", "HEAD"); };
+  return { root, origin, repo, land };
+}
+
+test("readLandings on a real repository: newest first, with the files each changed", () => {
+  const { root, repo, land } = repoWithLandings();
+  try {
+    land("Add alerts (#801)", "alerts.js", "b\n");
+    land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
+    const l = readLandings(realRun, repo);
+    assert.deepEqual(l.map((x) => prOfSubject(x.subject)), [802, 801, 700]);
+    assert.deepEqual(l[0]!.files, ["scripts/doctor.mts"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("the whole step on real git: a fail-streak signal prepares the revert branch for the newest landing, opens the pull request, sends it through the gate, remembers it, and does it only once", async () => {
+  const { root, origin, repo, land } = repoWithLandings();
+  try {
+    land("Add alerts (#801)", "alerts.js", "b\n");
+    const brokeSha = land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
+    const hermes = path.join(root, "hermes"); const logDir = path.join(hermes, "rick-loop-doctor");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "fail-streak", detail: "3 failed passes", at: new Date().toISOString() }));
+    const said: string[] = []; const told: string[] = []; const gated: Array<[number, string, string]> = [];
+    const created: Array<[string, string]> = [];
+    const deps = () => ({
+      hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"),
+      createPr: (b: string, t: string) => { created.push([b, t]); return 900; },
+      gate: async (pr: number, b: string, item: string) => { gated.push([pr, b, item]); return true; },
+      tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l),
+    });
+    const r1 = await runAutoRevertStep(deps());
+    assert.deepEqual([r1.handled, r1.prepared], [1, 1]);
+    assert.deepEqual(created.map((c) => c[0]), ["rick/revert-pr-802"]);
+    assert.match(created[0]![1], /^Revert pull request 802: Break the doctor/);
+    assert.deepEqual(gated, [[900, "rick/revert-pr-802", "loop-revert-pr-802"]]);
+    // the branch really exists on origin with a revert commit on top of main that undoes the file
+    const tip = git(origin, "log", "-1", "--format=%s", "rick/revert-pr-802");
+    assert.match(tip, /^Revert "Break the doctor \(#802\)"/);
+    assert.equal(git(origin, "show", "rick/revert-pr-802:scripts/doctor.mts"), "export const ok = 1;");
+    assert.equal(git(origin, "rev-parse", "main"), git(repo, "rev-parse", "HEAD"), "main is untouched: Rick never merges");
+    assert.ok(git(origin, "merge-base", "--is-ancestor", brokeSha, "main") === "");
+    assert.deepEqual(told, [], "a gate was published, so the approval itself notifies Michael");
+    assert.match(said.join("\n"), /prepared the revert of pull request 802.*Nothing is reverted until he approves/);
+    // handled: the second pass does nothing
+    const r2 = await runAutoRevertStep(deps());
+    assert.deepEqual([r2.handled, r2.prepared], [0, 0]);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "gated");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a revert that conflicts with a later landing is aborted and told to Michael as a to-do (nothing forced, no pull request, never retried every pass)", async () => {
+  const { root, origin, repo, land } = repoWithLandings();
+  try {
+    land("Change alerts (#801)", "alerts.js", "one\n");
+    land("Change alerts again (#802)", "alerts.js", "two\n");
+    const hermes = path.join(root, "hermes"); const logDir = path.join(hermes, "rick-loop-doctor");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(path.join(hermes, "RICK_REVERT_REQUEST.json"), JSON.stringify({ pr: 801, reason: "wrong", at: new Date().toISOString() }));
+    const told: string[] = []; const created: string[] = [];
+    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: (b: string) => { created.push(b); return 1; }, gate: async () => true, tell: async (m: string) => { told.push(m); }, say: () => {} });
+    const r = await runAutoRevertStep(deps());
+    assert.equal(r.prepared, 0);
+    assert.deepEqual(created, []);
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, /pull request 801.*could not prepare the revert.*does not apply cleanly/);
+    assert.equal(spawnSync("git", ["rev-parse", "--verify", "rick/revert-pr-801"], { cwd: origin }).status === 0, false, "no branch was pushed");
+    assert.equal(git(repo, "status", "--porcelain"), "", "the clone is clean (the revert was aborted in a throwaway copy)");
+    assert.deepEqual((await runAutoRevertStep(deps())).handled, 0, "the request is marked handled: no retry");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("signals: handled ones are skipped; a stale or unmatched signal is handled once with a plain line and prepares nothing", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "revert-sig-"));
+  try {
+    const logDir = path.join(dir, "log"); fs.mkdirSync(logDir);
+    fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "syntax", files: ["a.ts"], at: ago(2), handled_at: ago(1) }));
+    assert.deepEqual(readSignals(dir, logDir), []);
+    fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "syntax", files: ["a.ts"], at: ago(2) }));
+    assert.equal(readSignals(dir, logDir).length, 1);
+    assert.match(revertBody({ pr: 9, sha: "abcdef123456", subject: "x (#9)", landedAt: ago(1), why: "w" }), /Nothing is reverted until Michael approves it/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

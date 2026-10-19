@@ -212,6 +212,20 @@ sync_repo_checkout() {
   fi
 }
 
+# Auto-revert signal: a note for the doctor that the newest code looks broken (it did not parse, or the doctor failed three passes). The doctor reads it and PREPARES a
+# revert pull request for Michael's approval; nothing here reverts anything. The same cause on the same main commit is noted once.
+note_breakage() {
+  local kind="$1" detail="$2" files="$3" key
+  key="$kind:$files@$(git -C "$REPO" rev-parse --short origin/main 2>/dev/null || echo unknown)"
+  local dir="$HERMES_DIR/rick-loop-doctor"
+  mkdir -p "$dir" 2>/dev/null || true
+  if [ -f "$dir/breakage.json" ] && grep -qF "\"key\":" "$dir/breakage.json" 2>/dev/null && grep -qF "$key" "$dir/breakage.json" 2>/dev/null; then return 0; fi
+  node -e '
+const [kind, detail, files, key, file] = process.argv.slice(1);
+require("fs").writeFileSync(file, JSON.stringify({ kind, detail, files: files ? files.split(" ") : [], key, at: new Date().toISOString() }, null, 1) + "\n");
+' "$kind" "$detail" "$files" "$key" "$dir/breakage.json" 2>/dev/null || true
+}
+
 # One plain record for Health and the doctor log: how far behind main the code the doctor uses is. Above 0 after a sync is an alert.
 write_code_freshness() {
   local repo_behind tree_behind tree_head
@@ -252,6 +266,7 @@ if git -C "$REPO" rev-parse --verify origin/main >/dev/null 2>&1; then
     elif [ -n "${BADSYNTAX:-}" ]; then
       log_line "The new doctor copy does not parse (${BADSYNTAX}); the last good copy keeps running"
       echo "DOCTOR_TREE_SYNTAX_ERROR=${BADSYNTAX} (last good copy kept)"
+      note_breakage syntax "the newest loop code does not parse" "${BADSYNTAX}"
       phone_alert "The newest loop code does not parse (${BADSYNTAX}). Rick keeps running the last good copy until it is fixed." doctor-syntax-error || true
       timeout --kill-after=5s "${TREE_LIMIT}s" git -C "$REPO" worktree remove --force "$NEW" >/dev/null 2>&1 || true
       rm -rf "$NEW"
@@ -342,6 +357,7 @@ if [ "$RESULT" != "PASS" ]; then
   if [ -f "$LOGDIR/fail-streak" ]; then n=$(cat "$LOGDIR/fail-streak"); fi
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
+  if [ "$n" -ge 3 ]; then note_breakage fail-streak "the doctor failed ${n} passes in a row" ""; fi
   if [ "$n" -ge 2 ]; then
     # Rick is not starting or landing work: this is a RICK STOPPED case (one push, then one "working again" when a pass succeeds).
     phone_alert "The loop doctor failed ${n} passes in a row, so Rick is not starting or landing work.
