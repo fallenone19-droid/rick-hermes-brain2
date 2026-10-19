@@ -59,6 +59,7 @@ import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick
 import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, cursorMayTake, parkForFullBucket, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { askSupervisorProviders, readSupervisorProviderConfig } from "../src/lib/rick-development-supervisor/supervisor-providers";
+import { runAutoRevertStep } from "../src/lib/rick-loop-doctor/auto-revert";
 import { capsForTest, hermesHomeOf, plannerCaps, readTestMode, syncMaxBackstop, testModeLine } from "../src/lib/rick-test-mode/test-mode";
 import { evaluateMax, parseMaxReading } from "../src/lib/rick-test-mode/claude-max";
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
@@ -2048,6 +2049,44 @@ async function doctorPass() {
     }
   } catch (error) {
     say(`No-limit test check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // Auto-revert, prepare only: a breakage note from the watchdog (or Michael's RICK_REVERT_REQUEST.json) makes Rick PREPARE the revert pull request and send it
+  // through the normal gate for Michael's approval. Nothing is merged or reverted here. Its own try block.
+  try {
+    await runAutoRevertStep({
+      hermes,
+      logDir,
+      repo,
+      now,
+      workDir: "/tmp/rick-revert-work",
+      run: (cmd, args, o) => {
+        try { return { ok: true, out: String(boundedExecFileSync(cmd, args, { cwd: o?.cwd ?? repo, encoding: "utf8", timeout: 60_000, env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" } })) }; } catch { return { ok: false, out: "" }; }
+      },
+      createPr: (branch, title, body) => {
+        try {
+          const bodyFile = path.join(logDir, `revert-body-${Date.now()}.md`);
+          writeFileSync(bodyFile, body, "utf8");
+          boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "create", "--title", title, "--body-file", bodyFile, "--base", "main", "--head", branch], { cwd: repo, encoding: "utf8", timeout: 60_000 });
+          const listed = String(boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "all"], { cwd: repo, encoding: "utf8", timeout: 60_000 }));
+          const m = new RegExp(`^#(\\d+)\\s+\\S+\\s+.*${branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m").exec(listed);
+          return m ? Number(m[1]) : null;
+        } catch { return null; }
+      },
+      gate: async (pr, branch, item) => {
+        try {
+          await publishGate({ pr, branch, roadmapItem: item, manual: true });
+          return { state: "gated" as const, detail: "" };
+        } catch (error) {
+          const msg = scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160);
+          // Still checking (the Inspector runs in the background, or the Supervisor is busy): try again next pass. Anything else will not be gated.
+          return /INSPECTOR_QUEUED|SUPERVISOR_UNAVAILABLE|ALREADY_GATED/.test(msg) ? (/ALREADY_GATED/.test(msg) ? { state: "gated" as const, detail: msg } : { state: "queued" as const, detail: msg }) : { state: "failed" as const, detail: msg };
+        }
+      },
+      tell: async (message) => { await phone(env, "Rick alert", `Rick alert: ${message}`, "urgent"); },
+      say,
+    });
+  } catch (error) {
+    say(`Auto-revert check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
