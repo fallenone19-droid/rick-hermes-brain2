@@ -17,6 +17,19 @@
       "source": "ERROR_CATALOG #1"
     },
     {
+      "id": "L-052",
+      "title": "Rick Studio and FFmpeg must never be inside a copy of Rick that is sold or hosted",
+      "area": "licensing",
+      "signature": "SELLABLE_LICENSE_CHECK=FAIL",
+      "root_cause": "A standing rule, not an incident (Michael, 2026-10-19): Rick Studio is for personal use only and FFmpeg (LGPL) is allowed only unmodified inside Rick Studio. The sellable Rick must stay MIT / Apache-2.0 / BSD / ISC (MPL-2.0 unmodified). Nothing checked a packaged copy for either.",
+      "fix": "src/lib/rick-asset-library/sellable-package.ts and scripts/rick-license-check-package.mts: the packaging step runs `npx tsx scripts/rick-license-check-package.mts <folder>`; any Rick Studio or FFmpeg file, folder, binary, library or declared dependency (npm, requirements) fails it, as does a folder or package.json that cannot be read. Tests plant each case in a real folder (PR 851). If Rick is ever sold, a lawyer must look at it first.",
+      "fixed_in": "PR 851",
+      "fixed_at": "2026-10-19T13:43:00Z",
+      "rule": "Before any copy of Rick is packaged to be sold or hosted, run the sellable license check and ship only if it prints SELLABLE_LICENSE_CHECK=PASS. Never put Rick Studio or FFmpeg in it.",
+      "worker_prompt": false,
+      "source": "Michael, 2026-10-19"
+    },
+    {
       "id": "L-002",
       "title": "Gate retried forever on a rebase conflict",
       "area": "gates",

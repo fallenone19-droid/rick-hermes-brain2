@@ -5,6 +5,7 @@
  * fair-code or source-available licenses (n8n, BUSL, SSPL) are refused. An unknown license is refused.
  * One exception (Michael, 2026-10-16): MPL-2.0 is allowed only when the package is used unmodified (record modifiedByUs=false).
  * Model weights are checked separately from the code.
+ * Rick Studio (personal use only) and FFmpeg (LGPL, only unmodified inside Rick Studio) are banned from any sellable copy of Rick: see sellable-package.ts (Michael, 2026-10-19).
  */
 
 export type LicenseVerdict = "allowed" | "allowed_unmodified" | "disallowed" | "unknown";
