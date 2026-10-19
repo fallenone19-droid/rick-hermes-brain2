@@ -7,6 +7,16 @@ import { enqueueControllerWake } from "../rick-discord-human-gate/wake-inbox";
 import { persistWaitingTask } from "../rick-discord-human-gate/waiting-tasks";
 import { approvedGatesAwaitingLand, type GateRow } from "./decide";
 
+/** The doctor-log lines for the merge attempts of one pass (pure). A refusal reads "Pull request N stayed unmerged (REASON)." and is what the lessons scan counts. */
+export function landLines(attempts: ReadonlyArray<{ ok: boolean; gate_id?: string | null; pr_number?: number | null; reason?: string }>): string[] {
+  const lines: string[] = [];
+  for (const attempt of attempts) {
+    if (attempt.ok) lines.push(`Landed pull request ${attempt.pr_number} from gate ${attempt.gate_id}.`);
+    else if (attempt.gate_id) lines.push(`Pull request ${attempt.pr_number ?? "?"} stayed unmerged (${attempt.reason}).`);
+  }
+  return lines;
+}
+
 export async function landApprovedGates(opts: {
   repoDir: string;
   gates: GateRow[];
@@ -44,13 +54,7 @@ export async function landApprovedGates(opts: {
       });
     }
     const merges = await executeApprovedResumeMerges({ repoDir: opts.repoDir });
-    for (const attempt of merges.attempts) {
-      if (attempt.ok) {
-        lines.push(`Landed pull request ${attempt.pr_number} from gate ${attempt.gate_id}.`);
-      } else if (attempt.gate_id) {
-        lines.push(`Pull request ${attempt.pr_number ?? "?"} stayed unmerged (${attempt.reason}).`);
-      }
-    }
+    lines.push(...landLines(merges.attempts));
   } finally {
     if (priorAgent === undefined) delete process.env.CURSOR_AGENT;
     else process.env.CURSOR_AGENT = priorAgent;

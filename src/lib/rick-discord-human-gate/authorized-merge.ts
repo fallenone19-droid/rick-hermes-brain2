@@ -168,7 +168,6 @@ export function assertPreMergeExactState(
   }
   // L-004: only a gate APPROVED BY MICHAEL may reach a merge (status alone is not enough). A second line of defence behind michaelMergeGuard.
   if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
-    console.log(`L004_UNAPPROVED_MERGE_ATTEMPT gate=${gate.gate_id} pr=${gate.pr_number ?? "?"} approved_by=${gate.approved_by ?? "none"}`);
     return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY", markStale: false };
   }
   const v = revalidateExactGate(gate, current);
