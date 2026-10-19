@@ -448,3 +448,23 @@ test("L-025 (Inspector D, eighth round): a negation covers only its direct objec
     assert.equal((await writePlainCard(stopInput, { chat: fake([claim, claim]).chat })).ok, false, whatItDoes);
   }
 });
+
+test("L-025 (Inspector D, ninth round): 'your approval', 'beyond', a logged line behind an if, subject carried across clauses, and no false alarm for unrelated speed", async () => {
+  const f = (card: Record<string, string>, diff = diff564) => findUnbackedClaims(card, diff).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "Requires your approval before Rick spends any money." }), ["approval"]);
+  assert.deepEqual(f({ whatItDoes: "It does not change the stop switch beyond making it stop all workers immediately." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "The stop switch is unchanged in appearance but reacts faster." }), ["stop-switch"], "the subject is carried to the next clause");
+  assert.deepEqual(f({ whatItDoes: "The phone app responds faster." }), [], "speed of something else is not a stop-switch claim");
+  assert.deepEqual(f({ whatItDoes: "The alerts load faster. The stop switch is unchanged." }), []);
+  const logged = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "+if (verbose) console.log(\"readKillSwitch() is unchanged\");", "+} else console.log(\"readKillSwitch()\");"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The stop switch stops every worker." }, logged), ["stop-switch"], "a log call behind an if is still only a log");
+  const real = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "+if (readKillSwitch()) stopEverything();"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The stop switch stops every worker." }, real), [], "real behaviour still backs it");
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  for (const whatItDoes of ["Requires your approval before Rick spends any money.", "It does not change the stop switch beyond making it stop all workers immediately."]) {
+    const claim = JSON.stringify({ ...JSON.parse(plain), whatItDoes });
+    assert.equal((await writePlainCard(stopInput, { chat: fake([claim, claim]).chat })).ok, false, whatItDoes);
+  }
+  const fine = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "The phone app responds faster." });
+  assert.equal((await writePlainCard(stopInput, { chat: fake([fine]).chat })).ok, true, "unrelated speed is not rejected");
+});

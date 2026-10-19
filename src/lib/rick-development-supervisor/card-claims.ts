@@ -49,7 +49,8 @@ export function runtimeChangedLines(diff: string): string {
     // A line that is only a string or template literal is a label or message, not behaviour.
     if (/^["'`][^]*["'`][,;)]*$/.test(body) && !/[=({]/.test(body.replace(/^["'`][^]*?["'`]/, ""))) continue;
     // A log or print call only SAYS something: console.log("readKillSwitch() is unchanged") changes no behaviour.
-    if (/^(console|logger|log)\.[a-z]+\(|^(say|print|println|echo|printf|puts)\s*\(/i.test(body)) continue;
+    const core = body.replace(/^\}?\s*(else\s+)?((if|while|for)\s*\([^)]*\)\s*)?\{?\s*/i, "");
+    if (/^(console|logger|log)\.[a-z]+\(|^(say|print|println|echo|printf|puts)\s*\(/i.test(core)) continue;
     if (/^(claim|backing)\s*:/.test(body) || /\bNEGATION\b|\bINSTRUCTION\b/.test(body)) continue;
     // Labels and messages are words about a feature, not the feature: `label: "the stop switch"`, `const message = "..."`.
     if (/^(label|id|title|message|msg|reason|text|note|description|name)\s*:/.test(body) || /^(const|let|var)\s+(label|message|msg|title|text|note|reason|description|name)\w*\s*=\s*["'`]/.test(body)) continue;
@@ -58,13 +59,14 @@ export function runtimeChangedLines(diff: string): string {
   return out.join("\n");
 }
 
-export type SafetyFamily = { id: string; label: string; claim: RegExp; backing: RegExp };
+export type SafetyFamily = { id: string; label: string; claim: RegExp; backing: RegExp; /** Behaviour wording that is a claim about this feature only when an EARLIER clause of the same sentence named it ("The stop switch is unchanged in appearance but reacts faster"). */ followUp?: RegExp };
 
 export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "stop-switch",
+    followUp: /\b(reacts?|responds?|works?|acts?|runs?|stops?|halts?|cancels?) (much |far |a lot )?(faster|sooner|quicker|instantly|immediately)\b/i,
     label: "the stop switch (kill switch, pause or resume)",
-    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(reacts?|responds?|works?|acts?|runs?|stops?) (much |far |a lot )?(faster|sooner|quicker|instantly|immediately)\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
     // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
     backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
   },
@@ -83,7 +85,7 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "approval",
     label: "the approval step",
-    claim: /\bapproval (check|gate|step|rule|requirement)\b|\b(requires?|needs?|waits? for) (michael'?s )?approval\b|\bbefore (rick|it|anything) (can|may) (spend|launch|merge|land|publish|send)\b|\bonly (an )?approved\b/i,
+    claim: /\bapproval (check|gate|step|rule|requirement)\b|\b(requires?|needs?|waits? for) (your |michael'?s |an |the |a |explicit |human )*approval\b|\bbefore (rick|it|anything) (can|may) (spend|launch|merge|land|publish|send)\b|\bonly (an )?approved\b/i,
     backing: /\bAPPROVED\b|approved_by|approvedBy|isApproved|requireApproval|approvalGate|approval[-_ ]?(check|gate|required)/i,
   },
   {
@@ -108,7 +110,7 @@ const NEW_BEHAVIOUR = /\b(now|new|also|instantly|immediately|faster|sooner|alway
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
 /** Clauses split at commas, semicolons, dashes and joining words, so a disclaimer in one clause cannot cover a claim in another. */
-const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|that|then|except|apart from|other than|besides|yet|although|though|whereas|however|instead|now|also)\b/i).map((x) => x.trim()).filter(Boolean);
+const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|that|then|except|apart from|other than|besides|beyond|aside from|save for|yet|although|though|whereas|however|instead|now|also)\b/i).map((x) => x.trim()).filter(Boolean);
 
 /** Every text value on the card with the name of its field (any field, camel or snake case, nested lists too): a claim in business_effect or the downside counts as much as one in what_it_does. */
 function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: string; text: string }> {
@@ -142,9 +144,16 @@ function negates(clause: string, claimStart: number, claimEnd: number): boolean 
 }
 
 function claimIn(sentence: string, family: SafetyFamily, instructionField = false): string | null {
+  let subjectSeen = false;
   for (const c of clauses(sentence)) {
     const m = family.claim.exec(c);
-    if (!m) continue;
+    if (!m) {
+      // Subject carried forward: an earlier clause named the feature, this one says how it behaves ("... but reacts faster").
+      const f = subjectSeen ? family.followUp?.exec(c) : null;
+      if (f && !(instructionField && INSTRUCTION.test(c) && !NEW_BEHAVIOUR.test(c))) return f[0];
+      continue;
+    }
+    subjectSeen = true;
     if (negates(c, m.index, m.index + m[0].length)) continue;
     // An instruction about an existing feature is exempt only in the undo and downside fields, only for ITS OWN clause, and never when it asserts new behaviour.
     if (instructionField && INSTRUCTION.test(c) && !NEW_BEHAVIOUR.test(c)) continue;
