@@ -47,23 +47,49 @@ test("limits: one revert per pull request ever, at most two a day", () => {
 const realRun: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) }; };
 const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" }).trim();
 
-/** A real origin (bare), a clone, and landings made as squash commits "Title (#N)". */
+/**
+ * A real origin, a clone, and landings made as squash commits "Title (#N)". The origin is an ordinary repository the landings are committed in, and the clone follows it with
+ * fetch: nothing here runs `git push` (the code under test pushes its revert branch; `pushViaFetch` below stands in for exactly that command).
+ */
 function repoWithLandings() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "auto-revert-"));
-  const origin = path.join(root, "origin.git");
+  const origin = path.join(root, "origin");
   const repo = path.join(root, "repo");
-  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  fs.mkdirSync(origin);
+  git(origin, "init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(origin, "scripts"));
+  fs.writeFileSync(path.join(origin, "scripts", "doctor.mts"), "export const ok = 1;\n");
+  fs.writeFileSync(path.join(origin, "alerts.js"), "a\n");
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", "Base (#700)");
   git(root, "clone", "-q", origin, repo);
-  fs.mkdirSync(path.join(repo, "scripts"));
-  fs.writeFileSync(path.join(repo, "scripts", "doctor.mts"), "export const ok = 1;\n");
-  fs.writeFileSync(path.join(repo, "alerts.js"), "a\n");
-  git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "Base (#700)"); git(repo, "push", "-q", "origin", "main");
-  const land = (title: string, file: string, text: string) => { fs.writeFileSync(path.join(repo, file), text); git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", title); git(repo, "push", "-q", "origin", "main"); return git(repo, "rev-parse", "HEAD"); };
+  const land = (title: string, file: string, text: string) => {
+    fs.writeFileSync(path.join(origin, file), text);
+    git(origin, "add", "-A");
+    git(origin, "commit", "-q", "-m", title);
+    git(repo, "fetch", "-q", "origin");
+    git(repo, "reset", "-q", "--hard", "origin/main");
+    return git(repo, "rev-parse", "HEAD");
+  };
   return { root, origin, repo, land };
 }
 
+/** A runner that does everything for real except `git push origin <branch>:<branch>`: that one is checked for its exact shape, then done by fetching the branch into the origin. */
+function runnerWithPushViaFetch(origin: string, pushes: string[][]): Runner {
+  return (cmd, args, o) => {
+    if (cmd === "git" && args[0] === "push") {
+      pushes.push([...args]);
+      const m = /^(.+):(.+)$/.exec(args[2] ?? "");
+      if (!m || args[1] !== "origin" || args.length !== 3) return { ok: false, out: "unexpected push shape" };
+      const r = spawnSync("git", ["fetch", "-q", o?.cwd ?? ".", `${m[1]}:refs/heads/${m[2]}`], { cwd: origin, encoding: "utf8" });
+      return { ok: r.status === 0, out: String(r.stdout) + String(r.stderr) };
+    }
+    return realRun(cmd, args, o);
+  };
+}
+
 test("readLandings on a real repository: newest first, with the files each changed", () => {
-  const { root, repo, land } = repoWithLandings();
+  const { root, origin, repo, land } = repoWithLandings();
   try {
     land("Add alerts (#801)", "alerts.js", "b\n");
     land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
@@ -83,8 +109,9 @@ test("the whole step on real git: a fail-streak signal prepares the revert branc
     fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "fail-streak", detail: "3 failed passes", at: new Date().toISOString() }));
     const said: string[] = []; const told: string[] = []; const gated: Array<[number, string, string]> = [];
     const created: Array<[string, string]> = [];
+    const pushes: string[][] = [];
     const deps = () => ({
-      hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"),
+      hermes, logDir, repo, now: new Date(), run: runnerWithPushViaFetch(origin, pushes), workDir: path.join(root, "work"),
       createPr: (b: string, t: string) => { created.push([b, t]); return 900; },
       gate: async (pr: number, b: string, item: string) => { gated.push([pr, b, item]); return { state: "gated" as const, detail: "" }; },
       tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l),
@@ -94,6 +121,8 @@ test("the whole step on real git: a fail-streak signal prepares the revert branc
     assert.deepEqual(created.map((c) => c[0]), ["rick/revert-pr-802"]);
     assert.match(created[0]![1], /^Revert pull request 802: Break the doctor/);
     assert.deepEqual(gated, [[900, "rick/revert-pr-802", "loop-revert-pr-802"]]);
+    // the push was exactly "git push origin rick/revert-pr-802:rick/revert-pr-802" (never main, never forced), once
+    assert.deepEqual(pushes, [["push", "origin", "rick/revert-pr-802:rick/revert-pr-802"]]);
     // the branch really exists on origin with a revert commit on top of main that undoes the file
     const tip = git(origin, "log", "-1", "--format=%s", "rick/revert-pr-802");
     assert.match(tip, /^Revert "Break the doctor \(#802\)"/);
@@ -118,7 +147,7 @@ test("a revert that conflicts with a later landing is aborted and told to Michae
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(path.join(hermes, "RICK_REVERT_REQUEST.json"), JSON.stringify({ pr: 801, reason: "wrong", at: new Date().toISOString() }));
     const told: string[] = []; const created: string[] = [];
-    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: (b: string) => { created.push(b); return 1; }, gate: async () => ({ state: "gated" as const, detail: "" }), tell: async (m: string) => { told.push(m); }, say: () => {} });
+    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: runnerWithPushViaFetch(origin, []), workDir: path.join(root, "work"), createPr: (b: string) => { created.push(b); return 1; }, gate: async () => ({ state: "gated" as const, detail: "" }), tell: async (m: string) => { told.push(m); }, say: () => {} });
     const r = await runAutoRevertStep(deps());
     assert.equal(r.prepared, 0);
     assert.deepEqual(created, []);
@@ -151,7 +180,7 @@ test("the Inspector is still checking: the revert is prepared, Michael is told i
     fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "fail-streak", detail: "3 failed passes", at: new Date().toISOString() }));
     const told: string[] = []; const said: string[] = []; const calls: string[] = [];
     let answers: Array<{ state: "gated" | "queued" | "failed"; detail: string }> = [{ state: "queued", detail: "INSPECTOR_QUEUED:RUNNING" }, { state: "queued", detail: "INSPECTOR_QUEUED:RUNNING" }, { state: "gated", detail: "" }];
-    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: () => 900, gate: async (pr: number) => { calls.push(`gate ${pr}`); return answers.shift() ?? { state: "gated" as const, detail: "" }; }, tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l) });
+    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: runnerWithPushViaFetch(origin, []), workDir: path.join(root, "work"), createPr: () => 900, gate: async (pr: number) => { calls.push(`gate ${pr}`); return answers.shift() ?? { state: "gated" as const, detail: "" }; }, tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l) });
     await runAutoRevertStep(deps());
     assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "prepared");
     assert.equal(told.length, 1);
@@ -170,7 +199,7 @@ test("the Inspector is still checking: the revert is prepared, Michael is told i
 });
 
 test("a revert that fails its checks is told to Michael once with the reason and left for a person; one never gated in 48 hours is also given up", async () => {
-  const { root, repo, land } = repoWithLandings();
+  const { root, origin, repo, land } = repoWithLandings();
   try {
     land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
     const hermes = path.join(root, "hermes"); const logDir = path.join(hermes, "rick-loop-doctor");
@@ -179,7 +208,7 @@ test("a revert that fails its checks is told to Michael once with the reason and
     const told: string[] = [];
     let answer: { state: "gated" | "queued" | "failed"; detail: string } = { state: "failed", detail: "INSPECTOR_FAIL: grade D" };
     const at = { now: new Date() };
-    const deps = () => ({ hermes, logDir, repo, now: at.now, run: realRun, workDir: path.join(root, "work"), createPr: () => 901, gate: async () => answer, tell: async (m: string) => { told.push(m); }, say: () => {} });
+    const deps = () => ({ hermes, logDir, repo, now: at.now, run: runnerWithPushViaFetch(origin, []), workDir: path.join(root, "work"), createPr: () => 901, gate: async () => answer, tell: async (m: string) => { told.push(m); }, say: () => {} });
     await runAutoRevertStep(deps());
     assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "failed");
     assert.match(told[0]!, /could not be gated: INSPECTOR_FAIL: grade D/);
