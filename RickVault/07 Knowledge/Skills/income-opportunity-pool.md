@@ -41,10 +41,11 @@ Research-only worker job. Ten lanes from Goals.md were scored with the **income 
 
 Weekly scan still **ships switched OFF** until `INCOME_OPPORTUNITY_WEEKLY_ENABLED=1`; pool rows appear after scan materializes seeds.
 
-Playbook mapping (2026-10-15): `digital` lane → `digital-products.md` + `etsy-digital.md`; `websites` → `websites.md`; `apps` → no full playbook yet; `video` → `video-editing.md`; `books`/KDP → `amazon-kdp.md`.
+Playbook mapping (2026-10-15): `digital` lane → `digital-products.md` + `etsy-digital.md`; `websites` → `websites.md`; `apps` → `mobile-apps.md` + `mobile-games.md` + `saas.md` (2026-10-19 remaining-areas); `video` → `video-editing.md`; `books`/KDP → `amazon-kdp.md`.
 
 ## Update log
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`) | Apps lane mapping → mobile + saas notes | Remaining stub playbooks |
 | 2026-10-15 | Cursor worker (income-skills-pass) | Playbook mapping; update log. | Link pool research to avenue notes |
