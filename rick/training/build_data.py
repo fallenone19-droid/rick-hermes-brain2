@@ -5,8 +5,8 @@
 
 Writes into --out:
   sft.jsonl          usable GOOD examples as chat messages (judged by the real work, plan long enough); gold (A) examples are repeated --gold-weight times
-  prefs.jsonl        preference pairs: chosen = a usable good example's plan, rejected = a not-good example's plan from the same job type (pairing: "same-job-type")
-  critique_fix.jsonl "fix it from the critique": for a pull request that failed the Inspector and later passed, task + the Inspector's critique of the failed try -> the final plan
+  prefs.jsonl        CONTRAST pairs (pairing: "contrast-same-job-type"): chosen = a usable good example's plan, rejected = a not-good plan of the same job type but a DIFFERENT task. They teach what a good answer looks like against a poor one, not a fix of the same attempt; the preference loss is off by default.
+  critique_fix.jsonl the real fail-then-pass data as chat messages: for a pull request that failed the Inspector and later passed, the task plus the Inspector's critique of the failed try -> the plan that passed (SFT with --critique-fix)
   data-report.json   counts, and what was skipped and why
 The cases of the frozen TEST SET are held out of all three files, so a trained model is never scored on what it learned from.
 Fails closed: any line whose text still looks like a secret or private path is NOT written (and is counted).
@@ -136,7 +136,7 @@ def main(argv: list[str]) -> int:
         if not pool:
             continue
         rejected = pool[len(prefs) % len(pool)]
-        rec = {"id": e.get("id"), "job_type": e.get("area") or "other", "pairing": "same-job-type", "prompt": user_text(e), "chosen": assistant_text(e), "rejected": assistant_text(rejected)}
+        rec = {"id": e.get("id"), "job_type": e.get("area") or "other", "pairing": "contrast-same-job-type", "prompt": user_text(e), "chosen": assistant_text(e), "rejected": assistant_text(rejected)}
         if looks_unsafe(json.dumps(rec)):
             unsafe_ids.add(str(e.get("id")))
             continue
@@ -151,12 +151,20 @@ def main(argv: list[str]) -> int:
         final = by_pr.get(f"pr-{pr}")
         if not (failed and passed_after and final and failed.get("wrong")):
             continue
-        rec = {"id": f"pr-{pr}", "job_type": final.get("area") or "other", "task": user_text(final), "critique": [str(w) for w in failed.get("wrong", [])][:8], "final": assistant_text(final)}
+        critique = "\n".join(f"- {str(w).strip()}" for w in failed.get("wrong", [])[:8])
+        # the real fail-then-pass data: an earlier try failed the Inspector for these reasons; the corrected plan is what passed
+        rec = {"id": f"pr-{pr}", "job_type": final.get("area") or "other", "gold": bool(final.get("gold")), "kind": "critique-fix", "critique": [str(w) for w in failed.get("wrong", [])][:8], "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"{user_text(final)}\nA first try at this was checked and failed for these reasons:\n{critique}\nWrite the corrected plan."}, {"role": "assistant", "content": assistant_text(final)}]}
         if looks_unsafe(json.dumps(rec)):
             unsafe_ids.add(f"pr-{pr}")
             continue
         fixes.append(rec)
 
+    if not os.path.isdir(base):
+        print(f"BUILD_FAIL no training dataset at {base}: check --hermes (nothing was written)")
+        return 2
+    if not sft:
+        print(f"BUILD_FAIL no usable example in {base} ({len(good)} good, {len(negative)} not good read): nothing to learn from (nothing was written)")
+        return 2
     skipped["looks_unsafe"] = len(unsafe_ids)  # distinct examples refused, however many files they would have gone into
     os.makedirs(a.out, exist_ok=True)
     for name, rows in (("sft.jsonl", sft), ("prefs.jsonl", prefs), ("critique_fix.jsonl", fixes)):

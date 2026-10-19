@@ -139,7 +139,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--lora-alpha", type=int, default=32)
-    ap.add_argument("--dpo-weight", type=float, default=0.0, help="0 = SFT only; >0 adds a preference loss from prefs.jsonl")
+    ap.add_argument("--critique-fix", action="store_true", help="also learn from critique_fix.jsonl: the real fail-then-pass data (a failed try's critique -> the plan that passed)")
+    ap.add_argument("--dpo-weight", type=float, default=0.0, help="0 = SFT only; >0 adds a preference loss from prefs.jsonl (CONTRAST pairs: a good plan against a poor plan of the same job type, a different task)")
     ap.add_argument("--dpo-beta", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args(argv)
@@ -162,9 +163,11 @@ def main(argv: list[str]) -> int:
     torch.manual_seed(a.seed)
     sft = read_jsonl(os.path.join(a.data, "sft.jsonl"))
     prefs = read_jsonl(os.path.join(a.data, "prefs.jsonl")) if a.dpo_weight > 0 else []
+    critique_fix = read_jsonl(os.path.join(a.data, "critique_fix.jsonl")) if a.critique_fix else []
     if not sft:
         print("TRAIN_FAIL no sft.jsonl examples: nothing to learn from")
         return 2
+    sft = sft + critique_fix
     os.makedirs(a.out, exist_ok=True)
 
     if a.dry_run:
@@ -204,7 +207,13 @@ def main(argv: list[str]) -> int:
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=a.lr)
     device = next(model.parameters()).device
-    encoded = [encode(tok, r["messages"], a.max_len) for r in sft]
+    encoded_all = [encode(tok, r["messages"], a.max_len) for r in sft]
+    # an example whose prompt alone fills the window has no answer tokens left to learn from (its loss would be NaN): it is skipped and counted
+    encoded = [e for e in encoded_all if any(x != -100 for x in e[1])]
+    too_long = len(encoded_all) - len(encoded)
+    if not encoded:
+        print(f"TRAIN_FAIL every example is longer than --max-len {a.max_len} before its answer starts: nothing to learn from")
+        return 2
     pref_enc = []
     for p in prefs:
         c = encode(tok, [{"role": "user", "content": p["prompt"]}, {"role": "assistant", "content": p["chosen"]}], a.max_len)
@@ -232,6 +241,9 @@ def main(argv: list[str]) -> int:
                     rc, rr = seq_logprob(model, ci, cl, ca), seq_logprob(model, ri, rl, ra)
                 dpo = -torch.nn.functional.logsigmoid(a.dpo_beta * ((pc - rc) - (pr - rr))).mean()
                 loss = loss + a.dpo_weight * dpo
+            if not torch.isfinite(loss):
+                print(f"TRAIN_FAIL the loss became {float(loss)} at step {step + 1}: lower --lr or check the data")
+                return 1
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             opt.step()
@@ -250,7 +262,7 @@ def main(argv: list[str]) -> int:
         tok.save(a.out)
     q = max(1, len(losses) // 4)
     first, last = sum(losses[:q]) / q, sum(losses[-q:]) / q
-    run = {"base": base_id, "dry_run": bool(a.dry_run), "examples": len(encoded), "preference_pairs": len(pref_enc), "steps": step, "seconds": round(time.time() - t0, 1), "loss_first_quarter": round(first, 4), "loss_last_quarter": round(last, 4), "loss_dropped": last < first, "adapter": adapter_dir, "qlora": bool(a.qlora and torch.cuda.is_available()), "note": "a CANDIDATE: keep it only if it beats the fixed test set"}
+    run = {"base": base_id, "dry_run": bool(a.dry_run), "examples": len(encoded), "preference_pairs": len(pref_enc), "dpo_weight": a.dpo_weight, "critique_fix_examples": len(critique_fix), "skipped_too_long": too_long, "steps": step, "seconds": round(time.time() - t0, 1), "loss_first_quarter": round(first, 4), "loss_last_quarter": round(last, 4), "loss_dropped": last < first, "adapter": adapter_dir, "qlora": bool(a.qlora and torch.cuda.is_available()), "note": "a CANDIDATE: keep it only if it beats the fixed test set"}
     with open(os.path.join(a.out, "run.json"), "w", encoding="utf-8") as fh:
         json.dump(run, fh, indent=1)
     print(f"TRAIN_STEPS={step} LOSS_FIRST={first:.4f} LOSS_LAST={last:.4f} LOSS_DROPPED={'YES' if last < first else 'NO'}")

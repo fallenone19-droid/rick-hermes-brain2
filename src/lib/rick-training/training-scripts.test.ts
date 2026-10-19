@@ -135,3 +135,93 @@ test("the frozen test set is HELD OUT: its cases never appear in the training fi
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// ---- the training logic itself (not just that it runs) ----
+
+test("only the answer is learned: the prompt tokens are masked (-100) and the answer tokens are the labels, ending with the end-of-text token", { skip: !hasTorch }, () => {
+  const code = [
+    "import sys, json",
+    `sys.path.insert(0, ${JSON.stringify(KIT)})`,
+    "import train_lora as t",
+    "tok = t.CharTokenizer()",
+    "msgs = [{'role':'system','content':'S'},{'role':'user','content':'U'},{'role':'assistant','content':'ANSWER'}]",
+    "ids, labels = t.encode(tok, msgs, 1000)",
+    "n = len(tok.prompt_ids(msgs[:-1]))",
+    "print(json.dumps({'n': n, 'prompt_masked': all(x == -100 for x in labels[:n]), 'answer_is_label': labels[n:] == ids[n:], 'ends_with_eos': labels[-1] == tok.eos_token_id, 'answer_len': len(labels) - n}))",
+  ].join("\n");
+  const r = spawnSync(PY, ["-c", code], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr.slice(-400));
+  const out = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(out.prompt_masked, true);
+  assert.equal(out.answer_is_label, true);
+  assert.equal(out.ends_with_eos, true);
+  assert.equal(out.answer_len, "ANSWER".length + 1);
+});
+
+function trainRun(home: string, extra: string[], seedData = true): { status: number | null; stdout: string; run: Record<string, unknown> | null } {
+  const out = path.join(home, `out-${Math.random().toString(36).slice(2, 8)}`);
+  const train = path.join(home, `train-${Math.random().toString(36).slice(2, 8)}`);
+  if (seedData) assert.equal(py([path.join(KIT, "build_data.py"), "--hermes", home, "--out", out]).status, 0);
+  const r = py([path.join(KIT, "train_lora.py"), "--dry-run", "--data", out, "--out", train, "--epochs", "6", "--steps", "24", "--batch", "4", "--max-len", "1024", "--lr", "3e-3", ...extra]);
+  const runFile = path.join(train, "run.json");
+  return { status: r.status, stdout: r.stdout + r.stderr.slice(-300), run: fs.existsSync(runFile) ? (JSON.parse(fs.readFileSync(runFile, "utf8")) as Record<string, unknown>) : null };
+}
+
+test("the preference loss really is part of the training: with --dpo-weight the loss differs from the same run without it, and run.json says so; the critique-fix examples are added only with --critique-fix", { skip: !hasTorch }, () => {
+  const home = fixture();
+  try {
+    const plain = trainRun(home, []);
+    const dpo = trainRun(home, ["--dpo-weight", "0.5"]);
+    // the same path with a vanishing weight draws the same random numbers (the extra forward passes use dropout), so any difference from the 0.5 run is the preference loss itself
+    const tiny = trainRun(home, ["--dpo-weight", "1e-12"]);
+    const fix = trainRun(home, ["--critique-fix"]);
+    assert.equal(plain.status, 0, plain.stdout);
+    assert.equal(dpo.status, 0, dpo.stdout);
+    assert.equal(plain.run!.dpo_weight, 0);
+    assert.equal(dpo.run!.dpo_weight, 0.5);
+    assert.notEqual(dpo.run!.loss_last_quarter, tiny.run!.loss_last_quarter, "the preference term itself changes the loss (same random draws, different weight)");
+    assert.notEqual(dpo.run!.loss_first_quarter, tiny.run!.loss_first_quarter);
+    assert.equal(plain.run!.critique_fix_examples, 0);
+    assert.equal(fix.run!.critique_fix_examples, 1);
+    assert.ok(Number(fix.run!.examples) > Number(plain.run!.examples), "the critique-fix example is an extra training example");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a build with no dataset, or with nothing usable, fails loudly (exit 2) and writes nothing, so a wrong path never looks like a successful build", { skip: !fs.existsSync(PY) }, () => {
+  const none = fs.mkdtempSync(path.join(os.tmpdir(), "train-nodata-"));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), "train-empty-ds-"));
+  try {
+    const out = path.join(none, "out");
+    const a = py([path.join(KIT, "build_data.py"), "--hermes", path.join(none, "missing"), "--out", out]);
+    assert.equal(a.status, 2);
+    assert.match(a.stdout, /BUILD_FAIL no training dataset at/);
+    assert.equal(fs.existsSync(out), false, "nothing was written");
+    fs.mkdirSync(path.join(emptyHome, "rick-training-dataset", "good"), { recursive: true });
+    fs.writeFileSync(path.join(emptyHome, "rick-training-dataset", "good", "short.json"), JSON.stringify({ id: "pr-1", gradeBasis: "work", area: "loop", task: "t", plan: "too short" }));
+    const b = py([path.join(KIT, "build_data.py"), "--hermes", emptyHome, "--out", path.join(emptyHome, "out")]);
+    assert.equal(b.status, 2);
+    assert.match(b.stdout, /BUILD_FAIL no usable example/);
+    assert.equal(fs.existsSync(path.join(emptyHome, "out")), false);
+  } finally {
+    fs.rmSync(none, { recursive: true, force: true });
+    fs.rmSync(emptyHome, { recursive: true, force: true });
+  }
+});
+
+test("an example whose prompt fills the window (no answer left to learn) is skipped and counted, and if that is every example the run fails instead of training on NaN", { skip: !hasTorch }, () => {
+  const home = fixture();
+  try {
+    const ok = trainRun(home, ["--max-len", "300"]);
+    assert.equal(ok.status, 0, ok.stdout);
+    assert.ok(Number(ok.run!.skipped_too_long) >= 0 && Number.isFinite(Number(ok.run!.loss_last_quarter)), "the loss stays finite");
+    const out = path.join(home, "out-all");
+    assert.equal(py([path.join(KIT, "build_data.py"), "--hermes", home, "--out", out]).status, 0);
+    const r = py([path.join(KIT, "train_lora.py"), "--dry-run", "--data", out, "--out", path.join(home, "train-all"), "--max-len", "20"]);
+    assert.equal(r.status, 2);
+    assert.match(r.stdout, /TRAIN_FAIL every example is longer than --max-len 20/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
