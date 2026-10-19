@@ -9,7 +9,7 @@ import test from "node:test";
 import { publishFailureKind } from "../rick-loop-doctor/decide";
 import { runWeeklySupplyChainScanIfDue } from "./supply-chain-weekly";
 import { makeIo } from "./supply-chain-io";
-import { PIN_EXCEPTIONS, changedDependencies, checkChangedDependencies, checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
+import { PIN_EXCEPTIONS, changedDependencies, cvssV3Score, severityWord, checkChangedDependencies, checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
 
 const pkg = (o: Record<string, unknown>) => JSON.stringify(o);
 
@@ -140,13 +140,14 @@ async function stub(opts: { flakyDetails?: number; detailsDown?: boolean } = {})
     req.on("end", () => {
       if (url === "/v1/querybatch") {
         const qs = (JSON.parse(body) as { queries: Array<{ package: { name: string } }> }).queries;
-        return send(200, { results: qs.map((q) => ({ vulns: q.package.name === "evil-pkg" ? [{ id: "MAL-1" }] : q.package.name === "old-lib" ? [{ id: "GHSA-OLD" }] : undefined })) });
+        return send(200, { results: qs.map((q) => ({ vulns: q.package.name === "evil-pkg" ? [{ id: "MAL-1" }] : q.package.name === "old-lib" ? [{ id: "GHSA-OLD" }] : q.package.name === "pysec-lib" ? [{ id: "PYSEC-1" }] : undefined })) });
       }
       if (url.startsWith("/v1/vulns/GHSA-OLD")) {
         detailCalls += 1;
         if (opts.detailsDown || detailCalls <= (opts.flakyDetails ?? 0)) return send(503, {});
       }
       if (url.startsWith("/v1/vulns/GHSA-OLD")) return send(200, { id: "GHSA-OLD", summary: "bad", database_specific: { severity: "HIGH" }, affected: [{ package: { name: "old-lib" }, ranges: [{ events: [{ introduced: "0" }, { fixed: "2.0.1" }] }] }] });
+      if (url.startsWith("/v1/vulns/PYSEC-1")) return send(200, { id: "PYSEC-1", summary: "record with only a CVSS vector", severity: [{ type: "CVSS_V3", score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }], affected: [{ package: { name: "pysec-lib" }, ranges: [{ events: [{ fixed: "3.0" }] }] }] });
       if (url.startsWith("/v1/vulns/MAL-1")) return send(200, { id: "MAL-1", summary: "malware" });
       const m = /^\/(.+)\/(\d[^/]*)$/.exec(url);
       if (m) return m[1] === "ghost-pkg" ? send(404, {}) : send(200, { license: m[1] === "gpl-pkg" ? "GPL-3.0" : "MIT" });
@@ -240,7 +241,7 @@ test("changedDependencies: a dependency the change ADDS or whose version it CHAN
   assert.equal(changedDependencies([{ file: "new/package.json", before: null, after: pkg({ dependencies: { x: "1.0.0" } }) }]).length, 1, "a new manifest: everything in it is new");
 });
 
-test("checkChangedDependencies: refusals and 'could not be checked' are kept apart; more than the allowed number is 'could not be checked', never silently skipped", async () => {
+test("checkChangedDependencies: refusals and 'could not be checked' are kept apart; more than the allowed number is a refusal to split the pull request, never silently skipped", async () => {
   const after = pkg({ dependencies: { a: "1.0.0", b: "1.0.0" } });
   const files = [{ file: "package.json", before: pkg({ dependencies: {} }), after }];
   const bad = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map((q) => (q.name === "a" ? [{ id: "MAL-1" }] : [])), registry: async () => ({ license: "MIT", exists: true }) });
@@ -253,7 +254,8 @@ test("checkChangedDependencies: refusals and 'could not be checked' are kept apa
   assert.equal(down.unavailable.length, 2);
   const many = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map(() => []), registry: async () => ({ license: "MIT", exists: true }) }, { max: 1 });
   assert.equal(many.ok, false);
-  assert.match(many.unavailable[0]!, /at most 1 are checked/);
+  assert.deepEqual(many.unavailable, []);
+  assert.match(many.refusals[0]!.problems[0]!, /at most 1 are checked at once/);
   const fine = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map(() => []), registry: async () => ({ license: "MIT", exists: true }) });
   assert.deepEqual({ ok: fine.ok, checked: fine.checked }, { ok: true, checked: 2 });
 });
@@ -342,7 +344,7 @@ test("the REAL doctor (--gate-pr, temporary repository, stand-in OSV, bare PATH)
       new Promise((resolve) => {
         const child = spawn(path.join(process.cwd(), "node_modules", ".bin", "tsx"), ["scripts/rick-loop-doctor.mts", "--gate-pr", "9056", branch, "security-supply-chain-test"], {
           cwd: process.cwd(),
-          env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_OSV_URL: osvUrl, RICK_NPM_REGISTRY_URL: s.url } as unknown as NodeJS.ProcessEnv,
+          env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_OSV_URL: osvUrl, RICK_NPM_REGISTRY_URL: s.url } as unknown as NodeJS.ProcessEnv,
           stdio: ["ignore", "pipe", "pipe"],
         });
         let out = "";
@@ -354,6 +356,7 @@ test("the REAL doctor (--gate-pr, temporary repository, stand-in OSV, bare PATH)
     const before = refs();
     const evil = await run("claude/adds-evil", s.url);
     assert.match(evil, /Error: SUPPLY_CHAIN_REFUSED: evil-pkg 1\.0\.0: recorded as MALICIOUS/, evil.slice(-500));
+    assert.doesNotMatch(evil, /LEDGER_REDIRECTED|LEDGER_REFUSED/, "the doctor ran against the temporary ledger, never the live one");
     const down = await run("claude/adds-fine", "http://127.0.0.1:1");
     assert.match(down, /Error: SUPPLY_CHAIN_UNAVAILABLE: nice-new 1\.0\.0/, down.slice(-500));
     assert.deepEqual(fs.readdirSync(gates), [], "no gate was made");
@@ -368,4 +371,50 @@ test("the REAL doctor (--gate-pr, temporary repository, stand-in OSV, bare PATH)
 test("a refusal by the supply-chain check is a CONTENT failure (the second closes the pull request); an unreachable database is an outage on our side, never counted against the pull request", () => {
   assert.equal(publishFailureKind("SUPPLY_CHAIN_REFUSED: evil-pkg 1.0.0: recorded as MALICIOUS"), "CONTENT");
   assert.equal(publishFailureKind("SUPPLY_CHAIN_UNAVAILABLE: nice-new 1.0.0: the vulnerability database could not be asked"), "INFRA");
+});
+
+test("a scoped package is not a spelling of the unscoped one: @types/react and @types/react-dom pass, a real misspelling still fails", () => {
+  const known = ["react", "react-dom", "@types/react"];
+  assert.deepEqual(typosquatSuspects("@types/react", ["react", "react-dom"]), []);
+  assert.deepEqual(typosquatSuspects("@types/react-dom", ["react", "react-dom", "@types/react"]), []);
+  assert.deepEqual(typosquatSuspects("reakt", known), ["react"]);
+  assert.deepEqual(typosquatSuspects("@types/reakt", known), ["@types/react"]);
+  assert.deepEqual(typosquatSuspects("react_dom", known), ["react-dom"], "separators still count as the same letters");
+});
+
+test("more dependencies than the limit is a REFUSAL about the pull request (split it), never 'unavailable', so it can be closed instead of retried forever", async () => {
+  const deps: Record<string, string> = {};
+  for (let i = 0; i < 6; i++) deps[`pkg-number-${i}`] = "1.0.0";
+  const after = JSON.stringify({ name: "t", dependencies: deps });
+  const ok = async () => [] as string[][];
+  const v = await checkChangedDependencies([{ file: "package.json", before: JSON.stringify({ name: "t" }), after }], [], { osv: ok as never, registry: (async () => ({ ok: true })) as never }, { max: 4 });
+  assert.equal(v.ok, false);
+  assert.deepEqual(v.unavailable, []);
+  assert.match(v.refusals[0]!.problems.join(), /6 dependencies changed in one pull request; at most 4 are checked at once: split it/);
+  assert.equal(publishFailureKind(`SUPPLY_CHAIN_REFUSED: (too many): ${v.refusals[0]!.problems[0]}`), "CONTENT");
+});
+
+test("a CVSS v3 vector gives the right base score and severity word; a record with only a vector (PYSEC style) counts as high or critical when its score is", () => {
+  assert.equal(cvssV3Score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"), 9.8);
+  assert.equal(cvssV3Score("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"), 6.1);
+  assert.equal(cvssV3Score("CVSS:3.0/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H"), 7.8);
+  assert.equal(cvssV3Score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"), 0);
+  assert.equal(cvssV3Score("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"), undefined, "v4 is not guessed");
+  assert.equal(cvssV3Score("nonsense"), undefined);
+  assert.equal(severityWord(undefined, [{ type: "CVSS_V3", score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }]), "CRITICAL");
+  assert.equal(severityWord(undefined, [{ type: "CVSS_V3", score: "CVSS:3.0/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H" }]), "HIGH");
+  assert.equal(severityWord(undefined, [{ type: "CVSS_V3", score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N" }]), "MODERATE");
+  assert.equal(severityWord("LOW", [{ score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }]), "LOW", "the database's own word wins");
+  assert.equal(severityWord(undefined, undefined), undefined);
+});
+
+test("the real lookup turns a record that has only a CVSS vector into a severity (so the weekly scan queues it as severe)", async () => {
+  const s = await stub();
+  try {
+    const hits = await makeIo({ env: { RICK_OSV_URL: s.url } as unknown as NodeJS.ProcessEnv, sleep: async () => {} }).osv([{ ecosystem: "PyPI", name: "pysec-lib", version: "2.0" }]);
+    assert.equal(hits[0]![0]!.severity, "CRITICAL");
+    assert.deepEqual(hits[0]![0]!.fixed, ["3.0"]);
+  } finally {
+    await s.close();
+  }
 });

@@ -65,7 +65,7 @@ async function main(): Promise<number> {
       return { file: m.file, before, after: fs.readFileSync(path.join(repo, m.file), "utf8") };
     });
     const known = [...new Set([...knownDependencyNames(changes), ...manifests.filter((m) => !changes.some((c) => c.file === m.file && c.before !== c.after)).flatMap((m) => m.deps.map((d) => d.name))])];
-    const v = await checkChangedDependencies(changes, known, { osv: osvBatch, registry }, { max: 25 });
+    const v = await checkChangedDependencies(changes, known, { osv: osvBatch, registry });
     for (const r of v.refusals) {
       console.log(`  ${r.file}: ${r.name} ${r.version}`);
       for (const p of r.problems) console.log(`    - ${p}`);

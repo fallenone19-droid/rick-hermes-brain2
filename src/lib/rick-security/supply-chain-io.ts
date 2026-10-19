@@ -3,7 +3,7 @@
  * Every call has a time limit; a lookup that cannot be made THROWS (the callers fail closed). The hosts can be pointed at a stand-in server with
  * RICK_OSV_URL, RICK_NPM_REGISTRY_URL and RICK_PYPI_URL (tests do).
  */
-import type { OsvBatch, OsvVuln, Registry } from "./supply-chain";
+import { severityWord, type OsvBatch, type OsvVuln, type Registry } from "./supply-chain";
 
 export type IoOptions = { timeoutMs?: number; env?: NodeJS.ProcessEnv; sleep?: (ms: number) => Promise<void> };
 
@@ -37,11 +37,11 @@ export function makeIo(opts: IoOptions = {}): { osv: OsvBatch; registry: Registr
       try {
         const r = await getJson(`${OSV}/v1/vulns/${encodeURIComponent(id)}`);
         if (r.status !== 200 || !r.json || typeof r.json !== "object") throw new Error(`OSV detail for ${id}: HTTP ${r.status}`);
-        const j = r.json as { summary?: string; database_specific?: { severity?: string }; affected?: Array<{ package?: { name?: string }; ranges?: Array<{ events?: Array<{ fixed?: string }> }> }> };
+        const j = r.json as { summary?: string; database_specific?: { severity?: string }; severity?: Array<{ type?: string; score?: string }>; affected?: Array<{ package?: { name?: string }; ranges?: Array<{ events?: Array<{ fixed?: string }> }> }> };
         const fixed = (j.affected ?? [])
           .filter((a) => !a.package?.name || a.package.name.toLowerCase() === pkg.toLowerCase())
           .flatMap((a) => (a.ranges ?? []).flatMap((rg) => (rg.events ?? []).map((e) => e.fixed).filter((x): x is string => Boolean(x))));
-        const v: OsvVuln = { id, summary: j.summary, severity: j.database_specific?.severity, fixed: [...new Set(fixed)] };
+        const v: OsvVuln = { id, summary: j.summary, severity: severityWord(j.database_specific?.severity, j.severity), fixed: [...new Set(fixed)] };
         details.set(key, v);
         return v;
       } catch (error) {

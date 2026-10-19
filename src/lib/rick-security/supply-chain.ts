@@ -126,9 +126,39 @@ export function editDistance(a: string, b: string): number {
   return dp[a.length]![b.length]!;
 }
 
-const bare = (n: string) => n.toLowerCase().replace(/^@[^/]+\//, "").replace(/[-_.]/g, "");
+// The scope stays part of the name: @types/react is a different package from react (it is the official type package), not a spelling of it.
+const bare = (n: string) => n.toLowerCase().replace(/[-_.]/g, "");
 
-/** Pure. Known names this one is suspiciously close to: one edit away (names of 5+ letters), or the same letters with the separators changed. Equal names are not suspects. */
+/** Pure. The base score of a CVSS v3.x vector ("CVSS:3.1/AV:N/..."), or undefined for anything else (v2, v4, garbage). */
+export function cvssV3Score(vector: string): number | undefined {
+  if (!/^CVSS:3\.[01]\//.test(vector)) return undefined;
+  const m = new Map(vector.split("/").slice(1).map((p) => p.split(":") as [string, string]));
+  const pick = (k: string, t: Record<string, number>) => t[m.get(k) ?? ""];
+  const changed = m.get("S") === "C";
+  const av = pick("AV", { N: 0.85, A: 0.62, L: 0.55, P: 0.2 });
+  const ac = pick("AC", { L: 0.77, H: 0.44 });
+  const pr = pick("PR", { N: 0.85, L: changed ? 0.68 : 0.62, H: changed ? 0.5 : 0.27 });
+  const ui = pick("UI", { N: 0.85, R: 0.62 });
+  const cia = ["C", "I", "A"].map((k) => pick(k, { H: 0.56, L: 0.22, N: 0 }));
+  if ([av, ac, pr, ui, ...cia].some((x) => x === undefined) || (m.get("S") !== "U" && !changed)) return undefined;
+  const iss = 1 - (1 - cia[0]!) * (1 - cia[1]!) * (1 - cia[2]!);
+  const impact = changed ? 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15 : 6.42 * iss;
+  if (impact <= 0) return 0;
+  const raw = Math.min((changed ? 1.08 : 1) * (impact + 8.22 * av! * ac! * pr! * ui!), 10);
+  const int = Math.round(raw * 100000);
+  return int % 10000 === 0 ? int / 100000 : (Math.floor(int / 10000) + 1) / 10;
+}
+
+/** Pure. A severity word for an OSV record: its own database severity, else the one its CVSS v3 score gives (many PYSEC records carry only a vector). */
+export function severityWord(dbSeverity: string | undefined, cvss: ReadonlyArray<{ type?: string; score?: string }> | undefined): string | undefined {
+  if (dbSeverity) return dbSeverity;
+  const scores = (cvss ?? []).map((c) => cvssV3Score(c.score ?? "")).filter((x): x is number => x !== undefined);
+  if (!scores.length) return undefined;
+  const top = Math.max(...scores);
+  return top >= 9 ? "CRITICAL" : top >= 7 ? "HIGH" : top >= 4 ? "MODERATE" : "LOW";
+}
+
+/** Pure. Known names this one is suspiciously close to: one edit away (names of 5+ letters), or the same letters with the separators changed. Equal names are not suspects; a scope is part of the name. */
 export function typosquatSuspects(name: string, known: readonly string[]): string[] {
   const n = name.toLowerCase();
   const out = new Set<string>();
@@ -242,13 +272,13 @@ export function changedDependencies(files: readonly ChangedManifest[]): CheckedD
 
 export type ChangeVerdict = { ok: boolean; checked: number; refusals: Array<{ file: string; name: string; version: string; problems: string[] }>; unavailable: string[] };
 
-/** The gate's check on a pull request: every dependency it adds or changes. More than `max` to check in one pass is itself "unavailable" (never silently skipped). */
+/** The gate's check on a pull request: every dependency it adds or changes. More than `max` is a refusal about the pull request (split it), never "unavailable": an outage on our side is retried forever, and a pull request this big would never be gated or closed. */
 export async function checkChangedDependencies(files: readonly ChangedManifest[], known: readonly string[], io: { osv: OsvBatch; registry: Registry }, opts: { max?: number } = {}): Promise<ChangeVerdict> {
   const changed = changedDependencies(files);
-  const max = opts.max ?? 4;
+  const max = opts.max ?? 40;
   const refusals: ChangeVerdict["refusals"] = [];
   const unavailable: string[] = [];
-  if (changed.length > max) return { ok: false, checked: 0, refusals, unavailable: [`${changed.length} dependencies changed; at most ${max} are checked in one pass`] };
+  if (changed.length > max) return { ok: false, checked: 0, refusals: [{ file: changed[0]!.from, name: "(too many)", version: "", problems: [`${changed.length} dependencies changed in one pull request; at most ${max} are checked at once: split it into smaller pull requests`] }], unavailable };
   for (const d of changed) {
     const v = await checkNewPackage({ name: d.name, version: d.version, ecosystem: d.ecosystem }, known, io);
     if (v.ok) continue;
