@@ -21,7 +21,7 @@ export const OUTCOME_KEEP_HOURS = 48;
 type GateArgs = Parameters<typeof inspectBeforeGate>[0];
 export type JobArgs = Omit<GateArgs, "runner" | "now">;
 type Lock = { pid: number; startedAt: string; patchId: string | null };
-type Outcome = { patchId: string | null; at: string; decision: GateDecision };
+type Outcome = { patchId: string | null; at: string; decision: GateDecision; /** Set when a PASS was handed to the doctor the first time; later pickups are marked fromCache. */ reportedAt?: string };
 
 const dir = (hermes: string) => path.join(inspectorDir(hermes), "jobs");
 const f = (hermes: string, pr: number, kind: "job" | "lock" | "outcome") => path.join(dir(hermes), `pr-${pr}.${kind}.json`);
@@ -67,7 +67,14 @@ export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob
   const out = readJson<Outcome>(f(opts.hermesHome, opts.pr, "outcome"));
   if (out && out.patchId === patchId && now.getTime() - Date.parse(out.at) < OUTCOME_KEEP_HOURS * 3_600_000) {
     // A PASS stays (the pass cache also holds it); anything else is handed over exactly once.
-    if (out.decision.kind !== "pass") fs.rmSync(f(opts.hermesHome, opts.pr, "outcome"), { force: true });
+    if (out.decision.kind !== "pass") {
+      fs.rmSync(f(opts.hermesHome, opts.pr, "outcome"), { force: true });
+      return out.decision;
+    }
+    // The first pickup of a PASS is the real news; every later pickup (the doctor retries the gate each pass while the Supervisor is down) is the SAVED result:
+    // no new inspection ran, nothing was spent, and the caller must not report it again.
+    if (out.reportedAt) return { ...out.decision, fromCache: true };
+    write(f(opts.hermesHome, opts.pr, "outcome"), { ...out, reportedAt: now.toISOString() } satisfies Outcome);
     return out.decision;
   }
 

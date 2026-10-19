@@ -55,6 +55,33 @@ describe("the inspection runs in the background so a 150 s pass is never killed 
     assert.equal(spawned.length, 1, "no new job once there is an answer");
   });
 
+  it("the doctor's real path: the first pickup of a real PASS is news, every later retry is the SAVED result (fromCache), and no new job or Claude call happens (the 88-lines case)", async () => {
+    const { hermes, args } = setup();
+    let spawned = 0;
+    const spawnJob = () => (spawned++, process.pid);
+    await inspectInBackground({ ...args, spawnJob });
+    let claudeCalls = 0;
+    const counting: InspectorRunner = { id: "count", run: async (a) => (claudeCalls++, runner("B").run(a)) };
+    assert.equal((await runInspectionJob(hermes, args.pr, counting)).kind, "pass");
+    const picks = [];
+    for (let i = 0; i < 4; i++) picks.push(await inspectInBackground({ ...args, spawnJob }));
+    assert.deepEqual(picks.map((p) => p.kind), ["pass", "pass", "pass", "pass"]);
+    assert.equal((picks[0] as { fromCache?: boolean }).fromCache, undefined, "the first pickup is the real news: it gets logged once");
+    for (const later of picks.slice(1)) assert.equal((later as { fromCache?: boolean }).fromCache, true, "later retries are saved results: not logged again");
+    assert.equal(claudeCalls, 1, "one real inspection in all");
+    assert.equal(spawned, 1, "no new job was started for the retries");
+    // a changed patch is inspected afresh and its first pickup is news again
+    fs.writeFileSync(path.join(args.repoDir, "a.ts"), "y\n");
+    sh(args.repoDir, "commit", "-qam", "change");
+    const head2 = sh(args.repoDir, "rev-parse", "HEAD");
+    const next = await inspectInBackground({ ...args, headSha: head2, spawnJob });
+    assert.equal((next as { reason?: string }).reason, "RUNNING");
+    assert.equal(spawned, 2);
+    assert.equal((await runInspectionJob(hermes, args.pr, runner("B"))).kind, "pass");
+    const fresh = await inspectInBackground({ ...args, headSha: head2, spawnJob });
+    assert.equal((fresh as { fromCache?: boolean }).fromCache, undefined);
+  });
+
   it("a dead job is started again; a FAIL answer is handed over exactly once", async () => {
     const { hermes, args } = setup();
     let n = 0;
