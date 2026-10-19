@@ -36,6 +36,7 @@ import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
+import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
 import { fetchAccountModels, MODEL_CHECK_EVERY_MS, planModelCheck } from "../src/lib/rick-worker-orchestrator/cursor-models";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
@@ -671,7 +672,7 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   const viewBefore = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   const guard = pushGuard(branch, viewBefore.split("\n")[1] || "");
   if (guard !== "allow") {
-    say(`Security alert: refused to force-push ${branch} (${guard}).`);
+    if (shouldSayOnce(hermes, `force-push:${pr}:${branch}:${guard}`)) say(`Security alert: refused to force-push ${branch} (${guard}).`);
     throw new Error(guard);
   }
   if (mergeBase !== main) {
@@ -776,7 +777,10 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     throw new Error(sharedRefusal);
   }
   if (!loopEditAllowed(opts.roadmapItem, names)) {
-    say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated.`);
+    // Said once per pull request and head (a retry every few minutes must not fill the log); how to route it is in the line. Log only: no phone message.
+    if (shouldSayOnce(hermes, `loop-freeze:${opts.pr}:${opts.roadmapItem}:${git(["rev-parse", `origin/${opts.branch}`]).trim()}`)) {
+      say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated. Loop files go through the loop path: gate it under a roadmap item that starts with "loop-".`);
+    }
     throw new Error("LOOP_FREEZE");
   }
   const prepared = preparePr(opts.pr, opts.branch);
@@ -1623,7 +1627,7 @@ async function rebasePageAuditAfterLand(
   }
   const guard = pushGuard(branch, "open");
   if (guard !== "allow") {
-    say(`Security alert: refused to rebase ${branch} (${guard}).`);
+    if (shouldSayOnce(hermes, `rebase:${branch}:${guard}`)) say(`Security alert: refused to rebase ${branch} (${guard}).`);
     return;
   }
   if (state.rebaseStopped[branch]) return;
