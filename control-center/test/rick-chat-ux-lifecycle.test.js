@@ -69,9 +69,10 @@ describe("Rick Chat UX lifecycle", () => {
   });
 
   it("service worker still skips HTML and /api (flash/cache fix intact)", () => {
-    assert.match(SW_JS, /\/api\//);
+    assert.match(SW_JS, /\(\?:api\|login\|setup\|logout\|reset-site\)/, "the API and sign-in are skipped");
     assert.match(SW_JS, /text\/html/);
-    assert.match(SW_JS, /event\.request\.method !== "GET"/);
+    assert.match(SW_JS, /req\.mode === "navigate"/, "page navigations are skipped");
+    assert.match(SW_JS, /req\.method !== "GET"/, "only GET is handled");
   });
 
   it("chat page wires async form + working indicator + ux script", async () => {
