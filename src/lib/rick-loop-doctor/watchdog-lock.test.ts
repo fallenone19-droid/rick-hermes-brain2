@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { makeRepoWithOrigin } from "./watchdog-fixture";
 
 const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
 
@@ -16,10 +17,9 @@ after(() => {
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "wd-lock-"));
   madeRoots.push(root);
-  const repo = path.join(root, "repo");
+  const { repo } = makeRepoWithOrigin(root);
   const bin = path.join(repo, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
-  mkdirSync(path.join(repo, "scripts"), { recursive: true });
   const ran = path.join(root, "ran.txt");
   writeFileSync(path.join(bin, "tsx"), `#!/bin/bash\necho "$$" >> "${ran}"\nsleep 1\n`);
   chmodSync(path.join(bin, "tsx"), 0o755);

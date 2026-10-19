@@ -1,26 +1,27 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { makeRepoWithOrigin } from "./watchdog-fixture";
 
 const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
 
-/** A fake doctor repo, a fake `git` that hangs on fetch, and a fake tsx (the doctor). */
-function fixture(opts: { doctorSleep: number }) {
+/** A real repo with origin, a `git` shim that hangs on fetch (everything else is the real git), and a fake tsx (the doctor). */
+function fixture(opts: { doctorSleep: number; worktreeFails?: boolean }) {
   const root = mkdtempSync(path.join(os.tmpdir(), "wd-to-"));
-  const repo = path.join(root, "repo");
+  const { repo } = makeRepoWithOrigin(root);
   const bin = path.join(repo, "node_modules", ".bin");
   const shim = path.join(root, "shim");
   mkdirSync(bin, { recursive: true });
   mkdirSync(shim, { recursive: true });
   writeFileSync(path.join(bin, "tsx"), `#!/bin/bash\necho DOCTOR_RAN\nsleep ${opts.doctorSleep}\n`);
   chmodSync(path.join(bin, "tsx"), 0o755);
-  // git: the repo "has" origin/main, fetch hangs, worktree add fails (so the pass falls back to the repo itself)
+  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
   writeFileSync(
     path.join(shim, "git"),
-    `#!/bin/bash\nargs="$*"\ncase "$args" in\n  *rev-parse*) exit 0 ;;\n  *fetch*) sleep 60 ;;\n  *"worktree remove"*) exit 0 ;;\n  *"worktree add"*) exit 1 ;;\nesac\nexit 0\n`,
+    `#!/bin/bash\nargs="$*"\ncase "$args" in\n  *fetch*) sleep 60 ;;\n${opts.worktreeFails ? '  *"worktree add"*) exit 1 ;;\n' : ""}esac\nexec ${realGit} "$@"\n`,
   );
   chmodSync(path.join(shim, "git"), 0o755);
   const env = {
@@ -29,8 +30,9 @@ function fixture(opts: { doctorSleep: number }) {
     RICK_LOOP_DOCTOR_REPO: repo,
     RICK_WATCHDOG_LOCK: path.join(root, "lock", "wd.lock"),
     HERMES_HOME: path.join(root, "hermes"),
+    RICK_SCHEDULED_TREE: path.join(root, "scheduled"),
     RICK_PASS_FETCH_TIMEOUT_SEC: "2",
-    RICK_PASS_WORKTREE_TIMEOUT_SEC: "2",
+    RICK_PASS_WORKTREE_TIMEOUT_SEC: "5",
     RICK_PASS_DOCTOR_TIMEOUT_SEC: "3",
   } as unknown as NodeJS.ProcessEnv;
   return { root, env };
@@ -71,4 +73,18 @@ test("a hung doctor is stopped at its limit: STEP_TIMEOUT, a FAIL heartbeat, exi
   const next = await run({ ...f.env, RICK_PASS_DOCTOR_TIMEOUT_SEC: "20", PATH: f.env.PATH });
   assert.doesNotMatch(next.out, /WATCHDOG_LOCK=BUSY/);
   assert.ok(existsSync(f.env.RICK_WATCHDOG_LOCK as string));
+});
+
+// L-023: with no scheduled tree that can be built and none from an earlier pass, the doctor does NOT run from the repo checkout.
+test("L-023: when no scheduled tree can be built and there is no last good one, the pass refuses: the doctor never runs from the repo checkout, a FAIL heartbeat is written", async () => {
+  const f = fixture({ doctorSleep: 0, worktreeFails: true });
+  const r = await run(f.env);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.doesNotMatch(r.out, /DOCTOR_RAN/, "the doctor was not started");
+  assert.equal(r.code, 1);
+  const beat = JSON.parse(readFileSync(path.join(f.root, "hermes", "rick-linux-mirror", "HEARTBEAT.json"), "utf8"));
+  assert.equal(beat.result, "FAIL");
+  assert.equal(beat.steps[0].result, "NO_COMPLETE_TREE");
+  assert.match(readFileSync(path.join(f.root, "hermes", "rick-loop-doctor", "LOG.txt"), "utf8"), /had no complete working copy/);
+  assert.equal(existsSync(f.env.RICK_SCHEDULED_TREE as string), false, "no stable link was created");
 });

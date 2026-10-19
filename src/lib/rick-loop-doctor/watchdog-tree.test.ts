@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -161,37 +161,121 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
   assert.notEqual(readlinkSync(f.link), good, "the fixed copy takes over");
 });
 
-// L-023: the scheduled tree once lacked a tracked file for one pass ("Cannot find module '/tmp/rick-loop-scheduled..."). The watchdog must restore it before the doctor starts,
-// and must not start the doctor from a tree it could not complete.
-test("L-023: a fresh tree that lacks a tracked file is restored before the doctor starts, and the pass says so", async () => {
+// ---- L-023: the doctor runs only from a complete scheduled snapshot. A git shim (real git underneath) makes the tree incomplete at a chosen moment. ----
+const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+const FILE = "control-center/lib/roadmap-order.js";
+
+/** A shim in front of git: `mode` decides what goes wrong. Calls are counted in <root>/calls. */
+function shimGit(f: ReturnType<typeof fixture>, mode: "delete-after-add-no-restore" | "delete-after-add" | "ls-files-fails" | "delete-on-third-ls-files" | "worktree-add-fails" | "off") {
+  const shim = path.join(f.root, "shim");
+  mkdirSync(shim, { recursive: true });
+  const count = path.join(f.root, "ls-count");
+  const script = `#!/bin/bash
+args="$*"
+case "$MODE" in
+  delete-after-add-no-restore)
+    case "$args" in
+      *"checkout -- ."*) exit 1 ;;
+      *"worktree add"*) ${realGit} "$@"; rc=$?; nt="${"${@: -2:1}"}"; rm -f "$nt/${FILE}"; exit $rc ;;
+    esac ;;
+  delete-after-add)
+    case "$args" in
+      *"worktree add"*) ${realGit} "$@"; rc=$?; nt="${"${@: -2:1}"}"; rm -f "$nt/${FILE}"; exit $rc ;;
+    esac ;;
+  ls-files-fails)
+    case "$args" in *"ls-files"*) exit 2 ;; esac ;;
+  worktree-add-fails)
+    case "$args" in *"worktree add"*) exit 1 ;; esac ;;
+  delete-on-third-ls-files)
+    case "$args" in
+      *"ls-files"*)
+        n=$(( $(cat "${count}" 2>/dev/null || echo 0) + 1 )); echo $n > "${count}"
+        if [ "$n" -eq 3 ]; then wd="$2"; rm -f "$wd/${FILE}"; fi ;;
+    esac ;;
+esac
+exec ${realGit} "$@"
+`;
+  writeFileSync(path.join(shim, "git"), script);
+  chmodSync(path.join(shim, "git"), 0o755);
+  return { ...f.env, PATH: `${shim}:${process.env.PATH}`, MODE: mode } as unknown as NodeJS.ProcessEnv;
+}
+
+const doctorRuns = (f: ReturnType<typeof fixture>) => (existsSync(f.seen) ? readFileSync(f.seen, "utf8").trim().split("\n").filter(Boolean) : []);
+const hermesLog = (f: ReturnType<typeof fixture>) => readFileSync(path.join(f.env.HERMES_HOME as string, "rick-loop-doctor", "LOG.txt"), "utf8");
+const heartbeat = (f: ReturnType<typeof fixture>) => JSON.parse(readFileSync(path.join(f.env.HERMES_HOME as string, "rick-linux-mirror", "HEARTBEAT.json"), "utf8"));
+const snapshot = (f: ReturnType<typeof fixture>) => ({ head: git(f.repo, "rev-parse", "HEAD").stdout.trim(), status: git(f.repo, "status", "--porcelain").stdout });
+
+test("L-023 (1): a tree that loses a tracked file and cannot be restored, with no last-good tree, is refused: the doctor does not run, no stable link, the repo is untouched", async () => {
   const f = fixture();
-  const marker = path.join(f.root, "hook-ran");
-  // post-checkout runs inside `git worktree add`: delete a tracked file once, as the real incident did.
-  const hooks = path.join(f.repo, ".git", "hooks");
-  mkdirSync(hooks, { recursive: true });
-  writeFileSync(path.join(hooks, "post-checkout"), `#!/bin/bash\nif [ ! -e "${marker}" ] && [ -e control-center/lib/roadmap-order.js ]; then rm control-center/lib/roadmap-order.js; touch "${marker}"; fi\n`);
-  chmodSync(path.join(hooks, "post-checkout"), 0o755);
-  const a = await pass(f.env);
-  assert.equal(a.code, 0, a.out);
-  assert.ok(existsSync(marker), "the fixture really removed the file");
-  assert.match(a.out, /DOCTOR_TREE_INCOMPLETE=restoring missing files/);
-  const lines = readFileSync(f.seen, "utf8").trim().split("\n");
-  assert.match(lines[lines.length - 1], /HAS_FILE$/, "the doctor started in a tree that has the file");
-  assert.ok(existsSync(path.join(readlinkSync(f.link), "control-center", "lib", "roadmap-order.js")));
+  const before = snapshot(f);
+  const r = await pass(shimGit(f, "delete-after-add-no-restore"));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.deepEqual(doctorRuns(f), [], "the doctor never started");
+  assert.equal(existsSync(f.link), false, "no stable link was created");
+  assert.equal(heartbeat(f).result, "FAIL");
+  assert.deepEqual(snapshot(f), before, "the repo checkout is untouched");
+  assert.match(hermesLog(f), /had no complete working copy/);
 });
 
-test("L-023: a tree that cannot be completed is never used: the link is not moved and the failure is logged", async () => {
+test("L-023 (2): the same missing file, but the restore works: the doctor runs once from the complete per-pass tree and the stable link names it", async () => {
   const f = fixture();
-  const good = await pass(f.env);
-  assert.equal(good.code, 0, good.out);
-  const before = readlinkSync(f.link);
-  const hooks = path.join(f.repo, ".git", "hooks");
-  mkdirSync(hooks, { recursive: true });
-  // every checkout deletes the file again, so the restore cannot succeed
-  writeFileSync(path.join(hooks, "post-checkout"), `#!/bin/bash\nrm -f control-center/lib/roadmap-order.js\n`);
-  chmodSync(path.join(hooks, "post-checkout"), 0o755);
-  const b = await pass(f.env);
-  assert.match(b.out, /DOCTOR_TREE_INCOMPLETE=not used/);
-  assert.equal(readlinkSync(f.link), before, "the link still names the last complete copy");
-  assert.match(readFileSync(path.join(f.env.HERMES_HOME as string, "rick-loop-doctor", "LOG.txt"), "utf8"), /working copy was incomplete and was not used/);
+  const r = await pass(shimGit(f, "delete-after-add"));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=restoring missing files/);
+  const runs = doctorRuns(f);
+  assert.equal(runs.length, 1);
+  assert.match(runs[0]!, /HAS_FILE$/);
+  assert.ok(existsSync(path.join(readlinkSync(f.link), FILE)));
+});
+
+test("L-023 (3): with a complete last-good tree, an incomplete new tree that cannot be restored is refused and the doctor runs from the OLD complete tree", async () => {
+  const f = fixture();
+  const first = await pass(f.env);
+  assert.equal(first.code, 0, first.out);
+  const good = readlinkSync(f.link);
+  const goodFile = readFileSync(path.join(good, FILE), "utf8");
+  const r = await pass(shimGit(f, "delete-after-add-no-restore"));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=not used/);
+  assert.equal(readlinkSync(f.link), good, "the link still names the last good tree");
+  const runs = doctorRuns(f);
+  assert.equal(runs.length, 2);
+  assert.ok(runs[1]!.startsWith(good) && runs[1]!.endsWith("HAS_FILE"), `second run: ${runs[1]}`);
+  assert.equal(readFileSync(path.join(good, FILE), "utf8"), goodFile, "the old tree is byte-for-byte unchanged");
+});
+
+test("L-023 (4): a git that FAILS while checking the tree is read as an incomplete tree, never as a complete one: the doctor does not run", async () => {
+  const f = fixture();
+  const r = await pass(shimGit(f, "ls-files-fails"));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.deepEqual(doctorRuns(f), []);
+  assert.equal(existsSync(f.link), false);
+});
+
+test("L-023 (5): when no tree can be built and there is no last-good tree, the pass refuses instead of running from the repo checkout", async () => {
+  const f = fixture();
+  const r = await pass(shimGit(f, "worktree-add-fails"));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.deepEqual(doctorRuns(f), []);
+});
+
+test("L-023 (6): a file lost AFTER the tree is promoted but BEFORE the doctor starts is caught by the check at the start boundary", async () => {
+  const f = fixture();
+  const r = await pass(shimGit(f, "delete-on-third-ls-files"));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.deepEqual(doctorRuns(f), [], "the doctor never started");
+  assert.equal(heartbeat(f).result, "FAIL");
+});
+
+test("L-023 (7): a dangling stable link with no tree that can be built is refused (a malformed last-good link is not a tree)", async () => {
+  const f = fixture();
+  symlinkSync(path.join(f.root, "does-not-exist"), f.link);
+  const r = await pass(shimGit(f, "worktree-add-fails"));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.deepEqual(doctorRuns(f), []);
 });
