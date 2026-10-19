@@ -212,6 +212,47 @@ test("Register-ScheduledTask -Action $x is accepted only when $x was last built 
   assert.ok(visibleTaskRegistrations("x.ps1", visible).length >= 1, "a visible New-ScheduledTaskAction is still caught on its own line");
 });
 
+test("the wake-up task keeps its /TR short (a per-gate .cmd, a length guard, cleaned up on cancel); both copies match", () => {
+  const a = fs.readFileSync(path.join(root, "scripts", "rick-controller-wake-once.ps1"), "utf8");
+  assert.equal(a, fs.readFileSync(path.join(root, "control-center", "lib", "rick-controller-wake-once.ps1"), "utf8"));
+  assert.match(a, /New-RickHiddenTr -HermesHome \$hermesDir -Program "cmd\.exe" -Arguments @\("\/c", \$wakeCmd\)/);
+  assert.match(a, /\$tr\.Length -gt 261\) \{ Write-WakeLine "ARM_DEADLINE=FAIL SCHTASKS_TR_TOO_LONG/);
+  assert.match(a, /Remove-Item -LiteralPath \(Get-RickWakeCmdPath -Id \$Id\)/);
+});
+
+test("THE REAL /TR LENGTHS: every New-RickHiddenTr call in the registration scripts stays within schtasks' 261 characters with the real Windows paths", { skip: !windowsPowerShell, timeout: 120_000 }, () => {
+  const win = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
+  const winTemp = execFileSync("powershell.exe", ["-NoProfile", "-Command", "[IO.Path]::GetTempPath()"], { encoding: "utf8", timeout: 30_000 }).trim();
+  const work = fs.mkdtempSync(path.join(execFileSync("wslpath", ["-u", winTemp], { encoding: "utf8" }).trim(), "rick-trlen-test-"));
+  try {
+    const files = ["rick-sentinel", "rick-survive-reboots", "rick-loop-doctor", "rick-control-center-keepalive", "rick-permanent-watchdog", "rick-controller-wake-once", "rick-nightly-backup", "rick-gates-ref-poll", "sync-hermes", "outside-guard/Install-RickGuard"].map((f) => win(path.join(root, "scripts", `${f}.ps1`)));
+    const script = path.join(work, "len.ps1");
+    // The real calls are cut out of the real scripts and run with the worst-case values the real PC gives their variables (Michael's real profile paths, long file names, a long gate id).
+    fs.writeFileSync(
+      script,
+      [
+        '$ErrorActionPreference = "Stop"',
+        `. '${win(path.join(root, "scripts", "rick-hidden-launcher.ps1"))}'`,
+        '$h = "C:\\Users\\falle\\AppData\\Local\\hermes"',
+        '$HermesHome = $h; $hermesHomeForLaunch = $h; $hermesDir = $h; $dir = "C:\\Users\\falle\\AppData\\Local\\RickGuard"',
+        '$cmdPath = "$h\\rick-control-center-keepalive-launch-with-a-long-name.cmd"; $launchCmdPath = $cmdPath; $wakeCmd = "$h\\rick-wake-dhg_0123456789abcdef0123.cmd"',
+        '$dest = "$h\\scripts\\rick-a-long-script-name-for-a-task.ps1"; $self = "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\scripts\\rick-controller-wake-once.ps1"; $Id = "dhg_0123456789abcdef0123"',
+        `foreach ($f in @(${files.map((f) => `'${f}'`).join(",")})) {`,
+        "  $ast = [Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$null)",
+        "  $calls = $ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'New-RickHiddenTr' }, $true)",
+        '  foreach ($c in $calls) { $tr = Invoke-Expression $c.Extent.Text; "TRLEN|" + (Split-Path $f -Leaf) + "|" + (ConvertTo-RickSchtasksArg $tr).Length }',
+        "}",
+      ].join("\r\n"),
+    );
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(script)], { encoding: "utf8", timeout: 100_000, cwd: work });
+    const rows = out.split(/\r?\n/).filter((l) => l.startsWith("TRLEN|")).map((l) => l.split("|"));
+    assert.ok(rows.length >= 10, `every registration call was measured: ${out}`);
+    for (const [, file, len] of rows) assert.ok(Number(len) <= 261, `${file}: /TR is ${len} characters (limit 261)`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the survive-reboots and nightly-backup scripts find the launcher helper from either copy too", () => {
   for (const f of ["scripts/rick-survive-reboots.ps1", "control-center/lib/rick-survive-reboots.ps1", "scripts/rick-nightly-backup.ps1", "control-center/lib/rick-nightly-backup.ps1"]) {
     const text = fs.readFileSync(path.join(root, f), "utf8");

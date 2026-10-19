@@ -216,6 +216,13 @@ Write-WakeLine "HOURLY_UNATTENDED_POLLING=OFF WAKE_TRIGGER_IS_NOT_AUTHORITY=YES"
 Write-WakeLine "CANONICAL_REPO=$CanonicalRepo EXPECTED_COMMIT=$ExpectedCommit"
 
 # ---- arm / cancel deadline (Windows Task Scheduler one-shot) ----
+function Get-RickWakeCmdPath {
+  param([string]$Id)
+  $safe = ($Id -replace '[^a-zA-Z0-9_]', '_')
+  if (-not $safe) { $safe = "unknown" }
+  return (Join-Path (Join-Path $env:LOCALAPPDATA "hermes") "rick-wake-$safe.cmd")
+}
+
 function Get-RickSchtaskName {
   param([string]$Id)
   if (-not $Id) { return "RickControllerWake_unknown" }
@@ -247,7 +254,14 @@ function Arm-RickSchtaskOnce {
   $hiddenHelper = @((Join-Path $selfDir "rick-hidden-launcher.ps1"), (Join-Path (Split-Path -Parent $selfDir) "scripts\rick-hidden-launcher.ps1"), (Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-hidden-launcher.ps1")) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
   if (-not $hiddenHelper) { Write-WakeLine "ARM_DEADLINE=FAIL hidden launcher helper missing (looked beside $self, in ..\scripts and in hermes\scripts)"; return $false }
   . $hiddenHelper
-  $tr = New-RickHiddenTr -HermesHome (Join-Path $env:LOCALAPPDATA "hermes") -Program "powershell.exe" -Arguments @("-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $self, "-Mode", "park-continue", "-Reason", "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED", "-GateId", $Id)
+  # The full command line is far over schtasks' 261-character /TR limit, so it lives in a short per-gate .cmd and the task only runs that.
+  $hermesDir = Join-Path $env:LOCALAPPDATA "hermes"
+  $wakeCmd = Get-RickWakeCmdPath -Id $Id
+  $safeId = ($Id -replace '[^a-zA-Z0-9_]', '_')
+  $wakeBody = "@echo off`r`npowershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$self`" -Mode park-continue -Reason HUMAN_GATE_FOREGROUND_WAIT_EXPIRED -GateId $safeId`r`n"
+  [System.IO.File]::WriteAllText($wakeCmd, $wakeBody, (New-Object System.Text.UTF8Encoding($false)))
+  $tr = New-RickHiddenTr -HermesHome $hermesDir -Program "cmd.exe" -Arguments @("/c", $wakeCmd)
+  if ($tr.Length -gt 261) { Write-WakeLine "ARM_DEADLINE=FAIL SCHTASKS_TR_TOO_LONG len=$($tr.Length) gate=$Id"; return $false }
   $st = $local.ToString("HH:mm")
   $sd = $local.ToString("MM/dd/yyyy")
   & schtasks.exe /Delete /TN $tn /F 2>$null | Out-Null
@@ -263,6 +277,7 @@ function Cancel-RickSchtaskOnce {
   $tn = Get-RickSchtaskName -Id $Id
   & schtasks.exe /Delete /TN $tn /F 2>$null | Out-Null
   Write-WakeLine "CANCEL_DEADLINE_SCHTASKS tn=$tn"
+  Remove-Item -LiteralPath (Get-RickWakeCmdPath -Id $Id) -Force -ErrorAction SilentlyContinue
 }
 
 function Invoke-RickPostApproveAutoSync {
