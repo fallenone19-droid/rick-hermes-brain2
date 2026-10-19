@@ -370,6 +370,11 @@ describe("runtime-sync-repair", () => {
       "desktop deploy must not conflate CC deployed manifest with runtime-sync (it may read the file, never write it)",
     );
     assert.doesNotMatch(runtimePayload, /DEPLOYED_MANIFEST_NAME\s*=\s*[^;]*RICK_RUNTIME_SYNC_MANIFEST/);
+    // Whatever the write looks like (also through a variable that holds the path), the runtime-sync file name may appear ONLY inside the function that reads the synced commit.
+    const nameHits = runtimePayload.split("RICK_RUNTIME_SYNC_MANIFEST.json").length - 1;
+    const readerBody = /function readDesktopSyncCommit\([\s\S]*?\n\}\n/.exec(runtimePayload)?.[0] ?? "";
+    assert.equal(nameHits, (readerBody.split("RICK_RUNTIME_SYNC_MANIFEST.json").length - 1), "the runtime-sync file name appears only in the reader function");
+    assert.ok(nameHits >= 1 && !/writeFileSync|copyFileSync|renameSync/.test(readerBody), "and that function only reads");
     // sync-hermes MUST refresh WSL canonical CONTROL_CENTER_DEPLOYED_MANIFEST
     // after payload copy (wsl-canonical-control-center-sync-repair).
     const syncPs1 = fs.readFileSync(
@@ -464,5 +469,20 @@ describe("runtime-sync-repair", () => {
         ),
       );
     }
+  });
+});
+
+describe("the /mnt opt-out switch (RICK_RUNTIME_SYNC_NO_WSL_MOUNTS)", () => {
+  const defaultMountHasManifest = [DEFAULT_WSL_CANONICAL_RUNTIME, "/mnt/c/Users/falle/AppData/Local/hermes", "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain"].some((d) => fs.existsSync(path.join(d, RUNTIME_SYNC_MANIFEST_FILENAME)));
+  const candidates = (env) => withEnv({ RICK_ROOT: undefined, RICK_WINDOWS_RUNTIME: undefined, LOCALAPPDATA: undefined, RICK_WSL_CANONICAL_RUNTIME: undefined, ...env }, () => runtimeSyncManifestCandidates({ rickRoot: fs.mkdtempSync(path.join(os.tmpdir(), "rsr-cand-")) }));
+  const mounts = (list) => list.filter((d) => d.startsWith("/mnt/c/"));
+  it("with the switch OFF (the default) an existing Windows manifest under /mnt is still a candidate (skipped when this machine has none)", { skip: !defaultMountHasManifest }, () => {
+    assert.ok(mounts(candidates({ RICK_RUNTIME_SYNC_NO_WSL_MOUNTS: "0" })).length >= 1);
+  });
+  it("with the switch ON ('1') no /mnt/c candidate is offered", () => {
+    assert.deepEqual(mounts(candidates({ RICK_RUNTIME_SYNC_NO_WSL_MOUNTS: "1" })), []);
+  });
+  it("includeWindowsWslMounts:false still works on its own", () => {
+    assert.deepEqual(mounts(withEnv({ RICK_RUNTIME_SYNC_NO_WSL_MOUNTS: "0", RICK_ROOT: undefined, RICK_WINDOWS_RUNTIME: undefined, LOCALAPPDATA: undefined, RICK_WSL_CANONICAL_RUNTIME: undefined }, () => runtimeSyncManifestCandidates({ rickRoot: os.tmpdir(), includeWindowsWslMounts: false }))), []);
   });
 });
