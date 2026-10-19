@@ -30,3 +30,8 @@ npx tsx scripts/rick-evals-before-model-switch.mts --model kimi-k2.7-code --run 
 `--run` re-runs evals when missing or failed. `--apply` records `active-model.json` after the gate passes.
 
 Ships **ON** for local runs; nothing in the loop schedules this automatically yet (see PR **Needs a loop change** if you want doctor to nag).
+
+## Real-jobs test set (for scoring trained models)
+
+`scripts/rick-eval-set.mts` keeps a second, fixed set built from real graded jobs (`real-jobs-v1`; its hash is pinned in `real-jobs-manifest.json`, the cases live outside the repo because they come from private, scrubbed work). It is what every trained version is scored against; see `rick/training/README.md`.
+

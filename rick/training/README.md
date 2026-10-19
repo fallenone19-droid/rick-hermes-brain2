@@ -20,9 +20,18 @@ It prints `TRAIN_STEPS=... LOSS_DROPPED=YES` and `ADAPTER_RELOAD_OK=YES`: the da
 | `BASE-MODELS.json` | the allowed base models and the license each was read as (from the Hugging Face model pages, 2026-10-19), including the DeepSeek-R1-Distill family (MIT) and Qwen2.5-Coder / Qwen3 (Apache-2.0). Re-check before downloading. |
 | `requirements.txt` | what was installed to prove it. |
 
-## Keep only versions that beat the test set
+## The fixed test set, and keeping only versions that beat it
 
-A trained adapter is only a candidate. It is kept only if it scores higher than the starting model on the fixed test set (`scripts/rick-eval-set.mts compare`). Nothing in this folder decides that on its own.
+`scripts/rick-eval-set.mts` freezes 19 real Rick jobs (plan, research, code, product; gold = work an inspector gave an A, with a bad example of the same kind of job and the Inspector's critique where there is one) with a hash. Its cases are HELD OUT of the training data (`build_data.py` skips them), so a trained model is never scored on what it learned from.
+
+```bash
+npx tsx scripts/rick-eval-set.mts check                                  # the stored set still matches its hash and the repo manifest
+npx tsx scripts/rick-eval-set.mts run --model <start model>              # score the starting model once (Ollama or --via-hermes)
+npx tsx scripts/rick-eval-set.mts run --model <trained model>            # score the trained one the same way
+npx tsx scripts/rick-eval-set.mts compare <start.json> <trained.json>    # KEEP or DISCARD (exit 0 = keep)
+```
+
+A trained adapter is only a candidate: it is kept only if it beats the start on the SAME frozen set by 2 points without losing more than 5 points in any kind of job. The score is a deterministic proxy (the answer exists, has the gold's kind of structure, covers its key words, holds nothing private, is closer to the gold than to the bad example); the Inspector's rubric can be added as a second grader later.
 
 ## Not done yet (waiting for the 3090s)
 

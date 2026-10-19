@@ -8,6 +8,7 @@ Writes into --out:
   prefs.jsonl        preference pairs: chosen = a usable good example's plan, rejected = a not-good example's plan from the same job type (pairing: "same-job-type")
   critique_fix.jsonl "fix it from the critique": for a pull request that failed the Inspector and later passed, task + the Inspector's critique of the failed try -> the final plan
   data-report.json   counts, and what was skipped and why
+The cases of the frozen TEST SET are held out of all three files, so a trained model is never scored on what it learned from.
 Fails closed: any line whose text still looks like a secret or private path is NOT written (and is counted).
 """
 from __future__ import annotations
@@ -80,6 +81,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--hermes", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--gold-weight", type=int, default=2)
+    ap.add_argument("--exclude-eval", default="", help="the frozen test set (rick-evals/real-jobs/v1.json): its cases are HELD OUT of training. Default: that file under --hermes when it exists.")
     a = ap.parse_args(argv)
     unreadable: list[str] = []
     base = os.path.join(a.hermes, "rick-training-dataset")
@@ -94,7 +96,21 @@ def main(argv: list[str]) -> int:
         except Exception:
             unreadable.append(os.path.relpath(f))
 
-    skipped = {"not_usable": 0, "looks_unsafe": 0}
+    eval_path = a.exclude_eval or os.path.join(a.hermes, "rick-evals", "real-jobs", "v1.json")
+    held_out: set[str] = set()
+    if os.path.exists(eval_path):
+        try:
+            with open(eval_path, encoding="utf-8") as fh:
+                held_out = {str(c.get("id")) for c in json.load(fh).get("cases", [])}
+        except Exception as exc:  # a test set we cannot read could leak into training: fail closed
+            print(f"BUILD_FAIL cannot read the test set {eval_path}: {exc}")
+            return 1
+    elif a.exclude_eval:
+        print(f"BUILD_FAIL the test set {a.exclude_eval} does not exist")
+        return 1
+    good = [e for e in good if str(e.get("id")) not in held_out]
+    negative = [e for e in negative if str(e.get("id")) not in held_out]
+    skipped = {"not_usable": 0, "looks_unsafe": 0, "held_out_for_the_test_set": len(held_out)}
     unsafe_ids: set[str] = set()
     sft: list[dict] = []
     for e in good:

@@ -43,7 +43,7 @@ test("build_data: only usable good work becomes training data; unsafe, short and
     const r = py([path.join(KIT, "build_data.py"), "--hermes", home, "--out", out, "--gold-weight", "2"]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const report = JSON.parse(fs.readFileSync(path.join(out, "data-report.json"), "utf8"));
-    assert.deepEqual(report.skipped, { not_usable: 2, looks_unsafe: 2 }, "short + unjudged skipped; the key and the private path refused");
+    assert.deepEqual({ not_usable: report.skipped.not_usable, looks_unsafe: report.skipped.looks_unsafe }, { not_usable: 2, looks_unsafe: 2 }, "short + unjudged skipped; the key and the private path refused");
     assert.equal(report.sft, 12 + 2, "12 usable examples, the 2 gold ones twice");
     assert.ok(report.prefs > 0 && report.prefs <= 12);
     assert.equal(report.critique_fix, 1, "only the pull request that failed and later passed, with a critique");
@@ -111,5 +111,27 @@ test("training with no usable data fails loudly instead of producing an empty ad
     assert.equal(fs.existsSync(path.join(dir, "o", "adapter")), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the frozen test set is HELD OUT: its cases never appear in the training files, and an unreadable test set stops the build", { skip: !fs.existsSync(PY) }, () => {
+  const home = fixture();
+  const out = path.join(home, "out");
+  try {
+    const setFile = path.join(home, "rick-evals", "real-jobs", "v1.json");
+    fs.mkdirSync(path.dirname(setFile), { recursive: true });
+    fs.writeFileSync(setFile, JSON.stringify({ cases: [{ id: "pr-100" }, { id: "pr-101" }, { id: "pr-205" }] }));
+    const r = py([path.join(KIT, "build_data.py"), "--hermes", home, "--out", out]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const all = ["sft.jsonl", "prefs.jsonl", "critique_fix.jsonl"].map((f) => fs.readFileSync(path.join(out, f), "utf8")).join("\n");
+    assert.doesNotMatch(all, /"id": "pr-100"|"id": "pr-101"/, "held-out ids are not in any training file");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(out, "data-report.json"), "utf8")).sft, 10, "12 usable examples minus the two held out (both were the gold ones, so nothing is repeated)");
+    fs.writeFileSync(setFile, "{broken");
+    const bad = py([path.join(KIT, "build_data.py"), "--hermes", home, "--out", path.join(home, "out2")]);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stdout, /BUILD_FAIL cannot read the test set/);
+    assert.equal(fs.existsSync(path.join(home, "out2", "sft.jsonl")), false, "nothing was written");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
