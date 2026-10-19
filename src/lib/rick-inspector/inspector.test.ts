@@ -243,9 +243,13 @@ describe("the gate the doctor calls", () => {
     enable(hermes);
     let runs = 0;
     const counting = (json: string): InspectorRunner => ({ id: "count", run: async (a) => (runs++, scripted(json).run(a)) });
-    assert.equal((await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())))).kind, "pass");
+    const firstPass = await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())));
+    assert.equal(firstPass.kind, "pass");
+    assert.equal(firstPass.kind === "pass" && firstPass.fromCache, undefined, "a real inspection is not marked as saved");
     assert.equal(runs, 1);
-    assert.equal((await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())))).kind, "pass");
+    const again = await inspectBeforeGate(args(dir, head, hermes, counting(goodJson())));
+    assert.equal(again.kind, "pass");
+    assert.equal(again.kind === "pass" && again.fromCache, true, "the saved result says so (the doctor does not log it again)");
     assert.equal(runs, 1, "second pass of the doctor: no new inspection");
     // a different patch on the same pull request is inspected again
     fs.writeFileSync(path.join(dir, "a.ts"), "y\n");
@@ -470,4 +474,9 @@ describe("calibration (dry run): judged exactly as normal, nothing saved", () =>
     await inspectPullRequest(base(dir, head, hermes, scripted(goodJson({ grade: "B" }))));
     assert.equal(readVerdicts(hermes, 900).length, 1);
   });
+});
+
+it("the doctor logs 'The Inspector passed' for a real inspection only, not for a saved pass", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  assert.match(src, /^\s*if \(decision\.kind === "pass" && !decision\.fromCache\) say\(`The Inspector passed pull request/m);
 });
