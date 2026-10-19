@@ -2,7 +2,7 @@
 #   uv pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0
 torch==2.14.0
 kokoro==0.9.4
-soundfile
+soundfile==0.14.0
 # Needs Python 3.12 (kokoro and misaki require <3.13) and the pinned spaCy English model wheel
 # en_core_web_sm 3.8.0 (MIT), sha256 1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85,
 # from https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0
