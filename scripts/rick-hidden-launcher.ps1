@@ -21,10 +21,11 @@ $script:RickHiddenSource = @'
 // Task Scheduler runs this (a Windows-subsystem program, so it never opens a window itself) instead of powershell.exe or cmd.exe,
 // which would flash a console on every run. Built on the PC by rick-hidden-launcher.ps1 (C# 5, no extra tools needed).
 //
-//   RickHidden.exe [--log <file>] [--latest <file>] [--timeout <seconds>] -- <program> [arguments...]
+//   RickHidden.exe [--detach] [--log <file>] [--latest <file>] [--timeout <seconds>] -- <program> [arguments...]
 //
 //   --log     the program's output (stdout and stderr) goes to this file; {stamp} in the path becomes yyyyMMddHHmmss
 //   --latest  after the program ends, the log is copied to this file
+//   --detach  start the program and return 0 at once without waiting (what the old wscript.exe //B wrapper did; the program keeps running)
 //   --timeout kill the program (and everything it started) after this many seconds; exit code 124
 // The child gets RICK_STAMP=yyyyMMddHHmmss in its environment (a timestamp without starting a second process).
 using System;
@@ -39,6 +40,7 @@ public static class RickHidden
     {
         string log = null, latest = null;
         int timeout = 0;
+        bool detach = false;
         string commandLine = Environment.CommandLine;
         int sep = commandLine.IndexOf(" -- ", StringComparison.Ordinal);
         if (sep < 0) return 64;
@@ -47,6 +49,7 @@ public static class RickHidden
         {
             if (args[i] == "--") break;
             if (args[i] == "--log" && i + 1 < args.Length) log = args[++i];
+            else if (args[i] == "--detach") detach = true;
             else if (args[i] == "--latest" && i + 1 < args.Length) latest = args[++i];
             else if (args[i] == "--timeout" && i + 1 < args.Length) int.TryParse(args[++i], out timeout);
             else return 64;
@@ -68,6 +71,7 @@ public static class RickHidden
         }
         string stamp = DateTime.Now.ToString("yyyyMMddHHmmss");
         StreamWriter writer = null;
+        if (detach) { log = null; latest = null; timeout = 0; }
         if (log != null)
         {
             log = log.Replace("{stamp}", stamp);
@@ -94,6 +98,7 @@ public static class RickHidden
             if (writer != null) { writer.WriteLine("RickHidden could not start " + program + ": " + e.Message); writer.Close(); }
             return 127;
         }
+        if (detach) return 0;
         object gate = new object();
         if (writer != null)
         {
@@ -168,19 +173,21 @@ function Get-RickHiddenAction {
     [string[]]$Arguments = @(),
     [string]$LogPath = "",
     [string]$LatestPath = "",
-    [int]$TimeoutSeconds = 0
+    [int]$TimeoutSeconds = 0,
+    [switch]$Detach
   )
   $inner = (@($Program) + @($Arguments) | ForEach-Object { ConvertTo-RickTaskArg $_ }) -join " "
   $exe = Ensure-RickHiddenLauncher -HermesHome $HermesHome
   if ($exe) {
     $opts = @()
+    if ($Detach) { $opts += "--detach" }
     if ($LogPath) { $opts += @("--log", (ConvertTo-RickTaskArg $LogPath)) }
     if ($LatestPath) { $opts += @("--latest", (ConvertTo-RickTaskArg $LatestPath)) }
     if ($TimeoutSeconds -gt 0) { $opts += @("--timeout", [string]$TimeoutSeconds) }
     return @{ Execute = $exe; Arguments = ((@($opts) + @("--", $inner)) -join " "); Via = "RickHidden.exe" }
   }
   $conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
-  if ((Test-Path -LiteralPath $conhost) -and [Environment]::OSVersion.Version.Build -ge 22000 -and -not $LogPath) {
+  if ((Test-Path -LiteralPath $conhost) -and [Environment]::OSVersion.Version.Build -ge 22000 -and -not $LogPath -and -not $Detach) {
     Write-Output "HIDDEN_LAUNCHER_FALLBACK=conhost --headless"
     return @{ Execute = $conhost; Arguments = ("--headless " + $inner); Via = "conhost --headless" }
   }
@@ -194,9 +201,10 @@ function New-RickHiddenTr {
     [string[]]$Arguments = @(),
     [string]$LogPath = "",
     [string]$LatestPath = "",
-    [int]$TimeoutSeconds = 0
+    [int]$TimeoutSeconds = 0,
+    [switch]$Detach
   )
-  $a = Get-RickHiddenAction -HermesHome $HermesHome -Program $Program -Arguments $Arguments -LogPath $LogPath -LatestPath $LatestPath -TimeoutSeconds $TimeoutSeconds
+  $a = Get-RickHiddenAction -HermesHome $HermesHome -Program $Program -Arguments $Arguments -LogPath $LogPath -LatestPath $LatestPath -TimeoutSeconds $TimeoutSeconds -Detach:$Detach
   return ((ConvertTo-RickTaskArg $a.Execute) + " " + $a.Arguments)
 }
 

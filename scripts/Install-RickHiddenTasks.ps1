@@ -38,7 +38,8 @@ function Get-RickHiddenPlan {
     if ($vbs -notmatch '\.vbs$') { return @{ Error = "wscript action does not name a .vbs file: $args1" } }
     $cmd = [System.IO.Path]::ChangeExtension($vbs, ".cmd")
     if (-not (Test-Path -LiteralPath $cmd)) { return @{ Error = "the launcher $cmd does not exist (re-run that task's -InstallSchedule)" } }
-    return @{ Program = "cmd.exe"; Inner = "/c " + (ConvertTo-RickTaskArg $cmd) }
+    # wscript.exe //B returned at once and left the job running: --detach keeps exactly that (no waiting, no time limit on the job).
+    return @{ Program = "cmd.exe"; Inner = "/c " + (ConvertTo-RickTaskArg $cmd); Detach = $true }
   }
   if ($name -eq "powershell.exe") {
     if ($args1 -notmatch '(?i)-WindowStyle\s+Hidden') { $args1 = "-WindowStyle Hidden " + $args1 }
@@ -69,10 +70,10 @@ foreach ($task in $tasks) {
     $home1 = $(if ($task.TaskName -eq "RickOutsideGuard") { $GuardHome } else { $HermesHome })
     $exe = Ensure-RickHiddenLauncher -HermesHome $home1
     if (-not $exe) { throw "RickHidden.exe could not be built" }
-    $action = New-ScheduledTaskAction -Execute $exe -Argument ("-- " + $plan.Program + " " + $plan.Inner)
+    $action = New-ScheduledTaskAction -Execute $exe -Argument ($(if ($plan.Detach) { "--detach " } else { "" }) + "-- " + $plan.Program + " " + $plan.Inner)
     # Only the action changes: Set-ScheduledTask keeps the triggers, principal and settings of the existing task.
     Set-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Action $action | Out-Null
-    Write-Output ("CHANGED {0}: now {1} -- {2} {3}" -f $task.TaskName, $exe, $plan.Program, $plan.Inner)
+    Write-Output ("CHANGED {0}: now {1} {4}-- {2} {3}" -f $task.TaskName, $exe, $plan.Program, $plan.Inner, $(if ($plan.Detach) { "--detach " } else { "" }))
     $changed++
   } catch {
     Write-Output ("FAIL  {0}: {1}" -f $task.TaskName, $_.Exception.Message)

@@ -137,7 +137,7 @@ copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul
       $ErrorActionPreference = $prev
     }
     # /TR must stay short: the hidden launcher runs the .cmd
-    $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath)
+    $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath) -Detach
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     & schtasks.exe /Create /TN $taskName /TR (ConvertTo-RickSchtasksArg $tr) /SC DAILY /ST 02:30 /F /RL LIMITED 2>&1 | Out-Null

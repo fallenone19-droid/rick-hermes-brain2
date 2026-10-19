@@ -37,6 +37,7 @@ import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
+import { liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
 import { fetchAccountModels, MODEL_CHECK_EVERY_MS, planModelCheck } from "../src/lib/rick-worker-orchestrator/cursor-models";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
@@ -1743,6 +1744,13 @@ async function doctorPass() {
     if (drilled) say(drilled);
   } catch (error) {
     say(`Weekly drill could not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
+  }
+  // Every six hours: which Rick Windows tasks would still flash a window over a game (read-only question to Task Scheduler; a line in the log, no alert).
+  try {
+    const flashing = liveHiddenCheckIfDue({ hermesHome: hermes });
+    if (flashing) say(flashing);
+  } catch (error) {
+    say(`Hidden-task check could not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
   const rows = gates();
   const unlanded: Array<{ key: string; reason: string }> = [];

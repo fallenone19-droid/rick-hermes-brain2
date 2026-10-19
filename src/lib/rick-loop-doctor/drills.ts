@@ -26,7 +26,7 @@ import { liveReservations } from "./reservations";
 import { removeStaleTestRuns } from "./tmp-guard";
 import { mergeMainIntoWorktree } from "./merge-main-fallback";
 import { findDuplicateOpenGate } from "./carry-over";
-import { liveTasksNotHidden, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
+import { liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 
 export type DrillResult = { id: number; name: string; pass: boolean; skipped?: boolean; checks: Array<{ ok: boolean; what: string }> };
 type Checks = DrillResult["checks"];
@@ -373,6 +373,8 @@ export async function drillVisibleTask(): Promise<DrillResult> {
   const hidden = '$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe" -Arguments @("/c", $c)\n& schtasks.exe /Create /TN RickNew /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F\n';
   check(checks, visibleTaskRegistrations("scripts/new-task.ps1", hidden).length === 0, "a task built by the hidden launcher is accepted");
   check(checks, liveTasksNotHidden([{ name: "RickX", command: "powershell.exe", args: "-File x.ps1" }, { name: "RickY", command: "C:\\h\\bin\\RickHidden.exe", args: "-- cmd.exe /c y.cmd" }]).join() === "RickX", "a live task that still starts a visible program is named");
+  const sample = JSON.stringify([{ name: "RickA", command: "powershell.exe", args: "-File a.ps1", onceOnly: false }, { name: "RickB", command: "RickHidden.exe", args: "-- cmd.exe", onceOnly: false }]);
+  check(checks, liveTasksNotHidden(parseLiveTasks(sample, new Date())).join() === "RickA", "the doctor's live check reads Windows' answer and names the task that would flash");
   let launcher = "";
   try { launcher = fs.readFileSync(path.join(root, "scripts", "rick-hidden-launcher.ps1"), "utf8"); } catch { launcher = ""; }
   check(checks, /CreateNoWindow = true/.test(launcher) && /OutputType WindowsApplication/.test(launcher), "the launcher is a Windows-subsystem program that starts its child with no console window");

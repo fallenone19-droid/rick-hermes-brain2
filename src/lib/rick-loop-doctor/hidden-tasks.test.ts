@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { liveTasksNotHidden, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
+import { liveHiddenCheckIfDue, liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 
 const root = path.resolve(__dirname, "..", "..", "..");
 
@@ -44,16 +44,35 @@ test("the live check names every task whose stored action is not the hidden laun
   assert.deepEqual(liveTasksNotHidden(live), ["RickB", "RickC"]);
 });
 
-// The launcher itself, run for real, when this PC has Windows PowerShell (WSL on Michael's PC): it builds, passes the exit code, the log,
-// the timestamp, and has no console window.
-const windowsPowerShell = (() => {
+test("the doctor's live check reads Windows' answer, skips expired one-time tasks, names visible ones once per six hours, and stays quiet when Windows cannot be asked", () => {
+  const now = new Date("2026-10-19T20:00:00Z");
+  const answer = JSON.stringify([
+    { name: "RickPoll", command: "C:\\h\\bin\\RickHidden.exe", args: "--detach -- cmd.exe /c a.cmd", onceOnly: false, next: "" },
+    { name: "RickSentinel", command: "powershell.exe", args: "-File s.ps1", onceOnly: false, next: "" },
+    { name: "RickControllerWake_old", command: "powershell.exe", args: "-File w.ps1", onceOnly: true, next: "2026-10-18T10:00:00Z" },
+    { name: "RickControllerWake_new", command: "powershell.exe", args: "-File w.ps1", onceOnly: true, next: "2026-10-20T10:00:00Z" },
+  ]);
+  assert.deepEqual(parseLiveTasks(answer, now).map((x) => x.name), ["RickPoll", "RickSentinel", "RickControllerWake_new"]);
+  assert.deepEqual(parseLiveTasks(JSON.stringify({ name: "RickOne", command: "powershell.exe", args: "" }), now).map((x) => x.name), ["RickOne"], "one task comes back as an object, not a list");
+  const dirs: string[] = [];
+  const mk = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "hidden-live-")); dirs.push(d); return d; };
   try {
-    execFileSync("powershell.exe", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore", timeout: 30_000 });
-    return true;
-  } catch {
-    return false;
+    const home = mk();
+    assert.match(liveHiddenCheckIfDue({ hermesHome: home, now, ask: () => answer })!, /RickSentinel, RickControllerWake_new/);
+    assert.equal(liveHiddenCheckIfDue({ hermesHome: home, now: new Date(now.getTime() + 3_600_000), ask: () => answer }), null, "asked again only after six hours");
+    assert.match(liveHiddenCheckIfDue({ hermesHome: home, now: new Date(now.getTime() + 7 * 3_600_000), ask: () => answer })!, /RickSentinel/);
+    assert.equal(liveHiddenCheckIfDue({ hermesHome: mk(), now, ask: () => JSON.stringify([{ name: "RickPoll", command: "RickHidden.exe", args: "-- cmd.exe" }]) }), null, "nothing to say when every task is hidden");
+    const none = mk();
+    assert.equal(liveHiddenCheckIfDue({ hermesHome: none, now, ask: () => { throw new Error("no powershell"); } }), null);
+    assert.equal(fs.existsSync(path.join(none, "rick-loop-doctor", "hidden-tasks-last.json")), false, "a check that could not be made is not recorded as done");
+  } finally {
+    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   }
-})();
+});
+
+// The launcher itself, run for real. It needs Windows PowerShell (Michael's PC through WSL) and the Inspector's sandbox refuses powershell.exe,
+// so it only runs when asked: RICK_TESTS_WINDOWS=1 npx tsx --test src/lib/rick-loop-doctor/hidden-tasks.test.ts
+const windowsPowerShell = process.env.RICK_TESTS_WINDOWS === "1";
 
 test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, kills on timeout, and its child has no console window", { skip: !windowsPowerShell, timeout: 170_000 }, () => {
   const win = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
@@ -77,6 +96,8 @@ test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, k
         '(Get-Content "$h\\win.log" -Raw).Trim()',
         '$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe" -Arguments @("/c", "C:\\a b\\x.cmd")',
         '"tr=" + $tr',
+        '$w = Get-Date; $d = [Diagnostics.Process]::Start($exe, "--detach -- cmd.exe /c `"ping -n 5 127.0.0.1 > nul & echo late > `"$h\\late.txt`"`""); $d.WaitForExit(); "detach exit=" + $d.ExitCode + " seconds=" + [int]((Get-Date) - $w).TotalSeconds + " earlyfile=" + (Test-Path "$h\\late.txt")',
+        'Start-Sleep 8; "latefile=" + (Test-Path "$h\\late.txt")',
       ].join("\r\n"),
     );
     const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(script)], { encoding: "utf8", timeout: 150_000, cwd: work });
@@ -85,6 +106,8 @@ test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, k
     assert.match(out, /hello \d{14}/, "RICK_STAMP is a timestamp the program did not need a second process for");
     assert.match(out, /timeout=124/);
     assert.match(out, /consolehwnd=0/, "the program it starts has no console window");
+    assert.match(out, /detach exit=0 seconds=[01] earlyfile=False/, "--detach returns at once, as the old wscript wrapper did");
+    assert.match(out, /latefile=True/, "and the job it started keeps running after the launcher is gone");
     assert.match(out, /tr="?\S*RickHidden\.exe"? -- cmd\.exe \/c "C:\\a b\\x\.cmd"/);
     assert.ok(fs.readdirSync(work).some((f) => /^run-\d{14}\.log$/.test(f)), "the log file name got the timestamp");
   } finally {

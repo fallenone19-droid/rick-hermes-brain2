@@ -956,7 +956,7 @@ exit /b %EC%
   $pollTaskName = "RickGatesRefPoll"
   # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
   . (Join-Path $hermesScriptsDir "rick-hidden-launcher.ps1")
-  $pollTr = New-RickHiddenTr -HermesHome $hermesHomeForLaunch -Program "cmd.exe" -Arguments @("/c", $launchCmdPath)
+  $pollTr = New-RickHiddenTr -HermesHome $hermesHomeForLaunch -Program "cmd.exe" -Arguments @("/c", $launchCmdPath) -Detach
   Write-Host ("    SCHTASKS_TR_LEN=" + $pollTr.Length)
   if ($pollTr.Length -gt 261) {
     Write-RickBlocked -Reason "SCHTASKS_TR_TOO_LONG" -Detail $pollTr

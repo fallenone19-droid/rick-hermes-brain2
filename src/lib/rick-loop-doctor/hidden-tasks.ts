@@ -4,6 +4,7 @@
  * is registered through the hidden launcher (scripts/rick-hidden-launcher.ps1: New-RickHiddenTr / Ensure-RickHiddenLauncher).
  * This reads the PowerShell registration scripts and names every task registration that does not use it. Used by the test and by drill 10.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -84,4 +85,44 @@ export function liveTasksNotHidden(tasks: ReadonlyArray<{ name: string; command:
       return !(exe === "rickhidden.exe" || (exe === "conhost.exe" && /^\s*--headless\s/.test(t.args)));
     })
     .map((t) => t.name);
+}
+
+const LIVE_QUERY =
+  "Get-ScheduledTask | Where-Object { $_.TaskName -like 'Rick*' } | ForEach-Object { $a = @($_.Actions)[0]; [pscustomobject]@{ name = $_.TaskName; command = [string]$a.Execute; args = [string]$a.Arguments; onceOnly = ((@($_.Triggers).Count -gt 0) -and (@($_.Triggers | Where-Object { $_.CimClass.CimClassName -ne 'MSFT_TaskTimeTrigger' }).Count -eq 0)); next = [string](Get-ScheduledTaskInfo -TaskName $_.TaskName -TaskPath $_.TaskPath).NextRunTime } } | ConvertTo-Json -Compress";
+
+/** Pure: the tasks in the Windows answer that can still start a program: one-time tasks that already ran or expired never start again, so they are left out. */
+export function parseLiveTasks(json: string, now: Date): Array<{ name: string; command: string; args: string }> {
+  const parsed = JSON.parse(json.trim() || "[]") as unknown;
+  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as Array<{ name: string; command: string; args: string; onceOnly?: boolean; next?: string }>;
+  return rows
+    .filter((r) => r && r.name && r.command)
+    .filter((r) => !r.onceOnly || (Date.parse(String(r.next)) > now.getTime()))
+    .map((r) => ({ name: r.name, command: r.command, args: r.args ?? "" }));
+}
+
+const SIX_HOURS = 6 * 3_600_000;
+
+/**
+ * Every six hours the doctor asks Windows (read-only: Get-ScheduledTask) which Rick tasks would still flash a window, so a task that goes back to a
+ * visible launcher is noticed, not only caught at registration. Returns a line for the pass log, or null when nothing is due or Windows cannot be asked.
+ */
+export function liveHiddenCheckIfDue(opts: { hermesHome: string; now?: Date; ask?: () => string }): string | null {
+  const now = opts.now ?? new Date();
+  const file = path.join(opts.hermesHome, "rick-loop-doctor", "hidden-tasks-last.json");
+  try {
+    const last = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string };
+    if (now.getTime() - Date.parse(last.at) < SIX_HOURS) return null;
+  } catch {
+    /* never checked */
+  }
+  let visible: string[];
+  try {
+    const ask = opts.ask ?? (() => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LIVE_QUERY], { encoding: "utf8", timeout: 45_000 }));
+    visible = liveTasksNotHidden(parseLiveTasks(ask(), now));
+  } catch {
+    return null;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), visible }, null, 1)}\n`, "utf8");
+  return visible.length ? `Rick task(s) that would flash a window over a game: ${visible.join(", ")}. Run Install-RickHiddenTasks.ps1 (Claude Handoff\\hidden-tasks).` : null;
 }
