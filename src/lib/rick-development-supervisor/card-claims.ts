@@ -12,7 +12,7 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "stop-switch",
     label: "the stop switch (kill switch, pause or resume)",
-    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b/i,
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b/i,
     // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
     backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
   },
@@ -54,7 +54,7 @@ const INSTRUCTION_FIELDS = /undo|could_?go_?wrong|downside/i;
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
 /** Clauses split at commas, semicolons, dashes and joining words, so a disclaimer in one clause cannot cover a claim in another. */
-const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|then)\b/i).map((x) => x.trim()).filter(Boolean);
+const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|then|except|apart from|other than|besides)\b/i).map((x) => x.trim()).filter(Boolean);
 
 /** Every text value on the card with the name of its field (any field, camel or snake case, nested lists too): a claim in business_effect or the downside counts as much as one in what_it_does. */
 function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: string; text: string }> {
@@ -63,11 +63,13 @@ function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: stri
   return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => cardStrings(v, field || k, depth + 1));
 }
 
-function claimIn(sentence: string, family: SafetyFamily): string | null {
+function claimIn(sentence: string, family: SafetyFamily, instructionField = false): string | null {
   for (const c of clauses(sentence)) {
     const m = family.claim.exec(c);
     if (!m) continue;
     if (NEGATION.test(c)) continue;
+    // An instruction about an existing feature is exempt only in the undo and downside fields, only for ITS OWN clause, and never when it says "new".
+    if (instructionField && INSTRUCTION.test(c) && !/\bnew\b/i.test(c)) continue;
     return m[0];
   }
   return null;
@@ -78,11 +80,11 @@ export function findUnbackedClaims(card: CardTextFields, diff: string): Array<{ 
   const changed = changedLinesOnly(diff).split("\n").filter((l) => !l.startsWith("FILE ")).join("\n");
   const out: Array<{ family: string; label: string; said: string }> = [];
   const parts = cardStrings(card).flatMap((p) => sentences(p.text).map((text) => ({ field: p.field, text })));
-  const claims = parts.filter((p) => !(INSTRUCTION_FIELDS.test(p.field) && INSTRUCTION.test(p.text) && !/\bnew\b/i.test(p.text)));
+  const claims = parts;
   for (const f of SAFETY_FAMILIES) {
     if (f.backing.test(changed)) continue;
     for (const p of claims) {
-      const said = claimIn(p.text, f);
+      const said = claimIn(p.text, f, INSTRUCTION_FIELDS.test(p.field));
       if (said) { out.push({ family: f.id, label: f.label, said }); break; }
     }
   }

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { writePlainCard, PLAIN_CARD_SYSTEM, UNLISTED_FILES_SENTENCE, type PlainCardChat } from "./plain-card-writer";
 
@@ -336,4 +338,24 @@ test("L-025 (Inspector D, second round): the four demonstrated bypasses are reje
   }
   assert.deepEqual(findUnbackedClaims({ whatItDoes: "The stop switch is unchanged." }, diff564), []);
   assert.deepEqual(findUnbackedClaims({ whatItDoes: "Adds an approval check before Rick can spend money." }, "diff --git a/a.js b/a.js\n+++ b/a.js\n+if (gate.status !== \"APPROVED\") return false;\n"), []);
+});
+
+test("L-025 (Inspector C, third round): 'except' and 'apart from' end a negation, an instruction is exempt for its own clause only, and 'stops every worker' is a stop claim", () => {
+  const f = (card: Record<string, string>) => findUnbackedClaims(card, diff564).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "No change to alerts except the kill switch now resets itself." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "Nothing else changes apart from the stop switch, which now stops every worker." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatCouldGoWrong: "Use the kill switch, which now also stops every worker." }), ["stop-switch"]);
+  assert.deepEqual(f({ howToUndo: "Use the kill switch to pause Rick, then revert the pull request." }), [], "a pure instruction is still fine");
+  assert.deepEqual(f({ whatCouldGoWrong: "Use the new stop switch to halt everything." }), ["stop-switch"], "'new' is a claim");
+  assert.deepEqual(f({ whatItDoes: "It does not change the stop switch. It raises the alert limit." }), [], "a plain disclaimer is still fine");
+});
+
+test("L-025: the lesson's signature matches the real mistake, not the doctor's routine pause and resume lines", () => {
+  const lessons = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../lessons/LESSONS.json"), "utf8")) as { lessons?: Array<{ id: string; signature: string; fixed_at: string }> } | Array<{ id: string; signature: string; fixed_at: string }>;
+  const all = Array.isArray(lessons) ? lessons : lessons.lessons ?? [];
+  const l = all.find((x) => x.id === "L-025")!;
+  const re = new RegExp(l.signature, "i");
+  for (const line of ["Card claimed a change to the stop switch that was not there", "the card claims a kill switch change the diff does not make", "how the stop switch works"]) assert.match(line, re, line);
+  for (const line of ["Rick is paused: nothing will start until it is resumed.", "Resume the loop after the pause switch was cleared", "The kill switch is OFF", "Pull request 5 is waiting; pause 2 min"]) assert.doesNotMatch(line, re, line);
+  assert.ok(Date.parse(l.fixed_at) > Date.parse("2026-10-18T00:00:00Z"), "the fix time is recorded at the time of this guard, not 10-14");
 });
