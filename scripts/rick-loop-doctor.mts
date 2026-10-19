@@ -38,6 +38,9 @@ import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
 import { launcherSelfTestIfDue, liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
+import { checkChangedDependencies, knownDependencyNames } from "../src/lib/rick-security/supply-chain";
+import { makeIo as makeSupplyChainIo } from "../src/lib/rick-security/supply-chain-io";
+import { runWeeklySupplyChainScanIfDue } from "../src/lib/rick-security/supply-chain-weekly";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
 import { fetchAccountModels, MODEL_CHECK_EVERY_MS, planModelCheck } from "../src/lib/rick-worker-orchestrator/cursor-models";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
@@ -783,6 +786,28 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated. Loop files go through the loop path: gate it under a roadmap item that starts with "loop-".`);
     }
     throw new Error("LOOP_FREEZE");
+  }
+  // Supply chain: a pull request that adds or changes a dependency is checked BEFORE anything else happens to it (a malicious record, a typo-squat, a severe known vulnerability, a license that is not allowed).
+  {
+    const manifestFiles = names.filter((f) => /(^|\/)(package\.json|requirements[^/]*\.txt)$/.test(f) && !/(^|\/)node_modules\//.test(f));
+    if (manifestFiles.length) {
+      const base = git(["merge-base", "origin/main", `origin/${opts.branch}`]).trim();
+      const show = (ref: string, file: string): string | null => {
+        try {
+          return git(["show", `${ref}:${file}`]);
+        } catch {
+          return null;
+        }
+      };
+      const changes = manifestFiles.map((file) => ({ file, before: show(base, file), after: show(`origin/${opts.branch}`, file) }));
+      const verdict = await checkChangedDependencies(changes, knownDependencyNames(changes), makeSupplyChainIo({ timeoutMs: 8_000 }));
+      if (verdict.refusals.length) {
+        const r = verdict.refusals[0]!;
+        say(`Pull request ${opts.pr} was not gated: ${r.name} ${r.version} failed the supply-chain check: ${r.problems.join("; ")}`);
+        throw new Error(`SUPPLY_CHAIN_REFUSED: ${r.name} ${r.version}: ${r.problems[0]}`.slice(0, 240));
+      }
+      if (verdict.unavailable.length) throw new Error(`SUPPLY_CHAIN_UNAVAILABLE: ${verdict.unavailable[0]}`.slice(0, 240));
+    }
   }
   const prepared = preparePr(opts.pr, opts.branch);
   // The Inspector comes BEFORE the Supervisor gate and before Michael sees anything. Ships OFF (RICK_INSPECTOR.json): when off this
@@ -1737,6 +1762,13 @@ async function doctorPass() {
     if (weekly) say(weekly);
   } catch (error) {
     say(`Weekly platform policy check failed: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
+  }
+  // Once a week OSV is asked about every pinned dependency; a malicious or severe one becomes a roadmap task.
+  try {
+    const scanned = await runWeeklySupplyChainScanIfDue({ hermesHome: hermes, repoDir: process.cwd() });
+    if (scanned) say(scanned);
+  } catch (error) {
+    say(`Weekly supply-chain scan failed: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }
   // Once a week ONE random sandbox drill proves the reaper, the Inspector breaker or the temp stop still work; the result goes into the morning summary.
   try {

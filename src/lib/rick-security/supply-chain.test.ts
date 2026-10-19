@@ -6,7 +6,10 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
+import { publishFailureKind } from "../rick-loop-doctor/decide";
+import { runWeeklySupplyChainScanIfDue } from "./supply-chain-weekly";
+import { makeIo } from "./supply-chain-io";
+import { changedDependencies, checkChangedDependencies, checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
 
 const pkg = (o: Record<string, unknown>) => JSON.stringify(o);
 
@@ -69,7 +72,7 @@ const io = (opts: { vulns?: Array<{ id: string; severity?: string }>; license?: 
 const NEW = { name: "left-pad-ish", version: "1.0.0", ecosystem: "npm" as const };
 
 test("a new package is accepted only when nothing is wrong, and every problem is listed", async () => {
-  assert.deepEqual(await checkNewPackage(NEW, ["react"], io()), { ok: true, problems: [] });
+  assert.deepEqual(await checkNewPackage(NEW, ["react"], io()), { ok: true, problems: [], unavailable: false });
   const mal = await checkNewPackage(NEW, [], io({ vulns: [{ id: "MAL-2024-1" }] }));
   assert.equal(mal.ok, false);
   assert.match(mal.problems.join("\n"), /MALICIOUS \(MAL-2024-1\)/);
@@ -119,7 +122,8 @@ test("weekly scan: only pinned dependencies are checked; findings are grouped pe
 
 // ---- the real script, with a stand-in OSV / registry server and a temporary git repository ----
 
-async function stub(): Promise<{ url: string; close: () => Promise<void> }> {
+async function stub(opts: { flakyDetails?: number; detailsDown?: boolean } = {}): Promise<{ url: string; close: () => Promise<void>; detailCalls: () => number }> {
+  let detailCalls = 0;
   const server = http.createServer((req, res) => {
     const url = req.url ?? "";
     const send = (code: number, body: unknown) => {
@@ -133,6 +137,10 @@ async function stub(): Promise<{ url: string; close: () => Promise<void> }> {
         const qs = (JSON.parse(body) as { queries: Array<{ package: { name: string } }> }).queries;
         return send(200, { results: qs.map((q) => ({ vulns: q.package.name === "evil-pkg" ? [{ id: "MAL-1" }] : q.package.name === "old-lib" ? [{ id: "GHSA-OLD" }] : undefined })) });
       }
+      if (url.startsWith("/v1/vulns/GHSA-OLD")) {
+        detailCalls += 1;
+        if (opts.detailsDown || detailCalls <= (opts.flakyDetails ?? 0)) return send(503, {});
+      }
       if (url.startsWith("/v1/vulns/GHSA-OLD")) return send(200, { id: "GHSA-OLD", summary: "bad", database_specific: { severity: "HIGH" }, affected: [{ package: { name: "old-lib" }, ranges: [{ events: [{ introduced: "0" }, { fixed: "2.0.1" }] }] }] });
       if (url.startsWith("/v1/vulns/MAL-1")) return send(200, { id: "MAL-1", summary: "malware" });
       const m = /^\/(.+)\/(\d[^/]*)$/.exec(url);
@@ -141,12 +149,12 @@ async function stub(): Promise<{ url: string; close: () => Promise<void> }> {
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise((r) => server.close(() => r())) };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise((r) => server.close(() => r())), detailCalls: () => detailCalls };
 }
 
 function runScript(args: string[], env: Record<string, string>): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
-    const child = spawn(path.join(process.cwd(), "node_modules", ".bin", "tsx"), [path.join(process.cwd(), "scripts", "rick-supply-chain.mts"), ...args], { env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(path.join(process.cwd(), "node_modules", ".bin", "tsx"), [path.join(process.cwd(), "scripts", "rick-supply-chain.mts"), ...args], { env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", ...env } as unknown as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
@@ -189,7 +197,7 @@ test("the real script: pins passes then fails on a range; check-new refuses a ma
         assert.match(r.out, /SUPPLY_CHAIN_NEW=FAIL/);
       } else {
         assert.equal(r.code, 0, `${name}: ${r.out}`);
-        assert.match(r.out, /SUPPLY_CHAIN_NEW=PASS newDependencies=1 refused=0/);
+        assert.match(r.out, /SUPPLY_CHAIN_NEW=PASS newOrChangedDependencies=1 refused=0 unavailable=0/);
       }
       git("add", "-A");
     }
@@ -215,4 +223,144 @@ test("the real script: pins passes then fails on a range; check-new refuses a ma
     await s.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("changedDependencies: a dependency the change ADDS or whose version it CHANGES is checked (a bump counts); unchanged, removed and peer ones are not; a deleted manifest adds nothing", () => {
+  const before = pkg({ dependencies: { keep: "1.0.0", bump: "1.0.0", gone: "1.0.0" }, devDependencies: { dev: "1.0.0" } });
+  const after = pkg({ dependencies: { keep: "1.0.0", bump: "1.0.1", added: "2.0.0" }, devDependencies: { dev: "1.0.0", devadded: "3.0.0" }, peerDependencies: { peer: "^1" } });
+  const got = changedDependencies([{ file: "package.json", before, after }]).map((d) => `${d.name}@${d.version}`);
+  assert.deepEqual(got.sort(), ["added@2.0.0", "bump@1.0.1", "devadded@3.0.0"]);
+  assert.deepEqual(changedDependencies([{ file: "package.json", before, after: null }]), []);
+  assert.deepEqual(changedDependencies([{ file: "req.txt", before: "a==1.0\nb==2.0\n", after: "a==1.0\nb==2.1\nc==3.0\n" }]).map((d) => `${d.name}@${d.version}`).sort(), ["b@2.1", "c@3.0"]);
+  assert.equal(changedDependencies([{ file: "new/package.json", before: null, after: pkg({ dependencies: { x: "1.0.0" } }) }]).length, 1, "a new manifest: everything in it is new");
+});
+
+test("checkChangedDependencies: refusals and 'could not be checked' are kept apart; more than the allowed number is 'could not be checked', never silently skipped", async () => {
+  const after = pkg({ dependencies: { a: "1.0.0", b: "1.0.0" } });
+  const files = [{ file: "package.json", before: pkg({ dependencies: {} }), after }];
+  const bad = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map((q) => (q.name === "a" ? [{ id: "MAL-1" }] : [])), registry: async () => ({ license: "MIT", exists: true }) });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.refusals.map((r) => r.name), ["a"]);
+  assert.deepEqual(bad.unavailable, []);
+  const down = await checkChangedDependencies(files, [], { osv: async () => { throw new Error("offline"); }, registry: async () => ({ license: "MIT", exists: true }) });
+  assert.equal(down.ok, false);
+  assert.deepEqual(down.refusals, [], "an outage is not a verdict on the package");
+  assert.equal(down.unavailable.length, 2);
+  const many = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map(() => []), registry: async () => ({ license: "MIT", exists: true }) }, { max: 1 });
+  assert.equal(many.ok, false);
+  assert.match(many.unavailable[0]!, /at most 1 are checked/);
+  const fine = await checkChangedDependencies(files, [], { osv: async (qs) => qs.map(() => []), registry: async () => ({ license: "MIT", exists: true }) });
+  assert.deepEqual({ ok: fine.ok, checked: fine.checked }, { ok: true, checked: 2 });
+});
+
+test("the real lookups: a flaky vulnerability-detail answer is retried and still found; one that never answers is an ERROR, never 'no vulnerabilities'", { timeout: 60_000 }, async () => {
+  const flaky = await stub({ flakyDetails: 2 });
+  const dead = await stub({ detailsDown: true });
+  try {
+    const sleep = async () => {};
+    const ok = await makeIo({ env: { RICK_OSV_URL: flaky.url } as unknown as NodeJS.ProcessEnv, sleep }).osv([{ ecosystem: "npm", name: "old-lib", version: "1.0.0" }]);
+    assert.deepEqual(ok[0]!.map((v) => [v.id, v.severity, v.fixed]), [["GHSA-OLD", "HIGH", ["2.0.1"]]]);
+    assert.equal(flaky.detailCalls(), 3, "two failures then the answer");
+    await assert.rejects(makeIo({ env: { RICK_OSV_URL: dead.url } as unknown as NodeJS.ProcessEnv, sleep }).osv([{ ecosystem: "npm", name: "old-lib", version: "1.0.0" }]), /OSV detail for GHSA-OLD/);
+    await assert.rejects(makeIo({ env: { RICK_OSV_URL: "http://127.0.0.1:1" } as unknown as NodeJS.ProcessEnv, sleep, timeoutMs: 2000 }).osv([{ ecosystem: "npm", name: "x", version: "1.0.0" }]));
+  } finally {
+    await flaky.close();
+    await dead.close();
+  }
+});
+
+function weeklyRepo(deps: Record<string, string>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "supply-weekly-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "package.json"), pkg({ name: "t", dependencies: deps }));
+  execFileSync("git", ["add", "."], { cwd: dir });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"], { cwd: dir });
+  return dir;
+}
+
+test("the doctor's weekly scan: runs when due, queues one task per package that needs action (never twice), stamps the result, then waits a week; a scan that cannot be made is not stamped as done and is retried within the hour", { timeout: 60_000 }, async () => {
+  const dir = weeklyRepo({ "old-lib": "1.0.0", react: "19.0.0" });
+  const hermes = fs.mkdtempSync(path.join(os.tmpdir(), "supply-hermes-"));
+  const queued: string[] = [];
+  const osv = async (qs: Array<{ name: string }>) => qs.map((q) => (q.name === "old-lib" ? [{ id: "GHSA-OLD", severity: "HIGH", fixed: ["2.0.1"] }] : []));
+  const addTask = (t: { title: string }) => (queued.push(t.title), true);
+  const t0 = new Date("2026-10-19T12:00:00Z");
+  try {
+    const line = await runWeeklySupplyChainScanIfDue({ hermesHome: hermes, repoDir: dir, now: t0, osv, addTask, existingTitles: () => queued });
+    assert.match(line ?? "", /Weekly supply-chain scan: 2 pinned dependencies checked, 1 with known problems, 1 need action, 1 queued/);
+    assert.deepEqual(queued, ["Vulnerable package: old-lib 1.0.0"]);
+    const stamp = JSON.parse(fs.readFileSync(path.join(hermes, "rick-loop-doctor", "supply-chain-last.json"), "utf8"));
+    assert.deepEqual({ ok: stamp.ok, checked: stamp.checked, needAction: stamp.needAction, queued: stamp.queued }, { ok: true, checked: 2, needAction: 1, queued: 1 });
+    assert.equal(await runWeeklySupplyChainScanIfDue({ hermesHome: hermes, repoDir: dir, now: new Date(t0.getTime() + 3 * 86_400_000), osv, addTask, existingTitles: () => queued }), null, "not due for a week");
+    const again = await runWeeklySupplyChainScanIfDue({ hermesHome: hermes, repoDir: dir, now: new Date(t0.getTime() + 8 * 86_400_000), osv, addTask, existingTitles: () => queued });
+    assert.match(again ?? "", /1 need action(?!, \d+ queued)/, "the same task is not queued twice");
+    assert.equal(queued.length, 1);
+    // an outage
+    const hermes2 = fs.mkdtempSync(path.join(os.tmpdir(), "supply-hermes-"));
+    const down = async () => { throw new Error("OSV batch: HTTP 503"); };
+    const fail = await runWeeklySupplyChainScanIfDue({ hermesHome: hermes2, repoDir: dir, now: t0, osv: down, addTask });
+    assert.match(fail ?? "", /could not run \(OSV batch: HTTP 503\); it is tried again within the hour/);
+    const s2 = JSON.parse(fs.readFileSync(path.join(hermes2, "rick-loop-doctor", "supply-chain-last.json"), "utf8"));
+    assert.equal(s2.ok, false);
+    assert.equal(await runWeeklySupplyChainScanIfDue({ hermesHome: hermes2, repoDir: dir, now: new Date(t0.getTime() + 20 * 60_000), osv: down, addTask }), null, "not retried within the hour");
+    assert.match((await runWeeklySupplyChainScanIfDue({ hermesHome: hermes2, repoDir: dir, now: new Date(t0.getTime() + 61 * 60_000), osv, addTask, existingTitles: () => [] })) ?? "", /Weekly supply-chain scan: 2 pinned/, "retried after the hour and then stamped as done");
+    fs.rmSync(hermes2, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(hermes, { recursive: true, force: true });
+  }
+});
+
+test("the REAL doctor (--gate-pr, temporary repository, stand-in OSV, bare PATH): a pull request that adds a malicious dependency is refused with SUPPLY_CHAIN_REFUSED, one that adds a dependency while OSV is unreachable gets SUPPLY_CHAIN_UNAVAILABLE; no gate, no ref moves", { timeout: 180_000 }, async () => {
+  const s = await stub();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "supply-gate-"));
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  try {
+    const origin = path.join(root, "origin");
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(origin);
+    git(origin, "init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(origin, "package.json"), pkg({ name: "t", dependencies: { react: "19.0.0" } }));
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", "base");
+    for (const [branch, dep] of [["claude/adds-evil", "evil-pkg"], ["claude/adds-fine", "nice-new"]] as const) {
+      git(origin, "checkout", "-q", "-b", branch, "main");
+      fs.writeFileSync(path.join(origin, "package.json"), pkg({ name: "t", dependencies: { react: "19.0.0", [dep]: "1.0.0" } }));
+      git(origin, "commit", "-q", "-am", `adds ${dep}`);
+      git(origin, "checkout", "-q", "main");
+    }
+    git(root, "clone", "-q", origin, repo);
+    const gates = path.join(root, "gates");
+    fs.mkdirSync(gates);
+    // asynchronous on purpose: the stand-in OSV server lives in THIS process and must keep answering while the doctor runs
+    const run = (branch: string, osvUrl: string): Promise<string> =>
+      new Promise((resolve) => {
+        const child = spawn(path.join(process.cwd(), "node_modules", ".bin", "tsx"), ["scripts/rick-loop-doctor.mts", "--gate-pr", "9056", branch, "security-supply-chain-test"], {
+          cwd: process.cwd(),
+          env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_OSV_URL: osvUrl, RICK_NPM_REGISTRY_URL: s.url } as unknown as NodeJS.ProcessEnv,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let out = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (out += d));
+        child.on("close", () => resolve(out));
+      });
+    const refs = () => git(origin, "for-each-ref", "--format=%(refname) %(objectname)");
+    const before = refs();
+    const evil = await run("claude/adds-evil", s.url);
+    assert.match(evil, /Error: SUPPLY_CHAIN_REFUSED: evil-pkg 1\.0\.0: recorded as MALICIOUS/, evil.slice(-500));
+    const down = await run("claude/adds-fine", "http://127.0.0.1:1");
+    assert.match(down, /Error: SUPPLY_CHAIN_UNAVAILABLE: nice-new 1\.0\.0/, down.slice(-500));
+    assert.deepEqual(fs.readdirSync(gates), [], "no gate was made");
+    assert.equal(refs(), before, "no ref moved");
+    assert.equal(git(repo, "status", "--porcelain"), "");
+  } finally {
+    await s.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a refusal by the supply-chain check is a CONTENT failure (the second closes the pull request); an unreachable database is an outage on our side, never counted against the pull request", () => {
+  assert.equal(publishFailureKind("SUPPLY_CHAIN_REFUSED: evil-pkg 1.0.0: recorded as MALICIOUS"), "CONTENT");
+  assert.equal(publishFailureKind("SUPPLY_CHAIN_UNAVAILABLE: nice-new 1.0.0: the vulnerability database could not be asked"), "INFRA");
 });

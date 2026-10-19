@@ -151,11 +151,12 @@ export type Registry = (ecosystem: "npm" | "PyPI", name: string, version: string
 const isMalicious = (v: OsvVuln) => /^MAL-/.test(v.id);
 const isSevere = (v: OsvVuln) => /^(HIGH|CRITICAL)$/i.test(v.severity ?? "");
 
-export type NewPackageVerdict = { ok: boolean; problems: string[] };
+export type NewPackageVerdict = { ok: boolean; problems: string[]; /** a lookup could not be made (network down): not a verdict on the package itself */ unavailable: boolean };
 
 /** The check on ONE new dependency before it may be installed. Every problem is listed; any problem refuses. */
 export async function checkNewPackage(dep: { name: string; version: string; ecosystem: "npm" | "PyPI" }, known: readonly string[], io: { osv: OsvBatch; registry: Registry }): Promise<NewPackageVerdict> {
   const problems: string[] = [];
+  let unavailable = false;
   const suspects = typosquatSuspects(dep.name, [...known, ...POPULAR_PACKAGES]);
   if (suspects.length) problems.push(`the name is one step from ${suspects.slice(0, 3).join(", ")} (typo-squat?)`);
   if (!EXACT.test(dep.version) && dep.ecosystem === "npm") problems.push(`${dep.version} is not an exact version`);
@@ -163,6 +164,7 @@ export async function checkNewPackage(dep: { name: string; version: string; ecos
   try {
     vulns = (await io.osv([{ ecosystem: dep.ecosystem, name: dep.name, version: dep.version }]))[0] ?? [];
   } catch (error) {
+    unavailable = true;
     problems.push(`the vulnerability database could not be asked (${error instanceof Error ? error.message.slice(0, 80) : "error"}): a package is not added unchecked`);
   }
   const mal = vulns.filter(isMalicious);
@@ -178,9 +180,10 @@ export async function checkNewPackage(dep: { name: string; version: string; ecos
       else if (verdict === "unknown") problems.push(`license ${meta.license ?? "(none declared)"} is unknown, and unknown is not allowed`);
     }
   } catch (error) {
+    unavailable = true;
     problems.push(`the registry could not be asked (${error instanceof Error ? error.message.slice(0, 80) : "error"}): a package is not added unchecked`);
   }
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0, problems, unavailable };
 }
 
 export type Finding = { ecosystem: "npm" | "PyPI"; name: string; version: string; from: string; vulns: OsvVuln[]; malicious: boolean; severe: boolean; fixedIn: string[] };
@@ -209,4 +212,55 @@ export function fixTasks(findings: readonly Finding[]): Array<{ title: string; d
       title: `${f.malicious ? "MALICIOUS package" : "Vulnerable package"}: ${f.name} ${f.version}`.slice(0, 200),
       description: `${f.malicious ? "OSV records this package as malicious" : `OSV lists ${f.vulns.length} known vulnerabilit${f.vulns.length === 1 ? "y" : "ies"}, at least one high or critical`} (${f.vulns.map((v) => v.id).slice(0, 4).join(", ")}). Found in ${f.from}. ${f.fixedIn.length ? `Fixed in: ${f.fixedIn.slice(0, 3).join(", ")}.` : "OSV names no fixed version: look for a replacement."} Update or remove it in one small pull request; the license rule applies to any replacement.`.slice(0, 1900),
     }));
+}
+
+// ---- what a change adds or changes ----
+
+export type ChangedManifest = { file: string; before: string | null; after: string | null };
+export type CheckedDep = Dep & { ecosystem: "npm" | "PyPI"; version: string };
+
+/** Pure. The dependencies a change ADDS or whose version it CHANGES (a bump to a vulnerable or malicious version is as risky as a new package). Removed ones are not checked. */
+export function changedDependencies(files: readonly ChangedManifest[]): CheckedDep[] {
+  const out: CheckedDep[] = [];
+  for (const f of files) {
+    if (f.after === null) continue;
+    const isNpm = /(^|\/)package\.json$/.test(f.file);
+    const parse = (text: string | null): Dep[] => (text === null ? [] : isNpm ? manifestDeps(text, f.file).deps : requirementDeps(text, f.file));
+    const before = new Map(parse(f.before).map((d) => [`${d.section}:${d.name}`, d.spec]));
+    for (const d of parse(f.after)) {
+      if (d.section === "peerDependencies") continue;
+      if (before.get(`${d.section}:${d.name}`) === d.spec) continue;
+      out.push({ ...d, ecosystem: isNpm ? "npm" : "PyPI", version: isNpm ? d.spec : d.spec.replace(/^==\s*/, "") });
+    }
+  }
+  return out;
+}
+
+export type ChangeVerdict = { ok: boolean; checked: number; refusals: Array<{ file: string; name: string; version: string; problems: string[] }>; unavailable: string[] };
+
+/** The gate's check on a pull request: every dependency it adds or changes. More than `max` to check in one pass is itself "unavailable" (never silently skipped). */
+export async function checkChangedDependencies(files: readonly ChangedManifest[], known: readonly string[], io: { osv: OsvBatch; registry: Registry }, opts: { max?: number } = {}): Promise<ChangeVerdict> {
+  const changed = changedDependencies(files);
+  const max = opts.max ?? 4;
+  const refusals: ChangeVerdict["refusals"] = [];
+  const unavailable: string[] = [];
+  if (changed.length > max) return { ok: false, checked: 0, refusals, unavailable: [`${changed.length} dependencies changed; at most ${max} are checked in one pass`] };
+  for (const d of changed) {
+    const v = await checkNewPackage({ name: d.name, version: d.version, ecosystem: d.ecosystem }, known, io);
+    if (v.ok) continue;
+    if (v.unavailable) unavailable.push(`${d.name} ${d.version}: ${v.problems.join("; ")}`);
+    else refusals.push({ file: d.from, name: d.name, version: d.version, problems: v.problems });
+  }
+  return { ok: !refusals.length && !unavailable.length, checked: changed.length, refusals, unavailable };
+}
+
+/** Every dependency name the manifests had BEFORE the change: what a new name is compared against for typo-squats. */
+export function knownDependencyNames(files: readonly ChangedManifest[]): string[] {
+  const names = new Set<string>();
+  for (const f of files) {
+    if (f.before === null) continue;
+    const deps = /(^|\/)package\.json$/.test(f.file) ? manifestDeps(f.before, f.file).deps : requirementDeps(f.before, f.file);
+    for (const d of deps) names.add(d.name);
+  }
+  return [...names];
 }
