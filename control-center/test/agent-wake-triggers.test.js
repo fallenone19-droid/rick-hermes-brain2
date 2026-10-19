@@ -59,6 +59,18 @@ describe("Item #8 agent wake triggers slice-1", () => {
   }
 
   async function cleanupEnv() {
+    // A background drain or reconcile that a test asked for (a microtask here) must finish BEFORE the database is closed and the folders are deleted: run
+    // later it opens a fresh, empty database and raises "no such table: wake_intents" after the test ended.
+    try {
+      const busy = () => {
+        const d = wake?.getDrainFlightStateForTests?.() ?? {};
+        const r = wake?.getReconcileFlightStateForTests?.() ?? {};
+        return Boolean(d.drainRunning || d.drainScheduled || r.reconcileRunning || r.reconcileScheduled);
+      };
+      for (let i = 0; i < 100 && busy(); i++) await new Promise((res) => setTimeout(res, 10));
+    } catch {
+      /* ignore */
+    }
     try {
       wake?.disarmWakeConsumerForTests?.();
       dbMod?.closeDb?.();
