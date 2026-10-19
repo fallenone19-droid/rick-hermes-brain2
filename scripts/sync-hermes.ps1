@@ -818,6 +818,7 @@ function Sync-ControlCenterFromStaging {
     "set-healthchecks.ps1",
     "healthchecks-ping.mjs",
     "rick-permanent-watchdog.ps1",
+    "rick-hidden-launcher.ps1",
     "rick-watchdog-pass.sh",
     "rick-survive-reboots.ps1",
     "rick-close-landed-jobs.mts",
@@ -929,7 +930,6 @@ function Sync-ControlCenterFromStaging {
   # picks up the interval on land/auto-sync.
   $hermesHomeForLaunch = Join-Path $env:LOCALAPPDATA "hermes"
   $launchCmdPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.cmd"
-  $launchVbsPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.vbs"
   $canonRepoForLaunch = if ($CanonicalRepo) { $CanonicalRepo } else { "/home/omni/rick-hermes-brain2" }
   $winRtForLaunch = $DestRuntime
   $launchCmdBody = @"
@@ -938,8 +938,9 @@ set "HERMES=%~dp0"
 set "HERMES=%HERMES:~0,-1%"
 set "LOGDIR=%HERMES%\rick-gates-ref-poll-logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
-for /f %%I in ('powershell.exe -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set "STAMP=%%I"
-set "LOG=%LOGDIR%\poll-%STAMP%.log"
+rem RICK_STAMP comes from the hidden launcher (RickHidden.exe); a run by hand has none, so it gets a cmd-native one. No second process is started.
+if not defined RICK_STAMP set "RICK_STAMP=manual-%RANDOM%%RANDOM%"
+set "LOG=%LOGDIR%\poll-%RICK_STAMP%.log"
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -WindowsRuntime "$winRtForLaunch" -CanonicalLinuxRepo "$canonRepoForLaunch" -Distro "Ubuntu" > "%LOG%" 2>&1
 set "EC=%ERRORLEVEL%"
 copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul 2>&1
@@ -949,20 +950,13 @@ exit /b %EC%
   if (-not $launchNormalized.EndsWith("`n")) { $launchNormalized = $launchNormalized + "`n" }
   $utf8NoBom = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllText($launchCmdPath, $launchNormalized, $utf8NoBom)
-  if (-not (Test-Path -LiteralPath $launchVbsPath)) {
-    $launchVbsBody = @"
-Set sh = CreateObject("Wscript.Shell")
-sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-gates-ref-poll-launch.cmd""", 0, False
-"@
-    $vbsNorm = ($launchVbsBody -replace "`r`n", "`n") -replace "`r", "`n"
-    if (-not $vbsNorm.EndsWith("`n")) { $vbsNorm = $vbsNorm + "`n" }
-    [System.IO.File]::WriteAllText($launchVbsPath, $vbsNorm, $utf8NoBom)
-  }
   Write-Host "    HERMES_GATES_REF_POLL_LAUNCHER_REFRESHED = YES"
   Write-Host ("    launchCmdPath = " + $launchCmdPath)
 
   $pollTaskName = "RickGatesRefPoll"
-  $pollTr = "wscript.exe //B `"$launchVbsPath`""
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  . (Join-Path $hermesScriptsDir "rick-hidden-launcher.ps1")
+  $pollTr = New-RickHiddenTr -HermesHome $hermesHomeForLaunch -Program "cmd.exe" -Arguments @("/c", $launchCmdPath)
   Write-Host ("    SCHTASKS_TR_LEN=" + $pollTr.Length)
   if ($pollTr.Length -gt 261) {
     Write-RickBlocked -Reason "SCHTASKS_TR_TOO_LONG" -Detail $pollTr
@@ -970,7 +964,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   $pollCreatePrev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $pollCreate = & schtasks.exe /Create /TN $pollTaskName /TR $pollTr /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
+    $pollCreate = & schtasks.exe /Create /TN $pollTaskName /TR (ConvertTo-RickSchtasksArg $pollTr) /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
     $pollCreateEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $pollCreatePrev

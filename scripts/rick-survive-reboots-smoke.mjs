@@ -55,7 +55,7 @@ function main() {
   assert.match(ps1, /\/SC ONLOGON/);
   assert.doesNotMatch(ps1, /\/SC MINUTE/);
   assert.match(ps1, /WindowStyle Hidden/);
-  assert.match(ps1, /wscript\.exe \/\/B/);
+  assert.match(ps1, /New-RickHiddenTr/);
   assert.match(ps1, /gateway restart/);
   assert.match(ps1, /gateway status/);
   assert.match(ps1, /rick-control-center-keepalive\.ps1/);

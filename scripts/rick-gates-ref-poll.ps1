@@ -150,6 +150,7 @@ function Install-RickGatesPollHermesScripts {
   # place every tool the poll invokes there (not only rick-gates-ref-poll.ps1).
   $needed = @(
     "rick-gates-ref-poll.ps1",
+    "rick-hidden-launcher.ps1",
     "rick-discord-auto-dispatch-gates.ps1",
     "rick-discord-auto-dispatch-planner-wsl.sh",
     "rick-discord-human-gate-live-dispatch.ps1",
@@ -193,7 +194,7 @@ function Install-RickGatesPollHermesScripts {
 
 if ($InstallSchedule) {
   # schtasks /TR max 261 chars — never put the full powershell -File line in /TR.
-  # Tiny launcher in HermesHome; TR points at wscript/cmd only.
+  # Tiny launcher in HermesHome; TR points at the hidden launcher (RickHidden.exe) running cmd.
   New-Item -ItemType Directory -Force -Path $HermesHome | Out-Null
   $scriptsDir = Join-Path $HermesHome "scripts"
   New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
@@ -216,7 +217,6 @@ if ($InstallSchedule) {
   Write-Output "HERMES_SCRIPTS_PACKAGING=COMPLETE"
 
   $cmdPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.cmd"
-  $vbsPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.vbs"
   # Rolling log: each scheduled run → poll-<stamp>.log + LATEST.log under hermes\rick-gates-ref-poll-logs.
   $cmdBody = @"
 @echo off
@@ -224,25 +224,26 @@ set "HERMES=%~dp0"
 set "HERMES=%HERMES:~0,-1%"
 set "LOGDIR=%HERMES%\rick-gates-ref-poll-logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
-for /f %%I in ('powershell.exe -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set "STAMP=%%I"
-set "LOG=%LOGDIR%\poll-%STAMP%.log"
+rem RICK_STAMP comes from the hidden launcher (RickHidden.exe); a run by hand has none, so it gets a cmd-native one. No second process is started.
+if not defined RICK_STAMP set "RICK_STAMP=manual-%RANDOM%%RANDOM%"
+set "LOG=%LOGDIR%\poll-%RICK_STAMP%.log"
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -WindowsRuntime "$WindowsRuntime" -CanonicalLinuxRepo "$CanonicalLinuxRepo" -Distro "$Distro" > "%LOG%" 2>&1
 set "EC=%ERRORLEVEL%"
 copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul 2>&1
 exit /b %EC%
 "@
   Write-Utf8NoBomLfFile -Path $cmdPath -Content $cmdBody
-  # VBS: window style 0 = fully hidden (no cmd flash).
-  $vbsBody = @"
-Set sh = CreateObject("Wscript.Shell")
-sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-gates-ref-poll-launch.cmd""", 0, False
-"@
-  Write-Utf8NoBomLfFile -Path $vbsPath -Content $vbsBody
-  $tr = "wscript.exe //B `"$vbsPath`""
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath)
   Write-Output ("SCHTASKS_TR_LEN=" + $tr.Length)
   Write-Output ("SCHTASKS_TR=" + $tr)
   Write-Output ("SCHTASKS_LAUNCHER_CMD=" + $cmdPath)
-  Write-Output ("SCHTASKS_LAUNCHER_VBS=" + $vbsPath)
   Write-Output "SCHTASKS_LOG_REDIRECT=YES"
   Write-Output "RICK_GATES_REF_POLL_LOGS=rick-gates-ref-poll-logs"
   if ($tr.Length -gt 261) {
@@ -254,7 +255,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $create = & schtasks.exe /Create /TN $taskName /TR $tr /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
+    $create = & schtasks.exe /Create /TN $taskName /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
     $createEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prev
@@ -265,7 +266,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   Write-Output "SCHTASKS_MO=1"
   Write-Output "SCHTASKS_WINDOWSTYLE=Hidden"
   Write-Output "SCHTASKS_RL=LIMITED"
-  Write-Output "SCHTASKS_TR_VIA=VBS_LAUNCHER"
+  Write-Output "SCHTASKS_TR_VIA=HIDDEN_LAUNCHER"
   if ($createEc -ne 0) {
     Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
     Write-Output "BLOCKER=SCHTASKS_CREATE_FAILED"

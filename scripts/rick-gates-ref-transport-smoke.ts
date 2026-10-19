@@ -169,7 +169,7 @@ function main(): void {
   assert.match(pollPs1, /rick-gates-ref-poll-runner\.sh/);
   assert.doesNotMatch(pollPs1, /bash\s+-lc\s+@"/);
   assert.match(pollPs1, /POLL_WSL_NONZERO/);
-  assert.match(pollPs1, /rick-gates-ref-poll-launch\.vbs/);
+  assert.match(pollPs1, /rick-gates-ref-poll-launch\.cmd/);
   assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
   assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
   assert.match(pollPs1, /rick-gates-ref-poll-logs/);

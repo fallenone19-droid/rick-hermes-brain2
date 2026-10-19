@@ -156,8 +156,14 @@ if ($InstallSchedule) {
   if (-not [string]::Equals($PSCommandPath, $dest, [System.StringComparison]::OrdinalIgnoreCase)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
   }
-  $tr = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dest`" -Once"
-  & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "powershell.exe" -Arguments @("-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $dest, "-Once")
+  & schtasks.exe /Create /TN $TaskName /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
   Install-RickTaskLimit $TaskName "PT4M"
   $watchdogExists = $false
   $queryPrev = $ErrorActionPreference

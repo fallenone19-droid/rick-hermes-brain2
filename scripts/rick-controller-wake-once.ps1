@@ -241,11 +241,15 @@ function Arm-RickSchtaskOnce {
   $tn = Get-RickSchtaskName -Id $Id
   $self = $PSCommandPath
   if (-not $self) { $self = $MyInvocation.MyCommand.Path }
-  $tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$self`" -Mode park-continue -Reason HUMAN_GATE_FOREGROUND_WAIT_EXPIRED -GateId $Id"
+  # A one-time task also starts through the hidden launcher (RickHidden.exe), so it never flashes a window over a game.
+  $hiddenHelper = Join-Path (Split-Path -Parent $self) "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-WakeLine "ARM_DEADLINE=FAIL hidden launcher helper missing: $hiddenHelper"; return $false }
+  . $hiddenHelper
+  $tr = New-RickHiddenTr -HermesHome (Join-Path $env:LOCALAPPDATA "hermes") -Program "powershell.exe" -Arguments @("-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $self, "-Mode", "park-continue", "-Reason", "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED", "-GateId", $Id)
   $st = $local.ToString("HH:mm")
   $sd = $local.ToString("MM/dd/yyyy")
   & schtasks.exe /Delete /TN $tn /F 2>$null | Out-Null
-  $create = & schtasks.exe /Create /TN $tn /TR $tr /SC ONCE /ST $st /SD $sd /F 2>&1
+  $create = & schtasks.exe /Create /TN $tn /TR (ConvertTo-RickSchtasksArg $tr) /SC ONCE /ST $st /SD $sd /F 2>&1
   $code = $LASTEXITCODE
   Write-WakeLine "ARM_DEADLINE_SCHTASKS exit=$code tn=$tn st=$st sd=$sd detail=$create"
   return ($code -eq 0)

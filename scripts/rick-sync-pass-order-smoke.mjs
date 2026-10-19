@@ -27,7 +27,7 @@ assert.ok(presentAt > 0 && runAt > presentAt, "contract test existence is checke
 assert.match(sync, /POST_SYNC_TEST_MISSING=\$REPO\/scripts\/rick-loop-doctor\.mts/);
 
 // Survive-reboots: an already-current at-logon task is kept (no admin-only schtasks /Create).
-const checkAt = survive.indexOf("if (Test-RickSurviveTaskCurrent -VbsPath $vbsPath)");
+const checkAt = survive.indexOf("if (Test-RickSurviveTaskCurrent -CmdPath $cmdPath)");
 const createAt = survive.indexOf("schtasks.exe /Create /TN $TaskName");
 assert.ok(checkAt > 0 && createAt > checkAt, "existing task check runs before schtasks /Create");
 assert.match(survive, /SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT/);

@@ -73,7 +73,6 @@ if ($InstallSchedule) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $scriptDest -Force
   }
   $cmdPath = Join-Path $HermesHome "rick-loop-doctor-launch.cmd"
-  $vbsPath = Join-Path $HermesHome "rick-loop-doctor-launch.vbs"
   $cmdBody = @"
 @echo off
 set "HERMES=%LOCALAPPDATA%\hermes"
@@ -82,16 +81,18 @@ if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-loop-doctor.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
 "@
   Write-Utf8NoBom -Path $cmdPath -Content $cmdBody
-  $vbsBody = @"
-Set sh = CreateObject("Wscript.Shell")
-sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-loop-doctor-launch.cmd""", 0, False
-"@
-  Write-Utf8NoBom -Path $vbsPath -Content $vbsBody
-  $tr = "wscript.exe //B `"$vbsPath`""
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath)
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED 2>&1 | Out-Null
+    & schtasks.exe /Create /TN $TaskName /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F /RL LIMITED 2>&1 | Out-Null
     $createEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prev
