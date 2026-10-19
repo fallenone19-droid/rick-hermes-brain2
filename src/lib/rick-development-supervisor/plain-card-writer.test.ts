@@ -359,3 +359,30 @@ test("L-025: the lesson's signature matches the real mistake, not the doctor's r
   for (const line of ["Rick is paused: nothing will start until it is resumed.", "Resume the loop after the pause switch was cleared", "The kill switch is OFF", "Pull request 5 is waiting; pause 2 min"]) assert.doesNotMatch(line, re, line);
   assert.ok(Date.parse(l.fixed_at) > Date.parse("2026-10-18T00:00:00Z"), "the fix time is recorded at the time of this guard, not 10-14");
 });
+
+test("L-025 (Inspector D, fourth round): the four demonstrated cases are rejected through the real card writer, and a comment is no evidence of a runtime change", async () => {
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  const cases: Array<[string, Record<string, string>]> = [
+    ["'does not' describing improved behaviour", { whatItDoes: "The stop switch now does not leave workers running." }],
+    ["an instruction that asserts new behaviour", { whatCouldGoWrong: "Use the stop switch that now halts all work instantly." }],
+    ["stop wording without the phrase 'stop switch'", { whatItDoes: "Rick now stops immediately when you press Stop." }],
+    ["a comment as the only evidence", { whatItDoes: "Changes how the stop switch works so Rick stops faster." }],
+  ];
+  const commentOnly = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "--- a/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "@@ -1,2 +1,3 @@", " const a = 1;", "+// the stop switch works like this: Rick stops faster", " const b = 2;"].join("\n");
+  for (const [name, fields] of cases) {
+    const claim = JSON.stringify({ ...JSON.parse(plain), ...fields });
+    for (const diff of [diff564, commentOnly]) {
+      const refused = await writePlainCard({ ...stopInput, exactDiff: diff }, { chat: fake([claim, claim]).chat });
+      assert.equal(refused.ok, false, name);
+    }
+  }
+  // a real code change still backs a claim; a test file or a comment does not
+  const real = ["diff --git a/control-center/lib/kill-switch.js b/control-center/lib/kill-switch.js", "+++ b/control-center/lib/kill-switch.js", "+if (readKillSwitch()) stopEverything();"].join("\n");
+  const inTest = ["diff --git a/control-center/test/kill-switch.test.js b/control-center/test/kill-switch.test.js", "+++ b/control-center/test/kill-switch.test.js", "+assert.ok(readKillSwitch());"].join("\n");
+  const card = { whatItDoes: "Changes how the kill switch stops every worker." };
+  assert.deepEqual(findUnbackedClaims(card, real), []);
+  assert.deepEqual(findUnbackedClaims(card, inTest).map((b) => b.family), ["stop-switch"], "a test file line is not a runtime change");
+  assert.deepEqual(findUnbackedClaims(card, commentOnly).map((b) => b.family), ["stop-switch"]);
+  // honest wording still passes
+  for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "The stop switch is unchanged." }, { howToUndo: "Use the kill switch to pause Rick." }]) assert.deepEqual(findUnbackedClaims(ok, diff564), [], JSON.stringify(ok));
+});
