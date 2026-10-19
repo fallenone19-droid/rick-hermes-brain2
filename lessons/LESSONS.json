@@ -308,9 +308,9 @@
       "area": "doctor",
       "signature": "Cannot find module '/tmp/rick-loop-scheduled|working copy was missing files",
       "root_cause": "Not proven; a fresh checkout of the scheduled tree lacked a tracked file once.",
-      "fix": "The watchdog restores tracked files missing from the fresh tree.",
-      "fixed_in": "PR 555",
-      "fixed_at": "2026-10-13T23:50:00Z",
+      "fix": "The watchdog restores tracked files missing from the fresh tree. Locked (loop-lesson-fix-l-023): watchdog-tree.test.ts removes a tracked file during the checkout and proves the restore, and that a tree which cannot be completed is never used.",
+      "fixed_in": "PR 555; lock: loop-lesson-fix-l-023",
+      "fixed_at": "2026-10-19T14:20:00Z",
       "rule": "Never delete or edit anything under /tmp/rick-loop-scheduled; it is rebuilt every pass.",
       "worker_prompt": false,
       "source": "REVIEW 19:24"

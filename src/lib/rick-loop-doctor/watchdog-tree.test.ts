@@ -160,3 +160,38 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
   assert.equal(c.code, 0, c.out);
   assert.notEqual(readlinkSync(f.link), good, "the fixed copy takes over");
 });
+
+// L-023: the scheduled tree once lacked a tracked file for one pass ("Cannot find module '/tmp/rick-loop-scheduled..."). The watchdog must restore it before the doctor starts,
+// and must not start the doctor from a tree it could not complete.
+test("L-023: a fresh tree that lacks a tracked file is restored before the doctor starts, and the pass says so", async () => {
+  const f = fixture();
+  const marker = path.join(f.root, "hook-ran");
+  // post-checkout runs inside `git worktree add`: delete a tracked file once, as the real incident did.
+  const hooks = path.join(f.repo, ".git", "hooks");
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(path.join(hooks, "post-checkout"), `#!/bin/bash\nif [ ! -e "${marker}" ] && [ -e control-center/lib/roadmap-order.js ]; then rm control-center/lib/roadmap-order.js; touch "${marker}"; fi\n`);
+  chmodSync(path.join(hooks, "post-checkout"), 0o755);
+  const a = await pass(f.env);
+  assert.equal(a.code, 0, a.out);
+  assert.ok(existsSync(marker), "the fixture really removed the file");
+  assert.match(a.out, /DOCTOR_TREE_INCOMPLETE=restoring missing files/);
+  const lines = readFileSync(f.seen, "utf8").trim().split("\n");
+  assert.match(lines[lines.length - 1], /HAS_FILE$/, "the doctor started in a tree that has the file");
+  assert.ok(existsSync(path.join(readlinkSync(f.link), "control-center", "lib", "roadmap-order.js")));
+});
+
+test("L-023: a tree that cannot be completed is never used: the link is not moved and the failure is logged", async () => {
+  const f = fixture();
+  const good = await pass(f.env);
+  assert.equal(good.code, 0, good.out);
+  const before = readlinkSync(f.link);
+  const hooks = path.join(f.repo, ".git", "hooks");
+  mkdirSync(hooks, { recursive: true });
+  // every checkout deletes the file again, so the restore cannot succeed
+  writeFileSync(path.join(hooks, "post-checkout"), `#!/bin/bash\nrm -f control-center/lib/roadmap-order.js\n`);
+  chmodSync(path.join(hooks, "post-checkout"), 0o755);
+  const b = await pass(f.env);
+  assert.match(b.out, /DOCTOR_TREE_INCOMPLETE=not used/);
+  assert.equal(readlinkSync(f.link), before, "the link still names the last complete copy");
+  assert.match(readFileSync(path.join(f.env.HERMES_HOME as string, "rick-loop-doctor", "LOG.txt"), "utf8"), /working copy was incomplete and was not used/);
+});
