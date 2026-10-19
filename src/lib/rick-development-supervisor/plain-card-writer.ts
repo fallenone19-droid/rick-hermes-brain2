@@ -212,7 +212,7 @@ export async function writePlainCard(
     }
     const checked = validatePlainCard(parsed, { floor: input.floor.risk, floorReasons: input.floor.reasons, writtenBy: "supervisor", model: res.model || model, shipsSwitchedOff });
     // L-025: a claim about the stop switch, the spending cap or the secret scan must be backed by a line the change adds or removes.
-    const unbacked = checked.ok ? findUnbackedClaims(checked.card as never, input.exactDiff) : [];
+    const unbacked = checked.ok ? findUnbackedClaims(checked.card as never, input.exactDiff, { ignoreText: input.floor.reasons }) : [];
     if (checked.ok && !unbacked.length) return { ok: true, card: checked.card, attempts: attempt };
     const problems = checked.ok ? claimProblems(unbacked) : checked.problems;
     previous = { json: res.content.slice(0, 3000), problems };

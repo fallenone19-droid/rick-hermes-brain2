@@ -15,7 +15,7 @@ export function runtimeChangedLines(diff: string): string {
     const header = /^diff --git a\/.+? b\/(.+)$/.exec(line);
     if (header) {
       const file = header[1]!.trim();
-      skip = /(^|\/)(test|tests|__tests__|docs?)\/|\.(test|spec)\.[cm]?[jt]sx?$|\.(md|txt)$/i.test(file);
+      skip = /(^|\/)(test|tests|__tests__|docs?|lessons?|plans?|reviews?)\/|\.(test|spec)\.[cm]?[jt]sx?$|\.(md|txt)$/i.test(file);
       continue;
     }
     if (skip || /^(\+\+\+|---) /.test(line) || !(line.startsWith("+") || line.startsWith("-"))) continue;
@@ -80,11 +80,11 @@ const NEGATION = /\b(does not|doesn'?t|do not|don'?t|did not|didn'?t|will not|wo
 const INSTRUCTION = /^(if [^,]{0,60}, )?(press|use|click|tap|flip|hit|ask|run|pause|stop|resume|switch)\b|\byou can (press|use|click|tap|flip|hit|pause|stop|resume)\b/i;
 const INSTRUCTION_FIELDS = /undo|could_?go_?wrong|downside/i;
 /** Words that make an instruction a claim about new behaviour ("Use the stop switch that now halts all work"). */
-const NEW_BEHAVIOUR = /\b(now|new|also|instantly|immediately|faster|sooner|always|automatically|every)\b/i;
+const NEW_BEHAVIOUR = /\b(now|new|also|instantly|immediately|faster|sooner|always|automatically|every|upgraded?|improved?|better|enhanced?|updated?|changed?|smarter|stronger|extra|additional|reworked|rewritten)\b/i;
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
 /** Clauses split at commas, semicolons, dashes and joining words, so a disclaimer in one clause cannot cover a claim in another. */
-const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|that|then|except|apart from|other than|besides)\b/i).map((x) => x.trim()).filter(Boolean);
+const clauses = (sentence: string): string[] => sentence.split(/[,;:—–]| - |\b(?:so|and|but|while|because|which|that|then|except|apart from|other than|besides|yet|although|though|whereas|however|instead|now|also)\b/i).map((x) => x.trim()).filter(Boolean);
 
 /** Every text value on the card with the name of its field (any field, camel or snake case, nested lists too): a claim in business_effect or the downside counts as much as one in what_it_does. */
 function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: string; text: string }> {
@@ -121,10 +121,12 @@ function claimIn(sentence: string, family: SafetyFamily, instructionField = fals
 }
 
 /** The safety claims in a card that no added or removed line backs. Pure. Empty = every claim is true of the changes (or there are none). */
-export function findUnbackedClaims(card: CardTextFields, diff: string): Array<{ family: string; label: string; said: string }> {
+export function findUnbackedClaims(card: CardTextFields, diff: string, opts: { ignoreText?: readonly string[] } = {}): Array<{ family: string; label: string; said: string }> {
   const changed = runtimeChangedLines(diff);
   const out: Array<{ family: string; label: string; said: string }> = [];
-  const parts = cardStrings(card).flatMap((p) => sentences(p.text).map((text) => ({ field: p.field, text })));
+  // Text the system itself put on the card (the risk floor's fixed reasons, e.g. "changes the approval screens or the stop switch") is not the author's claim.
+  const strip = (t: string) => (opts.ignoreText ?? []).reduce((acc, ig) => (ig ? acc.split(ig).join(" ") : acc), t);
+  const parts = cardStrings(card).flatMap((p) => sentences(strip(p.text)).map((text) => ({ field: p.field, text })));
   const claims = parts;
   for (const f of SAFETY_FAMILIES) {
     if (f.backing.test(changed)) continue;

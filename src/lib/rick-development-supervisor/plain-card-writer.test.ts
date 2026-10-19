@@ -395,11 +395,28 @@ test("L-025 (Inspector D, fifth round): a negation about something else hides no
   const trailing = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "+const limit = 20; // kill switch unchanged", "+const label = \"the stop switch works\";"].join("\n");
   assert.deepEqual(f({ whatItDoes: "Rick stops faster: the kill switch now cancels every worker." }, trailing), ["stop-switch"], "a trailing comment and a label string are not evidence");
   // the honest forms still pass
-  for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "The stop switch is unchanged." }, { whatItDoes: "No change to the kill switch." }, { howToUndo: "Use the kill switch to pause Rick." }, { whatItDoes: "Raises the alert limit; the table scroll stops at the last row." }]) assert.deepEqual(f(ok), [], JSON.stringify(ok));
+  for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "The stop switch is unchanged." }, { whatItDoes: "No change to the kill switch." }, { howToUndo: "Use the kill switch to pause Rick." }, { whatItDoes: "Raises the alert limit; the table scroll stops at the last row." }] as Array<Record<string, string>>) assert.deepEqual(f(ok), [], JSON.stringify(ok));
   // through the real writer
   const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
   for (const whatItDoes of ["The stop switch now stops faster without changing alert delivery.", "Pressing Stop now prevents new jobs from starting.", "The stop switch is unchanged except it now cancels every queued job."]) {
     const claim = JSON.stringify({ ...JSON.parse(plain), whatItDoes });
     assert.equal((await writePlainCard(stopInput, { chat: fake([claim, claim]).chat })).ok, false, whatItDoes);
   }
+});
+
+test("L-025 (Inspector D, sixth round): the claim after 'yet' or 'now' is its own claim, 'upgraded' marks new behaviour, lesson and plan files are no evidence, and the risk floor's own words are not the author's claim", async () => {
+  const f = (card: Record<string, string>, diff = diff564, ignoreText: string[] = []) => findUnbackedClaims(card, diff, { ignoreText }).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "The stop switch is unchanged visually yet now cancels all jobs." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatCouldGoWrong: "Use the upgraded stop switch to halt everything." }), ["stop-switch"]);
+  const lessonOnly = ["diff --git a/lessons/LESSONS.json b/lessons/LESSONS.json", "+++ b/lessons/LESSONS.json", "+    \"fix\": \"the kill switch now stops every worker within one second\"", "diff --git a/rick/plans/x.md b/rick/plans/x.md", "+++ b/rick/plans/x.md", "+the stop switch cancels every queued job"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "The kill switch now stops every worker within one second." }, lessonOnly), ["stop-switch"], "lesson text and plan documents are not runtime evidence");
+  // the risk floor's fixed reason (added by the system) is not a claim by the card's author
+  const floor = "changes the approval screens or the stop switch";
+  assert.deepEqual(f({ whatItDoes: "Raises how many alerts show.", riskReason: floor }, diff564, [floor]), []);
+  assert.deepEqual(f({ whatItDoes: "Raises how many alerts show.", riskReason: floor }, diff564), ["stop-switch"], "without the floor list it would be read as a claim");
+  assert.deepEqual(f({ whatItDoes: "Raises how many alerts show.", riskReason: `${floor}. The stop switch now stops faster.` }, diff564, [floor]), ["stop-switch"], "the author's own sentence next to it still counts");
+  // through the real writer: a GREEN card raised to AMBER by the floor is not rejected for the floor's words
+  const amberInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js"), floor: { risk: "AMBER" as const, reasons: [floor] } };
+  const honest = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "Raises how many alerts the phone shows.", riskReason: floor });
+  assert.equal((await writePlainCard(amberInput, { chat: fake([honest]).chat })).ok, true);
 });
