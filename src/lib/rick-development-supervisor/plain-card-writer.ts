@@ -7,6 +7,7 @@
 import { openaiChatCompletion, openaiSecretStatus, resolveOpenAIReviewModel } from "../rick-dev-review/openai-client";
 import { findChangedFilesNotNamedInDescription, inScopeByFilesTable, withoutFilesTable } from "./files-in-pr";
 import { parseChangedFilesFromDiff } from "../rick-discord-human-gate/plain-card";
+import { claimProblems, findUnbackedClaims } from "./card-claims";
 import {
   classifyRiskFloor,
   detectShipsSwitchedOff,
@@ -210,9 +211,12 @@ export async function writePlainCard(
       return { ok: false, problems: [`${OUT_OF_SCOPE_SENTENCE}: ${unrelated}`], attempts: attempt, outOfScope: unrelated };
     }
     const checked = validatePlainCard(parsed, { floor: input.floor.risk, floorReasons: input.floor.reasons, writtenBy: "supervisor", model: res.model || model, shipsSwitchedOff });
-    if (checked.ok) return { ok: true, card: checked.card, attempts: attempt };
-    previous = { json: res.content.slice(0, 3000), problems: checked.problems };
-    if (attempt === 2) return { ok: false, problems: checked.problems, attempts: attempt };
+    // L-025: a claim about the stop switch, the spending cap or the secret scan must be backed by a line the change adds or removes.
+    const unbacked = checked.ok ? findUnbackedClaims(checked.card as never, input.exactDiff, { ignoreText: input.floor.reasons }) : [];
+    if (checked.ok && !unbacked.length) return { ok: true, card: checked.card, attempts: attempt };
+    const problems = checked.ok ? claimProblems(unbacked) : checked.problems;
+    previous = { json: res.content.slice(0, 3000), problems };
+    if (attempt === 2) return { ok: false, problems, attempts: attempt };
   }
   return { ok: false, problems: ["no card was written"], attempts: 2 };
 }
