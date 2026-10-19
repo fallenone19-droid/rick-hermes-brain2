@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
+import { withTestServer, httpRequest, login, extractCsrf, isolateLiveRickState } from "./helpers.js";
 import {
   FAKE_FINANCIAL_DATA_USED,
   ESTIMATED_COUNTS_AS_ACTUAL,
@@ -135,6 +135,7 @@ describe("control-center Stage B", () => {
 
   it("chat blocks sensitive authority and handles unavailable connection", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "cc-b-chat-"));
+    const restoreLive = isolateLiveRickState(); // "What are you working on?" reads the worker ledger: never Rick's live one
     process.env.CONTROL_CENTER_DATA_DIR = dir;
     delete process.env.OLLAMA_API_KEY;
     closeDb();
@@ -144,7 +145,7 @@ describe("control-center Stage B", () => {
     assert.equal(blocked.grantsSensitiveAuthority, false);
     assert.match(blocked.reply.content, /can't authorize|Approvals/i);
 
-    const unavail = await sendRickChat({ message: "What are you working on?" });
+    const unavail = await sendRickChat({ message: "Explain in one sentence what a skill pack is." });
     assert.equal(unavail.fabricated, false);
     assert.match(unavail.reply.content, /RICK CONNECTION UNAVAILABLE/);
     assert.equal(chatConnectionStatus().status, "UNAVAILABLE");
@@ -152,6 +153,7 @@ describe("control-center Stage B", () => {
 
     closeDb();
     delete process.env.CONTROL_CENTER_DATA_DIR;
+    restoreLive();
   });
 
   it("serves Stage B routes with auth/csrf mutations", async () => {
@@ -184,7 +186,7 @@ describe("control-center Stage B", () => {
       assert.equal(home.status, 200);
       // Money and sync detail moved off Home to their own pages.
       const incomeMoved = await httpRequest(base, "GET", "/income", { headers });
-      assert.match(incomeMoved.body, /NOT CONNECTED|NO DATA/);
+      assert.match(incomeMoved.body, /Not connected yet|No data yet/i);
       const syncPage = await httpRequest(base, "GET", "/system/sync", { headers });
       assert.match(syncPage.body, /Check Again/);
 
@@ -239,7 +241,10 @@ describe("control-center Stage B", () => {
 
       const appr = await httpRequest(base, "GET", "/approvals", { headers });
       assert.equal(appr.status, 200);
-      assert.match(appr.body, /ORIGIN_TOKEN_SCOPE|PARKED_HUMAN/);
+      assert.match(appr.body, /waiting for your yes or no/);
+      // The item this test created is not waiting for Michael any more (it is parked), so the page must count it under History: the data is shown, not only the heading.
+      const apprText = appr.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      assert.match(apprText, /In History [1-9]\d*/, "the parked item is counted under History");
 
       process.env.CONTROL_CENTER_DATA_DIR = dataDir;
       closeDb();
