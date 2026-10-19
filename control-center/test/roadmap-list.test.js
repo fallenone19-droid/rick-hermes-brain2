@@ -222,7 +222,7 @@ describe("roadmap page", () => {
           assert.match(ok.body, /New from Michael — not yet picked up/);
           assert.equal(readInbox(env)[0].added_by, "michael");
         }
-      });
+      }, { serverEnv: env }); // the fixture ledger goes to the SERVER explicitly (the helper points everything else at empty folders)
     } finally {
       for (const [k, v] of Object.entries(prev)) {
         if (v === undefined) delete process.env[k];

@@ -142,6 +142,8 @@ export async function withTestServer(fn, opts = {}) {
       RICK_WORKER_JOBS_DIR: path.join(dataDir, "ledger", "worker-jobs"),
       RICK_DISCORD_HUMAN_GATE_DIR: path.join(dataDir, "ledger", "gates"),
       RICK_BRAIN_LEDGER: path.join(dataDir, "ledger", "brain"),
+      RICK_DISCORD_GATE_INBOX_DIR: path.join(dataDir, "ledger", "gate-inbox"), // wins over RICK_DISCORD_HUMAN_GATE_DIR in lib/discord-gate-inbox.js
+      RICK_SCHEDULER_EVENTS_DIR: path.join(dataDir, "ledger", "scheduler-events"),
       ...(opts.serverEnv || {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -176,7 +178,7 @@ export async function login(base) {
 
 /** For tests that call library code in this process: points the live-state folders at empty temporary ones and returns the function that puts them back. */
 export function isolateLiveRickState(dir = mkdtempSync(path.join(tmpdir(), "cc-isolated-"))) {
-  const keys = ["HERMES_HOME", "RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_DISCORD_HUMAN_GATE_DIR", "RICK_BRAIN_LEDGER"];
+  const keys = ["HERMES_HOME", "RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_DISCORD_HUMAN_GATE_DIR", "RICK_BRAIN_LEDGER", "RICK_DISCORD_GATE_INBOX_DIR", "RICK_SCHEDULER_EVENTS_DIR"];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   process.env.HERMES_HOME = path.join(dir, "hermes");
   mkdirSync(process.env.HERMES_HOME, { recursive: true });
@@ -184,6 +186,8 @@ export function isolateLiveRickState(dir = mkdtempSync(path.join(tmpdir(), "cc-i
   process.env.RICK_WORKER_JOBS_DIR = path.join(dir, "ledger", "worker-jobs");
   process.env.RICK_DISCORD_HUMAN_GATE_DIR = path.join(dir, "ledger", "gates");
   process.env.RICK_BRAIN_LEDGER = path.join(dir, "ledger", "brain");
+  process.env.RICK_DISCORD_GATE_INBOX_DIR = path.join(dir, "ledger", "gate-inbox");
+  process.env.RICK_SCHEDULER_EVENTS_DIR = path.join(dir, "ledger", "scheduler-events");
   return () => {
     for (const k of keys) (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]));
     cleanupDir(dir);

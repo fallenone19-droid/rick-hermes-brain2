@@ -353,6 +353,9 @@ describe("control-center Stage C", () => {
       const appr = await httpRequest(base, "GET", "/approvals", { headers });
       assert.equal(appr.status, 200);
       assert.match(appr.body, /waiting for your yes or no/);
+      // The item this test created is not waiting for Michael any more (it is parked), so the page must count it under History: the data is shown, not only the heading.
+      const apprText = appr.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      assert.match(apprText, /In History [1-9]\d*/, "the parked item is counted under History");
       const aCsrf = extractCsrf(appr.body);
       if (appr.body.includes(a.approvalId)) {
         const decided = await httpRequest(base, "POST", "/approvals/bound", {
