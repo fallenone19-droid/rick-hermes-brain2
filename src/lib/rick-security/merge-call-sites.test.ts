@@ -63,7 +63,7 @@ test("live merger: the guard runs first and a refusal returns before the merge c
   const guardLine = lineOf(text, /michaelMergeGuard\(/);
   assert.ok(guardLine > 0, "the guard is called");
   assert.ok(guardLine < mergeLine, "the guard is called BEFORE the merge");
-  assert.match(text.split("\n").slice(guardLine, mergeLine - 1).join("\n"), /if \(!allowed\.ok\) \{\s*return \{ result: "FAILED"/, "a refusal returns before the merge");
+  assert.match(text.split("\n").slice(guardLine, mergeLine - 1).join("\n"), /if \(!allowed\.ok\) \{[\s\S]*?return \{ result: "FAILED"/, "a refusal returns before the merge");
   assert.match(text, /loadHumanGateByPr\(prNumber, expectedHead\)/, "the gate comes from the Hermes gate store, bound to the live head");
 });
 

@@ -250,6 +250,8 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
         const gateForApproval = await loadHumanGateByPr(prNumber, expectedHead);
         const allowed = michaelMergeGuard(gateForApproval, j.headSha);
         if (!allowed.ok) {
+          // The mistake L-004 is a gate NOT APPROVED BY MICHAEL reaching a merge; a stale, pending or consumed gate being refused is the guard working and is not counted.
+          if (allowed.reason === "MERGE_REFUSED_APPROVED_BY") console.log(`L004_UNAPPROVED_MERGE_ATTEMPT gate=${gateForApproval?.gate_id ?? "?"} pr=${prNumber} approved_by=${gateForApproval?.approved_by ?? "none"}`);
           return { result: "FAILED", detail: allowed.reason };
         }
         if (j.status === "merged") {
