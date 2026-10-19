@@ -240,44 +240,63 @@ export async function drillGuardDies(): Promise<DrillResult> {
   return done(5, "guard killed: no 8 AM message; alive it sends one a day", checks);
 }
 
-/** Drill 6: a rebase conflict. A real conflict is refused and leaves the tree clean; a branch main only moved past is merged. */
+/** Drill 6: a rebase conflict. The rebase really stops; a middle-commit stop is rescued by merging main, a real overlap is refused and leaves the tree clean. */
 export async function drillRebaseConflict(): Promise<DrillResult> {
   const checks: Checks = [];
   const root = tmpDir("drill-rebase-");
   const env = { ...process.env, GIT_AUTHOR_NAME: "drill", GIT_AUTHOR_EMAIL: "drill@example.invalid", GIT_COMMITTER_NAME: "drill", GIT_COMMITTER_EMAIL: "drill@example.invalid" } as NodeJS.ProcessEnv;
-  const git = (args: string[]) => execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const run = (args: string[]) => execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, killSignal: "SIGKILL" }).trim();
   const write = (f: string, text: string) => fs.writeFileSync(path.join(root, f), text);
+  const rebaseStops = (): boolean => {
+    try {
+      run(["rebase", "origin/main"]);
+      return false;
+    } catch {
+      try { run(["rebase", "--abort"]); } catch { /* nothing to abort */ }
+      return true;
+    }
+  };
   try {
-    git(["init", "-q", "-b", "main"]);
-    write("a.txt", "one\n");
-    write("b.txt", "base\n");
-    git(["add", "."]);
-    git(["commit", "-q", "-m", "base"]);
-    // origin/main stands in for the real remote: a ref on the same repo
-    git(["checkout", "-q", "-b", "pr-branch"]);
-    write("a.txt", "branch change\n");
-    git(["commit", "-q", "-am", "branch edits a.txt"]);
-    git(["checkout", "-q", "main"]);
-    write("b.txt", "main moved b.txt\n");
-    git(["commit", "-q", "-am", "main edits another file"]);
-    git(["update-ref", "refs/remotes/origin/main", "main"]);
-    git(["checkout", "-q", "pr-branch"]);
-    const clean = mergeMainIntoWorktree(root, { pr: 901, env });
-    check(checks, clean.ok === true && fs.readFileSync(path.join(root, "b.txt"), "utf8") === "main moved b.txt\n", "main moved past the branch with no overlap: the merge works and the branch has main's change");
-    // now a real conflict: main edits the same line of a.txt
-    git(["checkout", "-q", "main"]);
-    write("a.txt", "main change\n");
-    git(["commit", "-q", "-am", "main edits a.txt too"]);
-    git(["update-ref", "refs/remotes/origin/main", "main"]);
-    git(["checkout", "-q", "pr-branch"]);
-    const before = git(["rev-parse", "HEAD"]);
+    run(["init", "-q", "-b", "main"]);
+    write("f.txt", "base\n");
+    run(["add", "."]);
+    run(["commit", "-q", "-m", "base"]);
+    // PR 603's shape: the branch's FIRST commit conflicts with main, a LATER commit adopts main's text, so the finished branch has no real conflict
+    run(["checkout", "-q", "-b", "pr-branch"]);
+    write("f.txt", "first version\n");
+    run(["commit", "-q", "-am", "branch first commit"]);
+    run(["checkout", "-q", "main"]);
+    write("f.txt", "main version\n");
+    run(["commit", "-q", "-am", "main change"]);
+    run(["update-ref", "refs/remotes/origin/main", "main"]);
+    run(["checkout", "-q", "pr-branch"]);
+    write("f.txt", "main version\n");
+    run(["commit", "-q", "-am", "branch second commit adopts main's text"]);
+    check(checks, rebaseStops(), "the rebase really stops in the branch's first commit (the PR 603 shape)");
+    const rescued = mergeMainIntoWorktree(root, { pr: 901, env });
+    check(checks, rescued.ok === true && run(["status", "--porcelain"]) === "", "merging main into the branch instead works, and the tree is clean");
+    // a real conflict: the branch ends with text that differs from main's change to the same line
+    run(["checkout", "-q", "main"]);
+    write("g.txt", "base\n");
+    run(["add", "."]);
+    run(["commit", "-q", "-m", "g base"]);
+    run(["checkout", "-q", "-b", "pr-real-branch"]);
+    write("g.txt", "branch text\n");
+    run(["commit", "-q", "-am", "branch edits g"]);
+    run(["checkout", "-q", "main"]);
+    write("g.txt", "main text\n");
+    run(["commit", "-q", "-am", "main edits g"]);
+    run(["update-ref", "refs/remotes/origin/main", "main"]);
+    run(["checkout", "-q", "pr-real-branch"]);
+    const before = run(["rev-parse", "HEAD"]);
+    check(checks, rebaseStops(), "the rebase of a really overlapping branch stops too");
     const real = mergeMainIntoWorktree(root, { pr: 901, env });
-    check(checks, real.ok === false && real.reason === "REBASE_CONFLICT" && real.unmerged.includes("a.txt"), "a real conflict is refused as REBASE_CONFLICT and names the file");
-    check(checks, git(["rev-parse", "HEAD"]) === before && git(["status", "--porcelain"]) === "", "after the refusal the branch is untouched and the tree is clean (nothing half-merged)");
+    check(checks, real.ok === false && real.reason === "REBASE_CONFLICT" && real.unmerged.includes("g.txt"), "the merge fallback refuses a real overlap as REBASE_CONFLICT and names the file");
+    check(checks, run(["rev-parse", "HEAD"]) === before && run(["status", "--porcelain"]) === "", "after the refusal the branch is untouched and the tree is clean (nothing half-merged)");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-  return done(6, "rebase conflict: overlap-free merge works, a real conflict is refused and the tree is left clean", checks);
+  return done(6, "rebase conflict: a middle-commit stop is rescued by a merge, a real overlap is refused and the tree left clean", checks);
 }
 
 /** Drill 7: a second gate for the same change. */
@@ -289,6 +308,11 @@ export async function drillDuplicateGate(): Promise<DrillResult> {
   check(checks, findDuplicateOpenGate(open, 77, "ccc333", "bbb222") === undefined, "a changed head is a different change and may be gated");
   check(checks, findDuplicateOpenGate(open, 77, "aaa111", "ddd444") === undefined, "a moved main is a different change and may be gated");
   check(checks, findDuplicateOpenGate(open, 78, "aaa111", "bbb222") === undefined, "another pull request is never blocked by this one");
+  // the automatic doctor pass: a finished job whose pull request already has a gate never plans a second one
+  const now = new Date("2026-10-19T12:00:00.000Z");
+  const finishedJob = (gated: boolean): DoctorJob => ({ id: "j7", taskId: "t7", roadmapItem: "drill-7", startedAt: new Date(now.getTime() - 20 * MIN).toISOString(), createdAt: new Date(now.getTime() - 20 * MIN).toISOString(), doctorRetries: 0, runStatus: "FINISHED", prNumber: 77, prAlreadyGated: gated, deadlineAt: new Date(now.getTime() + 60 * MIN).toISOString(), lastProgressAt: now.toISOString() });
+  check(checks, planDoctorPass({ ...baseOpts(now), jobs: [finishedJob(false)] }).some((a) => a.kind === "publish_gate"), "control: a finished job whose pull request has no gate is planned a gate");
+  check(checks, !planDoctorPass({ ...baseOpts(now), jobs: [finishedJob(true)] }).some((a) => a.kind === "publish_gate"), "a finished job whose pull request already has a gate is never planned a second one");
   check(checks, findDuplicateOpenGate([{ ...open[0]!, status: "DENIED" }, { ...open[0]!, status: "SUPERSEDED" }], 77, "aaa111", "bbb222") === undefined, "a denied or superseded gate does not block a new one");
   return done(7, "duplicate gate: the same change is never gated twice", checks);
 }
