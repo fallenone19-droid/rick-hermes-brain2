@@ -16,6 +16,8 @@ const WHY: Record<SellableViolation["rule"], string> = {
 };
 
 const STUDIO_SEGMENT = /(^|[^a-z0-9])rick[-_ /]?studio([^a-z0-9]|$)/i;
+/** The Command Center's own Rick Studio panel (studio.js, studio-page.js, studio.test.js) is Rick Studio code inside this repo: a file or folder called "studio" counts. */
+const STUDIO_NAME = /(^|[-_.])studio([-_.]|$)/i;
 const FFMPEG_SEGMENT = /ffmpeg/i;
 const FFMPEG_BINARY = /^(ffmpeg|ffprobe|ffplay)(\.exe)?$/i;
 const FFMPEG_LIB = /^(lib)?(avcodec|avformat|avutil|avfilter|avdevice|swscale|swresample|postproc)([-._]|$)/i;
@@ -24,7 +26,7 @@ const FFMPEG_DEPENDENCY = /^(fluent-ffmpeg|ffmpeg-static|ffprobe-static|@ffmpeg(
 /** The rule a path (relative, any slash style) breaks, or null. Every folder and file name on the path counts. */
 export function sellableViolationForPath(relPath: string): SellableViolation["rule"] | null {
   const parts = String(relPath).split(/[\\/]+/).filter(Boolean);
-  if (parts.some((p) => STUDIO_SEGMENT.test(p))) return "rick-studio";
+  if (parts.some((p) => STUDIO_SEGMENT.test(p) || STUDIO_NAME.test(p))) return "rick-studio";
   for (const p of parts) {
     if (FFMPEG_SEGMENT.test(p) || FFMPEG_BINARY.test(p) || FFMPEG_LIB.test(p)) return "ffmpeg";
   }

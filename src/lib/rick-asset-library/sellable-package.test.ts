@@ -22,12 +22,12 @@ function pack(files: Record<string, string>): string {
 }
 
 test("paths: any Rick Studio or FFmpeg file, folder, binary or library name is a violation; ordinary Rick files are not", () => {
-  for (const bad of ["rick-studio/app.js", "services/rick_studio/x.py", "vendor/Rick Studio/readme.md", "bin/ffmpeg", "bin/ffmpeg.exe", "tools/ffprobe", "lib/libavcodec.so.60", "lib/avformat-60.dll", "node_modules/ffmpeg-static/index.js", "wasm/ffmpeg-core.wasm", "node_modules/@ffmpeg/core/package.json"]) {
+  for (const bad of ["rick-studio/app.js", "services/rick_studio/x.py", "vendor/Rick Studio/readme.md", "bin/ffmpeg", "bin/ffmpeg.exe", "tools/ffprobe", "lib/libavcodec.so.60", "lib/avformat-60.dll", "node_modules/ffmpeg-static/index.js", "wasm/ffmpeg-core.wasm", "node_modules/@ffmpeg/core/package.json", "control-center/lib/studio.js", "control-center/lib/studio-page.js", "control-center/test/studio.test.js", "public/studio/index.html"]) {
     assert.notEqual(sellableViolationForPath(bad), null, bad);
   }
   assert.equal(sellableViolationForPath("rick-studio/app.js"), "rick-studio");
   assert.equal(sellableViolationForPath("bin/ffmpeg"), "ffmpeg");
-  for (const ok of ["src/lib/rick-loop-doctor/decide.ts", "control-center/lib/nav.js", "README.md", "node_modules/zod/package.json", "rick/toolkit/video.md", "scripts/studio-notes.md"]) {
+  for (const ok of ["src/lib/rick-loop-doctor/decide.ts", "control-center/lib/nav.js", "README.md", "node_modules/zod/package.json", "rick/toolkit/video.md", "control-center/lib/nav.js", "docs/bluestudiolike.md", "scripts/restudio.mjs"]) {
     assert.equal(sellableViolationForPath(ok), null, ok);
   }
 });
