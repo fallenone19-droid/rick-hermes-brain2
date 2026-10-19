@@ -242,8 +242,10 @@ function Arm-RickSchtaskOnce {
   $self = $PSCommandPath
   if (-not $self) { $self = $MyInvocation.MyCommand.Path }
   # A one-time task also starts through the hidden launcher (RickHidden.exe), so it never flashes a window over a game.
-  $hiddenHelper = Join-Path (Split-Path -Parent $self) "rick-hidden-launcher.ps1"
-  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-WakeLine "ARM_DEADLINE=FAIL hidden launcher helper missing: $hiddenHelper"; return $false }
+  # This file also lives in control-center\lib; the helper is installed next to the scripts (scripts folder, Desktop scripts, hermes\scripts).
+  $selfDir = Split-Path -Parent $self
+  $hiddenHelper = @((Join-Path $selfDir "rick-hidden-launcher.ps1"), (Join-Path (Split-Path -Parent $selfDir) "scripts\rick-hidden-launcher.ps1"), (Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-hidden-launcher.ps1")) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $hiddenHelper) { Write-WakeLine "ARM_DEADLINE=FAIL hidden launcher helper missing (looked beside $self, in ..\scripts and in hermes\scripts)"; return $false }
   . $hiddenHelper
   $tr = New-RickHiddenTr -HermesHome (Join-Path $env:LOCALAPPDATA "hermes") -Program "powershell.exe" -Arguments @("-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $self, "-Mode", "park-continue", "-Reason", "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED", "-GateId", $Id)
   $st = $local.ToString("HH:mm")

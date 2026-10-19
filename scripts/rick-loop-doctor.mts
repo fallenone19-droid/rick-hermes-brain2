@@ -37,7 +37,7 @@ import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
-import { liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
+import { launcherSelfTestIfDue, liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
 import { stopDecision } from "../src/lib/rick-loop-doctor/confirm-stop";
 import { fetchAccountModels, MODEL_CHECK_EVERY_MS, planModelCheck } from "../src/lib/rick-worker-orchestrator/cursor-models";
 import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerState } from "../src/lib/rick-loop-doctor/reservations";
@@ -1749,6 +1749,8 @@ async function doctorPass() {
   try {
     const flashing = liveHiddenCheckIfDue({ hermesHome: hermes });
     if (flashing) say(flashing);
+    const selfTest = launcherSelfTestIfDue({ hermesHome: hermes, repoDir: process.cwd() });
+    if (selfTest) say(selfTest);
   } catch (error) {
     say(`Hidden-task check could not run: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 120)}`);
   }

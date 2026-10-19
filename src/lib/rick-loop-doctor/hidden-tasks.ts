@@ -103,6 +103,12 @@ export function parseLiveTasks(json: string, now: Date): Array<{ name: string; c
     .map((r) => ({ name: r.name, command: r.command, args: r.args ?? "" }));
 }
 
+/** Windows PowerShell by full path: the scheduled doctor runs with a bare PATH that may not have the Windows folders. */
+export function windowsPowerShell(exists: (p: string) => boolean = fs.existsSync): string {
+  const full = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+  return exists(full) ? full : "powershell.exe";
+}
+
 const SIX_HOURS = 6 * 3_600_000;
 const RETRY_MS = 3_600_000;
 
@@ -131,7 +137,7 @@ export function liveHiddenCheckIfDue(opts: { hermesHome: string; now?: Date; ask
   };
   let tasks: Array<{ name: string; command: string; args: string }>;
   try {
-    const ask = opts.ask ?? (() => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LIVE_QUERY], { encoding: "utf8", timeout: 45_000 }));
+    const ask = opts.ask ?? (() => execFileSync(windowsPowerShell(), ["-NoProfile", "-NonInteractive", "-Command", LIVE_QUERY], { encoding: "utf8", timeout: 45_000 }));
     tasks = parseLiveTasks(ask(), now);
   } catch (error) {
     const why = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 100);
@@ -143,4 +149,59 @@ export function liveHiddenCheckIfDue(opts: { hermesHome: string; now?: Date; ask
   return visible.length
     ? `Rick task(s) that would flash a window over a game: ${visible.join(", ")}. Run Install-RickHiddenTasks.ps1 (Claude Handoff\\hidden-tasks).`
     : `Hidden-task check: ${tasks.length} Rick task(s), all start through the hidden launcher.`;
+}
+
+const DAY = 24 * 3_600_000;
+
+/**
+ * Once a day the doctor runs scripts/rick-hidden-launcher-selftest.ps1 from the scheduled environment (WSL, bare PATH, Windows PowerShell by full
+ * path): it builds RickHidden.exe in a temporary folder and proves the exit code, the log, no console window and --detach. Always leaves a line in the
+ * log when due: PASS, FAIL with what failed, or why it could not run (then tried again within the hour). Null when nothing is due.
+ */
+export function launcherSelfTestIfDue(opts: { hermesHome: string; repoDir: string; now?: Date; run?: (scriptWindowsPath: string) => string }): string | null {
+  const now = opts.now ?? new Date();
+  const file = path.join(opts.hermesHome, "rick-loop-doctor", "hidden-launcher-selftest.json");
+  try {
+    const last = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string; attemptAt?: string; ok?: boolean };
+    if (last.ok === true && now.getTime() - Date.parse(last.at) < DAY) return null;
+    if (last.ok !== true && now.getTime() - Date.parse(last.attemptAt ?? last.at) < RETRY_MS) return null;
+  } catch {
+    /* never run */
+  }
+  const write = (record: Record<string, unknown>) => {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(record, null, 1)}\n`, "utf8");
+    } catch {
+      /* the line below is still logged */
+    }
+  };
+  let out: string;
+  try {
+    const script = path.join(opts.repoDir, "scripts", "rick-hidden-launcher-selftest.ps1");
+    const run = opts.run ?? ((windowsPath: string) => {
+      try {
+        return execFileSync(windowsPowerShell(), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", windowsPath], { encoding: "utf8", timeout: 120_000 });
+      } catch (error) {
+        // A FAIL exits 1 but still printed its verdict: use what it printed.
+        const stdout = (error as { stdout?: string }).stdout;
+        if (stdout && /HIDDEN_LAUNCHER_SELFTEST=/.test(stdout)) return stdout;
+        throw error;
+      }
+    });
+    const windowsPath = opts.run ? script : execFileSync("wslpath", ["-w", script], { encoding: "utf8", timeout: 10_000 }).trim();
+    out = run(windowsPath);
+  } catch (error) {
+    const why = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 100);
+    write({ at: "", attemptAt: now.toISOString(), ok: false, error: why });
+    return `Hidden launcher self-test could not run (${why}); it is tried again within the hour.`;
+  }
+  const verdict = /HIDDEN_LAUNCHER_SELFTEST=(PASS|FAIL)([^\r\n]*)/.exec(out);
+  if (!verdict) {
+    write({ at: "", attemptAt: now.toISOString(), ok: false, error: "no verdict" });
+    return "Hidden launcher self-test gave no verdict; it is tried again within the hour.";
+  }
+  const ok = verdict[1] === "PASS";
+  write({ at: ok ? now.toISOString() : "", attemptAt: now.toISOString(), ok, detail: verdict[2]!.trim() });
+  return `Hidden launcher self-test ${ok ? "PASS" : "FAILED"}: ${verdict[2]!.trim().slice(0, 160)}`;
 }

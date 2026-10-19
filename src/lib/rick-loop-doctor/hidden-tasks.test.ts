@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { liveHiddenCheckIfDue, liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
+import { launcherSelfTestIfDue, liveHiddenCheckIfDue, liveTasksNotHidden, windowsPowerShell as winPowerShellPath, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 
 const root = path.resolve(__dirname, "..", "..", "..");
 
@@ -97,6 +97,43 @@ test("the doctor's live check reads Windows' answer, skips expired one-time task
   }
 });
 
+test("the self-test line: PASS is logged and rests a day, FAIL says what failed and is retried within the hour, a run that cannot start says so", () => {
+  const now = new Date("2026-10-19T20:00:00Z");
+  const dirs: string[] = [];
+  const mk = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "selftest-")); dirs.push(d); return d; };
+  try {
+    const home = mk();
+    const pass = () => "HIDDEN_LAUNCHER_SELFTEST=PASS built, exit code kept\r\n";
+    assert.match(launcherSelfTestIfDue({ hermesHome: home, repoDir: root, now, run: pass })!, /self-test PASS: built, exit code kept/);
+    assert.equal(launcherSelfTestIfDue({ hermesHome: home, repoDir: root, now: new Date(now.getTime() + 3_600_000), run: pass }), null, "rests a day after a pass");
+    assert.match(launcherSelfTestIfDue({ hermesHome: home, repoDir: root, now: new Date(now.getTime() + 25 * 3_600_000), run: pass })!, /PASS/);
+    const bad = mk();
+    const fail = () => "HIDDEN_LAUNCHER_SELFTEST=FAIL the program it starts has a console window\r\n";
+    assert.match(launcherSelfTestIfDue({ hermesHome: bad, repoDir: root, now, run: fail })!, /FAILED: the program it starts has a console window/);
+    assert.equal(launcherSelfTestIfDue({ hermesHome: bad, repoDir: root, now: new Date(now.getTime() + 30 * 60_000), run: fail }), null);
+    assert.match(launcherSelfTestIfDue({ hermesHome: bad, repoDir: root, now: new Date(now.getTime() + 61 * 60_000), run: fail })!, /FAILED/, "a failed self-test is retried within the hour");
+    const broken = mk();
+    assert.match(launcherSelfTestIfDue({ hermesHome: broken, repoDir: root, now, run: () => { throw new Error("powershell.exe not found"); } })!, /could not run \(powershell\.exe not found\)/);
+    assert.match(launcherSelfTestIfDue({ hermesHome: mk(), repoDir: root, now, run: () => "garbage" })!, /gave no verdict/);
+  } finally {
+    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("Windows PowerShell is called by full path when it exists (the scheduled doctor's PATH may not have it)", () => {
+  assert.equal(winPowerShellPath(() => true), "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe");
+  assert.equal(winPowerShellPath(() => false), "powershell.exe");
+});
+
+test("every wake-up task script finds the launcher helper from either copy (control-center/lib has none beside it)", () => {
+  for (const f of ["scripts/rick-controller-wake-once.ps1", "control-center/lib/rick-controller-wake-once.ps1"]) {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    assert.match(text, /\(Split-Path -Parent \$selfDir\) "scripts\\rick-hidden-launcher\.ps1"/, `${f} also looks in ..\\scripts`);
+    assert.match(text, /hermes\\scripts\\rick-hidden-launcher\.ps1/, `${f} also looks in hermes\\scripts`);
+  }
+  assert.match(fs.readFileSync(path.join(root, "scripts", "rick-sentinel.ps1"), "utf8"), /New-Item -ItemType Directory -Force -Path \(Split-Path -Parent \$hiddenInstalled\)/, "the sentinel makes the folder before it copies the helper");
+});
+
 // The launcher itself, run for real. It needs Windows PowerShell (Michael's PC through WSL) and the Inspector's sandbox refuses powershell.exe,
 // so it only runs when asked: RICK_TESTS_WINDOWS=1 npx tsx --test src/lib/rick-loop-doctor/hidden-tasks.test.ts
 const windowsPowerShell = process.env.RICK_TESTS_WINDOWS === "1";
@@ -143,3 +180,23 @@ test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, k
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("every PowerShell script that registers a Rick task, and the launcher scripts, parse (Windows PowerShell's own parser)", { skip: !windowsPowerShell_(), timeout: 170_000 }, () => {
+  const winPath = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
+  const files: string[] = [];
+  const walk = (dir: string) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, e.name); if (/node_modules|\.git$|backups/.test(full)) continue; if (e.isDirectory()) walk(full); else if (e.name.endsWith(".ps1") && (/hidden|selftest/.test(e.name) || /schtasks|ScheduledTask/.test(fs.readFileSync(full, "utf8")))) files.push(full); } };
+  walk(path.join(root, "scripts")); walk(path.join(root, "control-center", "lib"));
+  const parser = path.join(os.tmpdir(), `ps-parse-${process.pid}.ps1`);
+  fs.writeFileSync(parser, 'foreach ($f in $args) { $e = $null; $t = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$t, [ref]$e); if ($e.Count) { "PARSE_ERROR $f line " + $e[0].Extent.StartLineNumber + ": " + $e[0].Message } }; "PARSED " + $args.Count');
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", winPath(parser), ...files.map(winPath)], { encoding: "utf8", timeout: 160_000 });
+    assert.doesNotMatch(out, /PARSE_ERROR/, out);
+    assert.match(out, new RegExp(`PARSED ${files.length}`));
+  } finally {
+    fs.rmSync(parser, { force: true });
+  }
+});
+
+function windowsPowerShell_(): boolean {
+  return process.env.RICK_TESTS_WINDOWS === "1";
+}
