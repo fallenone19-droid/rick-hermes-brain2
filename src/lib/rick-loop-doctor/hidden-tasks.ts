@@ -18,9 +18,12 @@ export function visibleTaskRegistrations(file: string, text: string): VisibleTas
   const out: VisibleTaskProblem[] = [];
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const code = lines.map((l) => (/^\s*#/.test(l) ? "" : l));
+  // The LAST assignment to the variable before the schtasks line decides: built by the launcher and then overwritten with a literal is a visible task.
   const builtBefore = (variable: string, upTo: number): boolean => {
-    const assign = new RegExp(`\\$${variable}\\s*=\\s*(?:\\(\\s*)?(?:${HIDDEN_BUILDERS.source})`);
-    return code.slice(0, upTo).some((l) => assign.test(l));
+    const assign = new RegExp(`\\$${variable}\\s*=`);
+    const builder = new RegExp(`\\$${variable}\\s*=\\s*(?:\\(\\s*)?(?:${HIDDEN_BUILDERS.source})`);
+    const last = code.slice(0, upTo).filter((l) => assign.test(l)).pop();
+    return Boolean(last && builder.test(last));
   };
   code.forEach((line, i) => {
     const at = line.search(CREATE);
@@ -101,28 +104,43 @@ export function parseLiveTasks(json: string, now: Date): Array<{ name: string; c
 }
 
 const SIX_HOURS = 6 * 3_600_000;
+const RETRY_MS = 3_600_000;
 
 /**
  * Every six hours the doctor asks Windows (read-only: Get-ScheduledTask) which Rick tasks would still flash a window, so a task that goes back to a
- * visible launcher is noticed, not only caught at registration. Returns a line for the pass log, or null when nothing is due or Windows cannot be asked.
+ * visible launcher is noticed, not only caught at registration. It ALWAYS leaves a line in the pass log when it is due: the result, or why Windows could
+ * not be asked (then it is not recorded as done and is tried again within the hour). Null only when nothing is due yet.
  */
 export function liveHiddenCheckIfDue(opts: { hermesHome: string; now?: Date; ask?: () => string }): string | null {
   const now = opts.now ?? new Date();
   const file = path.join(opts.hermesHome, "rick-loop-doctor", "hidden-tasks-last.json");
   try {
-    const last = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string };
-    if (now.getTime() - Date.parse(last.at) < SIX_HOURS) return null;
+    const last = JSON.parse(fs.readFileSync(file, "utf8")) as { at: string; attemptAt?: string; ok?: boolean };
+    if (last.ok !== false && now.getTime() - Date.parse(last.at) < SIX_HOURS) return null;
+    if (last.ok === false && now.getTime() - Date.parse(last.attemptAt ?? last.at) < RETRY_MS) return null;
   } catch {
     /* never checked */
   }
-  let visible: string[];
+  const write = (record: Record<string, unknown>) => {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(record, null, 1)}\n`, "utf8");
+    } catch {
+      /* the line below is still logged */
+    }
+  };
+  let tasks: Array<{ name: string; command: string; args: string }>;
   try {
     const ask = opts.ask ?? (() => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LIVE_QUERY], { encoding: "utf8", timeout: 45_000 }));
-    visible = liveTasksNotHidden(parseLiveTasks(ask(), now));
-  } catch {
-    return null;
+    tasks = parseLiveTasks(ask(), now);
+  } catch (error) {
+    const why = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 100);
+    write({ at: "", attemptAt: now.toISOString(), ok: false, error: why });
+    return `Hidden-task check could not ask Windows (${why}); it is tried again within the hour.`;
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), visible }, null, 1)}\n`, "utf8");
-  return visible.length ? `Rick task(s) that would flash a window over a game: ${visible.join(", ")}. Run Install-RickHiddenTasks.ps1 (Claude Handoff\\hidden-tasks).` : null;
+  const visible = liveTasksNotHidden(tasks);
+  write({ at: now.toISOString(), attemptAt: now.toISOString(), ok: true, tasks: tasks.length, visible });
+  return visible.length
+    ? `Rick task(s) that would flash a window over a game: ${visible.join(", ")}. Run Install-RickHiddenTasks.ps1 (Claude Handoff\\hidden-tasks).`
+    : `Hidden-task check: ${tasks.length} Rick task(s), all start through the hidden launcher.`;
 }

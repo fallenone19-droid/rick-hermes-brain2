@@ -142,6 +142,7 @@ function Ensure-RickHiddenLauncher {
   $exe = Join-Path $bin "RickHidden.exe"
   $pin = Join-Path $bin "RickHidden.source.sha256"
   $want = Get-RickHiddenSourceHash
+  $tmp = $null
   try {
     if ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $pin) -and ((Get-Content -LiteralPath $pin -Raw).Trim() -eq $want)) { return $exe }
     New-Item -ItemType Directory -Force -Path $bin | Out-Null
@@ -152,8 +153,9 @@ function Ensure-RickHiddenLauncher {
     Set-Content -LiteralPath $pin -Value $want -Encoding ASCII
     return $exe
   } catch {
-    Write-Output ("HIDDEN_LAUNCHER_BUILD_FAILED=" + $_.Exception.Message)
-    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    # Write-Host, never Write-Output: this function RETURNS the path, and anything written to the output stream would become the "path".
+    Write-Host ("HIDDEN_LAUNCHER_BUILD_FAILED=" + $_.Exception.Message)
+    if ($tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $exe) { return $exe }
     return $null
   }
@@ -188,7 +190,7 @@ function Get-RickHiddenAction {
   }
   $conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
   if ((Test-Path -LiteralPath $conhost) -and [Environment]::OSVersion.Version.Build -ge 22000 -and -not $LogPath -and -not $Detach) {
-    Write-Output "HIDDEN_LAUNCHER_FALLBACK=conhost --headless"
+    Write-Host "HIDDEN_LAUNCHER_FALLBACK=conhost --headless"
     return @{ Execute = $conhost; Arguments = ("--headless " + $inner); Via = "conhost --headless" }
   }
   throw "HIDDEN_LAUNCHER_UNAVAILABLE: RickHidden.exe could not be built and conhost --headless cannot replace it; the task was not registered with a visible launcher."

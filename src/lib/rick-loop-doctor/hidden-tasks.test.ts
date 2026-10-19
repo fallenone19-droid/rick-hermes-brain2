@@ -34,6 +34,29 @@ test("a task whose action is built by the hidden launcher passes; a variable bui
   assert.deepEqual(visibleTaskRegistrations("x.ps1", installer), []);
 });
 
+test("a /TR variable built by the hidden launcher and then overwritten with a literal command is caught (the LAST assignment counts)", () => {
+  const overwritten = '$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe"\n$tr = "powershell.exe -File x.ps1"\n& schtasks.exe /Create /TN RickX /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F\n';
+  const found = visibleTaskRegistrations("x.ps1", overwritten);
+  assert.equal(found.length, 1);
+  assert.equal(found[0]!.line, 3);
+  const rebuilt = '$tr = "powershell.exe"\n$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe"\n& schtasks.exe /Create /TN RickX /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F\n';
+  assert.deepEqual(visibleTaskRegistrations("x.ps1", rebuilt), [], "a literal that is replaced by the launcher's action before use is fine");
+});
+
+test("the helper's value-returning functions never write to the output stream (a message would become the returned path or action)", () => {
+  const text = fs.readFileSync(path.join(root, "scripts", "rick-hidden-launcher.ps1"), "utf8");
+  for (const fn of ["Ensure-RickHiddenLauncher", "Get-RickHiddenAction", "New-RickHiddenTr", "Get-RickHiddenSourceHash", "Test-RickHiddenExec", "ConvertTo-RickTaskArg", "ConvertTo-RickSchtasksArg"]) {
+    const start = text.indexOf(`function ${fn}`);
+    assert.ok(start >= 0, `${fn} exists`);
+    const next = text.indexOf("\nfunction ", start + 10);
+    const body = text.slice(start, next < 0 ? undefined : next).split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    assert.doesNotMatch(body, /Write-Output|Write-Verbose|Out-Default/, `${fn} must use Write-Host for messages`);
+  }
+  const build = text.slice(text.indexOf("function Ensure-RickHiddenLauncher"), text.indexOf("function ConvertTo-RickTaskArg"));
+  assert.match(build, /\$tmp = \$null/, "the temporary file name is set before the try, so the cleanup cannot fail on a missing name");
+  assert.match(build, /if \(\$tmp\) \{ Remove-Item/);
+});
+
 test("the live check names every task whose stored action is not the hidden launcher", () => {
   const live = [
     { name: "RickA", command: "C:\\Users\\falle\\AppData\\Local\\hermes\\bin\\RickHidden.exe", args: "-- cmd.exe /c a.cmd" },
@@ -44,7 +67,7 @@ test("the live check names every task whose stored action is not the hidden laun
   assert.deepEqual(liveTasksNotHidden(live), ["RickB", "RickC"]);
 });
 
-test("the doctor's live check reads Windows' answer, skips expired one-time tasks, names visible ones once per six hours, and stays quiet when Windows cannot be asked", () => {
+test("the doctor's live check reads Windows' answer, skips expired one-time tasks, names visible ones, always logs a result (or why Windows could not be asked), and retries a failed check within the hour", () => {
   const now = new Date("2026-10-19T20:00:00Z");
   const answer = JSON.stringify([
     { name: "RickPoll", command: "C:\\h\\bin\\RickHidden.exe", args: "--detach -- cmd.exe /c a.cmd", onceOnly: false, next: "" },
@@ -61,10 +84,14 @@ test("the doctor's live check reads Windows' answer, skips expired one-time task
     assert.match(liveHiddenCheckIfDue({ hermesHome: home, now, ask: () => answer })!, /RickSentinel, RickControllerWake_new/);
     assert.equal(liveHiddenCheckIfDue({ hermesHome: home, now: new Date(now.getTime() + 3_600_000), ask: () => answer }), null, "asked again only after six hours");
     assert.match(liveHiddenCheckIfDue({ hermesHome: home, now: new Date(now.getTime() + 7 * 3_600_000), ask: () => answer })!, /RickSentinel/);
-    assert.equal(liveHiddenCheckIfDue({ hermesHome: mk(), now, ask: () => JSON.stringify([{ name: "RickPoll", command: "RickHidden.exe", args: "-- cmd.exe" }]) }), null, "nothing to say when every task is hidden");
+    assert.match(liveHiddenCheckIfDue({ hermesHome: mk(), now, ask: () => JSON.stringify([{ name: "RickPoll", command: "RickHidden.exe", args: "-- cmd.exe" }]) })!, /Hidden-task check: 1 Rick task\(s\), all start through the hidden launcher/, "a clean result is logged too: the log shows the check ran");
     const none = mk();
-    assert.equal(liveHiddenCheckIfDue({ hermesHome: none, now, ask: () => { throw new Error("no powershell"); } }), null);
-    assert.equal(fs.existsSync(path.join(none, "rick-loop-doctor", "hidden-tasks-last.json")), false, "a check that could not be made is not recorded as done");
+    assert.match(liveHiddenCheckIfDue({ hermesHome: none, now, ask: () => { throw new Error("no powershell"); } })!, /could not ask Windows \(no powershell\); it is tried again within the hour/, "a check that cannot be made says so");
+    const record = JSON.parse(fs.readFileSync(path.join(none, "rick-loop-doctor", "hidden-tasks-last.json"), "utf8"));
+    assert.equal(record.ok, false, "and is not recorded as done");
+    assert.equal(liveHiddenCheckIfDue({ hermesHome: none, now: new Date(now.getTime() + 30 * 60_000), ask: () => { throw new Error("no powershell"); } }), null, "not retried within the hour");
+    assert.match(liveHiddenCheckIfDue({ hermesHome: none, now: new Date(now.getTime() + 61 * 60_000), ask: () => "[]" })!, /0 Rick task/, "retried after the hour, and a good answer is recorded");
+    assert.equal(liveHiddenCheckIfDue({ hermesHome: none, now: new Date(now.getTime() + 62 * 60_000), ask: () => "[]" }), null);
   } finally {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   }
@@ -96,6 +123,7 @@ test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, k
         '(Get-Content "$h\\win.log" -Raw).Trim()',
         '$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe" -Arguments @("/c", "C:\\a b\\x.cmd")',
         '"tr=" + $tr',
+        '$bad = New-RickHiddenTr -HermesHome "Q:\\no such drive" -Program "cmd.exe" -Arguments @("/c", "x.cmd") -ErrorAction SilentlyContinue 2>$null; "failurepath=" + $bad',
         '$w = Get-Date; $d = [Diagnostics.Process]::Start($exe, "--detach -- cmd.exe /c `"ping -n 5 127.0.0.1 > nul & echo late > `"$h\\late.txt`"`""); $d.WaitForExit(); "detach exit=" + $d.ExitCode + " seconds=" + [int]((Get-Date) - $w).TotalSeconds + " earlyfile=" + (Test-Path "$h\\late.txt")',
         'Start-Sleep 8; "latefile=" + (Test-Path "$h\\late.txt")',
       ].join("\r\n"),
@@ -105,6 +133,7 @@ test("THE REAL LAUNCHER: builds, returns the exit code, logs with a timestamp, k
     assert.match(out, /exit=7/);
     assert.match(out, /hello \d{14}/, "RICK_STAMP is a timestamp the program did not need a second process for");
     assert.match(out, /timeout=124/);
+    assert.doesNotMatch(out, /failurepath=.*HIDDEN_LAUNCHER_BUILD_FAILED/, "a failed build is never returned as the task action");
     assert.match(out, /consolehwnd=0/, "the program it starts has no console window");
     assert.match(out, /detach exit=0 seconds=[01] earlyfile=False/, "--detach returns at once, as the old wscript wrapper did");
     assert.match(out, /latefile=True/, "and the job it started keeps running after the launcher is gone");
