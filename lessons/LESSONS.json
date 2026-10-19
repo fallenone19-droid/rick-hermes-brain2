@@ -639,6 +639,19 @@
       "rule": "When a model is given a tool, list every way the tool could reach outside its sandbox (flags that open other files, absolute and .. paths, links) and write a test that tries each with a real secret file outside the folder. When a paid call can end in more than one way, make every way return what it already cost.",
       "worker_prompt": true,
       "source": "Claude Inspector verdict on PR 782 (D), 2026-10-18"
+    },
+    {
+      "id": "L-051",
+      "title": "A saved result was logged as new work on every retry, so the log looked like 88 real inspections",
+      "area": "inspector",
+      "signature": "INSPECTOR_SAVED_PASS_LOGGED_AGAIN",
+      "root_cause": "The doctor retries a gate every pass while the Supervisor cannot answer; each retry re-read the saved Inspector outcome and logged 'The Inspector passed' again. Only one real Claude inspection had happened. A first diagnosis blamed the pass cache; the real source was the background outcome file.",
+      "fix": "The first pickup of a passing outcome is news; later pickups carry fromCache and passLogLine returns nothing for them (loop-inspector-cache-quiet).",
+      "fixed_in": "PR 836",
+      "fixed_at": "2026-10-19T15:40:00Z",
+      "rule": "Log new work once. A result read again from a file or cache is not new: mark it saved and keep the log quiet. Before fixing a repeated line, find which path really produces it.",
+      "worker_prompt": false,
+      "source": "Michael's question on 88 lines, 2026-10-19; Inspector rounds on PR 836"
     }
   ]
 }
