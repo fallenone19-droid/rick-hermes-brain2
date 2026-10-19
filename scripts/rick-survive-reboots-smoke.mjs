@@ -55,7 +55,11 @@ function main() {
   assert.match(ps1, /\/SC ONLOGON/);
   assert.doesNotMatch(ps1, /\/SC MINUTE/);
   assert.match(ps1, /WindowStyle Hidden/);
-  assert.match(ps1, /wscript\.exe \/\/B/);
+  assert.match(ps1, /New-RickHiddenTr/);
+  // A task still on the old wscript wrapper is kept (a non-admin sync cannot re-create an at-logon task); its .vbs is still written.
+  assert.match(ps1, /Test-RickLegacyWscriptExec -Command \(\[string\]\$exec\.Command\) -Arguments \(\[string\]\$exec\.Arguments\) -CmdPath \$CmdPath\) \{ return "LEGACY" \}/);
+  assert.match(ps1, /Join-Path \$HermesHome "rick-survive-reboots-launch\.vbs"/);
+  assert.match(ps1, /NOTE=RUN_Install-RickHiddenTasks/);
   assert.match(ps1, /gateway restart/);
   assert.match(ps1, /gateway status/);
   assert.match(ps1, /rick-control-center-keepalive\.ps1/);

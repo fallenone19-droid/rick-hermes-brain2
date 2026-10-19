@@ -170,7 +170,6 @@ if ($InstallSchedule) {
     }
   }
   $cmdPath = Join-Path $HermesHome "rick-permanent-watchdog-launch.cmd"
-  $vbsPath = Join-Path $HermesHome "rick-permanent-watchdog-launch.vbs"
   $cmdBody = @"
 @echo off
 set "HERMES=%~dp0"
@@ -180,12 +179,14 @@ if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-permanent-watchdog.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
 "@
   Write-Utf8NoBom -Path $cmdPath -Content $cmdBody
-  $vbsBody = @"
-Set sh = CreateObject("Wscript.Shell")
-sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-permanent-watchdog-launch.cmd""", 0, False
-"@
-  Write-Utf8NoBom -Path $vbsPath -Content $vbsBody
-  $tr = "wscript.exe //B `"$vbsPath`""
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath) -Detach
   if ($tr.Length -gt 261) {
     Write-Output "WATCHDOG_SCHEDULE_INSTALLED=NO"
     Write-Output "BLOCKER=SCHTASKS_TR_TOO_LONG"
@@ -194,7 +195,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $create = & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED 2>&1
+    $create = & schtasks.exe /Create /TN $TaskName /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F /RL LIMITED 2>&1
     $createEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prev

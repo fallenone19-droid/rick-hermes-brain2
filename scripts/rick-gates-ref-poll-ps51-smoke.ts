@@ -45,11 +45,10 @@ function main(): void {
   assert.match(pollPs1, /WindowStyle Hidden/);
   assert.match(pollPs1, /SCHTASKS_WINDOWSTYLE=Hidden/);
   assert.match(pollPs1, /\/RL LIMITED/);
-  assert.match(pollPs1, /rick-gates-ref-poll-launch\.vbs/);
   assert.match(pollPs1, /rick-gates-ref-poll-launch\.cmd/);
   assert.match(pollPs1, /SCHTASKS_TR_LEN/);
   assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
-  assert.match(pollPs1, /wscript\.exe \/\/B/);
+  assert.match(pollPs1, /New-RickHiddenTr/);
   assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
   assert.match(pollPs1, /rick-gates-ref-poll-logs/);
   assert.match(pollPs1, /SCHTASKS_LOG_REDIRECT=YES/);
@@ -58,7 +57,7 @@ function main(): void {
     pollPs1,
     /Join-Path \$desktopScripts "rick-discord-auto-dispatch-gates\.ps1"/,
   );
-  pass("InstallSchedule: query-first + Hidden + short VBS /TR + Hermes pack + logs");
+  pass("InstallSchedule: query-first + Hidden + hidden-launcher /TR + Hermes pack + logs");
 
   // Fail closed on non-zero WSL exit (no false PASS).
   assert.match(pollPs1, /POLL_WSL_NONZERO/);

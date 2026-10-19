@@ -26,6 +26,7 @@ import { liveReservations } from "./reservations";
 import { removeStaleTestRuns } from "./tmp-guard";
 import { mergeMainIntoWorktree } from "./merge-main-fallback";
 import { findDuplicateOpenGate } from "./carry-over";
+import { liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 
 export type DrillResult = { id: number; name: string; pass: boolean; skipped?: boolean; checks: Array<{ ok: boolean; what: string }> };
 type Checks = DrillResult["checks"];
@@ -360,7 +361,32 @@ export async function drillSleepWake(): Promise<DrillResult> {
   return done(9, "PC sleep and wake: finished work is gated, overdue work failed once, no launch burst", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake];
+/** Drill 10: a Rick task registered so that it starts a visible window (Michael's games were interrupted by flashing windows). */
+export async function drillVisibleTask(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const root = process.cwd();
+  const real = visibleTaskRegistrationsInRepo(root);
+  check(checks, real.length === 0, `every task registration in this checkout starts through the hidden launcher${real.length ? ` (not: ${real.slice(0, 3).map((p) => `${p.file}:${p.line}`).join(", ")})` : ""}`);
+  const direct = visibleTaskRegistrations("scripts/new-task.ps1", '$tr = "powershell.exe -NoProfile -WindowStyle Hidden -File x.ps1"\n& schtasks.exe /Create /TN RickNew /TR $tr /SC MINUTE /MO 5 /F\n');
+  check(checks, direct.length === 1 && direct[0]!.line === 2, "a new task that starts powershell.exe directly is caught, with its file and line");
+  check(checks, visibleTaskRegistrations("scripts/new-task.ps1", '& schtasks.exe /Create /TN RickNew /TR "wscript.exe //B a.vbs" /SC MINUTE /MO 1 /F').length === 1, "a task that starts wscript.exe directly is caught");
+  const hidden = '$tr = New-RickHiddenTr -HermesHome $h -Program "cmd.exe" -Arguments @("/c", $c)\n& schtasks.exe /Create /TN RickNew /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 5 /F\n';
+  check(checks, visibleTaskRegistrations("scripts/new-task.ps1", hidden).length === 0, "a task built by the hidden launcher is accepted");
+  check(checks, liveTasksNotHidden([{ name: "RickX", command: "powershell.exe", args: "-File x.ps1" }, { name: "RickY", command: "C:\\h\\bin\\RickHidden.exe", args: "-- cmd.exe /c y.cmd" }]).join() === "RickX", "a live task that still starts a visible program is named");
+  const sample = JSON.stringify([{ name: "RickA", command: "powershell.exe", args: "-File a.ps1", onceOnly: false }, { name: "RickB", command: "RickHidden.exe", args: "-- cmd.exe", onceOnly: false }]);
+  check(checks, liveTasksNotHidden(parseLiveTasks(sample, new Date())).join() === "RickA", "the doctor's live check reads Windows' answer and names the task that would flash");
+  let launcher = "";
+  try { launcher = fs.readFileSync(path.join(root, "scripts", "rick-hidden-launcher.ps1"), "utf8"); } catch { launcher = ""; }
+  check(checks, /CreateNoWindow = true/.test(launcher) && /OutputType WindowsApplication/.test(launcher), "the launcher is a Windows-subsystem program that starts its child with no console window");
+  // The two tasks an elevated sync created cannot be re-created by a normal sync: while one is still on the old wscript wrapper it must be KEPT, not replaced.
+  const keepsLegacy = ["rick-survive-reboots.ps1", "rick-nightly-backup.ps1"].every((f) => {
+    try { return /Test-RickLegacyWscriptExec[^\n]*return "LEGACY"/.test(fs.readFileSync(path.join(root, "scripts", f), "utf8")); } catch { return false; }
+  });
+  check(checks, keepsLegacy, "a task still on the old wscript wrapper is kept by a non-admin sync (the admin-only re-create is not tried)");
+  return done(10, "A task registered without the hidden launcher (it would flash a window over a game)", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 

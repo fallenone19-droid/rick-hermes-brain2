@@ -65,21 +65,22 @@ function Test-SchtasksExists {
   }
 }
 
-# True when the task already exists and runs `wscript.exe <launcher.vbs>` daily at 02:30.
+# Says how the daily 02:30 task stands: HIDDEN (runs this launcher through RickHidden.exe), LEGACY (still the old wscript.exe wrapper, works but
+# shows a window), or empty (missing, disabled or something else). LEGACY counts as current so a non-admin sync keeps it.
 function Test-RickNightlyTaskCurrent {
-  param([string]$Name, [string]$VbsPath)
+  param([string]$Name, [string]$CmdPath)
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
     $xmlText = (& schtasks.exe /Query /TN $Name /XML 2>$null) -join "`n"
-    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return $false }
+    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return "" }
     [xml]$taskXml = $xmlText
   } catch {
-    return $false
+    return ""
   } finally {
     $ErrorActionPreference = $prev
   }
-  if ($taskXml.Task.Settings.Enabled -eq "false") { return $false }
+  if ($taskXml.Task.Settings.Enabled -eq "false") { return "" }
   $daily = $false
   foreach ($trigger in @($taskXml.Task.Triggers.CalendarTrigger)) {
     if (-not $trigger) { continue }
@@ -88,14 +89,13 @@ function Test-RickNightlyTaskCurrent {
       $daily = $true
     }
   }
-  if (-not $daily) { return $false }
+  if (-not $daily) { return "" }
   foreach ($exec in @($taskXml.Task.Actions.Exec)) {
     if (-not $exec) { continue }
-    $command = ([string]$exec.Command).Trim().Trim('"')
-    $arguments = (([string]$exec.Arguments) -replace '"', '').Trim()
-    if ($command -ieq "wscript.exe" -and $arguments -ieq $VbsPath) { return $true }
+    if (Test-RickHiddenExec -Command ([string]$exec.Command) -Arguments ([string]$exec.Arguments) -Target $CmdPath) { return "HIDDEN" }
+    if (Test-RickLegacyWscriptExec -Command ([string]$exec.Command) -Arguments ([string]$exec.Arguments) -CmdPath $CmdPath) { return "LEGACY" }
   }
-  return $false
+  return ""
 }
 
 if ($InstallSchedule) {
@@ -107,7 +107,6 @@ if ($InstallSchedule) {
   }
 
   $cmdPath = Join-Path $HermesHome "rick-nightly-backup-launch.cmd"
-  $vbsPath = Join-Path $HermesHome "rick-nightly-backup-launch.vbs"
   $cmd = @"
 @echo off
 set "HERMES=%LOCALAPPDATA%\hermes"
@@ -119,16 +118,28 @@ powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HE
 copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul
 "@
   Write-Utf8NoBomLfFile -Path $cmdPath -Content $cmd
+  # The old wscript.exe wrapper keeps working until Install-RickHiddenTasks.ps1 converts the task, so its .vbs stays.
+  $vbsPath = Join-Path $HermesHome "rick-nightly-backup-launch.vbs"
   $vbs = @"
 Set sh = CreateObject("WScript.Shell")
 sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-nightly-backup-launch.cmd""", 0, False
 "@
   Write-Utf8NoBomLfFile -Path $vbsPath -Content $vbs
 
-  if (Test-RickNightlyTaskCurrent -Name $taskName -VbsPath $vbsPath) {
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  # The control-center/lib copy of this script has no helper beside it: look in ..\scripts and in the installed hermes\scripts too.
+  $hiddenHelper = @((Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"), (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-hidden-launcher.ps1"), (Join-Path $HermesHome "scripts\rick-hidden-launcher.ps1")) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $hiddenHelper) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $nightlyState = Test-RickNightlyTaskCurrent -Name $taskName -CmdPath $cmdPath
+  if ($nightlyState) {
     # A task made by an elevated sync can only be deleted or replaced by an admin. It already runs
     # this launcher daily at 02:30: keep it, so a normal (non-admin) sync does not fail here.
     Write-Output "SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT"
+    if ($nightlyState -eq "LEGACY") { Write-Output "NOTE=RUN_Install-RickHiddenTasks" }
     $createExit = 0
   } else {
     if (Test-SchtasksExists -Name $taskName) {
@@ -137,11 +148,11 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
       & schtasks.exe /Delete /TN $taskName /F 2>&1 | Out-Null
       $ErrorActionPreference = $prev
     }
-    # /TR must stay short — launch via VBS
-    $tr = "wscript.exe `"$vbsPath`""
+    # /TR must stay short: the hidden launcher runs the .cmd
+    $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath) -Detach
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & schtasks.exe /Create /TN $taskName /TR $tr /SC DAILY /ST 02:30 /F /RL LIMITED 2>&1 | Out-Null
+    & schtasks.exe /Create /TN $taskName /TR (ConvertTo-RickSchtasksArg $tr) /SC DAILY /ST 02:30 /F /RL LIMITED 2>&1 | Out-Null
     $createExit = $LASTEXITCODE
     $ErrorActionPreference = $prev
   }

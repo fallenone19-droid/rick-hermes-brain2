@@ -127,7 +127,6 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $scriptDest) | Out-Null
   Copy-Item -LiteralPath $PSCommandPath -Destination $scriptDest -Force
   $cmdPath = Join-Path $HermesHome "rick-control-center-keepalive-launch.cmd"
-  $vbsPath = Join-Path $HermesHome "rick-control-center-keepalive-launch.vbs"
   $cmdBody = @"
 @echo off
 set "HERMES=%~dp0"
@@ -137,12 +136,14 @@ if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-control-center-keepalive.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
 "@
   Write-Utf8NoBom -Path $cmdPath -Content $cmdBody
-  $vbsBody = @"
-Set sh = CreateObject("Wscript.Shell")
-sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-control-center-keepalive-launch.cmd""", 0, False
-"@
-  Write-Utf8NoBom -Path $vbsPath -Content $vbsBody
-  $tr = "wscript.exe //B `"$vbsPath`""
+  # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
+  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
+  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  . $hiddenHelper
+  $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
+  if (-not [string]::Equals($hiddenHelper, $hiddenInstalled, [System.StringComparison]::OrdinalIgnoreCase)) { Copy-Item -LiteralPath $hiddenHelper -Destination $hiddenInstalled -Force }
+  $tr = New-RickHiddenTr -HermesHome $HermesHome -Program "cmd.exe" -Arguments @("/c", $cmdPath) -Detach
   Write-Output ("SCHTASKS_TR_LEN=" + $tr.Length)
   if ($tr.Length -gt 261) {
     Write-Output "CC_KEEPALIVE_SCHEDULE_INSTALLED=NO"
@@ -152,7 +153,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $create = & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
+    $create = & schtasks.exe /Create /TN $TaskName /TR (ConvertTo-RickSchtasksArg $tr) /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
     $createEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prev
