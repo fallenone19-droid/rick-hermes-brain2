@@ -89,6 +89,8 @@ function writeManifest(dir, manifest) {
 }
 
 function withEnv(env, fn) {
+  // These tests build their own manifest folders: never fall back to the real Windows folders under /mnt (on Michael's PC they hold a real, current manifest).
+  env = { RICK_RUNTIME_SYNC_NO_WSL_MOUNTS: "1", ...env };
   const prev = {};
   for (const [k, v] of Object.entries(env)) {
     prev[k] = process.env[k];
@@ -359,11 +361,15 @@ describe("runtime-sync-repair", () => {
       "utf8",
     );
     assert.match(runtimePayload, /CONTROL_CENTER_DEPLOYED_MANIFEST\.json/);
-    assert.equal(
-      runtimePayload.includes("RICK_RUNTIME_SYNC_MANIFEST"),
-      false,
-      "desktop deploy must not conflate CC deployed manifest with runtime-sync",
+    // The desktop payload may READ the runtime-sync file to learn the synced commit, but it must never WRITE it or use it as the deployed-manifest name:
+    // the Control Center deployed manifest and the runtime-sync manifest stay two different files.
+    assert.match(runtimePayload, /DEPLOYED_MANIFEST_NAME\s*=\s*"CONTROL_CENTER_DEPLOYED_MANIFEST\.json"/);
+    assert.doesNotMatch(
+      runtimePayload,
+      /(writeFileSync|copyFileSync|renameSync)\([^)]*RICK_RUNTIME_SYNC_MANIFEST/,
+      "desktop deploy must not conflate CC deployed manifest with runtime-sync (it may read the file, never write it)",
     );
+    assert.doesNotMatch(runtimePayload, /DEPLOYED_MANIFEST_NAME\s*=\s*[^;]*RICK_RUNTIME_SYNC_MANIFEST/);
     // sync-hermes MUST refresh WSL canonical CONTROL_CENTER_DEPLOYED_MANIFEST
     // after payload copy (wsl-canonical-control-center-sync-repair).
     const syncPs1 = fs.readFileSync(

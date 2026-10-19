@@ -213,7 +213,8 @@ export function runtimeSyncManifestCandidates(opts = {}) {
   // Fallback: same schema-v2 Windows/Hermes manifests via /mnt/c when WSL
   // runtime has not been mirrored yet (ordinary WSL has no LOCALAPPDATA).
   // Only enqueue when the file exists so test fixtures are not stolen.
-  if (process.platform !== "win32" && opts.includeWindowsWslMounts !== false) {
+  // RICK_RUNTIME_SYNC_NO_WSL_MOUNTS=1: do not look at the Windows folders under /mnt (a test, or a machine with no Windows side, must not read the real ones).
+  if (process.platform !== "win32" && opts.includeWindowsWslMounts !== false && process.env.RICK_RUNTIME_SYNC_NO_WSL_MOUNTS !== "1") {
     for (const mount of [
       DEFAULT_WINDOWS_HERMES_WSL_MOUNT,
       DEFAULT_WINDOWS_RUNTIME_WSL_MOUNT,
