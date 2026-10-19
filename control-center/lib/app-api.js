@@ -2,6 +2,7 @@
  * Versioned JSON API for the Rick phone app.
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
+import { readPause } from "./rick-pause.js";
 import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -64,18 +65,22 @@ export function homePayload(env = process.env) {
   const workerRunning = Boolean(running);
   const gateWaiting = pending.length > 0;
   const queueEmpty = !queued && !running;
-  const invariant = workerRunning || gateWaiting || queueEmpty;
+  // Michael's pause switch (RICK_PAUSE.json): no new workers start. Said on the phone in the fields the app already shows (no app change needed).
+  const pause = readPause(env);
+  const invariant = workerRunning || gateWaiting || queueEmpty || pause.paused;
   return {
     version: APP_API_VERSION,
     worker: plainJob(running),
-    nextTask: queued ? plainJob(queued) : "Nothing is queued.",
+    nextTask: pause.paused ? `Workers are paused: ${pause.reason}. No new work starts.` : queued ? plainJob(queued) : "Nothing is queued.",
     lastLand: last
       ? `${String(last.roadmap_item || "work").replace(/-/g, " ")} landed.`
       : snap?.handoff?.pr
         ? `Pull request ${snap.handoff.pr} is the latest recorded land.`
         : "No land is recorded yet.",
     invariantOk: invariant,
-    invariant: invariant
+    invariant: pause.paused
+      ? `Workers are paused on purpose (${pause.reason}). Rick still checks, inspects and lands what you approve.`
+      : invariant
       ? "The loop is healthy. A worker is running, a gate is waiting, or the queue is empty."
       : "The loop is stuck. Nothing is running and nothing is waiting on you.",
     killSwitch: readKillSwitch(env) ? "stopped" : "running",

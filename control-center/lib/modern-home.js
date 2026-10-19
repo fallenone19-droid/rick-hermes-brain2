@@ -301,7 +301,7 @@ export function pauseBannerHtml(env = process.env) {
   try {
     const p = readPause(env);
     if (!p.paused) return "";
-    return `<aside class="attention" role="status" data-rick-paused="1"><strong>Paused for quality audit</strong> <span>${escapeHtml(p.reason)}. Rick starts no new work; jobs already running finish, and approved changes still land.</span></aside>`;
+    return `<aside class="attention" role="status" data-rick-paused="1"><strong>Workers paused</strong> <span>${escapeHtml(p.reason)}. Rick starts no new workers; jobs already running finish, and approved changes still land.</span></aside>`;
   } catch {
     return "";
   }
