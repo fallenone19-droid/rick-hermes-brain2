@@ -182,7 +182,11 @@ export async function learnAfterPass(opts: { hermesHome: string; repoDir: string
     });
     fs.mkdirSync(path.dirname(marker), { recursive: true });
     fs.writeFileSync(marker, JSON.stringify([...learned, key].slice(-200)), "utf8");
-    if (res.learned) fs.appendFileSync(path.join(opts.hermesHome, "rick-skill-memory", "learned.log"), `${now.toISOString()} item=${opts.roadmapItem} type=${match.type} via=${res.via} new=${res.added.length} repeated=${res.merged}\n`, "utf8");
+    // One line per learning attempt (also when nothing was kept): what was learned, and every candidate thrown away as too specific with the reason.
+    if (res.learned || res.rejected?.length) {
+      const dropped = (res.rejected ?? []).map((r) => `${r.why}: ${r.text.slice(0, 80)}`).join(" | ");
+      fs.appendFileSync(path.join(opts.hermesHome, "rick-skill-memory", "learned.log"), `${now.toISOString()} item=${opts.roadmapItem} type=${match.type} via=${res.via} new=${res.added.length} repeated=${res.merged}${dropped ? ` too_specific=${res.rejected!.length} [${dropped}]` : ""}\n`, "utf8");
+    }
   } catch {
     /* a lesson that could not be written never fails an inspection */
   }

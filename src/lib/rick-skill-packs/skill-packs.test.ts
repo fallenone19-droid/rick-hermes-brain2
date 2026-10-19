@@ -270,6 +270,21 @@ describe("learn from every B: a job that finally passes teaches the next job of 
     fs.writeFileSync(path.join(hermes, "RICK_SKILL_PACKS.json"), JSON.stringify({ enabled: true }));
     return { hermes, repo };
   };
+  it("a pass whose lessons are all too specific saves no rule and the learning log says why (file, line, task)", async () => {
+    const { learnAfterPass } = await import("../rick-inspector/gate");
+    const { saveVerdict } = await import("../rick-inspector/store");
+    const { readRules } = await import("./rules");
+    const { hermes, repo } = setup();
+    const opts = { hermesHome: hermes, repoDir: repo, roadmapItem: ITEM, taskText: "Build the activity book pipeline", distill: async () => ["Change only rick/plans/foo.md and add a row.", "At line 150 fix the root.", `Finish ${ITEM} first.`] };
+    saveVerdict(hermes, verdict({}));
+    const pass = verdict({ verdict: "PASS", grade: "B", wrong: [], fix: [], pr: 953, headSha: "d".repeat(40), inspectedAt: "2026-10-18T11:00:00.000Z" });
+    await learnAfterPass(opts as never, pass, new Date("2026-10-18T11:00:02Z"));
+    assert.equal(readRules(hermes, "activity-book").filter((r) => /rick\/plans|line 150/.test(r.text)).length, 0, "none of the three specific rules was kept");
+    const log = fs.readFileSync(path.join(hermes, "rick-skill-memory", "learned.log"), "utf8");
+    assert.match(log, /too_specific=3 \[names a file or path: Change only rick\/plans\/foo\.md/);
+    assert.match(log, /names a line number or range: At line 150/);
+    assert.match(log, /names a task or item/);
+  });
   it("a pass after a failed try saves rules once; a first-try pass saves none; workers and the Inspector are shown them", async () => {
     const { learnAfterPass } = await import("../rick-inspector/gate");
     const { saveVerdict } = await import("../rick-inspector/store");
