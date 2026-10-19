@@ -86,7 +86,7 @@ test("the whole step on real git: a fail-streak signal prepares the revert branc
     const deps = () => ({
       hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"),
       createPr: (b: string, t: string) => { created.push([b, t]); return 900; },
-      gate: async (pr: number, b: string, item: string) => { gated.push([pr, b, item]); return true; },
+      gate: async (pr: number, b: string, item: string) => { gated.push([pr, b, item]); return { state: "gated" as const, detail: "" }; },
       tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l),
     });
     const r1 = await runAutoRevertStep(deps());
@@ -101,7 +101,7 @@ test("the whole step on real git: a fail-streak signal prepares the revert branc
     assert.equal(git(origin, "rev-parse", "main"), git(repo, "rev-parse", "HEAD"), "main is untouched: Rick never merges");
     assert.ok(git(origin, "merge-base", "--is-ancestor", brokeSha, "main") === "");
     assert.deepEqual(told, [], "a gate was published, so the approval itself notifies Michael");
-    assert.match(said.join("\n"), /prepared the revert of pull request 802.*Nothing is reverted until he approves/);
+    assert.match(said.join("\n"), /prepared the revert of pull request 802.*Nothing is reverted until Michael approves/);
     // handled: the second pass does nothing
     const r2 = await runAutoRevertStep(deps());
     assert.deepEqual([r2.handled, r2.prepared], [0, 0]);
@@ -118,7 +118,7 @@ test("a revert that conflicts with a later landing is aborted and told to Michae
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(path.join(hermes, "RICK_REVERT_REQUEST.json"), JSON.stringify({ pr: 801, reason: "wrong", at: new Date().toISOString() }));
     const told: string[] = []; const created: string[] = [];
-    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: (b: string) => { created.push(b); return 1; }, gate: async () => true, tell: async (m: string) => { told.push(m); }, say: () => {} });
+    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: (b: string) => { created.push(b); return 1; }, gate: async () => ({ state: "gated" as const, detail: "" }), tell: async (m: string) => { told.push(m); }, say: () => {} });
     const r = await runAutoRevertStep(deps());
     assert.equal(r.prepared, 0);
     assert.deepEqual(created, []);
@@ -140,4 +140,59 @@ test("signals: handled ones are skipped; a stale or unmatched signal is handled 
     assert.equal(readSignals(dir, logDir).length, 1);
     assert.match(revertBody({ pr: 9, sha: "abcdef123456", subject: "x (#9)", landedAt: ago(1), why: "w" }), /Nothing is reverted until Michael approves it/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the Inspector is still checking: the revert is prepared, Michael is told it is being checked, and every later pass retries the gate until it is published (no signal needed again)", async () => {
+  const { root, origin, repo, land } = repoWithLandings();
+  try {
+    land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
+    const hermes = path.join(root, "hermes"); const logDir = path.join(hermes, "rick-loop-doctor");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "fail-streak", detail: "3 failed passes", at: new Date().toISOString() }));
+    const told: string[] = []; const said: string[] = []; const calls: string[] = [];
+    let answers: Array<{ state: "gated" | "queued" | "failed"; detail: string }> = [{ state: "queued", detail: "INSPECTOR_QUEUED:RUNNING" }, { state: "queued", detail: "INSPECTOR_QUEUED:RUNNING" }, { state: "gated", detail: "" }];
+    const deps = () => ({ hermes, logDir, repo, now: new Date(), run: realRun, workDir: path.join(root, "work"), createPr: () => 900, gate: async (pr: number) => { calls.push(`gate ${pr}`); return answers.shift() ?? { state: "gated" as const, detail: "" }; }, tell: async (m: string) => { told.push(m); }, say: (l: string) => said.push(l) });
+    await runAutoRevertStep(deps());
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "prepared");
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, /being checked; you get one approval as soon as it passes/);
+    assert.match(said.join("\n"), /not gated yet \(INSPECTOR_QUEUED:RUNNING\), Rick tries again every pass/);
+    await runAutoRevertStep(deps()); // still queued
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "prepared");
+    await runAutoRevertStep(deps()); // gated now
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "gated");
+    assert.deepEqual(calls, ["gate 900", "gate 900", "gate 900"], "one try per pass, no more once it is gated");
+    assert.match(said.join("\n"), /is gated: its approval is waiting for Michael/);
+    await runAutoRevertStep(deps());
+    assert.equal(calls.length, 3, "a gated revert is left alone");
+    assert.equal(told.length, 1, "Michael was told once, not every pass");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a revert that fails its checks is told to Michael once with the reason and left for a person; one never gated in 48 hours is also given up", async () => {
+  const { root, repo, land } = repoWithLandings();
+  try {
+    land("Break the doctor (#802)", "scripts/doctor.mts", "export const ok = ;\n");
+    const hermes = path.join(root, "hermes"); const logDir = path.join(hermes, "rick-loop-doctor");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(path.join(logDir, "breakage.json"), JSON.stringify({ kind: "fail-streak", detail: "", at: new Date().toISOString() }));
+    const told: string[] = [];
+    let answer: { state: "gated" | "queued" | "failed"; detail: string } = { state: "failed", detail: "INSPECTOR_FAIL: grade D" };
+    const at = { now: new Date() };
+    const deps = () => ({ hermes, logDir, repo, now: at.now, run: realRun, workDir: path.join(root, "work"), createPr: () => 901, gate: async () => answer, tell: async (m: string) => { told.push(m); }, say: () => {} });
+    await runAutoRevertStep(deps());
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "failed");
+    assert.match(told[0]!, /could not be gated: INSPECTOR_FAIL: grade D/);
+    await runAutoRevertStep(deps());
+    assert.equal(told.length, 1, "not repeated");
+    // a queued one that never finishes
+    const state = JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8"));
+    state.reverts[0].status = "prepared"; state.reverts[0].branch = "rick/revert-pr-802"; state.reverts[0].revertPr = 901;
+    fs.writeFileSync(path.join(logDir, "auto-revert.json"), JSON.stringify(state));
+    answer = { state: "queued", detail: "INSPECTOR_QUEUED:RUNNING" };
+    at.now = new Date(Date.now() + 49 * 3_600_000);
+    await runAutoRevertStep(deps());
+    assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, "auto-revert.json"), "utf8")).reverts[0].status, "failed");
+    assert.match(told[told.length - 1]!, /could not be gated in 48 hours/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

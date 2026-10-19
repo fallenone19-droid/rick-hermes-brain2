@@ -2050,7 +2050,6 @@ async function doctorPass() {
   } catch (error) {
     say(`No-limit test check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
-  // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   // Auto-revert, prepare only: a breakage note from the watchdog (or Michael's RICK_REVERT_REQUEST.json) makes Rick PREPARE the revert pull request and send it
   // through the normal gate for Michael's approval. Nothing is merged or reverted here. Its own try block.
   try {
@@ -2074,7 +2073,14 @@ async function doctorPass() {
         } catch { return null; }
       },
       gate: async (pr, branch, item) => {
-        try { await publishGate({ pr, branch, roadmapItem: item, manual: true }); return true; } catch { return false; }
+        try {
+          await publishGate({ pr, branch, roadmapItem: item, manual: true });
+          return { state: "gated" as const, detail: "" };
+        } catch (error) {
+          const msg = scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160);
+          // Still checking (the Inspector runs in the background, or the Supervisor is busy): try again next pass. Anything else will not be gated.
+          return /INSPECTOR_QUEUED|SUPERVISOR_UNAVAILABLE|ALREADY_GATED/.test(msg) ? (/ALREADY_GATED/.test(msg) ? { state: "gated" as const, detail: msg } : { state: "queued" as const, detail: msg }) : { state: "failed" as const, detail: msg };
+        }
       },
       tell: async (message) => { await phone(env, "Rick alert", `Rick alert: ${message}`, "urgent"); },
       say,
@@ -2082,6 +2088,7 @@ async function doctorPass() {
   } catch (error) {
     say(`Auto-revert check skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
+  // Finished pull requests waiting for the Inspector: they hold no worker slot, but too many pause launches (inspection capacity).
   const awaitingPlan = planAwaiting(readAwaiting(hermes), new Set((rows as GateRow[]).map((g) => Number(g.pr_number))), now);
   for (const gone of awaitingPlan.drop) {
     await settleAwaitingGate(hermes, gone.pr, gone.taskId);
