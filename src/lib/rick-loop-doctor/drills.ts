@@ -8,6 +8,8 @@
  *   5 the guard dies: no 8 AM message; and while it lives, exactly one per day (dead man's switch)
  *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused and the tree left clean
  *   7 duplicate gate: a second gate for the same pull request, head and main is never published; a moved head or main may be
+ *   8 Cursor timeout: a launch that never gets a worker, or a worker that shows no branch for an hour, is failed and retried; real progress is spared
+ *   9 PC sleep and wake: after hours of sleep a finished job is gated, not failed; an overdue one is failed once; the daily launch cap still holds
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -317,7 +319,48 @@ export async function drillDuplicateGate(): Promise<DrillResult> {
   return done(7, "duplicate gate: the same change is never gated twice", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate];
+const planJob = (now: Date, o: Partial<DoctorJob>): DoctorJob => ({ id: "drill-j", taskId: "drill-t", roadmapItem: "drill-item", startedAt: new Date(now.getTime() - 30 * MIN).toISOString(), createdAt: new Date(now.getTime() - 30 * MIN).toISOString(), doctorRetries: 0, runStatus: "RUNNING", prNumber: null, prAlreadyGated: false, deadlineAt: new Date(now.getTime() + 60 * MIN).toISOString(), lastProgressAt: null, ...o });
+const kinds = (plan: Array<{ kind: string; reason?: string }>) => plan.map((a) => `${a.kind}${a.reason ? `:${a.reason}` : ""}`);
+
+/** Drill 8: Cursor never starts a worker, or starts one that produces nothing. */
+export async function drillCursorTimeout(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const now = new Date("2026-10-19T12:00:00.000Z");
+  const ago = (m: number) => new Date(now.getTime() - m * MIN).toISOString();
+  const plan = (job: DoctorJob) => planDoctorPass({ ...baseOpts(now), jobs: [job] });
+  const fail = (job: DoctorJob) => plan(job).find((a) => a.kind === "fail_job");
+  check(checks, fail(planJob(now, { neverBound: true, startedAt: null, createdAt: ago(5) })) === undefined, "a launch 5 minutes old with no worker yet is still given time");
+  const unbound = fail(planJob(now, { neverBound: true, startedAt: null, createdAt: ago(20) }));
+  check(checks, unbound?.kind === "fail_job" && unbound.reason === "LAUNCH_NEVER_BOUND" && unbound.retry === true, "a launch with no worker after 15 minutes is failed LAUNCH_NEVER_BOUND and retried");
+  const idle = fail(planJob(now, { startedAt: ago(70), createdAt: ago(70) }));
+  check(checks, idle?.kind === "fail_job" && idle.reason === "JOB_NO_PROGRESS" && idle.retry === true, "a worker with no branch or pull request after an hour is failed JOB_NO_PROGRESS and retried");
+  check(checks, fail(planJob(now, { startedAt: ago(70), createdAt: ago(70), lastProgressAt: ago(40) })) === undefined, "a worker that showed a branch is not failed by the idle clock");
+  const again = fail(planJob(now, { startedAt: ago(70), createdAt: ago(70), doctorRetries: 1 }));
+  check(checks, again?.kind === "fail_job" && again.retry === false && plan(planJob(now, { startedAt: ago(70), createdAt: ago(70), doctorRetries: 1 })).some((a) => a.kind === "alert_skipped"), "the second timeout is not retried again: Michael is told once");
+  return done(8, "Cursor timeout: a worker that never starts or shows nothing is failed and retried, then Michael is told", checks);
+}
+
+/** Drill 9: the PC sleeps for hours and wakes; the clock jumps ahead with every job apparently overdue. */
+export async function drillSleepWake(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const now = new Date("2026-10-19T12:00:00.000Z");
+  const ago = (m: number) => new Date(now.getTime() - m * MIN).toISOString();
+  const slept = { startedAt: ago(200), createdAt: ago(200), deadlineAt: ago(80), lastProgressAt: ago(150), prNumber: 9 };
+  const finished = kinds(planDoctorPass({ ...baseOpts(now), jobs: [planJob(now, { ...slept, runStatus: "FINISHED" })] }));
+  check(checks, finished.includes("publish_gate") && !finished.some((a) => a.startsWith("fail_job")), "a job that finished with a pull request while the PC slept is gated, not failed");
+  const overdue = planDoctorPass({ ...baseOpts(now), jobs: [planJob(now, slept)] });
+  check(checks, overdue.filter((a) => a.kind === "fail_job").length === 1 && kinds(overdue)[0] === "fail_job:JOB_OVER_DEADLINE", "a job still running past its deadline after the wake is failed exactly once");
+  check(checks, stopDecision({ runEnded: false, statusAfter: "RUNNING", attempts: 1 }).action === "wait", "its run is only closed after the stop is confirmed (no retry on a run that is still alive)");
+  const first = JSON.stringify(planDoctorPass({ ...baseOpts(now), jobs: [planJob(now, slept)] }));
+  check(checks, first === JSON.stringify(planDoctorPass({ ...baseOpts(now), jobs: [planJob(now, slept)] })), "planning the same wake-up pass twice gives the same plan (nothing is decided twice)");
+  const capped = kinds(planDoctorPass({ ...baseOpts(now), launchesToday: 10, jobs: [] }));
+  check(checks, !capped.includes("launch_next") && capped.some((a) => a.startsWith("no_launch")), "waking up does not trigger a burst of launches past the daily cap");
+  const burst = planDoctorPass({ ...baseOpts(now), jobs: [] }).filter((a) => a.kind === "launch_next");
+  check(checks, burst.length <= 1, "at most one launch per pass after the wake");
+  return done(9, "PC sleep and wake: finished work is gated, overdue work failed once, no launch burst", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 

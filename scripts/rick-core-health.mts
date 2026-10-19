@@ -74,8 +74,8 @@ const SCENARIOS: Array<{ name: string; drill: number | null }> = [
   { name: "stuck job", drill: 1 },
   { name: "rebase conflict", drill: 6 },
   { name: "duplicate gate", drill: 7 },
-  { name: "Cursor timeout", drill: null },
-  { name: "PC sleep and wake", drill: null },
+  { name: "Cursor timeout", drill: 8 },
+  { name: "PC sleep and wake", drill: 9 },
 ];
 function drills(): Area {
   const r = spawnSync("npx", ["tsx", "scripts/rick-reliability-drills.mts", "--all"], { cwd: root, encoding: "utf8", timeout: 280_000 });
