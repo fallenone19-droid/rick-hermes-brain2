@@ -828,6 +828,7 @@ function Sync-ControlCenterFromStaging {
     "rick-land-cursor-loop.mts",
     "rick-loop-doctor.ps1",
     "rick-loop-doctor.mts",
+    "rick-core-health.mts",
     "rick-control-center-keepalive.ps1",
     "set-cc-password.ps1",
     "set-cc-password.mjs",

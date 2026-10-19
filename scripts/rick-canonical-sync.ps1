@@ -450,6 +450,7 @@ $archivePaths = @(
   "scripts/rick-land-cursor-loop.mts",
   "scripts/rick-loop-doctor.ps1",
   "scripts/rick-loop-doctor.mts",
+  "scripts/rick-core-health.mts",
   "scripts/rick-land-cursor-loop-smoke.mts",
   "scripts/rick-autonomous-controller-cli.ts",
   "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"

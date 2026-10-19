@@ -75,6 +75,7 @@ import { isNewEntry, pickUpInbox, progressFromGates, type InboxTask } from "../s
 import { createHash } from "node:crypto";
 import { reportStep } from "../src/lib/rick-test-report/doctor-step";
 import { noPassStep } from "../src/lib/rick-test-report/no-pass-notice";
+import { healthStep } from "../src/lib/rick-core-health/health-step";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -1963,6 +1964,26 @@ async function doctorPass() {
     if (result === "started") say("The no-limit test report is being written (Claude Handoff/TEST-REPORT.md); it counts as done only when the script finishes.");
   } catch (error) {
     say(`Test report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // Core Health: measure again after a pull request landed (a detached run, marked done by the script itself after it wrote the page).
+  // Its own try block: a failure here is never reported as a test-report failure, and the reverse.
+  try {
+    const health = healthStep({
+      hermesHome: hermes,
+      now,
+      consumedPrs: (rows as GateRow[]).filter((g) => g.status === "CONSUMED").map((g) => Number(g.pr_number)),
+      spawn: (prs, refreshSuite) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-core-health.mts");
+        mkdirSync(path.join(hermes, "rick-health"), { recursive: true });
+        const logFd = openSync(path.join(hermes, "rick-health", "run.log"), "a");
+        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--write", "--note", `after pull request ${prs.join(", ")} landed`, "--mark-pr", prs.join(","), ...(refreshSuite ? ["--refresh-suite"] : [])], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env, cwd: process.cwd() });
+        closeSync(logFd);
+        child.unref();
+      },
+    });
+    if (health === "started") say("Core Health is being measured again after a landing (CORE HEALTH.md).");
+  } catch (error) {
+    say(`Core Health step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // A Cursor bucket is full: Cursor launches stop (above) and the next few ready tasks go to the Claude queue, so on-demand is never used.
   if (spendStep.blockedCode === "BUCKET_AT_STOP") {

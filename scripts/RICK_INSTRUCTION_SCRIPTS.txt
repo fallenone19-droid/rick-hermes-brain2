@@ -37,6 +37,7 @@ rick-reconcile-workers.mts
 rick-land-cursor-loop.mts
 rick-loop-doctor.ps1
 rick-loop-doctor.mts
+rick-core-health.mts
 rick-control-center-keepalive.ps1
 rick-nightly-backup.ps1
 rick-offsite-backup.ps1
