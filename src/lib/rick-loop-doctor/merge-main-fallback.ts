@@ -13,12 +13,15 @@ import path from "node:path";
 import { loopGitEnv } from "./git-identity";
 import { resolvePackageJsonConflict } from "./package-scripts-merge";
 
+/** Every outside call has a limit (L-009): a hung git must not freeze the doctor pass. */
+const GIT_LIMIT_MS = 120_000;
+
 export type MergeFallbackResult =
   | { ok: true; head: string; addedScripts: string[]; stubbedHandoff: boolean }
   | { ok: false; reason: string; unmerged: string[] };
 
 function git(wt: string, args: string[], env: NodeJS.ProcessEnv) {
-  const r = spawnSync("git", args, { cwd: wt, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", args, { cwd: wt, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024, timeout: GIT_LIMIT_MS, killSignal: "SIGKILL" });
   return { code: r.status ?? 1, out: `${r.stdout || ""}${r.stderr || ""}`.trim() };
 }
 
