@@ -267,6 +267,32 @@
       "modifiedByUs": false,
       "notes": "Code: Apache-2.0 (repo LICENSE). Weights parler-tts/parler-tts-mini-v1: Apache-2.0 per the Hugging Face model card (not yet downloaded). Installed CPU-only in ~/.rick-toolkit/venvs/voice-parler (96 packages, scanned on 2026-10-16: no GPL, LGPL, AGPL or non-commercial package; ptyprocess is ISC). soxr (LGPL-2.1) arrives via librosa via descript-audiotools; Michael allowed it as an internal-only, unmodified, never-shipped exception only if Parler could not run without it. It does run without it (soxr is uninstalled; nothing on the speech path imports it), so the exception is NOT used. Refused for license reasons: Bark (encodec 0.1.1 ships a CC-BY-NC license), MeloTTS (pykakasi GPL-3.0, num2words LGPL), Kokoro (espeak-ng and phonemizer GPL-3.0).",
       "recordedAt": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "assetId": "ast_tk_lighthouse",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "Lighthouse 13.5.0",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/GoogleChrome/lighthouse",
+      "licenseName": "Apache-2.0",
+      "modifiedByUs": false,
+      "notes": "Scores speed, accessibility, best practice and SEO for the website checker. Whole npm tree of rick/toolkit/site-check scanned on 2026-10-19: no GPL/LGPL/AGPL or non-commercial licenses. Installed with ignore-scripts. Used as published, not modified. A development tool on the PC only: it is not part of the sellable Rick package (Chromium bundles FFmpeg).",
+      "recordedAt": "2026-10-19T00:00:00.000Z"
+    },
+    {
+      "assetId": "ast_tk_playwright_node",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "Playwright (npm) 1.53.2",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/microsoft/playwright",
+      "licenseName": "Apache-2.0",
+      "modifiedByUs": false,
+      "notes": "Drives headless Chromium for phone and desktop screenshots in the website checker. Whole npm tree of rick/toolkit/site-check scanned on 2026-10-19: no GPL/LGPL/AGPL or non-commercial licenses. Installed with ignore-scripts. Used as published, not modified. A development tool on the PC only: it is not part of the sellable Rick package (Chromium bundles FFmpeg).",
+      "recordedAt": "2026-10-19T00:00:00.000Z"
     }
   ],
   "updatedAt": "2026-10-16T00:00:00.000Z"
