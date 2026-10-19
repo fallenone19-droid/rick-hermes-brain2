@@ -12,7 +12,10 @@ export type Lesson = {
   id: string;
   title: string;
   area: string;
+  /** Recognises the problem in an error message (the "known problem" hint next to it). */
   signature: string;
+  /** Optional. What counts as a REPEAT in the doctor log: the line written when the guard itself fails. Without it the signature counts, which also counts the guard working. */
+  repeat_signature?: string;
   root_cause: string;
   fix: string;
   fixed_in: string;
@@ -54,6 +57,13 @@ export function validateLessons(lessons: unknown): string[] {
         problems.push(`${where}: signature is not a valid pattern`);
       }
     }
+    if (typeof l?.repeat_signature === "string") {
+      try {
+        new RegExp(l.repeat_signature, "i");
+      } catch {
+        problems.push(`${where}: repeat_signature is not a valid pattern`);
+      }
+    }
     if (typeof l?.fixed_at === "string" && !Number.isFinite(Date.parse(l.fixed_at))) problems.push(`${where}: fixed_at is not a date`);
   }
   return problems;
@@ -69,10 +79,10 @@ export function loadLessons(file = lessonsPath()): Lesson[] {
   }
 }
 
-export function matchLessons(text: string, lessons: Lesson[]): Lesson[] {
+export function matchLessons(text: string, lessons: Lesson[], field: "signature" | "repeat" = "signature"): Lesson[] {
   return lessons.filter((l) => {
     try {
-      return new RegExp(l.signature, "i").test(text);
+      return new RegExp(field === "repeat" ? l.repeat_signature ?? l.signature : l.signature, "i").test(text);
     } catch {
       return false;
     }
@@ -121,7 +131,7 @@ export function scanLogLines(lines: string[], lessons: Lesson[], prev: LessonHit
   for (const line of lines) {
     if (SELF.test(line)) continue;
     const stamp = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s/.exec(line)?.[1] ?? "";
-    for (const l of matchLessons(line, lessons)) {
+    for (const l of matchLessons(line, lessons, "repeat")) {
       const h = (hits[l.id] ||= { count: 0, lastSeen: "", repeats: 0 });
       h.count += 1;
       if (stamp) h.lastSeen = stamp;
