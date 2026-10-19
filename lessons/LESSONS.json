@@ -165,9 +165,9 @@
       "area": "install",
       "signature": "CANONICAL_SYNC_FAILED|one sync late|SYNC_RESULT=FAIL",
       "root_cause": "The installed bootstrapper exported files using its own old list; it refreshed itself only after exporting.",
-      "fix": "A reconcile step stages whatever the commit being installed declares (PR 552). Second half: the installer (sync-hermes.ps1) also copies every script named in RICK_INSTRUCTION_SCRIPTS.txt to the PC, not only its built-in list (loop-install-list-from-commit). 552 fixed staging only, so 560 failed at the copy step with INSTRUCTION_SCRIPT_NOT_INSTALLED. Locked (loop-lesson-fix-l-013): canonical-sync-reconcile.test.ts and instruction-scripts.test.ts fail when the staging reconcile or the installer list extension is switched off (checked by switching each off; the reconcile test now also fails when the call is commented out).",
-      "fixed_in": "PR 552 + loop-install-list-from-commit; lock: loop-lesson-fix-l-013",
-      "fixed_at": "2026-10-19T15:20:00Z",
+      "fix": "A reconcile step stages whatever the commit being installed declares (PR 552). Second half: the installer (sync-hermes.ps1) also copies every script named in RICK_INSTRUCTION_SCRIPTS.txt to the PC, not only its built-in list (loop-install-list-from-commit). 552 fixed staging only, so 560 failed at the copy step with INSTRUCTION_SCRIPT_NOT_INSTALLED. Locked (PR 849): instruction-scripts.test.ts runs the installer's own list-extension block in PowerShell (a name only in the target commit's list is added; absolute, parent and subfolder names are not), and canonical-sync-reconcile.test.ts fails when the staging reconcile call is commented out (line or block comment); switching either off fails a test.",
+      "fixed_in": "PR 552 + loop-install-list-from-commit, 849",
+      "fixed_at": "2026-10-19T13:30:00Z",
       "rule": "Add a new script to RICK_INSTRUCTION_SCRIPTS.txt and the installer pack in the same PR. The export list comes from the commit being installed.",
       "worker_prompt": true,
       "source": "today, session notes"

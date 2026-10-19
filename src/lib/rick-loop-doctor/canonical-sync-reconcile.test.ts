@@ -88,9 +88,10 @@ test("a name the target lists but does not contain is reported, not invented", {
 });
 
 test("the bootstrapper runs the reconcile after the export and before it hashes the staging folder", () => {
-  const text = fs.readFileSync(path.join(root, "scripts", "rick-canonical-sync.ps1"), "utf8");
+  const raw = fs.readFileSync(path.join(root, "scripts", "rick-canonical-sync.ps1"), "utf8");
+  // L-013: only live code counts: PowerShell block comments and line comments are removed first, so a switched-off call fails this test
+  const text = raw.replace(/<#[\s\S]*?#>/g, "").replace(/^[ \t]*#.*$/gm, "");
   const extract = text.indexOf('-xf", $wslTar, "-C", $wslStaging');
-  // L-013: the call must be a live line; a commented-out call (the guard switched off) must fail this test
   const reconcileCall = text.search(/^\$reconciled = Invoke-RickReconcileStaging/m);
   const hashes = text.indexOf("$payloadHashes = @{}");
   assert.ok(extract > 0 && extract < reconcileCall && reconcileCall < hashes);
