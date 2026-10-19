@@ -166,7 +166,7 @@ const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
 const FILE = "control-center/lib/roadmap-order.js";
 
 /** A shim in front of git: `mode` decides what goes wrong. Calls are counted in <root>/calls. */
-function shimGit(f: ReturnType<typeof fixture>, mode: "delete-after-add-no-restore" | "delete-after-add" | "ls-files-fails" | "delete-on-third-ls-files" | "worktree-add-fails" | "off") {
+function shimGit(f: ReturnType<typeof fixture>, mode: "delete-after-add-no-restore" | "delete-after-add" | "ls-files-fails" | "delete-on-fifth-ls-files" | "worktree-add-fails" | "off") {
   const shim = path.join(f.root, "shim");
   mkdirSync(shim, { recursive: true });
   const count = path.join(f.root, "ls-count");
@@ -186,11 +186,11 @@ case "$MODE" in
     case "$args" in *"ls-files"*) exit 2 ;; esac ;;
   worktree-add-fails)
     case "$args" in *"worktree add"*) exit 1 ;; esac ;;
-  delete-on-third-ls-files)
+  delete-on-fifth-ls-files)
     case "$args" in
       *"ls-files"*)
         n=$(( $(cat "${count}" 2>/dev/null || echo 0) + 1 )); echo $n > "${count}"
-        if [ "$n" -eq 3 ]; then wd="$2"; rm -f "$wd/${FILE}"; fi ;;
+        if [ "$n" -eq 5 ]; then wd="$2"; rm -f "$wd/${FILE}"; fi ;;
     esac ;;
 esac
 exec ${realGit} "$@"
@@ -264,11 +264,14 @@ test("L-023 (5): when no tree can be built and there is no last-good tree, the p
 
 test("L-023 (6): a file lost AFTER the tree is promoted but BEFORE the doctor starts is caught by the check at the start boundary", async () => {
   const f = fixture();
-  const r = await pass(shimGit(f, "delete-on-third-ls-files"));
+  const r = await pass(shimGit(f, "delete-on-fifth-ls-files"));
   assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /DOCTOR_TREE=origin\/main/, "the build-time checks passed and the tree WAS promoted (the file is lost only at the fifth check, the start boundary)");
+  assert.ok(existsSync(f.link), "the stable link names the promoted tree");
   assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
   assert.deepEqual(doctorRuns(f), [], "the doctor never started");
   assert.equal(heartbeat(f).result, "FAIL");
+  assert.equal(existsSync(path.join(readlinkSync(f.link), FILE)), false, "the file really was gone from the promoted tree");
 });
 
 test("L-023 (7): a dangling stable link with no tree that can be built is refused (a malformed last-good link is not a tree)", async () => {
