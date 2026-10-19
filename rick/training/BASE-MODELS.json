@@ -1,0 +1,85 @@
+{
+  "_note": "Base models Rick may fine-tune (Michael's license rule, 2026-10-15): code AND weights must be MIT, Apache-2.0, BSD or ISC. Each row was read from the Hugging Face model page API on the date shown; re-check before downloading. train_lora.py refuses a base model that is not listed here with an allowed license.",
+  "verifiedOn": "2026-10-19",
+  "source": "https://huggingface.co/api/models/<model id> (cardData.license and the license: tag)",
+  "models": [
+    {
+      "id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+      "license": "MIT",
+      "revision": "916b56a4",
+      "params": "7B",
+      "fits": "one 3090 with QLoRA",
+      "note": "DeepSeek family; distilled from Qwen2.5 (Apache-2.0)"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+      "license": "MIT",
+      "revision": "1df85071",
+      "params": "14B",
+      "fits": "one 3090 with QLoRA, two 3090s with LoRA",
+      "note": "DeepSeek family"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+      "license": "MIT",
+      "revision": "711ad2ea",
+      "params": "32B",
+      "fits": "two 3090s with QLoRA",
+      "note": "DeepSeek family"
+    },
+    {
+      "id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "license": "Apache-2.0",
+      "revision": "c03e6d35",
+      "params": "7B",
+      "fits": "one 3090 with QLoRA",
+      "note": "code"
+    },
+    {
+      "id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+      "license": "Apache-2.0",
+      "revision": "aedcc2d4",
+      "params": "14B",
+      "fits": "one 3090 with QLoRA, two 3090s with LoRA",
+      "note": "code"
+    },
+    {
+      "id": "Qwen/Qwen2.5-Coder-32B-Instruct",
+      "license": "Apache-2.0",
+      "revision": "381fc969",
+      "params": "32B",
+      "fits": "two 3090s with QLoRA",
+      "note": "code"
+    },
+    {
+      "id": "Qwen/Qwen3-8B",
+      "license": "Apache-2.0",
+      "revision": "b968826d",
+      "params": "8B",
+      "fits": "one 3090 with QLoRA",
+      "note": "general"
+    },
+    {
+      "id": "Qwen/Qwen3-14B",
+      "license": "Apache-2.0",
+      "revision": "40c06982",
+      "params": "14B",
+      "fits": "one 3090 with QLoRA, two 3090s with LoRA",
+      "note": "general"
+    },
+    {
+      "id": "mistralai/Mistral-7B-Instruct-v0.3",
+      "license": "Apache-2.0",
+      "revision": "c170c708",
+      "params": "7B",
+      "fits": "one 3090 with QLoRA",
+      "note": "general"
+    }
+  ],
+  "dryRun": {
+    "id": "tiny-random-gpt2",
+    "license": "none (built from nothing at run time: a random 2-layer model, no download)",
+    "note": "the pipeline proof on CPU; never a real model"
+  },
+  "fitsIsEstimate": "The 'fits' column is a rough estimate for 24 GB cards (not tested here: there is no GPU on this PC). Check it on the 3090s with a short run first."
+}

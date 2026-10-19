@@ -1,0 +1,10 @@
+# Tested on the current PC (CPU only) on 2026-10-19 with Python 3.12 in a venv:
+#   python3.12 -m venv ~/rick-train-venv
+#   ~/rick-train-venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   ~/rick-train-venv/bin/pip install -r rick/training/requirements.txt
+# On the 3090s install the CUDA build of torch instead, plus the two extras at the bottom (QLoRA needs them).
+transformers==5.20.1
+peft==0.21.2
+# torch==2.14.1   (CPU build tested; use the CUDA build on the 3090s)
+# bitsandbytes    (3090s only: 4-bit QLoRA)
+# accelerate      (3090s only: device_map="auto" across two cards)

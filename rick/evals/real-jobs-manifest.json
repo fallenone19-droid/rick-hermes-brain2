@@ -1,0 +1,13 @@
+{
+ "version": "real-jobs-v1",
+ "sha256": "e2cbc9a4f6333ee5089e3a6b736cbfce77b264cd61232560bcd92fab5d8c791e",
+ "count": 19,
+ "byKind": {
+  "product": 4,
+  "code": 11,
+  "plan": 3,
+  "research": 1
+ },
+ "createdAt": "2026-10-19T14:00:30.429Z",
+ "note": "The cases themselves live outside the repo (they come from private, scrubbed work). This file only pins their hash."
+}
