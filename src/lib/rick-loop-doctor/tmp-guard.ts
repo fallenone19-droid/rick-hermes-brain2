@@ -22,9 +22,10 @@ export const LEAKED_TEST_PREFIXES = [
 /**
  * The Inspector checks pull requests out into /tmp/rick-inspector-XXXXXX (about 80 MB each) and removes them when it finishes. An inspection that is
  * killed leaves its folder behind, and /tmp reached 100% on 2026-10-17 (a 7.8 GB RAM disk, 40 leaked checkouts), which stopped gates and tests.
+ * `rick-inspector-openai` (the OpenAI Inspector's scratch copy, which a killed run left behind on 2026-10-18) is on the list too.
  * An inspection never runs longer than 40 minutes, so these go after 90 minutes, not six hours.
  */
-export const INSPECTOR_PREFIXES = ["rick-inspector", "rick-inspector-claude", "rick-inspector-sandbox"];
+export const INSPECTOR_PREFIXES = ["rick-inspector", "rick-inspector-claude", "rick-inspector-sandbox", "rick-inspector-openai"];
 export const STALE_INSPECTOR_MS = 90 * 60 * 1000;
 const INSPECTOR_NAME = new RegExp(`^(?:${INSPECTOR_PREFIXES.join("|")})-[A-Za-z0-9]{6}$`);
 const LEAKED_NAME = new RegExp(`^(?:${LEAKED_TEST_PREFIXES.join("|")})-[A-Za-z0-9]{6}$`);
