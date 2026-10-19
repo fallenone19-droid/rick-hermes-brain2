@@ -43,7 +43,12 @@ export function visibleTaskRegistrations(file: string, text: string): VisibleTas
     if (/\b(?:Register-ScheduledTask|New-ScheduledTaskAction)\b/.test(line)) {
       const exe = /-Execute\s+\$(\w+)/.exec(line);
       const assigned = exe ? new RegExp(`\\$${exe[1]}\\s*=\\s*Ensure-RickHiddenLauncher`).test(code.join("\n")) : false;
-      if (!assigned && !/Register-ScheduledTask\b.*-Action\s+\$/.test(line)) out.push({ file, line: i + 1, why: "a task action does not start through Ensure-RickHiddenLauncher" });
+      // Register-ScheduledTask -Action $x is fine only when the last $x before it came from New-ScheduledTaskAction (checked on its own line) or the hidden launcher.
+      const actionVar = /Register-ScheduledTask\b.*-Action\s+\$(\w+)/.exec(line)?.[1];
+      if (actionVar) {
+        const last = code.slice(0, i).filter((l) => new RegExp(`\\$${actionVar}\\s*=`).test(l)).pop();
+        if (!last || !/New-ScheduledTaskAction|Get-RickHiddenAction/.test(last)) out.push({ file, line: i + 1, why: `the task action $${actionVar} is not built by New-ScheduledTaskAction through Ensure-RickHiddenLauncher` });
+      } else if (!assigned) out.push({ file, line: i + 1, why: "a task action does not start through Ensure-RickHiddenLauncher" });
     }
   });
   return out;

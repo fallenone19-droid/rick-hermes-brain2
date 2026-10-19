@@ -201,6 +201,17 @@ function windowsPowerShell_(): boolean {
   return process.env.RICK_TESTS_WINDOWS === "1";
 }
 
+test("Register-ScheduledTask -Action $x is accepted only when $x was last built by New-ScheduledTaskAction (itself checked) or the hidden launcher", () => {
+  const good = '$exe = Ensure-RickHiddenLauncher -HermesHome $h\n$a = New-ScheduledTaskAction -Execute $exe -Argument "-- cmd.exe /c x.cmd"\nRegister-ScheduledTask -TaskName RickX -Action $a -Trigger $t\n';
+  assert.deepEqual(visibleTaskRegistrations("x.ps1", good), []);
+  const unknown = 'Register-ScheduledTask -TaskName RickX -Action $a -Trigger $t\n';
+  assert.equal(visibleTaskRegistrations("x.ps1", unknown).length, 1, "a variable nothing built is caught");
+  const overwritten = good.replace("Register-ScheduledTask", '$a = "powershell.exe"\nRegister-ScheduledTask');
+  assert.equal(visibleTaskRegistrations("x.ps1", overwritten).length, 1, "built by the launcher and then overwritten is caught (the last assignment counts)");
+  const visible = '$a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-File x.ps1"\nRegister-ScheduledTask -TaskName RickX -Action $a -Trigger $t\n';
+  assert.ok(visibleTaskRegistrations("x.ps1", visible).length >= 1, "a visible New-ScheduledTaskAction is still caught on its own line");
+});
+
 test("the survive-reboots and nightly-backup scripts find the launcher helper from either copy too", () => {
   for (const f of ["scripts/rick-survive-reboots.ps1", "control-center/lib/rick-survive-reboots.ps1", "scripts/rick-nightly-backup.ps1", "control-center/lib/rick-nightly-backup.ps1"]) {
     const text = fs.readFileSync(path.join(root, f), "utf8");
