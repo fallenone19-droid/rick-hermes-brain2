@@ -295,9 +295,9 @@
       "area": "doctor",
       "signature": "No progress for 60 minutes",
       "root_cause": "lastProgressAt moved whenever any job was RUNNING; lands and failed launches were counted wrongly.",
-      "fix": "Lands count as progress; failed launches do not.",
-      "fixed_in": "PR 538, 541",
-      "fixed_at": "2026-10-13T19:20:00Z",
+      "fix": "Lands count as progress; failed launches do not. Locked (loop-lesson-fix-l-022): progress-clock-l022.test.ts pins progressFromGates (approval and land times only) and every place the doctor sets the clock.",
+      "fixed_in": "PR 538, 541; lock: loop-lesson-fix-l-022",
+      "fixed_at": "2026-10-19T14:00:00Z",
       "rule": "Progress means a land or an approval, not a running process.",
       "worker_prompt": false,
       "source": "ERROR_CATALOG #16, session notes"
