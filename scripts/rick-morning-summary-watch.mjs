@@ -35,8 +35,12 @@ export function morningSummaryRuntimeRoots(env = process.env) {
   };
   add(env.RICK_WINDOWS_RUNTIME);
   add(env.RICK_REPO_ROOT);
-  add("C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain");
-  add("/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain");
+  // RICK_MORNING_SUMMARY_NO_DEFAULT_ROOTS=1: look only at the roots given above and next to the script, never at Michael's fixed Windows folders
+  // (a test that wants "no runtime root" must not find the real one on this PC).
+  if (env.RICK_MORNING_SUMMARY_NO_DEFAULT_ROOTS !== "1") {
+    add("C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain");
+    add("/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain");
+  }
   add(path.resolve(SCRIPT_DIR, ".."));
   return roots;
 }

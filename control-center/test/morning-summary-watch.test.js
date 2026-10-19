@@ -103,6 +103,7 @@ test("installed script without runtime root prints ERROR (not clock-dependent SK
       RICK_MORNING_SUMMARY_NOW: EIGHT_TEN_ISO,
       RICK_WINDOWS_RUNTIME: path.join(tmp, "no-runtime"),
       RICK_REPO_ROOT: "",
+      RICK_MORNING_SUMMARY_NO_DEFAULT_ROOTS: "1", // the fixed Windows folders hold a real runtime on this PC
     },
     encoding: "utf8",
   });
