@@ -7,6 +7,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Rick's live-state folders as they were when the test process started. A value a test sets AFTER that (a fixture folder) is the test's own and is kept; an inherited live value is replaced by an empty temporary folder. */
+const LIVE_STATE_KEYS = ["HERMES_HOME", "RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_DISCORD_HUMAN_GATE_DIR", "RICK_BRAIN_LEDGER", "RICK_DISCORD_GATE_INBOX_DIR", "RICK_SCHEDULER_EVENTS_DIR"];
+const STARTUP_ENV = Object.fromEntries(LIVE_STATE_KEYS.map((k) => [k, process.env[k]]));
+const testOwned = (k) => process.env[k] !== STARTUP_ENV[k];
+
 export function tempDataDir() {
   return mkdtempSync(path.join(tmpdir(), "cc-test-"));
 }
@@ -137,13 +142,17 @@ export async function withTestServer(fn, opts = {}) {
       RICK_CC_HOME_SNAPSHOT: "0", // tests write fixture files and read the page at once; snapshot behaviour has its own tests
       // The server must never read Rick's LIVE state (the real hermes folder, ledger, jobs and gates): with them a test passes or fails depending on what Rick is doing
       // right now (stage B/C failed because the chat said "Working on <the live task>"). Empty temporary folders instead; a test that needs data passes serverEnv.
-      HERMES_HOME: path.join(dataDir, "hermes"),
-      RICK_ROADMAP_TASKS_PATH: path.join(dataDir, "ledger", "ROADMAP_TASKS.json"),
-      RICK_WORKER_JOBS_DIR: path.join(dataDir, "ledger", "worker-jobs"),
-      RICK_DISCORD_HUMAN_GATE_DIR: path.join(dataDir, "ledger", "gates"),
-      RICK_BRAIN_LEDGER: path.join(dataDir, "ledger", "brain"),
-      RICK_DISCORD_GATE_INBOX_DIR: path.join(dataDir, "ledger", "gate-inbox"), // wins over RICK_DISCORD_HUMAN_GATE_DIR in lib/discord-gate-inbox.js
-      RICK_SCHEDULER_EVENTS_DIR: path.join(dataDir, "ledger", "scheduler-events"),
+      ...Object.fromEntries(
+        Object.entries({
+          HERMES_HOME: path.join(dataDir, "hermes"),
+          RICK_ROADMAP_TASKS_PATH: path.join(dataDir, "ledger", "ROADMAP_TASKS.json"),
+          RICK_WORKER_JOBS_DIR: path.join(dataDir, "ledger", "worker-jobs"),
+          RICK_DISCORD_HUMAN_GATE_DIR: path.join(dataDir, "ledger", "gates"),
+          RICK_BRAIN_LEDGER: path.join(dataDir, "ledger", "brain"),
+          RICK_DISCORD_GATE_INBOX_DIR: path.join(dataDir, "ledger", "gate-inbox"), // wins over RICK_DISCORD_HUMAN_GATE_DIR in lib/discord-gate-inbox.js
+          RICK_SCHEDULER_EVENTS_DIR: path.join(dataDir, "ledger", "scheduler-events"),
+        }).filter(([k]) => !testOwned(k)),
+      ),
       ...(opts.serverEnv || {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
