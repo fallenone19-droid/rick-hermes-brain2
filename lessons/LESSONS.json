@@ -230,9 +230,9 @@
       "area": "install",
       "signature": "Cannot find module .*control-center",
       "root_cause": "The export allowlist ships only control-center/lib, public and server.js.",
-      "fix": "Keep new code inside those folders. Locked (loop-lesson-fix-l-018): export-allowlist-l018.test.ts follows every file server.js loads and fails if one is outside the export allowlist; one known gap (control-deck, Etsy sync) is listed in the test.",
-      "fixed_in": "session notes; lock: loop-lesson-fix-l-018",
-      "fixed_at": "2026-10-19T15:00:00Z",
+      "fix": "Keep new code inside those folders. Locked (PR 848): export-allowlist-l018.test.ts follows every file server.js loads and fails if one is outside the export allowlist; one known gap (control-deck, Etsy sync) is listed in the test.",
+      "fixed_in": "session notes, 848",
+      "fixed_at": "2026-10-19T13:35:00Z",
       "rule": "Put new control-center code under control-center/lib. Folders outside the export allowlist are not installed.",
       "worker_prompt": true,
       "source": "session notes"
