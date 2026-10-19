@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { collectBreaks, suiteRunCompleted, type MutationIo } from "../src/lib/rick-core-health/break-collector";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
-import { abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
+import { listenerCheck, abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
 import { scanUnifiedDiffForSecrets } from "../src/lib/rick-security/pr-diff-secret-scan";
 
@@ -114,12 +114,10 @@ function security(): Area {
   const key = ["sk", "proj", "abcdefghijklmnopqrstuvwxyz123456"].join("-");
   const caught = !scanUnifiedDiffForSecrets(`+++ b/a.ts\n+const k = "${key}";\n`).ok;
   details.push(`${caught ? "PASS" : "FAIL"} secret scan catches a key added in a diff`);
-  let publicListener = "unknown";
   const ps = spawnSync("powershell.exe", ["-NoProfile", "-Command", "Get-NetTCPConnection -State Listen -LocalPort 8788 | Select-Object -ExpandProperty LocalAddress"], { encoding: "utf8", timeout: 20_000 });
-  const addrs = `${ps.stdout}`.split(/\s+/).filter(Boolean);
-  if (addrs.length) publicListener = addrs.every((a) => a === "127.0.0.1" || a === "::1") ? "no" : "YES";
-  const notPublic = publicListener === "no";
-  details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${addrs.join(", ") || "could not read"}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
+  const listener = listenerCheck({ status: ps.status, signal: ps.signal, error: ps.error?.message, stdout: String(ps.stdout) });
+  const notPublic = listener.ok;
+  details.push(`${notPublic ? "PASS" : "FAIL"} Command Center is not listening on a public address (Windows listeners on 8788: ${listener.addrs.join(", ") || "none read"}${listener.why ? `; ${listener.why}` : ""}; the router has no inbound ports is Michael's to confirm: item rick-sec-network)`);
   // Real evidence only: Rick's existing abuse smoke and its injection / least-privilege tests are RUN here; credit needs every run to complete affirmatively.
   const runs: RunResult[] = [
     { name: "scripts/rick-security-abuse-smoke.mts", kind: "smoke", args: ["tsx", "scripts/rick-security-abuse-smoke.mts"] },

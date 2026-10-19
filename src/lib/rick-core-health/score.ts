@@ -139,3 +139,16 @@ export function abuseEvidence(runs: readonly RunResult[]): { ok: boolean; detail
 export function securityScore(checks: { secretScan: boolean; notPublic: boolean; abuse: boolean }): number {
   return [checks.secretScan, checks.notPublic, checks.abuse].filter(Boolean).length / 3;
 }
+
+/**
+ * The Command Center listener check from a PowerShell run: credit only for a COMPLETED run (exit 0, no error, no signal, not timed out) that printed
+ * at least one address, every one of them loopback. A timed-out or failed query with partial output, or no output, is unknown and earns nothing.
+ */
+export function listenerCheck(r: { status: number | null; signal?: string | null; error?: string; stdout: string }): { ok: boolean; addrs: string[]; why: string } {
+  if (r.error) return { ok: false, addrs: [], why: `the query could not run (${r.error})` };
+  if (r.signal) return { ok: false, addrs: [], why: `the query was killed (${r.signal}), probably a timeout` };
+  if (r.status !== 0) return { ok: false, addrs: [], why: `the query exited ${r.status}` };
+  const addrs = String(r.stdout).split(/\s+/).filter(Boolean);
+  if (!addrs.length) return { ok: false, addrs, why: "no listener was reported (nothing to check)" };
+  return addrs.every((a) => a === "127.0.0.1" || a === "::1") ? { ok: true, addrs, why: "" } : { ok: false, addrs, why: "a listener is on a non-loopback address" };
+}

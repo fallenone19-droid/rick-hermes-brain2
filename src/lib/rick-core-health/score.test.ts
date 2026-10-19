@@ -32,7 +32,7 @@ test("the CORE HEALTH page names the weakest area, the target and the weights", 
   assert.match(md, /Weights: guards 25, breaks 20, drills 15, suite 15, security 15, errors 10/);
 });
 
-import { abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
+import { listenerCheck, abuseEvidence, securityScore, type RunResult, classifyMutation, countErrors, drillsScore, guardsScore, parseSuiteLog, SUITE_PENALTY, suiteScore } from "./score";
 
 test("a missing input is NOT a perfect score: no lessons file, no suite log and no doctor log all count as unknown (0%)", () => {
   assert.equal(guardsScore(null, new Set()).score, 0);
@@ -396,4 +396,30 @@ test("an unparseable or timestamp-free doctor log is unknown (null), never zero 
   assert.equal(countErrors("garbage with no dates\nanother line", new Date("2026-10-18T12:00:00Z"), pat), null);
   assert.equal(countErrors("   \n", new Date("2026-10-18T12:00:00Z"), pat), null);
   assert.notEqual(countErrors("2026-10-18T10:00:00.000Z All fine", new Date("2026-10-18T12:00:00Z"), pat), null);
+});
+
+test("the listener check: credit only for a completed query that reported at least one address, all loopback; a timeout with partial output earns nothing", () => {
+  assert.equal(listenerCheck({ status: 0, stdout: "127.0.0.1\r\n::1\r\n" }).ok, true);
+  assert.equal(listenerCheck({ status: 0, stdout: "127.0.0.1\n0.0.0.0\n" }).ok, false, "one public listener");
+  assert.equal(listenerCheck({ status: 0, stdout: "" }).ok, false, "nothing reported");
+  assert.equal(listenerCheck({ status: null, signal: "SIGTERM", stdout: "127.0.0.1\n" }).ok, false, "timed out after partial loopback output");
+  assert.match(listenerCheck({ status: null, signal: "SIGTERM", stdout: "127.0.0.1\n" }).why, /killed/);
+  assert.equal(listenerCheck({ status: null, stdout: "127.0.0.1", error: "spawnSync powershell.exe ETIMEDOUT" }).ok, false);
+  assert.equal(listenerCheck({ status: 1, stdout: "127.0.0.1\n" }).ok, false, "non-zero exit");
+});
+
+test("lock: a file created a moment ago whose JSON is not written yet is HELD (two owners cannot both take it); an old empty one is stale", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lock-race-"));
+  try {
+    const lock = path.join(dir, "RUN.lock");
+    fs.writeFileSync(lock, "");
+    assert.equal(acquireLock(lock, new Date(), 222), false, "just created, empty: held");
+    assert.ok(fs.existsSync(lock));
+    const old = new Date(Date.now() - 3 * 3_600_000);
+    fs.utimesSync(lock, old, old);
+    assert.equal(acquireLock(lock, new Date(), 333), true, "an empty lock three hours old is stale");
+    assert.equal(JSON.parse(fs.readFileSync(lock, "utf8")).pid, 333);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

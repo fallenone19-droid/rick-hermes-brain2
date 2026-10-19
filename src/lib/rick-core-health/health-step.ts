@@ -44,8 +44,10 @@ export function acquireLock(file: string, now: Date, pid: number): boolean {
       return true;
     } catch (e: unknown) {
       if ((e as NodeJS.ErrnoException)?.code !== "EEXIST") throw e;
-      const at = Date.parse(String(readJson(file)?.at ?? ""));
-      if (Number.isFinite(at) && now.getTime() - at < LOCK_MAX_MINUTES * 60_000) return false;
+      // A lock whose JSON is not written yet (the owner just created the file) is held, not stale: judge by the written time, else by the file's own age.
+      let at = Date.parse(String(readJson(file)?.at ?? ""));
+      if (!Number.isFinite(at)) { try { at = fs.statSync(file).mtimeMs; } catch { at = NaN; } }
+      if (!Number.isFinite(at) || now.getTime() - at < LOCK_MAX_MINUTES * 60_000) return false;
       try { fs.rmSync(file, { force: true }); } catch { return false; }
     }
   }
