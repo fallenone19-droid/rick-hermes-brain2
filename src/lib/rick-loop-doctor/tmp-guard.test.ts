@@ -105,11 +105,13 @@ test("leaked Inspector checkouts go after 90 minutes, a fresh one (an inspection
   const stale = mk("rick-inspector-Ab12Cd", 2);
   const staleCfg = mk("rick-inspector-claude-Ab12Cd", 2);
   const staleBox = mk("rick-inspector-sandbox-Ab12Cd", 2);
+  const staleOpenai = mk("rick-inspector-openai-Ab12Cd", 2); // the OpenAI Inspector's scratch copy (left behind on 2026-10-18)
+  const runningOpenai = mk("rick-inspector-openai-Zz99Yy", 0.5);
   const running = mk("rick-inspector-Zz99Yy", 0.5);
   const lookalike = mk("rick-inspector-real-work", 5);
   const other = mk("my-project-Ab12Cd", 5);
   const found = findStaleTestRuns(dir, new Date()).sort();
-  assert.deepEqual(found, [stale, staleCfg, staleBox].sort());
-  assert.deepEqual(removeStaleTestRuns(dir, new Date()).sort(), [stale, staleCfg, staleBox].sort());
-  for (const keep of [running, lookalike, other]) assert.ok(fs.existsSync(keep), keep);
+  assert.deepEqual(found, [stale, staleCfg, staleBox, staleOpenai].sort());
+  assert.deepEqual(removeStaleTestRuns(dir, new Date()).sort(), [stale, staleCfg, staleBox, staleOpenai].sort());
+  for (const keep of [running, runningOpenai, lookalike, other]) assert.ok(fs.existsSync(keep), keep);
 });
