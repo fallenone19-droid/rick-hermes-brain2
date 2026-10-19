@@ -57,7 +57,14 @@ The default pass is a **staleness reminder only**: it compares the catalog's own
 | Other digital SKUs | `digital-products.md` | `digital-experiments.md` |
 | Local services | `local-business.md` | (offers logged in playbook §9) |
 | Websites | `websites.md` | (offers logged in playbook §9) |
-| Merch / affiliate | — | `merch-experiments.md`, `affiliate-experiments.md` |
+| Merch / affiliate | `affiliate.md` | `merch-experiments.md`, `affiliate-experiments.md` |
+| Newsletters | `newsletters.md` | (sends logged in playbook §9) |
+| Personal assistant | `personal-assistant.md` | (drafts only) |
+| Stock content | `stock-content.md` | (uploads logged in playbook §9) |
+| Stock research | `stock-research.md` | paper log in playbook §9 |
+| SaaS | `saas.md` | (playbook §9) |
+| Mobile games | `mobile-games.md` | (playbook §9) |
+| Mobile apps | `mobile-apps.md` | (playbook §9) |
 
 Workers merge platform-specific findings into the playbook **and** a dated row here when a rule is cross-platform.
 
@@ -65,6 +72,7 @@ Workers merge platform-specific findings into the playbook **and** a dated row h
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Avenue index rows for affiliate, newsletters, PA, stock, SaaS, mobile | Remaining stub playbooks |
 | 2026-10-16 | rick-platform-policy-watch | Refreshed rule catalog table; stale=0; changed pages=0 | rick-platform-policy-watch scheduled pass |
 | 2026-10-16 | rick-platform-policy-watch | Refreshed rule catalog table; stale=0; changed pages=0 | rick-platform-policy-watch scheduled pass |
 | 2026-10-16 | claude (audit 628 fix) | Watch is a staleness reminder unless run live; live mode fetches rule pages and keeps CHANGED rules pending until a person re-reads them; facts become pre-submit signals; table gains a Page check column | audit 2026-10-16 found the watch checked nothing |

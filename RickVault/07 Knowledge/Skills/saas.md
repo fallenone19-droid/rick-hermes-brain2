@@ -12,15 +12,15 @@ task_id: rt_251fc8088f1e
 
 # Micro-SaaS
 
-**Pick first: an exact-action approval ledger for small AI-automation agencies, because it reuses Rick's strongest approval/audit work and has recurring B2B potential without first building a broad control center. Ranked next: (2) a client content-approval tracker—safer but less differentiated and needs a review UI; (3) an evidence-capture browser extension—quick to build but its paid demand is weaker; (4) a white-label agent control center—the largest possible contract but much too broad and risky for the first slice.**
+**Pick first: an exact-action approval ledger for small AI-automation agencies, because it reuses Rick's strongest approval/audit work and has recurring B2B potential without first building a broad control center. Ranked next: (2) a client content-approval tracker—safer but less differentiated and needs a review UI; (3) an evidence-capture browser extension—quick to build but its paid demand is weaker; (4) a white-label agent control center—the largest possible contract but much too broad and risky for the first slice.** Remaining-areas pass (2026-10-19): **do not replace this ranking**; do not buy hosting or Stripe. Method: [`research-method.md`](research-method.md). Confidence: **low** (heuristics, no interviews).
 
 ```yaml
 area: saas
 manager: agent_builder
 owner_model: glm-5.3
 status: DRAFT
-last_verified: 2026-10-18
-next_review_due: 2027-01-16
+last_verified: 2026-10-19
+next_review_due: 2027-01-17
 confidence: low
 has_real_results: no
 ```
@@ -98,7 +98,7 @@ Cost target for validation is **$0**. No dependency, model, hosting service, or 
 | Secrets | Secret store or environment only; never code, prompt, log, vault, training data, or chat | `rick-sec-secrets` in task brief | 2026-10-18 | CURRENT |
 | Approval | Verified Michael identity, exact PR/commit/action binding, replay protection, tamper-evident log | Goals rule in task brief | 2026-10-18 | CURRENT |
 
-Vendor platform terms are unknown until a hosting and payment proposal exists; re-check them before any spend or deployment.
+Vendor platform terms are unknown until a hosting and payment proposal exists; re-check them before any spend or deployment. This remaining-areas worker could **not** open Stripe or host pricing pages (domain allowlist); the $29 / 2.9%+$0.30 / $3 hosting figures stay **[ESTIMATE]** as written above and must not drive a charge gate.
 
 ## 5. Quality checklist (before any gate)
 
@@ -175,4 +175,5 @@ Depends on `market-analysis.md`, `income-opportunity-pool.md`, `research-method.
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Kept the 2026-10-18 ranking; bumped review dates; restated that payment/hosting pages were unread and estimates stay estimates | Remaining stub pass; do not duplicate income-saas-niche |
 | 2026-10-18 | Cursor worker (`income-saas-niche`, `rt_251fc8088f1e`) | Created the missing SaaS area note, ranked four audited slices, selected the first niche, and added provisional unit economics and validation rules | Pick the first micro-SaaS niche without charging, publishing, contacting, or inventing market data |

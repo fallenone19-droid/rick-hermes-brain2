@@ -379,13 +379,14 @@ All `[RESEARCH]` (public sources); no `[RESULT]` yet.
 - **Feeds:** `income-keep-or-drop` (the first Etsy bet), `income-unit-economics` (real payout per sale versus time and tokens), `rick-weekly-learned-card`.
 - **Depends on:** `research-method.md`, `platform-policy.md` (its Etsy section should link to 4B), `rick-platform-policy-watch` (re-checks Etsy rules every 90 days), `omni-business-setup-before-first-sale`, `sales-distribution.md` (listing SEO lint and launch playbooks), `rick-evals` (a fixed set to test title/tag/description quality).
 - **Repo hooks:** `etsy-experiments.md` (append scale / improve / kill decisions), `.hermes/skills/rick-etsy/SKILL.md` (stage gates; never auto-publish), `src/lib/rick-market/etsy.ts` (when a live API exists its keyword scoring can replace the 2C heuristics).
-- **Related notes:** `digital-products.md`, `amazon-kdp.md`, `video-editing.md`; future `print-on-demand.md`, `gumroad-payhip.md`, `stock-content.md` when researched.
+- **Related notes:** `digital-products.md`, `amazon-kdp.md`, `video-editing.md`, `stock-content.md`; future `print-on-demand.md`, `gumroad-payhip.md`.
 - **Command Center numbers it reads:** none yet. The Etsy sales connector is single-shop and not called by Sync Now, and `ETSY_RESEARCH` has no source, so marketplace demand is `UNKNOWN` in code (`market-analysis.md`): this note is the only demand evidence until a legitimate data feed exists.
 - **Launch readiness (last):** creating the Etsy account, the payment account, and any ad or tool subscription are RED gates with Michael.
 
 ## Update log
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Related-notes pointer: `stock-content.md` now exists | Remaining stub playbooks |
 | 2026-10-16 | claude (audit 605 fix) | Marked the unlinked outside claims in 2C (price bands, CNBC, InsightFactory/Etshop, Maker Pricing Tools) as UNVERIFIED | audit 2026-10-16: outside facts had no link or date |
 | 2026-10-16 | Cursor worker (sales-distribution cc64d1) | Hand-off depends link → `sales-distribution.md`. | New cross-lane distribution playbook |
 | 2026-10-14 | Claude Code | First full version, written to the local-business.md standard; the 8-line stub was replaced. Research at $0 beyond the subscription (no paid tools, no logins; Etsy and Canva blocked automated reading and we did not try to get around it). Self-reviewed against the template checklist: front block real and under 90 days; facts sourced and dated; estimates labelled with method; cheapest route first; no unsafe step; Experiments log empty; rules labelled `[RESEARCH]`. | Roadmap #30, Michael's plan answers 2026-10-14 |

@@ -48,7 +48,7 @@ Decisions append under `## Experiment decisions` in:
 | affiliate | `affiliate-experiments.md` |
 | other | `income-experiments-other.md` |
 
-Playbooks for each lane: `README.md` gold-standard table (`video-editing.md`, `amazon-kdp.md`, `digital-products.md`, etc.).
+Playbooks for each lane: `README.md` gold-standard table (`video-editing.md`, `amazon-kdp.md`, `digital-products.md`, etc.) plus remaining-area notes (`affiliate.md`, `newsletters.md`, `mobile-games.md`, …).
 
 Override vault root with `RICK_VAULT` (same as Market page).
 
@@ -74,4 +74,5 @@ No publish, no spend, no invented metrics. Early decisions before check date are
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Playbook pointer lists remaining-area notes | Remaining stub playbooks |
 | 2026-10-15 | Cursor worker (income-skills-pass) | Full avenue → experiment file table; playbook pointer. | Created missing `*-experiments.md` stubs |

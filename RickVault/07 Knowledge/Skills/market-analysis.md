@@ -3,7 +3,7 @@ title: Market analysis — what works
 type: knowledge
 project: income
 status: audit
-updated: 2026-10-10
+updated: 2026-10-19
 authority: audit-only
 owner: Michael
 confidence: high
@@ -19,6 +19,8 @@ live_vault_rel: 07 Knowledge/Skills/market-analysis.md
 ---
 
 # Market analysis — what actually works
+
+**Research method:** every claim about what the market is buying, what is trending, or which videos get views must follow [`research-method.md`](research-method.md) (source + date; two independent sources for money-dependent facts; `[STALE]` after 90 days; no invented numbers). This file is a **repo-tooling audit**, not a substitute for that method. It answers what Command Center and the research tools can report today; it does **not** report live marketplace bestsellers. Confidence: **high** for the audit of code paths; **low** for any live market claim (the repo cannot read those).
 
 Audit of tools already in this repo and in Command Center. No new tool was added.
 
@@ -103,3 +105,9 @@ Do not treat the gaps below as a build started by this audit. They are the missi
 ## Walls
 
 No publish, no spend, no new API client, no invented revenue or view counts. Fixture rows stay fixture.
+
+## Update log
+
+| Date | Who | What changed | Why |
+|---|---|---|---|
+| 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Linked `research-method.md` at the top; restated that this audit is not live market evidence | Remaining-areas task: research-method link on market-analysis |
