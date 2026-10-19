@@ -9,7 +9,7 @@ import { readInspections } from "../rick-report-card/inspections";
 import { evaluateBar } from "../rick-product-quality/bars";
 import { inspectProductDir } from "../rick-product-quality/inspect-product";
 import { makePdf } from "../rick-product-quality/test-pdf";
-import { MAX_INSPECTOR_REDOS, afterFail, inspectBeforeGate, readRubric, waitingLine } from "./gate";
+import { MAX_INSPECTOR_REDOS, afterFail, inspectBeforeGate, passLogLine, readRubric, waitingLine } from "./gate";
 import { inspectPullRequest } from "./inspect";
 import { fixNote, parseVerdict } from "./parse";
 import { buildInspectorPrompt } from "./prompt";
@@ -476,7 +476,18 @@ describe("calibration (dry run): judged exactly as normal, nothing saved", () =>
   });
 });
 
-it("the doctor logs 'The Inspector passed' for a real inspection only, not for a saved pass", () => {
+it("the doctor log line: a real pass is said once, a saved pass and every other decision say nothing", () => {
+  const verdict = { grade: "B" } as never;
+  assert.equal(passLogLine(792, { kind: "pass", verdict }), "The Inspector passed pull request 792 (grade B); it now goes to the Supervisor.");
+  assert.equal(passLogLine(792, { kind: "pass", verdict, fromCache: true }), null);
+  assert.equal(passLogLine(792, { kind: "send_back", verdict, notes: "n" }), null);
+  assert.equal(passLogLine(792, { kind: "queued", reason: "RUNNING", detail: "d" }), null);
+  assert.equal(passLogLine(792, { kind: "off" }), null);
+});
+
+it("the doctor really uses passLogLine on a live line (a removed or commented-out call fails this)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
-  assert.match(src, /^\s*if \(decision\.kind === "pass" && !decision\.fromCache\) say\(`The Inspector passed pull request/m);
+  assert.match(src, /^\s*const passLine = passLogLine\(opts\.pr, decision\);\s*$/m);
+  assert.match(src, /^\s*if \(passLine\) say\(passLine\);\s*$/m);
+  assert.doesNotMatch(src, /say\(`The Inspector passed pull request/, "no second, unguarded copy of the line");
 });

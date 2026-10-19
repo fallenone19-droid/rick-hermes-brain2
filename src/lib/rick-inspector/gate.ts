@@ -41,6 +41,12 @@ export type GateDecision =
   | { kind: "escalate"; verdict: InspectionVerdict | null; notes: string }
   | { kind: "queued"; reason: "LIMIT" | "NOT_SIGNED_IN" | "ERROR" | "RUNNING"; detail: string };
 
+/** Pure. The doctor-log line for a gate decision, or null when there is nothing new to say: a PASS that is the SAVED result (no new inspection, nothing spent) is not logged again. */
+export function passLogLine(pr: number, decision: GateDecision): string | null {
+  if (decision.kind !== "pass" || decision.fromCache) return null;
+  return `The Inspector passed pull request ${pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`;
+}
+
 /** Pure: a failed inspection goes back to a worker twice, then to Michael. */
 export function afterFail(redosSoFar: number, maxRedos: number = MAX_INSPECTOR_REDOS): "send_back" | "escalate" {
   return redosSoFar >= maxRedos ? "escalate" : "send_back";

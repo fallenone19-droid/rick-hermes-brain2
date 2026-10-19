@@ -3,6 +3,7 @@
  * Prints plain-English lines only. Never prints keys.
  */
 import "./rick-repo-root-env.mjs";
+import { passLogLine } from "../src/lib/rick-inspector/gate";
 import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -788,8 +789,9 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     if (decision.kind === "queued") throw new Error(`INSPECTOR_QUEUED:${decision.reason}: ${waitingLine(decision.reason)} ${decision.detail}`.slice(0, 400));
     if (decision.kind === "send_back") throw new Error(`INSPECTOR_FAIL: ${decision.notes}`);
     if (decision.kind === "escalate") throw new Error(`INSPECTOR_ESCALATE: ${decision.notes}`);
-    // A saved pass (same patch, no new inspection, nothing spent) is not news: the log said it when the inspection ran. Saying it on every retry made 88 lines for one pull request.
-    if (decision.kind === "pass" && !decision.fromCache) say(`The Inspector passed pull request ${opts.pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`);
+    // A saved pass (same patch, no new inspection, nothing spent) is not news: the log said it when the inspection ran (passLogLine).
+    const passLine = passLogLine(opts.pr, decision);
+    if (passLine) say(passLine);
   }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   // A run killed earlier leaves this folder behind and every later gate for the PR then fails: clear it first.
