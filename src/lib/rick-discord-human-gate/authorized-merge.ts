@@ -166,6 +166,10 @@ export function assertPreMergeExactState(
   if (gate.consumed_at || gate.execution_receipt_id || gate.status === "CONSUMED") {
     return { ok: false, reason: "HUMAN_GATE_ALREADY_CONSUMED", markStale: false };
   }
+  // L-004: only a gate APPROVED BY MICHAEL may reach a merge (status alone is not enough). A second line of defence behind michaelMergeGuard.
+  if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
+    return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY", markStale: false };
+  }
   const v = revalidateExactGate(gate, current);
   if (!v.ok) return { ok: false, reason: v.reason, markStale: v.markStale };
   return { ok: true };
@@ -241,6 +245,10 @@ export async function executeAuthorizedMerge(
   const gate = await loadHumanGate(input.gate_id);
   if (!gate) {
     return rejectBeforeExecutor("GATE_NOT_FOUND");
+  }
+  // L-004: an APPROVED gate that Michael did not approve is refused FIRST, before any remote check (which could mark it stale and hide the refusal) and before any merge driver.
+  if (gate.status === "APPROVED" && (gate.approved_by || "").trim().toLowerCase() !== "michael") {
+    return rejectBeforeExecutor("MERGE_REFUSED_APPROVED_BY", gate);
   }
 
   const isTest = input.executionMode === "test";
