@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { loadLessons, scanLogLines } from "../rick-lessons/lessons";
 import { firstProgressPatch, idleSince, planDoctorPass, runDisposition, type DoctorJob } from "./decide";
 import { createRoadmapTask, getTask, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { createWorkerJob, loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
@@ -86,4 +87,11 @@ test("the producer writes the progress time once: a branch seen again never move
   assert.deepEqual(firstProgressPatch(null, "2026-10-19T12:00:00.000Z"), { last_progress_at: "2026-10-19T12:00:00.000Z" });
   assert.deepEqual(firstProgressPatch(undefined, "2026-10-19T12:00:00.000Z"), { last_progress_at: "2026-10-19T12:00:00.000Z" });
   assert.deepEqual(firstProgressPatch("2026-10-19T11:00:00.000Z", "2026-10-19T12:00:00.000Z"), {}, "an existing event is kept");
+});
+
+test("the lesson counts the urgent idle alert but not the calm, expected line the doctor logs when the cause is known", () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const repeats = (line: string) => scanLogLines([`${at} ${line}`], loadLessons(), {}).hits["L-022"]?.repeats ?? 0;
+  assert.equal(repeats("No progress for 60 minutes, and that is expected: Cursor is out of credits."), 0);
+  assert.equal(repeats("Rick alert: no worker is running and no approval is waiting. The loop has made no progress for 60 minutes."), 1);
 });
