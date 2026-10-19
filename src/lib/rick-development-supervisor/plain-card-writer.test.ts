@@ -468,3 +468,14 @@ test("L-025 (Inspector D, ninth round): 'your approval', 'beyond', a logged line
   const fine = JSON.stringify({ ...JSON.parse(plain), whatItDoes: "The phone app responds faster." });
   assert.equal((await writePlainCard(stopInput, { chat: fake([fine]).chat })).ok, true, "unrelated speed is not rejected");
 });
+
+test("L-025 (Inspector C, tenth round): everyday wording for stopping, spending and approval is caught; the safeguard backing is specific; ordinary UI wording is not flagged", () => {
+  const unrelated = "diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js\n+++ b/control-center/lib/app-api.js\n+const limit = 1;\n+if (blocked) return;\n";
+  const f = (t: string) => findUnbackedClaims({ whatItDoes: t }, unrelated).map((b) => b.family);
+  for (const [text, family] of [["Rick shuts down when you press it.", "stop-switch"], ["The loop now freezes all launches.", "stop-switch"], ["Stopping Rick is now instant.", "stop-switch"], ["Spending is capped at ten dollars.", "spend-limit"], ["Rick no longer acts without asking you.", "approval"], ["Rick asks you first before it lands anything.", "approval"], ["Adds a guardrail so jobs cannot run twice.", "safeguard"]] as const) assert.deepEqual(f(text), [family], text);
+  for (const text of ["Raises the alert limit.", "The phone app responds faster.", "Shows a price column.", "Adds a Spend tile that shows the estimate."]) assert.deepEqual(f(text), [], text);
+  // 'blocked' or 'refuse' on an unrelated line no longer backs a safeguard claim; a real named guard does
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Adds a safeguard so jobs cannot run twice." }, unrelated).map((b) => b.family), ["safeguard"]);
+  const real = "diff --git a/src/lib/x.ts b/src/lib/x.ts\n+++ b/src/lib/x.ts\n+if (job.runs > 0) return REFUSE_DUPLICATE_RUN;\n";
+  assert.deepEqual(findUnbackedClaims({ whatItDoes: "Adds a safeguard so jobs cannot run twice." }, real), []);
+});

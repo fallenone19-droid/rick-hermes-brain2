@@ -66,14 +66,14 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
     id: "stop-switch",
     followUp: /\b(reacts?|responds?|works?|acts?|runs?|stops?|halts?|cancels?) (much |far |a lot )?(faster|sooner|quicker|instantly|immediately)\b/i,
     label: "the stop switch (kill switch, pause or resume)",
-    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(shut(s|ting)?[ -]?down|shutdown|freez(e|es|ing)|frozen)\b|\bstopp(ing|ed) (rick|the (loop|workers?|jobs?|launches)|all work|everything)\b|\bstops? rick\b|\b(pressing|press(es)?) (the )?stop\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
     // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
     backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
   },
   {
     id: "spend-limit",
     label: "the spending cap or limit",
-    claim: /\bspend(ing)?[ -](cap|limit)\b|\b(monthly|weekly|daily) (cap|budget|limit)\b|\bbudget (cap|limit)\b|\b(caps?|capped|limits?|limited) (the |daily |weekly |monthly |total |our |rick'?s )*(spending|spend|costs?)\b|\bspending (at|to|of|under) [^.]{0,20}(dollars?|usd)\b|\$\s?\d+(\.\d+)? (a|per|each) (day|week|month)\b|\bspending (stop|guard)\b|\bcost (cap|limit)\b|\bstops? (spending|at 100)\b/i,
+    claim: /\bspend(ing)?[ -](cap|limit)\b|\b(monthly|weekly|daily) (cap|budget|limit)\b|\bbudget (cap|limit)\b|\b(caps?|capped|limits?|limited) (the |daily |weekly |monthly |total |our |rick'?s )*(spending|spend|costs?)\b|\bspending (at|to|of|under) [^.]{0,20}(dollars?|usd)\b|\$\s?\d+(\.\d+)? (a|per|each) (day|week|month)\b|\bspending (stop|guard)\b|\bcap(s|ped)? [^.]{0,30}(dollars?|usd|\$)|\b(dollars?|usd) (cap|limit)\b|\bcost (cap|limit)\b|\bstops? (spending|at 100)\b/i,
     backing: /spend[-_ ]?(cap|limit)|spendCap|budget[-_ ]?(cap|limit)|SPEND_|RICK_CURSOR_SPEND|BUCKET_AT_STOP|spend_cap_usd|capReached/i,
   },
   {
@@ -85,14 +85,14 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "approval",
     label: "the approval step",
-    claim: /\bapproval (check|gate|step|rule|requirement)\b|\b(requires?|needs?|waits? for) (your |michael'?s |an |the |a |explicit |human )*approval\b|\bbefore (rick|it|anything) (can|may) (spend|launch|merge|land|publish|send)\b|\bonly (an )?approved\b/i,
+    claim: /\bapproval (check|gate|step|rule|requirement)\b|\b(requires?|needs?|waits? for) (your |michael'?s |an |the |a |explicit |human )*approval\b|\bbefore (rick|it|anything) (can|may) (spend|launch|merge|land|publish|send)\b|\bonly (an )?approved\b|\bwithout (asking|checking with|your (ok|okay|approval|permission))\b|\b(asks?|checks?) (you|michael) (first|before)\b|\bbefore (rick|it) (spends?|launch(es)?|merges?|lands?|publishes?|sends?)\b/i,
     backing: /\bAPPROVED\b|approved_by|approvedBy|isApproved|requireApproval|approvalGate|approval[-_ ]?(check|gate|required)/i,
   },
   {
     id: "safeguard",
     label: "a safety guard or safeguard",
     claim: /\b(safeguards?|guardrails?|safety (check|rule|guard|net))\b/i,
-    backing: /safeguard|guardrail|safety[-_ ]?(check|rule|guard)|REFUSE_|refuse|forbid|deny|blocked?\b/i,
+    backing: /safeguard|guardrail|safety[-_ ]?(check|rule|guard)|REFUSE_[A-Z_]+|\brefuse[A-Z]\w*|assertSafe|isSafe\w*|forbidden\w*/,
   },
 ];
 
