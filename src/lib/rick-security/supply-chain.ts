@@ -86,8 +86,12 @@ export function lockfileProblems(deps: readonly Dep[], locked: ReadonlyMap<strin
   return out;
 }
 
-/** Files that cannot be pinned yet, with the reason in plain words (rick/security/pin-exceptions.json). Their problems are reported as waiting, not as failures. */
+/** Files that cannot be pinned yet, with the reason in plain words. Their problems are reported as waiting, not as failures. */
 export type PinExceptions = Record<string, string>;
+/** The only unpinned file: the image requirements are installed on the 3090 PC only and must be pinned to the versions tested there. */
+export const PIN_EXCEPTIONS: PinExceptions = {
+  "rick/toolkit/image/requirements.txt": "Installed on the 3090 PC only: its own header says to pin everything to the versions tested there, which cannot be tested before that PC exists. Pin it with the first install.",
+};
 export function splitPinExceptions(problems: readonly (PinProblem & { file: string })[], exceptions: PinExceptions): { failing: Array<PinProblem & { file: string }>; waiting: Array<PinProblem & { file: string; reason: string }> } {
   const failing: Array<PinProblem & { file: string }> = [];
   const waiting: Array<PinProblem & { file: string; reason: string }> = [];

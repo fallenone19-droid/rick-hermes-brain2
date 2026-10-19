@@ -1,3 +1,0 @@
-{
-  "rick/toolkit/image/requirements.txt": "Installed on the 3090 PC only: its own header says to pin everything to the versions tested there, which cannot be tested before that PC exists. Pin it with the first install."
-}

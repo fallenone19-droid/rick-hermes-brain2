@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readManifests } from "../src/lib/rick-security/supply-chain-fs";
 import { makeIo } from "../src/lib/rick-security/supply-chain-io";
-import { checkChangedDependencies, knownDependencyNames, fixTasks, lockedVersions, lockfileProblems, pinningProblems, splitPinExceptions, weeklyScan, type ChangedManifest, type Dep } from "../src/lib/rick-security/supply-chain";
+import { checkChangedDependencies, knownDependencyNames, fixTasks, lockedVersions, lockfileProblems, pinningProblems, splitPinExceptions, PIN_EXCEPTIONS, weeklyScan, type ChangedManifest, type Dep } from "../src/lib/rick-security/supply-chain";
 
 const argv = process.argv.slice(2);
 const cmd = argv[0];
@@ -45,13 +45,7 @@ async function main(): Promise<number> {
         }
       }
     }
-    let exceptions: Record<string, string> = {};
-    try {
-      exceptions = JSON.parse(fs.readFileSync(path.join(repo, "rick", "security", "pin-exceptions.json"), "utf8")) as Record<string, string>;
-    } catch {
-      exceptions = {};
-    }
-    const { failing, waiting } = splitPinExceptions(all, exceptions);
+    const { failing, waiting } = splitPinExceptions(all, PIN_EXCEPTIONS);
     const lines = [...other, ...failing.map((p) => `${p.file}: ${p.dep.name} ${p.why}`)];
     for (const l of lines) console.log(`  ${l}`);
     for (const w of waiting) console.log(`  waiting (${w.file}): ${w.dep.name} ${w.why}: ${w.reason}`);

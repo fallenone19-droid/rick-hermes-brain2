@@ -9,7 +9,7 @@ import test from "node:test";
 import { publishFailureKind } from "../rick-loop-doctor/decide";
 import { runWeeklySupplyChainScanIfDue } from "./supply-chain-weekly";
 import { makeIo } from "./supply-chain-io";
-import { changedDependencies, checkChangedDependencies, checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
+import { PIN_EXCEPTIONS, changedDependencies, checkChangedDependencies, checkNewPackage, editDistance, fixTasks, lockedVersions, lockfileProblems, manifestDeps, pinningProblems, requirementDeps, splitPinExceptions, typosquatSuspects, weeklyScan, type OsvBatch, type Registry } from "./supply-chain";
 
 const pkg = (o: Record<string, unknown>) => JSON.stringify(o);
 
@@ -37,6 +37,11 @@ test("lockfile: a pinned version that the lockfile does not have, or that is mis
   assert.deepEqual(lockfileProblems(deps, l.versions).map((p) => `${p.dep.name}: ${p.why}`), ["@s/b: pinned 2.0.1 but the lockfile has 2.0.0", "c: not in the lockfile"]);
   assert.match(lockedVersions("{bad").error ?? "", /not valid JSON/);
   assert.match(lockedVersions(JSON.stringify({ packages: {} })).error ?? "", /lists no packages/);
+});
+
+test("the one built-in pin exception is the image requirements, with a written reason, so the pin check passes on this repository", () => {
+  assert.deepEqual(Object.keys(PIN_EXCEPTIONS), ["rick/toolkit/image/requirements.txt"]);
+  assert.ok(PIN_EXCEPTIONS["rick/toolkit/image/requirements.txt"]!.length >= 20);
 });
 
 test("pin exceptions: a file with a written reason is 'waiting', anything else (no entry, a one-word reason) still fails", () => {
