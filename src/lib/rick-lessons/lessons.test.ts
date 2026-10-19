@@ -117,3 +117,15 @@ test("a lesson may count repeats on its own line (repeat_signature) while its si
   assert.match(lessonNote("MERGE_FAILED: REBASE_CONFLICT", [withRepeat]), /known problem L-900/, "the hint still uses the signature");
   assert.ok(validateLessons([{ ...withRepeat, repeat_signature: "(" }]).some((p) => /repeat_signature is not a valid pattern/.test(p)));
 });
+
+test("L-034 is held by tests, not by counting log text: a genuine REBASE_CONFLICT (rebase AND merge both fail) and the guard's own refusals never count as the middle-commit mistake", () => {
+  const real = loadLessons();
+  const at = "2026-12-01T00:00:00.000Z";
+  const lines = [
+    `${at} Could not publish a gate for pull request 603: REBASE_CONFLICT`,
+    `${at} Pull request 603 stayed unmerged (REGATE_REBASE_CONFLICT).`,
+    `${at} Pull request 603 would not rebase, so main was merged into it instead.`,
+    `${at} Repeat of a known problem L-034: REBASE_CONFLICT`,
+  ];
+  assert.equal(scanLogLines(lines, real, {}).hits["L-034"], undefined, "none of these lines is an L-034 repeat");
+});

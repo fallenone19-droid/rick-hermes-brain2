@@ -12,9 +12,7 @@ import { fileURLToPath } from "node:url";
 import { firstProgressPatch, countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { packageJsonChangedOutsideScripts, workerSharedFileRefusal } from "../src/lib/rick-worker-orchestrator/shared-files-rule";
-import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
-import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
-import { resolveLessonsConflict } from "../src/lib/rick-loop-doctor/lessons-merge";
+import { rebaseBranchOntoMain } from "../src/lib/rick-loop-doctor/rebase-onto-main";
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
@@ -22,7 +20,7 @@ import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/lan
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { ESTIMATED_SPEND_CAP_RETIRED, monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
 import { runSpendBucketsStep } from "../src/lib/rick-loop-doctor/spend-buckets";
-import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
+import { LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
@@ -680,76 +678,7 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
     throw new Error(guard);
   }
   if (mergeBase !== main) {
-    const wt = `/tmp/rick-doctor-rebase-${pr}`;
-    git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
-    let merged = false;
-    // A rebase replays the commits one by one and can stop in a middle commit although the finished branch already
-    // holds main's changes (PR 603). Merging main into the branch only looks at the result. A real conflict still fails.
-    const mergeFallback = (): boolean => {
-      const m = mergeMainIntoWorktree(wt, { pr, env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" } });
-      if (!m.ok) return false;
-      merged = true;
-      say(`Pull request ${pr} would not rebase, so main was merged into it instead${m.addedScripts.length ? ` (added scripts: ${m.addedScripts.join(", ")})` : ""}${m.stubbedHandoff ? " (handoff stubbed)" : ""}.`);
-      return true;
-    };
-    try {
-      try {
-        git(["rebase", "origin/main"], wt);
-      } catch (error) {
-        // A conflict is resolved in the loop below. Any other failure is a git error, not a conflict.
-        if (!rebaseInProgress(wt)) {
-          const output = `${(error as { stderr?: string }).stderr || ""}${(error as { stdout?: string }).stdout || ""}`;
-          throw new Error(classifyRebaseFailure({ unmergedPaths: [], output: output || String(error) }));
-        }
-      }
-      for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
-        let conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
-        // Every worker adds npm scripts to package.json, so landings conflict there. Keep both sides' scripts.
-        if (conflicts.includes("package.json")) {
-          const addedScripts = resolvePackageJsonConflict(wt);
-          if (addedScripts) {
-            say(`Merged the npm scripts in package.json for pull request ${pr} (kept main's and this change's${addedScripts.length ? `; added ${addedScripts.join(", ")}` : ""}).`);
-            conflicts = conflicts.filter((file) => file !== "package.json");
-          }
-        }
-        // Two pull requests that each add a lesson conflict in the lessons files: keep both lists (L-031).
-        if (conflicts.some((file) => file === "lessons/LESSONS.json" || file === "lessons/LESSONS.md")) {
-          const lessonIds = resolveLessonsConflict(wt);
-          if (lessonIds) {
-            say(`Merged the lessons files for pull request ${pr} (kept main's and this change's${lessonIds.length ? `; added or changed ${lessonIds.join(", ")}` : ""}).`);
-            conflicts = conflicts.filter((file) => file !== "lessons/LESSONS.json" && file !== "lessons/LESSONS.md");
-          }
-        }
-        const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
-        if (conflicts.length && !handoffOnly) {
-          git(["rebase", "--abort"], wt);
-          if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
-          break;
-        }
-        for (const file of conflicts) {
-          writeFileSync(
-            path.join(wt, file),
-            ["# Rick handoff", "", "CURRENT_STAGE: WAITING_HUMAN", `ROADMAP_ITEM: worker-pr-${pr}`, `PR: ${pr}`, "MERGE_AUTHORIZED: NO", ""].join("\n"),
-          );
-          git(["add", file], wt);
-        }
-        try {
-          git(["-c", "core.editor=true", "rebase", "--continue"], wt);
-        } catch (error) {
-          if (!rebaseInProgress(wt)) throw error;
-        }
-      }
-      if (rebaseInProgress(wt)) {
-        git(["rebase", "--abort"], wt);
-        if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
-      }
-      head = git(["rev-parse", "HEAD"], wt).trim();
-      if (head === main) throw new Error("ALREADY_ON_MAIN");
-      // A merge commit goes up as a normal push; only a rebase rewrites the branch and needs the lease.
-      git(["push", ...(merged ? [] : ["--force-with-lease"]), "origin", `HEAD:${branch}`], wt);
-    } finally {
-      git(["worktree", "remove", "--force", wt]);
-    }
+    head = rebaseBranchOntoMain({ repo, wt: `/tmp/rick-doctor-rebase-${pr}`, branch, pr, main, say });
   }
   const view = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   if (/\bdraft\b/i.test(view)) {
