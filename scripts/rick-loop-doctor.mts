@@ -11,6 +11,7 @@ import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/l
 import { fileURLToPath } from "node:url";
 import { firstProgressPatch, countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
+import { workerSharedFileRefusal } from "../src/lib/rick-worker-orchestrator/shared-files-rule";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
@@ -752,6 +753,12 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     throw new Error(`ALREADY_GATED: ${duplicate.gate_id} is open for this head and this main`);
   }
   const names = git(["diff", "--name-only", `origin/main...origin/${opts.branch}`]).split("\n").filter(Boolean);
+  // L-031: a worker pull request must leave the shared handoff alone. Refused here, before any rebase, Inspector, Supervisor or gate.
+  const sharedRefusal = workerSharedFileRefusal(opts.branch, names);
+  if (sharedRefusal) {
+    say(`Pull request ${opts.pr} was not gated: a worker changed the shared handoff file (${sharedRefusal}).`);
+    throw new Error(sharedRefusal);
+  }
   if (!loopEditAllowed(opts.roadmapItem, names)) {
     say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated.`);
     throw new Error("LOOP_FREEZE");
