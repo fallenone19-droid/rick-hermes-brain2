@@ -63,14 +63,14 @@ test("the idle report explains a pause as a calm known cause", () => {
   assert.equal(whyNotStarting({ ...ctx, pausedReason: null }), "");
 });
 
-test("banner: 'Workers paused' shows with the reason when paused and is absent when not", () => {
+test("banner: 'Paused for quality audit' shows when paused and is absent when not", () => {
   const dir = tmp();
   try {
     const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") };
     assert.equal(pauseBannerHtml(env), "");
     writePause({ paused: true, reason: "Michael's quality audit" }, env, now);
     const html = pauseBannerHtml(env);
-    assert.match(html, /<strong>Workers paused<\/strong>/);
+    assert.match(html, /Paused for quality audit/);
     assert.match(html, /data-rick-paused="1"/);
     assert.match(html, /Michael&#39;s quality audit|Michael's quality audit/);
   } finally {

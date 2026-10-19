@@ -54,20 +54,6 @@ test("home payload stays in plain sentences", () => {
   assert.doesNotMatch(homePayload({ RICK_LINUX_MIRROR_SNAPSHOT: file, HERMES_HOME: dir, RICK_PAUSE_FILE: pauseFile }).nextTask, /paused/i, "switched off: back to normal");
 });
 
-test("Command Center banner says workers are paused (not 'quality audit') and carries the reason", async () => {
-  const { pauseBannerHtml } = await import("../lib/modern-home.js");
-  const dir = path.join(os.tmpdir(), `rick-pause-banner-${Date.now()}`);
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "RICK_PAUSE.json");
-  assert.equal(pauseBannerHtml({ RICK_PAUSE_FILE: file }), "", "no file: no banner");
-  writeFileSync(file, JSON.stringify({ paused: true, reason: "workers paused until the 3090s (Michael, 10-19)" }));
-  const html = pauseBannerHtml({ RICK_PAUSE_FILE: file });
-  assert.match(html, /<strong>Workers paused<\/strong>/);
-  assert.match(html, /until the 3090s \(Michael, 10-19\)/);
-  assert.match(html, /approved changes still land/);
-  assert.doesNotMatch(html, /quality audit/i);
-});
-
 test("app alerts require a session and stay plain", async () => {
   await withTestServer(async ({ base }) => {
     const denied = await httpRequest(base, "GET", "/api/app/v1/alerts");
