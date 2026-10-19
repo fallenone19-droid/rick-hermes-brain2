@@ -11,7 +11,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { evaluateMutation, suiteRunCompleted, type MutationIo } from "../src/lib/rick-core-health/break-collector";
+import { collectBreaks, suiteRunCompleted, type MutationIo } from "../src/lib/rick-core-health/break-collector";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
 import { abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
@@ -55,13 +55,11 @@ function breaks(): Area {
     const io: MutationIo = {
       read: (file) => fs.readFileSync(path.join(copy, file), "utf8"),
       write: (file, text) => fs.writeFileSync(path.join(copy, file), text, "utf8"),
-      run: (cmd) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }); return { status: r.status, signal: r.signal, stdout: String(r.stdout), error: r.error?.message }; },
+      run: (cmd) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { cwd: copy, encoding: "utf8", timeout: 280_000 }); return { status: r.status, signal: r.signal, stdout: String(r.stdout), stderr: String(r.stderr), error: r.error?.message }; },
     };
-    for (const m of MUTATIONS) {
-      const c = evaluateMutation(m, io);
-      if (c.caught) caught += 1;
-      details.push(`${c.caught ? "CAUGHT " : "MISSED "} ${m.guard}${c.caught ? "" : `: ${c.why}`}`);
-    }
+    const res = collectBreaks(MUTATIONS, io);
+    caught = res.caught;
+    details.push(...res.details);
   } finally {
     try { execFileSync("git", ["-C", root, "worktree", "remove", "--force", copy], { stdio: "ignore", timeout: GIT_MS }); } catch { fs.rmSync(copy, { recursive: true, force: true }); }
   }

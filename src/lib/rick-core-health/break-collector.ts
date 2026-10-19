@@ -6,7 +6,7 @@
  */
 import { classifyMutation } from "./score";
 
-export type RunOut = { status: number | null; signal?: string | null; stdout: string; error?: string };
+export type RunOut = { status: number | null; signal?: string | null; stdout: string; stderr?: string; error?: string };
 export type Mutation = { guard: string; file: string; find: string; replace: string; run: readonly string[]; /** A smoke script (no TAP): its success line. Pass = exit 0 with the line; fail = a non-zero exit that ended on its own (an assertion threw) without the line. */ marker?: string };
 export type MutationIo = { read: (file: string) => string; write: (file: string, text: string) => void; run: (cmd: readonly string[]) => RunOut };
 
@@ -20,7 +20,12 @@ export function judgeRun(r: RunOut, marker?: string): RunState {
   if (marker) {
     const hasLine = r.stdout.split("\n").some((l) => l.trim() === marker);
     if (r.status === 0) return hasLine ? { state: "pass", why: "" } : { state: "broken", why: `exit 0 but no "${marker}" line` };
-    return hasLine ? { state: "broken", why: `non-zero exit but the success line "${marker}" was printed` } : { state: "fail", why: "" };
+    if (hasLine) return { state: "broken", why: `non-zero exit but the success line "${marker}" was printed` };
+    // A real failure is an assertion that threw. A syntax error, a missing import or a crash before the checks ran is NOT a catch (failure-as-success, L-001).
+    const out = `${r.stdout}\n${r.stderr ?? ""}`;
+    if (!/AssertionError|ERR_ASSERTION/.test(out)) return { state: "broken", why: `exit ${r.status} without an assertion failure (a crash, syntax or import error does not prove the guard)` };
+    if (/SyntaxError|Cannot find module|ERR_MODULE_NOT_FOUND|ReferenceError|TypeError/.test(out) && !/ERR_ASSERTION/.test(out)) return { state: "broken", why: "the script crashed before its checks ran" };
+    return { state: "fail", why: "" };
   }
   const pass = Number(/^# pass (\d+)/m.exec(r.stdout)?.[1] ?? NaN);
   const fail = Number(/^# fail (\d+)/m.exec(r.stdout)?.[1] ?? NaN);
@@ -63,4 +68,16 @@ export function suiteRunCompleted(r: { status: number | null; signal?: string | 
   if (r.status === 0 && (fail > 0 || cancelled > 0)) return { ok: false, why: `exit 0 but ${fail} failing and ${cancelled} cancelled` };
   if (r.status !== 0 && fail === 0 && cancelled === 0) return { ok: false, why: `exit ${r.status} with no failing test` };
   return { ok: true, why: "" };
+}
+
+/** The break-test area from the evaluation of every guard: exact fraction caught, one line per guard with its reason. The script calls exactly this. */
+export function collectBreaks(mutations: readonly Mutation[], io: MutationIo): { caught: number; total: number; score: number; details: string[] } {
+  let caught = 0;
+  const details: string[] = [];
+  for (const m of mutations) {
+    const c = evaluateMutation(m, io);
+    if (c.caught) caught += 1;
+    details.push(`${c.caught ? "CAUGHT " : "MISSED "} ${m.guard}${c.caught ? "" : `: ${c.why}`}`);
+  }
+  return { caught, total: mutations.length, score: mutations.length ? caught / mutations.length : 0, details };
 }

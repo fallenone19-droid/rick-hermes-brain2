@@ -105,6 +105,8 @@ export function classifyMutation(m: { found: boolean; controlPassed: boolean; mu
 /** Errors per day and in the last 24 hours from the doctor's log. A missing or empty log is unknown (null), never zero errors. */
 export function countErrors(logText: string | null, now: Date, pattern: RegExp): { byDay: Map<string, number>; last24: number } | null {
   if (!logText || !logText.trim()) return null;
+  // Evidence needs timestamped lines: a log with none (garbage, wrong file, truncated to nothing) is unknown, never "zero errors".
+  if (!/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /m.test(logText)) return null;
   const byDay = new Map<string, number>();
   const cut = now.getTime() - 24 * 3_600_000;
   let last24 = 0;

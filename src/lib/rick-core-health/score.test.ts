@@ -216,7 +216,7 @@ test("assembly with --write --baseline --mark-pr: writes the page, baseline.json
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-import { evaluateMutation, judgeRun, suiteRunCompleted, type MutationIo, type RunOut } from "./break-collector";
+import { collectBreaks, evaluateMutation, judgeRun, suiteRunCompleted, type MutationIo, type RunOut } from "./break-collector";
 
 const ok: RunOut = { status: 0, stdout: "# pass 5\n# fail 0\n" };
 const bad: RunOut = { status: 1, stdout: "# pass 3\n# fail 2\n" };
@@ -260,7 +260,7 @@ test("break collector: timeouts, signals, spawn failures and output without a su
 test("break collector: a smoke script (no TAP) passes on exit 0 with its success line, fails when an assertion throws, and a timeout or a missing line is broken", () => {
   const M = "SMOKE=PASS";
   assert.equal(judgeRun({ status: 0, stdout: "a\nSMOKE=PASS\n" }, M).state, "pass");
-  assert.equal(judgeRun({ status: 1, stdout: "partial\n" }, M).state, "fail");
+  assert.equal(judgeRun({ status: 1, stdout: "partial\n", stderr: "AssertionError [ERR_ASSERTION]: x" }, M).state, "fail");
   assert.equal(judgeRun({ status: 0, stdout: "nothing\n" }, M).state, "broken");
   assert.equal(judgeRun({ status: null, signal: "SIGTERM", stdout: "" }, M).state, "broken");
   assert.equal(judgeRun({ status: 1, stdout: "SMOKE=PASS\n" }, M).state, "broken");
@@ -353,4 +353,47 @@ test("assembly totals agree everywhere: the page total, baseline.json and histor
   assert.equal(hist, shown);
   assert.notEqual(shown, 100, "a hard-coded 100 would not pass");
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("smoke scripts: only a thrown ASSERTION is a catch; a syntax error, a missing import or any other crash is broken (failure-as-success, L-001)", () => {
+  const M = "SMOKE=PASS";
+  assert.equal(judgeRun({ status: 1, stdout: "", stderr: "AssertionError [ERR_ASSERTION]: gate must be refused" }, M).state, "fail");
+  assert.equal(judgeRun({ status: 1, stdout: "partial\n" }, M).state, "broken", "no evidence of an assertion");
+  assert.equal(judgeRun({ status: 1, stdout: "", stderr: "SyntaxError: Unexpected token" }, M).state, "broken");
+  assert.equal(judgeRun({ status: 1, stdout: "", stderr: "Error: Cannot find module './x'" }, M).state, "broken");
+  assert.equal(judgeRun({ status: 1, stdout: "", stderr: "TypeError: x is not a function" }, M).state, "broken");
+  assert.match(judgeRun({ status: 1, stdout: "", stderr: "SyntaxError: Unexpected token" }, M).why, /does not prove the guard/);
+});
+
+test("the break-test area from the production aggregation: caught, missed and broken results give the exact fraction and details", () => {
+  const ok: RunOut = { status: 0, stdout: "# pass 5\n# fail 0\n" };
+  const bad: RunOut = { status: 1, stdout: "# pass 3\n# fail 2\n" };
+  const broken: RunOut = { status: null, signal: "SIGTERM", stdout: "" };
+  const muts = [
+    { guard: "caught-one", file: "a.ts", find: "ON", replace: "OFF", run: ["t", "a"] },
+    { guard: "missed-one", file: "b.ts", find: "ON", replace: "OFF", run: ["t", "b"] },
+    { guard: "broken-one", file: "c.ts", find: "ON", replace: "OFF", run: ["t", "c"] },
+    { guard: "moved-one", file: "d.ts", find: "ON", replace: "OFF", run: ["t", "d"] },
+  ];
+  const files: Record<string, string> = { "a.ts": "ON", "b.ts": "ON", "c.ts": "ON", "d.ts": "nothing" };
+  const io: MutationIo = {
+    read: (f) => files[f]!,
+    write: (f, t) => { files[f] = t; },
+    run: (cmd) => { const f = `${cmd[1]}.ts`; const on = files[f]!.includes("ON"); if (cmd[1] === "a") return on ? ok : bad; if (cmd[1] === "b") return ok; if (cmd[1] === "c") return on ? ok : broken; return ok; },
+  };
+  const r = collectBreaks(muts, io);
+  assert.deepEqual([r.caught, r.total, r.score], [1, 4, 0.25]);
+  assert.equal(r.details[0], "CAUGHT  caught-one");
+  assert.match(r.details[1]!, /^MISSED +missed-one: switching it off left every test passing/);
+  assert.match(r.details[2]!, /^MISSED +broken-one: the run with the guard off is broken, not a catch/);
+  assert.match(r.details[3]!, /^MISSED +moved-one: the line to switch off was not found/);
+  assert.deepEqual(collectBreaks([], io), { caught: 0, total: 0, score: 0, details: [] }, "no guards: 0, never perfect");
+  assert.deepEqual(files, { "a.ts": "ON", "b.ts": "ON", "c.ts": "ON", "d.ts": "nothing" }, "every file is put back");
+});
+
+test("an unparseable or timestamp-free doctor log is unknown (null), never zero errors", () => {
+  const pat = /Skipped a step/;
+  assert.equal(countErrors("garbage with no dates\nanother line", new Date("2026-10-18T12:00:00Z"), pat), null);
+  assert.equal(countErrors("   \n", new Date("2026-10-18T12:00:00Z"), pat), null);
+  assert.notEqual(countErrors("2026-10-18T10:00:00.000Z All fine", new Date("2026-10-18T12:00:00Z"), pat), null);
 });
