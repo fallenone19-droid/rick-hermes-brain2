@@ -27,17 +27,17 @@ export function isWorkerBranch(branch: string, manual: boolean): boolean {
 }
 
 /**
- * Pure. True when `package.json` changed in anything but its "scripts" block (a worker may add scripts: the doctor merges those; any other change is not its to make).
+ * Pure. True when `package.json` changed in anything but its "scripts" block (a worker may add scripts: the doctor merges those; any other change, including reordering the other keys, is not its to make).
  * A file that cannot be read as JSON counts as changed: fail closed.
  */
 export function packageJsonChangedOutsideScripts(baseText: string | null, headText: string | null): boolean {
   const canon = (v: unknown): unknown => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v);
-  const strip = (t: string | null): string | null => {
+  const strip = (t: string | null): { body: string; order: string } | "UNREADABLE" | null => {
     if (t === null) return null;
     try {
       const j = JSON.parse(t) as Record<string, unknown>;
       delete j.scripts;
-      return JSON.stringify(canon(j));
+      return { body: JSON.stringify(canon(j)), order: Object.keys(j).join(",") };
     } catch {
       return "UNREADABLE";
     }
@@ -45,7 +45,9 @@ export function packageJsonChangedOutsideScripts(baseText: string | null, headTe
   const a = strip(baseText);
   const b = strip(headText);
   if (a === "UNREADABLE" || b === "UNREADABLE") return true;
-  return a !== b;
+  if (a === null || b === null) return a !== b;
+  // a reordered or reformatted file counts too ("change nothing else in that file"): it makes the line conflicts this rule exists to avoid
+  return a.body !== b.body || a.order !== b.order;
 }
 
 /**

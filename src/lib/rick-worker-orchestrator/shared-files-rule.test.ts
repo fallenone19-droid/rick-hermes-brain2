@@ -40,7 +40,8 @@ test("package.json: a change to scripts only is not 'outside scripts'; any other
   const base = '{"name":"x","scripts":{"a":"1"},"dependencies":{"z":"1"}}';
   assert.equal(packageJsonChangedOutsideScripts(base, '{"name":"x","scripts":{"a":"1","b":"2"},"dependencies":{"z":"1"}}'), false, "a new script");
   assert.equal(packageJsonChangedOutsideScripts(base, '{"name":"x","scripts":{"a":"changed"},"dependencies":{"z":"1"}}'), false, "a changed script");
-  assert.equal(packageJsonChangedOutsideScripts(base, '{"dependencies":{"z":"1"},"scripts":{"a":"1"},"name":"x"}'), false, "reordered keys");
+  assert.equal(packageJsonChangedOutsideScripts(base, '{"name":"x","scripts":{"a":"1"},"dependencies":{"z":"1"}}'.replace('"scripts":{"a":"1"},', '"scripts":{"a":"1","b":"2"},')), false, "a new script among the same keys in the same order");
+  assert.equal(packageJsonChangedOutsideScripts(base, '{"dependencies":{"z":"1"},"scripts":{"a":"1"},"name":"x"}'), true, "reordered top-level keys");
   assert.equal(packageJsonChangedOutsideScripts(base, '{"name":"x","scripts":{"a":"1"},"dependencies":{"z":"2"}}'), true, "a dependency");
   assert.equal(packageJsonChangedOutsideScripts(base, '{"name":"y","scripts":{"a":"1"},"dependencies":{"z":"1"}}'), true, "the name");
   assert.equal(packageJsonChangedOutsideScripts(base, "{broken"), true);
@@ -65,27 +66,26 @@ test("the refusal rule: a worker that changes the handoff, a lessons file or pac
 
 function tempWorld(files: Record<string, string>, workerFiles: Record<string, string>, branch: string) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "l031-real-"));
-  const origin = path.join(root, "origin.git");
+  const origin = path.join(root, "origin");
   const repo = path.join(root, "repo");
-  git(root, "init", "-q", "--bare", "-b", "main", origin);
-  git(root, "clone", "-q", origin, repo);
+  fs.mkdirSync(origin);
+  git(origin, "init", "-q", "-b", "main");
   const write = (rel: string, text: string) => {
-    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
-    fs.writeFileSync(path.join(repo, rel), text);
+    fs.mkdirSync(path.dirname(path.join(origin, rel)), { recursive: true });
+    fs.writeFileSync(path.join(origin, rel), text);
   };
   for (const [f, t] of Object.entries(files)) write(f, t);
-  git(repo, "add", ".");
-  git(repo, "commit", "-q", "-m", "base");
-  git(repo, "push", "-q", "origin", "HEAD:main");
-  git(repo, "checkout", "-q", "-b", branch);
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "base");
+  git(origin, "checkout", "-q", "-b", branch);
   for (const [f, t] of Object.entries(workerFiles)) write(f, t);
-  git(repo, "add", ".");
-  git(repo, "commit", "-q", "-m", "worker");
-  git(repo, "push", "-q", "origin", branch);
-  git(repo, "checkout", "-q", "main");
-  git(repo, "fetch", "-q", "origin");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "worker");
+  git(origin, "checkout", "-q", "main");
+  // the branches live in the origin repository itself and the working clone only fetches them: no push is needed
+  git(root, "clone", "-q", origin, repo);
   const refs = () => git(origin, "for-each-ref", "--format=%(refname) %(objectname)");
-  return { root, repo, refs };
+  return { root, repo, origin, refs };
 }
 
 /** The REAL doctor script (`rick-loop-doctor.mts --gate-pr`) against a temporary repository, gate folder and Hermes folder, with a bare PATH. */
@@ -96,7 +96,7 @@ function realGate(world: ReturnType<typeof tempWorld>, branch: string) {
     cwd: process.cwd(),
     encoding: "utf8",
     timeout: 120_000,
-    env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: world.repo, HERMES_HOME: path.join(world.root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(world.root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(world.root, "jobs") },
+    env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: world.repo, HERMES_HOME: path.join(world.root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(world.root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(world.root, "jobs") } as unknown as NodeJS.ProcessEnv,
   });
   return { out: `${r.stdout}${r.stderr}`, code: r.status, gates: fs.readdirSync(gates) };
 }
@@ -129,10 +129,10 @@ test("with a real repository: the file list the doctor reads (git diff --name-on
   try {
     const names = (b: string) => git(world.repo, "diff", "--name-only", `origin/main...origin/${b}`).split("\n").filter(Boolean);
     assert.equal(workerSharedFileRefusal("cursor/a", names("cursor/a")), "WORKER_SHARED_HANDOFF_EDIT");
-    git(world.repo, "checkout", "-q", "-b", "cursor/b", "main");
-    fs.writeFileSync(path.join(world.repo, "package.json"), PKG.replace('"a":"1"', '"a":"1","b":"2"'));
-    git(world.repo, "commit", "-q", "-am", "adds a script");
-    git(world.repo, "push", "-q", "origin", "cursor/b");
+    git(world.origin, "checkout", "-q", "-b", "cursor/b", "main");
+    fs.writeFileSync(path.join(world.origin, "package.json"), PKG.replace('"a":"1"', '"a":"1","b":"2"'));
+    git(world.origin, "commit", "-q", "-am", "adds a script");
+    git(world.origin, "checkout", "-q", "main");
     git(world.repo, "fetch", "-q", "origin");
     const n = names("cursor/b");
     assert.deepEqual(n, ["package.json"]);

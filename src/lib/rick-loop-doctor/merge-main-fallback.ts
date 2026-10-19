@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { loopGitEnv } from "./git-identity";
+import { resolveLessonsConflict } from "./lessons-merge";
 import { resolvePackageJsonConflict } from "./package-scripts-merge";
 
 /** Every outside call has a limit (L-009): a hung git must not freeze the doctor pass. */
@@ -40,6 +41,9 @@ export function mergeMainIntoWorktree(wt: string, opts: { pr: number; mainRef?: 
         addedScripts = added;
         conflicts = conflicts.filter((f) => f !== "package.json");
       }
+    }
+    if (conflicts.some((f) => f === "lessons/LESSONS.json" || f === "lessons/LESSONS.md")) {
+      if (resolveLessonsConflict(wt)) conflicts = conflicts.filter((f) => f !== "lessons/LESSONS.json" && f !== "lessons/LESSONS.md");
     }
     const handoffOnly = conflicts.length > 0 && conflicts.every((f) => f.endsWith("RICK_HANDOFF__CURRENT.md"));
     if (conflicts.length && !handoffOnly) {

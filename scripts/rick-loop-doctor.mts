@@ -14,6 +14,7 @@ import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent }
 import { packageJsonChangedOutsideScripts, workerSharedFileRefusal } from "../src/lib/rick-worker-orchestrator/shared-files-rule";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
+import { resolveLessonsConflict } from "../src/lib/rick-loop-doctor/lessons-merge";
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
@@ -703,6 +704,14 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
           if (addedScripts) {
             say(`Merged the npm scripts in package.json for pull request ${pr} (kept main's and this change's${addedScripts.length ? `; added ${addedScripts.join(", ")}` : ""}).`);
             conflicts = conflicts.filter((file) => file !== "package.json");
+          }
+        }
+        // Two pull requests that each add a lesson conflict in the lessons files: keep both lists (L-031).
+        if (conflicts.some((file) => file === "lessons/LESSONS.json" || file === "lessons/LESSONS.md")) {
+          const lessonIds = resolveLessonsConflict(wt);
+          if (lessonIds) {
+            say(`Merged the lessons files for pull request ${pr} (kept main's and this change's${lessonIds.length ? `; added or changed ${lessonIds.join(", ")}` : ""}).`);
+            conflicts = conflicts.filter((file) => file !== "lessons/LESSONS.json" && file !== "lessons/LESSONS.md");
           }
         }
         const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
