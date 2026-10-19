@@ -222,6 +222,18 @@ function Test-RickHiddenExec {
   return $true
 }
 
+# True when a task's action is the OLD wrapper: wscript.exe (with or without //B) running the .vbs that belongs to $CmdPath (same name, .vbs).
+# A task like that still works; it is only visible. A non-admin sync must keep it (the admin-only re-create would fail) until
+# Install-RickHiddenTasks.ps1 converts it.
+function Test-RickLegacyWscriptExec {
+  param([string]$Command, [string]$Arguments, [string]$CmdPath)
+  $name = [System.IO.Path]::GetFileName(([string]$Command).Trim().Trim('"'))
+  if ($name -ine "wscript.exe") { return $false }
+  $vbs = [System.IO.Path]::ChangeExtension(($CmdPath -replace '"', ''), ".vbs")
+  $given = (([string]$Arguments) -replace '//[A-Za-z]+', '') -replace '"', ''
+  return ($given.Trim() -ieq $vbs)
+}
+
 # schtasks.exe /Create /TR takes the whole command as ONE argument. Windows PowerShell 5.1 does not escape quotes inside a native argument,
 # so a path with spaces (quoted inside the /TR text) must be escaped by hand there; without any quote this changes nothing.
 function ConvertTo-RickSchtasksArg([string]$Text) {

@@ -425,27 +425,29 @@ if ($ApplyUpdateActiveHours) {
   exit 2
 }
 
-# True when the at-logon task already exists and runs this launcher through the hidden launcher (RickHidden.exe).
+# Says how the at-logon task stands: HIDDEN (runs this launcher through RickHidden.exe), LEGACY (still the old wscript.exe wrapper, works but
+# shows a window), or empty (missing, disabled or something else). LEGACY counts as current so a non-admin sync keeps it.
 function Test-RickSurviveTaskCurrent {
   param([string]$CmdPath)
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
     $xmlText = (& schtasks.exe /Query /TN $TaskName /XML 2>$null) -join "`n"
-    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return $false }
+    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return "" }
     [xml]$taskXml = $xmlText
   } catch {
-    return $false
+    return ""
   } finally {
     $ErrorActionPreference = $prev
   }
-  if (-not $taskXml.Task.Triggers.LogonTrigger) { return $false }
-  if ($taskXml.Task.Settings.Enabled -eq "false") { return $false }
+  if (-not $taskXml.Task.Triggers.LogonTrigger) { return "" }
+  if ($taskXml.Task.Settings.Enabled -eq "false") { return "" }
   foreach ($exec in @($taskXml.Task.Actions.Exec)) {
     if (-not $exec) { continue }
-    if (Test-RickHiddenExec -Command ([string]$exec.Command) -Arguments ([string]$exec.Arguments) -Target $CmdPath) { return $true }
+    if (Test-RickHiddenExec -Command ([string]$exec.Command) -Arguments ([string]$exec.Arguments) -Target $CmdPath) { return "HIDDEN" }
+    if (Test-RickLegacyWscriptExec -Command ([string]$exec.Command) -Arguments ([string]$exec.Arguments) -CmdPath $CmdPath) { return "LEGACY" }
   }
-  return $false
+  return ""
 }
 
 if ($InstallSchedule) {
@@ -470,9 +472,17 @@ if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-survive-reboots.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
 "@
   Write-Utf8NoBom -Path $cmdPath -Content $cmdBody
+  # The old wscript.exe wrapper keeps working until Install-RickHiddenTasks.ps1 converts the task, so its .vbs stays.
+  $vbsPath = Join-Path $HermesHome "rick-survive-reboots-launch.vbs"
+  $vbsBody = @"
+Set sh = CreateObject("Wscript.Shell")
+sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-survive-reboots-launch.cmd""", 0, False
+"@
+  Write-Utf8NoBom -Path $vbsPath -Content $vbsBody
   # Every task starts through the hidden launcher (RickHidden.exe): no console window, no flicker, no focus steal.
-  $hiddenHelper = Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"
-  if (-not (Test-Path -LiteralPath $hiddenHelper)) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
+  # The control-center/lib copy of this script has no helper beside it: look in ..\scripts and in the installed hermes\scripts too.
+  $hiddenHelper = @((Join-Path $PSScriptRoot "rick-hidden-launcher.ps1"), (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-hidden-launcher.ps1"), (Join-Path $HermesHome "scripts\rick-hidden-launcher.ps1")) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $hiddenHelper) { Write-Output "BLOCKER=HIDDEN_LAUNCHER_HELPER_MISSING"; exit 2 }
   . $hiddenHelper
   $hiddenInstalled = Join-Path (Join-Path $HermesHome "scripts") "rick-hidden-launcher.ps1"
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hiddenInstalled) | Out-Null
@@ -484,10 +494,12 @@ powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HE
     Write-Output "BLOCKER=SCHTASKS_TR_TOO_LONG"
     exit 2
   }
-  if (Test-RickSurviveTaskCurrent -CmdPath $cmdPath) {
+  $surviveState = Test-RickSurviveTaskCurrent -CmdPath $cmdPath
+  if ($surviveState) {
     # schtasks /Create ONLOGON needs admin. The task already runs this launcher at logon: keep it,
     # so a normal (non-admin) sync can pass.
     Write-Output "SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT"
+    if ($surviveState -eq "LEGACY") { Write-Output "NOTE=RUN_Install-RickHiddenTasks" }
     $createEc = 0
   } else {
     $prev = $ErrorActionPreference

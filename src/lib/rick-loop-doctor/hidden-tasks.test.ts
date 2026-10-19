@@ -200,3 +200,75 @@ test("every PowerShell script that registers a Rick task, and the launcher scrip
 function windowsPowerShell_(): boolean {
   return process.env.RICK_TESTS_WINDOWS === "1";
 }
+
+test("the survive-reboots and nightly-backup scripts find the launcher helper from either copy too", () => {
+  for (const f of ["scripts/rick-survive-reboots.ps1", "control-center/lib/rick-survive-reboots.ps1", "scripts/rick-nightly-backup.ps1", "control-center/lib/rick-nightly-backup.ps1"]) {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    assert.match(text, /\(Split-Path -Parent \$PSScriptRoot\) "scripts\\rick-hidden-launcher\.ps1"/, `${f} also looks in ..\\scripts`);
+    assert.match(text, /\$HermesHome "scripts\\rick-hidden-launcher\.ps1"/, `${f} also looks in hermes\\scripts`);
+  }
+});
+
+test("a task still on the OLD wscript wrapper counts as current (a non-admin sync must not try the admin-only re-create), and the .vbs it needs is still written", () => {
+  for (const name of ["rick-survive-reboots", "rick-nightly-backup"]) {
+    const src = fs.readFileSync(path.join(root, "scripts", `${name}.ps1`), "utf8");
+    assert.equal(src, fs.readFileSync(path.join(root, "control-center", "lib", `${name}.ps1`), "utf8"), `${name}: the control-center copy matches`);
+    assert.match(src, /Test-RickLegacyWscriptExec/, `${name}: knows the old action`);
+    assert.match(src, /NOTE=RUN_Install-RickHiddenTasks/, `${name}: tells Michael to run the installer`);
+    assert.match(src, new RegExp(`Join-Path \\$HermesHome "${name}-launch\\.vbs"`), `${name}: keeps writing the .vbs the old action runs`);
+    assert.ok(src.indexOf("TASK_ALREADY_CURRENT") < src.indexOf("& schtasks.exe /Create"), `${name}: keeps before it creates`);
+  }
+});
+
+test("THE REAL STATE CHECKS: hidden and legacy tasks are kept, anything else is replaced", { skip: !windowsPowerShell, timeout: 120_000 }, () => {
+  const win = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "utf8" }).trim();
+  const winTemp = execFileSync("powershell.exe", ["-NoProfile", "-Command", "[IO.Path]::GetTempPath()"], { encoding: "utf8", timeout: 30_000 }).trim();
+  const work = fs.mkdtempSync(path.join(execFileSync("wslpath", ["-u", winTemp], { encoding: "utf8" }).trim(), "rick-state-test-"));
+  try {
+    const script = path.join(work, "state.ps1");
+    // schtasks.exe is replaced by a function that prints a canned task XML; the real Test-Rick*TaskCurrent functions are cut out of the real scripts.
+    fs.writeFileSync(
+      script,
+      [
+        '$ErrorActionPreference = "Stop"',
+        `. '${win(path.join(root, "scripts", "rick-hidden-launcher.ps1"))}'`,
+        '$script:Xml = ""',
+        "function schtasks.exe { $global:LASTEXITCODE = 0; $script:Xml }",
+        "function FnText($file, $fn) { $ast = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null); $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true); $f.Extent.Text }",
+        `. ([scriptblock]::Create((FnText '${win(path.join(root, "scripts", "rick-survive-reboots.ps1"))}' 'Test-RickSurviveTaskCurrent')))`,
+        `. ([scriptblock]::Create((FnText '${win(path.join(root, "scripts", "rick-nightly-backup.ps1"))}' 'Test-RickNightlyTaskCurrent')))`,
+        '$TaskName = "RickSurviveReboots"',
+        '$cmd = "C:\\h\\x-launch.cmd"',
+        'function Xml($trigger, $cmdText, $argText, $enabled = "true") { "<Task><Triggers>$trigger</Triggers><Settings><Enabled>$enabled</Enabled></Settings><Actions><Exec><Command>$cmdText</Command><Arguments>$argText</Arguments></Exec></Actions></Task>" }',
+        '$logon = "<LogonTrigger><Enabled>true</Enabled></LogonTrigger>"',
+        '$daily = "<CalendarTrigger><StartBoundary>2026-01-01T02:30:00</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>"',
+        '$cases = @(',
+        '  @("hidden", (Xml $logon "C:\\h\\bin\\RickHidden.exe" "-- cmd.exe /c C:\\h\\x-launch.cmd"), "HIDDEN"),',
+        '  @("legacy //B", (Xml $logon "wscript.exe" "//B C:\\h\\x-launch.vbs"), "LEGACY"),',
+        '  @("legacy quoted", (Xml $logon "wscript.exe" "//B `"C:\\h\\x-launch.vbs`""), "LEGACY"),',
+        '  @("legacy someone else vbs", (Xml $logon "wscript.exe" "//B C:\\h\\other.vbs"), ""),',
+        '  @("powershell directly", (Xml $logon "powershell.exe" "-File x.ps1"), ""),',
+        '  @("disabled", (Xml $logon "wscript.exe" "//B C:\\h\\x-launch.vbs" "false"), ""),',
+        '  @("no logon trigger", (Xml "" "wscript.exe" "//B C:\\h\\x-launch.vbs"), "")',
+        ')',
+        'foreach ($c in $cases) { $script:Xml = $c[1]; "survive|" + $c[0] + "|" + (Test-RickSurviveTaskCurrent -CmdPath $cmd) + "|" + $c[2] }',
+        '$cases = @(',
+        '  @("hidden", (Xml $daily "C:\\h\\bin\\RickHidden.exe" "-- cmd.exe /c C:\\h\\x-launch.cmd"), "HIDDEN"),',
+        '  @("legacy", (Xml $daily "wscript.exe" "C:\\h\\x-launch.vbs"), "LEGACY"),',
+        '  @("legacy quoted", (Xml $daily "wscript.exe" "`"C:\\h\\x-launch.vbs`""), "LEGACY"),',
+        '  @("not daily 02:30", (Xml "<CalendarTrigger><StartBoundary>2026-01-01T05:00:00</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>" "wscript.exe" "C:\\h\\x-launch.vbs"), "")',
+        ')',
+        'foreach ($c in $cases) { $script:Xml = $c[1]; "nightly|" + $c[0] + "|" + (Test-RickNightlyTaskCurrent -Name "RickNightlyBackup" -CmdPath $cmd) + "|" + $c[2] }',
+      ].join("\r\n"),
+    );
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win(script)], { encoding: "utf8", timeout: 100_000, cwd: work });
+    const rows = out.split(/\r?\n/).filter((l) => /^(survive|nightly)\|/.test(l));
+    assert.equal(rows.length, 11, out);
+    for (const row of rows) {
+      const [which, label, got, want] = row.split("|");
+      assert.equal(got, want, `${which} / ${label}`);
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});

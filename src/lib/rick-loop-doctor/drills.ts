@@ -378,6 +378,11 @@ export async function drillVisibleTask(): Promise<DrillResult> {
   let launcher = "";
   try { launcher = fs.readFileSync(path.join(root, "scripts", "rick-hidden-launcher.ps1"), "utf8"); } catch { launcher = ""; }
   check(checks, /CreateNoWindow = true/.test(launcher) && /OutputType WindowsApplication/.test(launcher), "the launcher is a Windows-subsystem program that starts its child with no console window");
+  // The two tasks an elevated sync created cannot be re-created by a normal sync: while one is still on the old wscript wrapper it must be KEPT, not replaced.
+  const keepsLegacy = ["rick-survive-reboots.ps1", "rick-nightly-backup.ps1"].every((f) => {
+    try { return /Test-RickLegacyWscriptExec[^\n]*return "LEGACY"/.test(fs.readFileSync(path.join(root, "scripts", f), "utf8")); } catch { return false; }
+  });
+  check(checks, keepsLegacy, "a task still on the old wscript wrapper is kept by a non-admin sync (the admin-only re-create is not tried)");
   return done(10, "A task registered without the hidden launcher (it would flash a window over a game)", checks);
 }
 

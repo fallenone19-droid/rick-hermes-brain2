@@ -139,12 +139,17 @@ async function main(): Promise<void> {
   const ps1 = fs.readFileSync(path.join(process.cwd(), "scripts", "rick-nightly-backup.ps1"), "utf8");
   const libPs1 = fs.readFileSync(path.join(process.cwd(), "control-center", "lib", "rick-nightly-backup.ps1"), "utf8");
   assert.equal(ps1, libPs1);
-  const keep = ps1.indexOf("if (Test-RickNightlyTaskCurrent -Name $taskName -CmdPath $cmdPath)");
+  const keep = ps1.indexOf("$nightlyState = Test-RickNightlyTaskCurrent -Name $taskName -CmdPath $cmdPath");
   const skipped = ps1.indexOf("SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT");
   const del = ps1.indexOf("& schtasks.exe /Delete /TN $taskName");
   const create = ps1.indexOf("& schtasks.exe /Create /TN $taskName");
   assert.ok(keep > 0 && keep < skipped && skipped < del && del < create);
   pass("install keeps a current daily task (no admin-only delete/create); copies match");
+  // A task still on the old wscript wrapper is kept too (a non-admin sync cannot re-create it); the .vbs it runs is still written.
+  assert.match(ps1, /Test-RickLegacyWscriptExec -Command \(\[string\]\$exec\.Command\) -Arguments \(\[string\]\$exec\.Arguments\) -CmdPath \$CmdPath\) \{ return "LEGACY" \}/);
+  assert.match(ps1, /Join-Path \$HermesHome "rick-nightly-backup-launch\.vbs"/);
+  assert.match(ps1, /if \(\$nightlyState -eq "LEGACY"\) \{ Write-Output "NOTE=RUN_Install-RickHiddenTasks" \}/);
+  pass("a legacy wscript task counts as current, with a note to run the installer");
 
   console.log("NIGHTLY_BACKUP_SMOKE=PASS");
 }
