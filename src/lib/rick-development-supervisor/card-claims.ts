@@ -19,10 +19,17 @@ export function runtimeChangedLines(diff: string): string {
       continue;
     }
     if (skip || /^(\+\+\+|---) /.test(line) || !(line.startsWith("+") || line.startsWith("-"))) continue;
-    const body = line.slice(1).trim();
+    let body = line.slice(1).trim();
     if (!body || /^(\/\/|\/\*|\*|#|<!--)/.test(body)) continue;
+    // A trailing comment is not code: "const a = 1; // kill switch unchanged" has no kill switch in it.
+    body = body.replace(/\s+\/\/.*$/, "").replace(/\s+\/\*.*\*\/\s*$/, "").replace(/\s+#\s.*$/, "").trim();
+    if (!body) continue;
+    // A line that is only a string or template literal is a label or message, not behaviour.
+    if (/^["'`][^]*["'`][,;)]*$/.test(body) && !/[=({]/.test(body.replace(/^["'`][^]*?["'`]/, ""))) continue;
     if (/^(claim|backing)\s*:/.test(body) || /\bNEGATION\b|\bINSTRUCTION\b/.test(body)) continue;
-    out.push(line);
+    // Labels and messages are words about a feature, not the feature: `label: "the stop switch"`, `const message = "..."`.
+    if (/^(label|id|title|message|msg|reason|text|note|description|name)\s*:/.test(body) || /^(const|let|var)\s+(label|message|msg|title|text|note|reason|description|name)\w*\s*=\s*["'`]/.test(body)) continue;
+    out.push(`${line[0]}${body}`);
   }
   return out.join("\n");
 }
@@ -33,7 +40,7 @@ export const SAFETY_FAMILIES: SafetyFamily[] = [
   {
     id: "stop-switch",
     label: "the stop switch (kill switch, pause or resume)",
-    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b/i,
+    claim: /\b(stop|kill|emergency|off)[ -]?switch\b|\bemergency stop\b|\bstop button\b|\bpaus(e|es|ed|ing)\b|\bresum(e|es|ed|ing)\b|\bhalts?\b|\bstops? (rick|all work|everything|every (worker|job|launch)|the (loop|workers?|jobs?|launches))\b|\b(shuts?|turns?) (rick|it|everything) (down|off)\b|\bstops? (immediately|instantly|faster|sooner|right away|at once)\b|\bwhen you (press|click|tap|hit) (the )?stop\b|\bstop (button|control)\b|\b(pressing|press(es)?) (the )?stop\b|\b(stops?|blocks?|prevents?|halts?|cancels?) (new |all |every |any |further |queued |running |pending )+(jobs?|work|workers?|launch(es)?|tasks?)\b/i,
     // Names that exist in the code, not the plain words "paused" or "stopped" (those appear in unrelated lines).
     backing: /kill[-_ ]?switch|stop[-_ ]?switch|off[-_ ]?switch|emergency[-_ ]?stop|RICK_PAUSE|RICK_STOPPED|rick-stopped|rickStopped|isPaused|pauseRick|resumeRick|stopRows?|stop-rows/i,
   },
@@ -86,12 +93,27 @@ function cardStrings(value: unknown, field = "", depth = 0): Array<{ field: stri
   return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => cardStrings(v, field || k, depth + 1));
 }
 
+/**
+ * Does a negation in this clause negate THIS claim? Only a negation of the change placed right before the claim words ("does not change the stop
+ * switch") or "unchanged / untouched / the same" right after them. A negation about something else ("stops faster without changing alert delivery")
+ * hides nothing.
+ */
+function negates(clause: string, claimStart: number, claimEnd: number): boolean {
+  const re = new RegExp(NEGATION.source, "gi");
+  for (let m = re.exec(clause); m; m = re.exec(clause)) {
+    const end = m.index + m[0].length;
+    if (/\b(unchanged|untouched|the same)\b/i.test(m[0])) { if (m.index >= claimStart && m.index - claimEnd <= 25) return true; continue; }
+    if (end <= claimStart + 1 && claimStart - end <= 60 && !/\b(now|also|instead|but|so)\b/i.test(clause.slice(end, claimStart))) return true;
+  }
+  return false;
+}
+
 function claimIn(sentence: string, family: SafetyFamily, instructionField = false): string | null {
   for (const c of clauses(sentence)) {
     const m = family.claim.exec(c);
     if (!m) continue;
-    if (NEGATION.test(c)) continue;
-    // An instruction about an existing feature is exempt only in the undo and downside fields, only for ITS OWN clause, and never when it says "new".
+    if (negates(c, m.index, m.index + m[0].length)) continue;
+    // An instruction about an existing feature is exempt only in the undo and downside fields, only for ITS OWN clause, and never when it asserts new behaviour.
     if (instructionField && INSTRUCTION.test(c) && !NEW_BEHAVIOUR.test(c)) continue;
     return m[0];
   }

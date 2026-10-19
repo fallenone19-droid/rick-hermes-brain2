@@ -386,3 +386,20 @@ test("L-025 (Inspector D, fourth round): the four demonstrated cases are rejecte
   // honest wording still passes
   for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "The stop switch is unchanged." }, { howToUndo: "Use the kill switch to pause Rick." }]) assert.deepEqual(findUnbackedClaims(ok, diff564), [], JSON.stringify(ok));
 });
+
+test("L-025 (Inspector D, fifth round): a negation about something else hides nothing; 'unchanged except' keeps the claim after it; stop behaviour without the phrase 'stop switch' is a claim; a trailing comment is no evidence", async () => {
+  const f = (card: Record<string, string>, diff = diff564) => findUnbackedClaims(card, diff).map((b) => b.family);
+  assert.deepEqual(f({ whatItDoes: "The stop switch now stops faster without changing alert delivery." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "Pressing Stop now prevents new jobs from starting." }), ["stop-switch"]);
+  assert.deepEqual(f({ whatItDoes: "The stop switch is unchanged except it now cancels every queued job." }), ["stop-switch"]);
+  const trailing = ["diff --git a/control-center/lib/app-api.js b/control-center/lib/app-api.js", "+++ b/control-center/lib/app-api.js", "+const limit = 20; // kill switch unchanged", "+const label = \"the stop switch works\";"].join("\n");
+  assert.deepEqual(f({ whatItDoes: "Rick stops faster: the kill switch now cancels every worker." }, trailing), ["stop-switch"], "a trailing comment and a label string are not evidence");
+  // the honest forms still pass
+  for (const ok of [{ whatItDoes: "It does not change the stop switch." }, { whatItDoes: "The stop switch is unchanged." }, { whatItDoes: "No change to the kill switch." }, { howToUndo: "Use the kill switch to pause Rick." }, { whatItDoes: "Raises the alert limit; the table scroll stops at the last row." }]) assert.deepEqual(f(ok), [], JSON.stringify(ok));
+  // through the real writer
+  const stopInput = { ...input, changedFiles: ["control-center/lib/app-api.js"], exactDiff: diff564, prDescription: filesTable("control-center/lib/app-api.js") };
+  for (const whatItDoes of ["The stop switch now stops faster without changing alert delivery.", "Pressing Stop now prevents new jobs from starting.", "The stop switch is unchanged except it now cancels every queued job."]) {
+    const claim = JSON.stringify({ ...JSON.parse(plain), whatItDoes });
+    assert.equal((await writePlainCard(stopInput, { chat: fake([claim, claim]).chat })).ok, false, whatItDoes);
+  }
+});
