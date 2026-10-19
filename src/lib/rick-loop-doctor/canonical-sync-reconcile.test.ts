@@ -90,7 +90,8 @@ test("a name the target lists but does not contain is reported, not invented", {
 test("the bootstrapper runs the reconcile after the export and before it hashes the staging folder", () => {
   const text = fs.readFileSync(path.join(root, "scripts", "rick-canonical-sync.ps1"), "utf8");
   const extract = text.indexOf('-xf", $wslTar, "-C", $wslStaging');
-  const reconcileCall = text.indexOf("$reconciled = Invoke-RickReconcileStaging");
+  // L-013: the call must be a live line; a commented-out call (the guard switched off) must fail this test
+  const reconcileCall = text.search(/^\$reconciled = Invoke-RickReconcileStaging/m);
   const hashes = text.indexOf("$payloadHashes = @{}");
   assert.ok(extract > 0 && extract < reconcileCall && reconcileCall < hashes);
   // it must stay one self-contained file with only plain ASCII (PowerShell 5.1 reads it without a BOM)
