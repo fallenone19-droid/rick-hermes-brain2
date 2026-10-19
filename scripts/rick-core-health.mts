@@ -11,7 +11,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { evaluateMutation, type MutationIo } from "../src/lib/rick-core-health/break-collector";
+import { evaluateMutation, suiteRunCompleted, type MutationIo } from "../src/lib/rick-core-health/break-collector";
 import { acquireLock, markHandled, releaseLock } from "../src/lib/rick-core-health/health-step";
 import { abuseEvidence, securityScore, type RunResult, countErrors, drillsScore, errorScore, guardsScore, parseSuiteLog, pct, render, suiteScore, total, WEIGHTS, type Area } from "../src/lib/rick-core-health/score";
 import { ERR_PATTERN, MUTATIONS } from "../src/lib/rick-core-health/targets";
@@ -147,14 +147,15 @@ if (flag("refresh-suite")) {
   const out = path.join(hermes, "rick-health", "suite.log");
   const suiteCmd: string[] = process.env.RICK_HEALTH_SUITE_CMD ? JSON.parse(process.env.RICK_HEALTH_SUITE_CMD) : ["node", "scripts/with-test-tmp.mjs", "--", "npx", "tsx", "--test", "--test-concurrency=2"];
   const r = spawnSync(suiteCmd[0]!, suiteCmd.slice(1), { cwd: root, encoding: "utf8", timeout: 45 * 60_000, maxBuffer: 512 * 1024 * 1024 });
-  if (parseSuiteLog(String(r.stdout))) {
+  const completed = suiteRunCompleted({ status: r.status, signal: r.signal, error: r.error?.message, stdout: String(r.stdout) });
+  if (completed.ok && parseSuiteLog(String(r.stdout))) {
     fs.writeFileSync(out, String(r.stdout), "utf8");
     const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", timeout: GIT_MS });
     const commit = head.status === 0 ? String(head.stdout).trim() : `unknown (${head.error ? head.error.message : `git exit ${head.status}`})`;
     if (commit.startsWith("unknown")) console.log(`CORE_HEALTH=GIT_REV_PARSE_FAILED ${commit}`);
     fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit, at: now.toISOString() })}\n`, "utf8");
   }
-  else { refreshFailed = true; console.log("CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept)"); }
+  else { refreshFailed = true; console.log(`CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept): ${completed.ok ? "no results in the output" : completed.why}`); }
 }
 const areas: Area[] = [guards()];
 areas.push(flag("no-mutations") ? { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "skipped", details: ["skipped (--no-mutations)"] } : breaks());

@@ -216,7 +216,7 @@ test("assembly with --write --baseline --mark-pr: writes the page, baseline.json
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-import { evaluateMutation, judgeRun, type MutationIo, type RunOut } from "./break-collector";
+import { evaluateMutation, judgeRun, suiteRunCompleted, type MutationIo, type RunOut } from "./break-collector";
 
 const ok: RunOut = { status: 0, stdout: "# pass 5\n# fail 0\n" };
 const bad: RunOut = { status: 1, stdout: "# pass 3\n# fail 2\n" };
@@ -311,5 +311,46 @@ test("a failed suite refresh keeps the old log, leaves the landing pending and e
   assert.equal(r.status, 0, r.stderr);
   assert.match(fs.readFileSync(path.join(d, "suite.log"), "utf8"), /new\.test\.js/);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "STATE.json"), "utf8")).handled, [810]);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("a suite refresh is completed only when it was not killed and its exit code agrees with its summary; a red suite that finished is accepted", () => {
+  const green = "# tests 5\n# pass 5\n# fail 0\n# cancelled 0\n";
+  const red = "# tests 5\n# pass 4\n# fail 1\n# cancelled 0\n";
+  assert.equal(suiteRunCompleted({ status: 0, stdout: green }).ok, true);
+  assert.equal(suiteRunCompleted({ status: 1, stdout: red }).ok, true, "a red suite is what is being measured");
+  assert.equal(suiteRunCompleted({ status: null, signal: "SIGTERM", stdout: green }).ok, false, "killed");
+  assert.match(suiteRunCompleted({ status: null, signal: "SIGTERM", stdout: green }).why, /killed/);
+  assert.equal(suiteRunCompleted({ status: null, stdout: green, error: "spawnSync ETIMEDOUT" }).ok, false, "timeout error");
+  assert.equal(suiteRunCompleted({ status: null, stdout: green }).ok, false, "no exit code");
+  assert.equal(suiteRunCompleted({ status: 0, stdout: red }).ok, false, "exit 0 but failures");
+  assert.equal(suiteRunCompleted({ status: 1, stdout: green }).ok, false, "non-zero exit but nothing failed");
+  assert.equal(suiteRunCompleted({ status: 0, stdout: "ok 1 - a" }).ok, false, "no summary");
+});
+
+test("assembly totals agree everywhere: the page total, baseline.json and history.jsonl equal the weights times the area scores shown on the page", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-total-"));
+  fs.mkdirSync(path.join(home, "rick-loop-doctor"));
+  fs.mkdirSync(path.join(home, "rick-health"));
+  fs.writeFileSync(path.join(home, "rick-health", "suite.log"), "not ok 1 - a\n  ---\n  location: '/r/control-center/test/a.test.js:1:1'\n  ...\n# tests 2\n# fail 1\n");
+  fs.writeFileSync(path.join(home, "rick-loop-doctor", "lessons-status.json"), JSON.stringify({ repeats: [{ id: "L-001", repeats: 6, title: "a" }, { id: "L-002", repeats: 9, title: "b" }] }));
+  const ledger = path.join(home, "tasks.json");
+  fs.writeFileSync(ledger, JSON.stringify({ tasks: [{ roadmap_item: "loop-lesson-fix-l-001", state: "DONE" }] }));
+  const page = path.join(home, "P.md");
+  const r = spawnSync(process.execPath, [...process.execArgv, path.resolve(__dirname, "../../../scripts/rick-core-health.mts"), "--write", "--baseline", "--no-mutations", "--no-drills"], { encoding: "utf8", env: { ...process.env, HERMES_HOME: home, RICK_CORE_HEALTH_PAGE: page, RICK_ROADMAP_TASKS_PATH: ledger }, timeout: 240_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const md = fs.readFileSync(page, "utf8");
+  const rows = [...md.matchAll(/^\| ([^|]+) \| (\d+) \| ([\d.]+)% \|/gm)].map((m) => ({ name: m[1]!, weight: Number(m[2]), pct: Number(m[3]) }));
+  assert.equal(rows.length, 6);
+  assert.equal(rows.reduce((a, x) => a + x.weight, 0), 100);
+  const expected = Math.round(rows.reduce((a, x) => a + (x.weight * x.pct) / 100, 0) * 10) / 10;
+  const shown = Number(/^\*\*([\d.]+)%\*\*/m.exec(md.split("\n").find((l) => l.startsWith("**")) ?? "")?.[1]);
+  const d = path.join(home, "rick-health");
+  const base = JSON.parse(fs.readFileSync(path.join(d, "baseline.json"), "utf8")).total as number;
+  const hist = JSON.parse(fs.readFileSync(path.join(d, "history.jsonl"), "utf8").trim().split("\n").pop()!).total as number;
+  assert.ok(Math.abs(shown - expected) <= 0.15, `page ${shown} vs ${expected}`);
+  assert.equal(base, shown);
+  assert.equal(hist, shown);
+  assert.notEqual(shown, 100, "a hard-coded 100 would not pass");
   fs.rmSync(home, { recursive: true, force: true });
 });

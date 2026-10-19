@@ -45,3 +45,22 @@ export function evaluateMutation(m: Mutation, io: MutationIo): { caught: boolean
   if (mutated.state === "broken") return { caught: false, why: `the run with the guard off is broken, not a catch: ${mutated.why}` };
   return classifyMutation({ found: true, controlPassed: true, mutatedPassed: mutated.state === "pass" });
 }
+
+/**
+ * A full-suite refresh counts as COMPLETED only when it was not killed or failed to start (no error, no signal, a real exit code) and the exit code agrees
+ * with the TAP summary: exit 0 with "# fail 0", or a non-zero exit with failing (or cancelled) tests. A red suite that finished normally is accepted
+ * (it is the thing being measured); a timeout, a kill or output that contradicts the exit code is not.
+ */
+export function suiteRunCompleted(r: { status: number | null; signal?: string | null; error?: string; stdout: string }): { ok: boolean; why: string } {
+  if (r.error) return { ok: false, why: `the suite could not run (${r.error})` };
+  if (r.signal) return { ok: false, why: `the suite run was killed (${r.signal}), probably a timeout` };
+  if (r.status === null) return { ok: false, why: "the suite run did not finish" };
+  const n = (re: RegExp) => { const m = re.exec(r.stdout); return m ? Number(m[1]) : null; };
+  const fail = n(/^# fail (\d+)/m);
+  const cancelled = n(/^# cancelled (\d+)/m) ?? 0;
+  const tests = n(/^# tests (\d+)/m);
+  if (fail == null || tests == null) return { ok: false, why: "the suite output has no summary" };
+  if (r.status === 0 && (fail > 0 || cancelled > 0)) return { ok: false, why: `exit 0 but ${fail} failing and ${cancelled} cancelled` };
+  if (r.status !== 0 && fail === 0 && cancelled === 0) return { ok: false, why: `exit ${r.status} with no failing test` };
+  return { ok: true, why: "" };
+}
