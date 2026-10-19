@@ -106,3 +106,14 @@ test("the audit lessons exist and none can fire on ordinary log lines (no false 
   for (const line of ordinary) assert.deepEqual(matchLessons(line, real.filter((l) => ids.includes(l.id))).map((l) => l.id), [], line);
   assert.equal(matchLessons("2026-10-16T17:00:00.000Z /tmp/rick-loop-scheduled/scripts/rick-loop-doctor.mts:512 SyntaxError: Unexpected token", real)[0]?.id, "L-036");
 });
+
+test("a lesson may count repeats on its own line (repeat_signature) while its signature keeps recognising the problem; an invalid pattern is reported", () => {
+  const base = { id: "L-900", title: "t", area: "loop", signature: "REBASE_CONFLICT", root_cause: "r", fix: "f", fixed_in: "x", fixed_at: "2026-01-01T00:00:00Z", rule: "r", worker_prompt: false, source: "s" };
+  const withRepeat = { ...base, repeat_signature: "RETRIED_PAST_LIMIT" };
+  const at = "2026-12-01T00:00:00.000Z";
+  assert.equal(scanLogLines([`${at} stayed unmerged (REBASE_CONFLICT)`], [withRepeat], {}).hits["L-900"]?.repeats ?? 0, 0, "the guard working is not a repeat");
+  assert.equal(scanLogLines([`${at} RETRIED_PAST_LIMIT pr=1`], [withRepeat], {}).hits["L-900"]?.repeats, 1);
+  assert.equal(scanLogLines([`${at} stayed unmerged (REBASE_CONFLICT)`], [base], {}).hits["L-900"]?.repeats, 1, "without repeat_signature the signature counts, as before");
+  assert.match(lessonNote("MERGE_FAILED: REBASE_CONFLICT", [withRepeat]), /known problem L-900/, "the hint still uses the signature");
+  assert.ok(validateLessons([{ ...withRepeat, repeat_signature: "(" }]).some((p) => /repeat_signature is not a valid pattern/.test(p)));
+});
