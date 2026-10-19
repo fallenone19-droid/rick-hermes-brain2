@@ -246,6 +246,10 @@ export async function executeAuthorizedMerge(
   if (!gate) {
     return rejectBeforeExecutor("GATE_NOT_FOUND");
   }
+  // L-004: an APPROVED gate that Michael did not approve is refused FIRST, before any remote check (which could mark it stale and hide the refusal) and before any merge driver.
+  if (gate.status === "APPROVED" && (gate.approved_by || "").trim().toLowerCase() !== "michael") {
+    return rejectBeforeExecutor("MERGE_REFUSED_APPROVED_BY", gate);
+  }
 
   const isTest = input.executionMode === "test";
 
