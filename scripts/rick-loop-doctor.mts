@@ -9,7 +9,7 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSyn
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
-import { countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { firstProgressPatch, countWorkerGatesWaiting, approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, DOCTOR_DAILY_LAUNCH_CAP, DOCTOR_WAITING_GATE_CAP, launchBlockedByArea, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { mergeMainIntoWorktree } from "../src/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "../src/lib/rick-loop-doctor/package-scripts-merge";
@@ -1807,7 +1807,7 @@ async function doctorPass() {
           await updateWorkerJob(job.worker_job_id, {
             result_metadata: { source: "cursor_api", pr_number: prNumber, branch },
             // A branch or a pull request is a real progress event (the only thing that resets the idle clock).
-            ...(job.last_progress_at ? {} : { last_progress_at: new Date().toISOString() }),
+            ...firstProgressPatch(job.last_progress_at, new Date().toISOString()),
           });
           if (!job.last_progress_at) job.last_progress_at = new Date().toISOString();
         }
