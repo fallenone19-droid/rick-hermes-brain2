@@ -420,7 +420,12 @@ function main() {
     path.join(badTmp, RUNTIME_SYNC_MANIFEST_FILENAME),
     Buffer.concat([bomPrefix, Buffer.from("{not-json", "utf8")]),
   );
+  // The Windows folders under /mnt hold a real, current manifest on this PC; this fixture is about the temp folder alone.
+  const mountsBefore = process.env.RICK_RUNTIME_SYNC_NO_WSL_MOUNTS;
+  process.env.RICK_RUNTIME_SYNC_NO_WSL_MOUNTS = "1";
   const badLoaded = loadRuntimeSyncManifest({ rickRoot: badTmp });
+  if (mountsBefore === undefined) delete process.env.RICK_RUNTIME_SYNC_NO_WSL_MOUNTS;
+  else process.env.RICK_RUNTIME_SYNC_NO_WSL_MOUNTS = mountsBefore;
   const badOk = badLoaded.path === null && badLoaded.manifest === null;
   assert(badOk, "T16g RUNTIME_SYNC_MANIFEST_MALFORMED_JSON_NOT_ACCEPTED");
   console.log(
