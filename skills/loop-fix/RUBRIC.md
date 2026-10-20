@@ -27,6 +27,7 @@ Scored line by line by the Inspector with evidence or the exact miss. **B** = ev
 ## Start boundaries
 - MUST 20. Anything the loop starts from a prepared copy (the doctor from its scheduled tree, a worker from its folder) is verified COMPLETE right at the start boundary, fails closed there (a failed check is "incomplete", never "nothing missing"), and never falls back to the mutable repository checkout. The PR shows the refusal driven through the real script with the verification neutralised making a test and a drill fail (L-023).
 
+## Honesty
 - MUST 17. PR text claims only what the diff shows; known gaps and known failing smokes are stated; `fixed_in` is the PR number.
 - MUST 18. A plain-English card for Michael exists and is accurate; RED PRs say what could go wrong.
 - A 19. If the mistake is new, a lesson is added; if it is the third repeat, a RUBRIC line and a bad example.

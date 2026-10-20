@@ -390,7 +390,7 @@ export async function drillVisibleTask(): Promise<DrillResult> {
 }
 
 /**
- * Drill 11 (L-023): the REAL watchdog pass, in a bare environment (PATH=/usr/bin:/bin), against a temporary repository and scheduled path. A git that cannot add the
+ * Drill 11 (L-023): the REAL watchdog pass, in a bare environment (PATH=/usr/bin:/bin), against a temporary repository and scheduled path. The pass cannot stop the live doctor: its orphan-stop only sees doctors in its own temporary folders, and the drill also sets the age far out of reach. A git that cannot add the
  * worktree means no complete copy of main can be built: the pass must say DOCTOR_TREE_INCOMPLETE=refused, write a FAIL heartbeat and never start the doctor. Control:
  * the same pass without the fault builds the tree and starts the doctor once.
  */
@@ -409,7 +409,7 @@ export async function drillScheduledTreeIncomplete(): Promise<DrillResult> {
     fs.mkdirSync(shim);
     fs.writeFileSync(path.join(shim, "git"), `#!/bin/bash\ncase "$*" in *"worktree add"*) exit 1 ;; esac\nexec ${realGit} "$@"\n`, { mode: 0o755 });
     const envFor = (faulty: boolean, tag: string) =>
-      ({ PATH: `${faulty ? `${shim}:` : ""}/usr/bin:/bin`, HOME: root, RICK_LOOP_DOCTOR_REPO: repo, RICK_SCHEDULED_TREE: path.join(root, `scheduled-${tag}`), RICK_WATCHDOG_LOCK: path.join(root, `lock-${tag}`, "wd.lock"), HERMES_HOME: path.join(root, `hermes-${tag}`), RICK_PASS_FETCH_TIMEOUT_SEC: "10", RICK_PASS_WORKTREE_TIMEOUT_SEC: "20", RICK_PASS_DOCTOR_TIMEOUT_SEC: "20" }) as NodeJS.ProcessEnv;
+      ({ PATH: `${faulty ? `${shim}:` : ""}/usr/bin:/bin`, HOME: root, RICK_LOOP_DOCTOR_REPO: repo, RICK_SCHEDULED_TREE: path.join(root, `scheduled-${tag}`), RICK_WATCHDOG_LOCK: path.join(root, `lock-${tag}`, "wd.lock"), HERMES_HOME: path.join(root, `hermes-${tag}`), RICK_PASS_FETCH_TIMEOUT_SEC: "10", RICK_PASS_WORKTREE_TIMEOUT_SEC: "20", RICK_PASS_DOCTOR_TIMEOUT_SEC: "20", RICK_PASS_ORPHAN_DOCTOR_SEC: "999999999" }) as NodeJS.ProcessEnv;
     const runPass = (faulty: boolean, tag: string) => {
       const r = spawnSync("/bin/bash", [script], { env: envFor(faulty, tag), encoding: "utf8", timeout: 60_000 });
       return { code: r.status, out: `${r.stdout}${r.stderr}`, hermes: String(envFor(faulty, tag).HERMES_HOME) };

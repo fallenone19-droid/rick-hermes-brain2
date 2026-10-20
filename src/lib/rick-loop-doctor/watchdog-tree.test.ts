@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { git, makeRepoWithOrigin, publishMain } from "./watchdog-fixture";
 
-const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
+const ROOT = path.join(__dirname, "..", "..", ".."); // the checkout this test file is in, whatever folder the run starts in
+const PASS = path.join(ROOT, "scripts", "rick-watchdog-pass.sh");
 
 /** A real origin + clone (built without a push, every git call throws on failure), and a fake tsx that records the tree it was started in and whether the files are there. */
 function fixture() {
@@ -97,7 +98,8 @@ test("a run for any repo other than the real one never uses the live tree's name
 
 test("a doctor left running by an earlier pass is stopped; a person's --gate-pr run and look-alike text are left alone", async () => {
   const f = fixture();
-  const script = path.join(f.root, "rick-loop-doctor.mts");
+  // The orphan is one of THIS pass's own family (a per-pass folder of the scheduled-tree link); the pass never stops a doctor anywhere else (next test).
+  const script = path.join(`${f.link}.pass-earlier`, "scripts", "rick-loop-doctor.mts");
   const stay = (...extra: string[]) => spawn("node", ["-e", "setTimeout(()=>{},300000)", script, ...extra], { stdio: "ignore" });
   const orphan = stay();
   const gateRun = stay("--gate-pr", "1");
@@ -118,9 +120,9 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
   const f = fixture();
   // The syntax check needs the typescript package that the real repo has.
   const { symlinkSync } = await import("node:fs");
-  symlinkSync(path.join(process.cwd(), "node_modules", "typescript"), path.join(f.repo, "node_modules", "typescript"));
+  symlinkSync(path.join(ROOT, "node_modules", "typescript"), path.join(f.repo, "node_modules", "typescript"));
   mkdirSync(path.join(f.repo, "scripts"), { recursive: true });
-  copyFileSync(path.join(process.cwd(), "scripts", "rick-app-alerts.mjs"), path.join(f.repo, "scripts", "rick-app-alerts.mjs"));
+  copyFileSync(path.join(ROOT, "scripts", "rick-app-alerts.mjs"), path.join(f.repo, "scripts", "rick-app-alerts.mjs"));
   writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function ok() {\n  return 1;\n}\n");
   git(f.repo, "add", "-A");
   git(f.repo, "commit", "-q", "-m", "doctor");
@@ -147,6 +149,24 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
   const c = await pass(f.env);
   assert.equal(c.code, 0, c.out);
   assert.notEqual(readlinkSync(f.link), good, "the fixed copy takes over");
+});
+
+test("a doctor that does not run from this pass's own folders is never stopped, even when it is old: a test or a drill must not stop the live doctor", async () => {
+  const f = fixture();
+  const elsewhere = mkdtempSync(path.join(os.tmpdir(), "wd-live-"));
+  const script = path.join(elsewhere, "scripts", "rick-loop-doctor.mts"); // stands in for the live doctor (/tmp/rick-loop-scheduled.pass-.../scripts/...)
+  const live = spawn("node", ["-e", "setTimeout(()=>{},300000)", script], { stdio: "ignore" });
+  try {
+    await new Promise((r) => setTimeout(r, 2500));
+    const r = await pass({ ...f.env, RICK_PASS_ORPHAN_DOCTOR_SEC: "1" } as NodeJS.ProcessEnv);
+    await new Promise((res) => setTimeout(res, 500));
+    assert.equal(spawnSync("kill", ["-0", String(live.pid)]).status, 0, "the old doctor outside this pass's folders is still running");
+    const logFile = path.join(f.root, "hermes", "rick-loop-doctor", "LOG.txt");
+    assert.doesNotMatch(existsSync(logFile) ? readFileSync(logFile, "utf8") : "", /Stopped a loop doctor left over/);
+    assert.equal(r.code, 0, r.out);
+  } finally {
+    live.kill();
+  }
 });
 
 // ---- L-023: the doctor runs only from a complete scheduled snapshot. A git shim (real git underneath) makes the tree incomplete at a chosen moment. ----

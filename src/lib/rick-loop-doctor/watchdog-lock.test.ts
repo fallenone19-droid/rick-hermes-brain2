@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { makeRepoWithOrigin } from "./watchdog-fixture";
 
-const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
+const PASS = path.join(__dirname, "..", "..", "..", "scripts", "rick-watchdog-pass.sh"); // the script next to THIS test file, whatever folder the run starts in
 
 /** A fake doctor repo: its tsx records one line per run and holds for a moment, so overlapping passes show. */
 const madeRoots: string[] = [];

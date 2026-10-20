@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { makeRepoWithOrigin } from "./watchdog-fixture";
 
-const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
+const PASS = path.join(__dirname, "..", "..", "..", "scripts", "rick-watchdog-pass.sh"); // the script next to THIS test file, whatever folder the run starts in
 
 /** A real repo with origin, a `git` shim that hangs on fetch (everything else is the real git), and a fake tsx (the doctor). */
 function fixture(opts: { doctorSleep: number; worktreeFails?: boolean }) {

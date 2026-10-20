@@ -155,9 +155,10 @@ phone_resolve_code_behind() { phone_clear_stop doctor-code; }
 
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
 # argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
-# and a --gate-pr run by a person is left alone.
+# a --gate-pr run by a person is left alone, and so is every doctor that does not run from THIS pass's own family of folders
+# (the scheduled-tree link and its per-pass folders, or this repo): a test or a drill with a temporary tree must never stop the live doctor.
 stop_orphan_doctors() {
-  local pid age a is_doctor skip first
+  local pid age a is_doctor skip first path
   local -a argv
   for pid in $(pgrep -f 'rick-loop-doctor[.]mts' 2>/dev/null); do
     [ "$pid" = "$$" ] && continue
@@ -167,7 +168,10 @@ stop_orphan_doctors() {
     is_doctor=0; skip=0
     for a in "${argv[@]}"; do
       case "$a" in
-        */rick-loop-doctor.mts|rick-loop-doctor.mts) is_doctor=1 ;;
+        */rick-loop-doctor.mts|rick-loop-doctor.mts)
+          path="$a"
+          case "$a" in /*) ;; *) path="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)/$a" ;; esac
+          case "$path" in "$LINK"/*|"$LINK".*|"$REPO"/*) is_doctor=1 ;; esac ;;
         --gate-pr) skip=1 ;;
       esac
     done
