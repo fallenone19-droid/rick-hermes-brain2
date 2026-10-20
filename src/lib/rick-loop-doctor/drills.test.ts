@@ -18,7 +18,7 @@ describe("the reliability fire drills stay green", () => {
     try {
       const now = new Date();
       const first = runWeeklyDrillIfDue({ hermesHome: h, repoDir: process.cwd(), now, timeoutMs: 90_000 });
-      assert.match(String(first), /Weekly drill \d .*passed/);
+      assert.match(String(first), /Weekly drill \d+ .*passed/);
       const rec = JSON.parse(fs.readFileSync(path.join(h, "rick-loop-doctor", "drill-last.json"), "utf8"));
       assert.equal(rec.pass, true);
       assert.equal(runWeeklyDrillIfDue({ hermesHome: h, repoDir: process.cwd(), now: new Date(now.getTime() + 3 * 86_400_000) }), null);
