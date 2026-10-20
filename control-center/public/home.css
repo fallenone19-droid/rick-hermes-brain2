@@ -462,6 +462,12 @@ h2 {
   letter-spacing: 0.06em;
 }
 
+/* The pause banner's title is a sentence ("Workers paused until the 3090s"), so it keeps its own capitals: upper-casing it turned the "s" of 3090s into "S". */
+.attention[data-rick-paused] strong {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 .flash {
   border-color: var(--accent2);
 }
