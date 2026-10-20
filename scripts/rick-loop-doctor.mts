@@ -5,7 +5,7 @@
 import "./rick-repo-root-env.mjs";
 import { passLogLine } from "../src/lib/rick-inspector/gate";
 import { spawnSync } from "../src/lib/external-call";
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync, isExternalTimeout } from "../src/lib/external-call";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,7 @@ import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
+import { abuseRelevantFiles, runAbuseChecks } from "../src/lib/rick-security/abuse-gate";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
 import { launcherSelfTestIfDue, liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
 import { checkChangedDependencies, knownDependencyNames } from "../src/lib/rick-security/supply-chain";
@@ -91,6 +92,7 @@ import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
+const ORIGIN_CLI = process.env.RICK_ORIGIN_CLI || "/home/omni/.local/bin/origin";
 // Every git process the loop starts (merger, merge queue, rebases) gets an explicit identity.
 Object.assign(process.env, LOOP_GIT_IDENTITY);
 const logDir = path.join(hermes, "rick-loop-doctor");
@@ -554,7 +556,7 @@ function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: n
 }
 
 function closePullRequest(pr: number, reason: string, comment = `Closed after two failed gate publishes: ${reason.slice(0, 240)}`) {
-  boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "close", String(pr), "--comment", comment], {
+  boundedExecFileSync(ORIGIN_CLI, ["pr", "close", String(pr), "--comment", comment], {
     cwd: repo,
     encoding: "utf8",
   });
@@ -675,7 +677,7 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   } catch (error) {
     if (error instanceof Error && error.message === "ALREADY_ON_MAIN") throw error;
   }
-  const viewBefore = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
+  const viewBefore = boundedExecFileSync(ORIGIN_CLI, ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   const guard = pushGuard(branch, viewBefore.split("\n")[1] || "");
   if (guard !== "allow") {
     if (shouldSayOnce(hermes, `force-push:${pr}:${branch}:${guard}`)) say(`Security alert: refused to force-push ${branch} (${guard}).`);
@@ -684,9 +686,9 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   if (mergeBase !== main) {
     head = rebaseBranchOntoMain({ repo, wt: `/tmp/rick-doctor-rebase-${pr}`, branch, pr, main, say });
   }
-  const view = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
+  const view = boundedExecFileSync(ORIGIN_CLI, ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   if (/\bdraft\b/i.test(view)) {
-    boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "ready", String(pr)], { cwd: repo, encoding: "utf8" });
+    boundedExecFileSync(ORIGIN_CLI, ["pr", "ready", String(pr)], { cwd: repo, encoding: "utf8" });
   }
   return { head, base: main };
 }
@@ -744,6 +746,28 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     }
   }
   const prepared = preparePr(opts.pr, opts.branch);
+  // Abuse tests (rick-sec-abuse-tests): a pull request that touches code handling untrusted text, approvals, secrets or worker powers is tested against the abuse cases, in a copy of its own head, BEFORE the Inspector and
+  // before any gate. A failing case means no gate (ABUSE_TESTS_FAILED, a content failure).
+  {
+    const relevant = abuseRelevantFiles(names);
+    if (relevant.length) {
+      const wt = `/tmp/rick-abuse-gate-${opts.pr}`;
+      git(["worktree", "add", "--detach", wt, prepared.head]);
+      try {
+        try {
+          if (!existsSync(path.join(wt, "node_modules"))) symlinkSync(path.join(repo, "node_modules"), path.join(wt, "node_modules"));
+        } catch { /* a missing link makes the checks fail, which refuses: fail closed */ }
+        const abuse = runAbuseChecks({ cwd: wt });
+        if (!abuse.ok) {
+          say(`Pull request ${opts.pr} was not gated: the abuse tests failed (${scrubText(abuse.details.join("; ")).slice(0, 220)}).`);
+          throw new Error(`ABUSE_TESTS_FAILED: ${scrubText(abuse.details.join("; ")).slice(0, 200)}`);
+        }
+        say(`Abuse tests passed for pull request ${opts.pr} (${relevant.length} security-relevant file(s) changed).`);
+      } finally {
+        git(["worktree", "remove", "--force", wt]);
+      }
+    }
+  }
   // The Inspector comes BEFORE the Supervisor gate and before Michael sees anything. Ships OFF (RICK_INSPECTOR.json): when off this
   // returns "off" and nothing here changes. When on, a worker PR that fails inspection never reaches a gate.
   {
@@ -840,7 +864,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
 /** The PR's title and body, bounded. The card writer needs it: the diff alone cannot say what ships switched off. */
 function readPrDescription(pr: number): string {
   try {
-    return boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }).slice(0, 6000);
+    return boundedExecFileSync(ORIGIN_CLI, ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }).slice(0, 6000);
   } catch {
     return "";
   }
@@ -1119,7 +1143,7 @@ async function runPlainCardBackfill(rows: GateRow[], openPrs: Set<number>, now: 
       now,
       openPrs,
       readDiff: (pr) =>
-        boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "diff", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }),
+        boundedExecFileSync(ORIGIN_CLI, ["pr", "diff", String(pr)], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }),
       readDescription: (pr) => readPrDescription(pr),
       write: (id, fields) => {
         const file = path.join(dir, `${id}.json`);
@@ -1351,7 +1375,7 @@ async function main() {
 function openPullRequests(): Set<number> {
   const set = new Set<number>();
   try {
-    const text = boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "open"], { cwd: repo, encoding: "utf8" });
+    const text = boundedExecFileSync(ORIGIN_CLI, ["pr", "list", "--state", "open"], { cwd: repo, encoding: "utf8" });
     for (const line of text.split("\n")) {
       const match = line.match(/^#(\d+)\s+open\b/);
       if (match) set.add(Number(match[1]));
@@ -2079,8 +2103,8 @@ async function doctorPass() {
         try {
           const bodyFile = path.join(logDir, `revert-body-${Date.now()}.md`);
           writeFileSync(bodyFile, body, "utf8");
-          boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "create", "--title", title, "--body-file", bodyFile, "--base", "main", "--head", branch], { cwd: repo, encoding: "utf8", timeout: 60_000 });
-          const listed = String(boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "list", "--state", "all"], { cwd: repo, encoding: "utf8", timeout: 60_000 }));
+          boundedExecFileSync(ORIGIN_CLI, ["pr", "create", "--title", title, "--body-file", bodyFile, "--base", "main", "--head", branch], { cwd: repo, encoding: "utf8", timeout: 60_000 });
+          const listed = String(boundedExecFileSync(ORIGIN_CLI, ["pr", "list", "--state", "all"], { cwd: repo, encoding: "utf8", timeout: 60_000 }));
           const m = new RegExp(`^#(\\d+)\\s+\\S+\\s+.*${branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m").exec(listed);
           return m ? Number(m[1]) : null;
         } catch { return null; }
@@ -2120,7 +2144,7 @@ async function doctorPass() {
   }
   for (const e of awaitingPlan.retry) {
     let st: "open" | "merged" | "closed" | "unknown" = "unknown";
-    try { st = prStateFromView(boundedExecFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(e.pr)], { cwd: repo, encoding: "utf8" })); } catch { /* keep it: a failed look is not a closed PR */ }
+    try { st = prStateFromView(boundedExecFileSync(ORIGIN_CLI, ["pr", "view", String(e.pr)], { cwd: repo, encoding: "utf8" })); } catch { /* keep it: a failed look is not a closed PR */ }
     if (st === "closed" || st === "merged") {
       removeAwaiting(hermes, e.pr);
       try { await transitionTask(e.taskId, st === "merged" ? "DONE" : "ESCALATED", { active_worker_job_id: null, last_error: st === "merged" ? null : `pull request ${e.pr} was closed while waiting for the Inspector` }); } catch { /* not parked */ }
