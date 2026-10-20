@@ -8,8 +8,9 @@ import { LOOP_FILE_PREFIXES } from "../rick-loop-doctor/decide";
 
 export const LOOP_CHANGE_HEADING = "Needs a loop change";
 
-export function workerLoopFreezeRule(roadmapItem: string): string {
-  if (String(roadmapItem || "").startsWith("loop-")) return "";
+/** A loop- task is exempt only once the trust ladder is at Level 2 or higher; the name alone never exempts a worker. */
+export function workerLoopFreezeRule(roadmapItem: string, ladderLevel: number): string {
+  if (String(roadmapItem || "").startsWith("loop-") && ladderLevel >= 2) return "";
   return [
     "Loop files rule: do NOT edit any of these Rick loop files. The Supervisor refuses the whole pull request if you do:",
     ...LOOP_FILE_PREFIXES.map((prefix) => `- ${prefix}`),

@@ -1,4 +1,5 @@
 /** What the PC-side loop doctor should do on one pass. No network, no secrets. */
+import { isWorkerBranch } from "../rick-worker-orchestrator/shared-files-rule";
 
 export const DOCTOR_STALL_MS = 120 * 60 * 1000;
 export const PROTECTED_WORKER_PATHS = [
@@ -80,11 +81,18 @@ export const LOOP_FILE_PREFIXES = [
   "src/lib/rick-discord-human-gate/",
 ];
 
-/** Command Center, phone, and income workers may not edit the loop. */
-export function loopEditAllowed(roadmapItem: string, files: string[]): boolean {
+/** Who is asking to change loop files: the pull request's branch, whether a person hand-ran the gate, and the trust-ladder level (RICK_TRUST_LADDER.json; Michael is the only one who raises it). */
+export type LoopEditor = { branch: string; manual: boolean; level: number };
+
+/**
+ * Loop files are changed by Claude Code (any branch that is not a worker's) at every level, and by Rick's own workers only from Level 2 on, which Michael has to approve.
+ * The `loop-` item name is still required, but it is never enough: a worker that renames its task to loop-* is still a worker, so at Level 0 or 1 its pull request is refused.
+ */
+export function loopEditAllowed(roadmapItem: string, files: string[], editor: LoopEditor): boolean {
   const touches = files.some((file) => LOOP_FILE_PREFIXES.some((prefix) => file.replace(/\\/g, "/").includes(prefix)));
   if (!touches) return true;
-  return roadmapItem.startsWith("loop-");
+  if (!roadmapItem.startsWith("loop-")) return false;
+  return !isWorkerBranch(editor.branch, editor.manual) || editor.level >= 2;
 }
 
 /** A pass is healthy when a worker is running, Michael has a gate, or the queue is empty. */

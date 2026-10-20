@@ -4,6 +4,7 @@
  *   Level 1  Rick PLANS the fix and writes down the tests; Claude Code BUILDS   <- starts here once the routing and core manual have landed
  *   Level 2  Rick's worker (Claude-backed) builds; the Inspector AND Claude Code review before the gate
  *   Level 3  Rick alone; the Inspector judges; Michael approves the RED card
+ * Loop files (decide.ts LOOP_FILE_PREFIXES): Claude Code's branches may edit them at every level; Rick's own workers only from Level 2 (loopEditAllowed), whatever their task is called.
  * Promotion is PROPOSED after 5 core fixes in a row at B or better and needs Michael's yes (he edits the level, or says so); a D or F, or any
  * fire-drill failure, drops one level at once; a C resets the streak. The level is shown on Health (rick-loop-doctor/trust-ladder.json).
  */

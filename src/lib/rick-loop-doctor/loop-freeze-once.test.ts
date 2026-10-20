@@ -27,14 +27,16 @@ function sandbox() {
   mkdirSync(path.join(remote, "src", "lib", "rick-loop-doctor"), { recursive: true });
   writeFileSync(path.join(remote, "src", "lib", "rick-loop-doctor", "x.ts"), "export const x = 1;\n");
   git(remote, "add", "."); git(remote, "commit", "-q", "-m", "edit a loop file");
+  git(remote, "branch", "cursor/loop-feature");
+  git(remote, "branch", "claude/loop-feature");
   git(remote, "checkout", "-q", "main");
   const clone = path.join(root, "clone");
   git(root, "clone", "-q", remote, clone);
   return { root, remote, clone, hermes };
 }
 
-function runGate(sb: ReturnType<typeof sandbox>, item: string) {
-  return spawnSync(process.execPath, [path.join(REPO_ROOT, "node_modules", "tsx", "dist", "cli.mjs"), "--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9", "feature", item], {
+function runGate(sb: ReturnType<typeof sandbox>, item: string, branch = "feature") {
+  return spawnSync(process.execPath, [path.join(REPO_ROOT, "node_modules", "tsx", "dist", "cli.mjs"), "--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9", branch, item], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     timeout: 90_000,
@@ -72,6 +74,26 @@ test("the same pull request under a loop- roadmap item is not stopped by the loo
     const r = runGate(sb, "loop-supply-chain-check");
     assert.doesNotMatch(`${r.stdout}\n${r.stderr}`, /LOOP_FREEZE/);
     assert.equal(alerts(sb), 0);
+  } finally {
+    rmSync(sb.root, { recursive: true, force: true });
+  }
+});
+
+const setLevel = (sb: ReturnType<typeof sandbox>, level: number) => writeFileSync(path.join(sb.hermes, "RICK_TRUST_LADDER.json"), JSON.stringify({ level, streak: 0, proposed: null, history: [] }));
+const out = (r: ReturnType<typeof runGate>) => `${r.stdout}\n${r.stderr}`;
+
+test("the trust ladder, not the task name, decides: a worker's loop-* pull request is refused at Level 1 and passes the freeze at Level 2; Claude Code's branch passes at Level 1", () => {
+  const sb = sandbox();
+  try {
+    for (const level of [undefined, 0, 1]) {
+      if (level !== undefined) setLevel(sb, level);
+      assert.match(out(runGate(sb, "loop-supply-chain-check", "cursor/loop-feature")), /LOOP_FREEZE/, `a worker renamed to loop-* at Level ${level ?? "(no ladder file)"}`);
+    }
+    assert.match(readFileSync(path.join(sb.hermes, "rick-loop-doctor", "LOG.txt"), "utf8"), /only Claude Code's branches may edit them until the trust ladder is at Level 2 \(it is at Level 0; the task name alone never opens it\)/);
+    assert.doesNotMatch(out(runGate(sb, "loop-supply-chain-check", "claude/loop-feature")), /LOOP_FREEZE/, "Claude Code's branch at Level 1");
+    setLevel(sb, 2);
+    assert.doesNotMatch(out(runGate(sb, "loop-supply-chain-check", "cursor/loop-feature")), /LOOP_FREEZE/, "the same worker pull request at Level 2");
+    assert.match(out(runGate(sb, "security-supply-chain", "cursor/loop-feature")), /LOOP_FREEZE/, "an ordinary task name is refused even at Level 2");
   } finally {
     rmSync(sb.root, { recursive: true, force: true });
   }
