@@ -83,7 +83,7 @@ import {
   CLEAN_LANDS_TO_RAISE,
   LAUNCHER_CONCURRENCY_ABSOLUTE_MAX,
 } from "./lib/income-manager-launcher.js";
-import { readSpendStatus, spendStatusRow, readSpendBuckets, spendBucketLines } from "./lib/spend-status.js";
+import { budgetHermesHome, buildBudgetView, saveBudgetReading } from "./lib/budget-view.js";
 import { renderPermanentAiTeamPageHtml } from "./lib/permanent-ai-team-page.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { addInboxEntry, readRoadmapList, renderRoadmapListBody, syncRoadmapMd } from "./lib/roadmap-list.js";
@@ -783,8 +783,7 @@ function facHealthPage(req, res, flash = "") {
          "Cursor launches today",
          loop.launchesToday + " / " + loop.dailyLaunchCap,
        ],
-       ["Cursor spend this period", spendStatusRow(readSpendStatus())],
-       ["Cursor credit and Pro+ buckets", spendBucketLines(readSpendBuckets()).join(" | ")],
+       ["Budget (display only)", buildBudgetView(budgetHermesHome()).services.map((x) => `${x.title}: ${x.rows.map((r) => `${r.label} ${r.text}`).join(", ")}${x.reading && !x.reading.live ? ` (last reading ${x.reading.label})` : ""}`).join(" | ")],
        ["Cursor spend cap", "$" + loop.spendCapUsd],
        ["Rick worker concurrency", String(workerLimit)],
        [
@@ -2243,6 +2242,16 @@ const server = http.createServer(async (req, res) => {
       tenantContext: c5Context(req),
       allowLegacyUnbound: c5AllowLegacy(req),
     });
+    redirect(res, "/");
+    return;
+  }
+
+  if (p === "/budget/reading" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const { service, csrf: _csrf, ...values } = body;
+    const saved = saveBudgetReading(budgetHermesHome(), String(service || ""), values, new Date());
+    if (saved.ok) writeAudit({ actor: "michael", action: "BUDGET_READING", detail: String(service), ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
     redirect(res, "/");
     return;
   }

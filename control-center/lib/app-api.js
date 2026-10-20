@@ -3,7 +3,7 @@
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
 import { readPause, writePause } from "./rick-pause.js";
-import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
+import { budgetHermesHome, buildBudgetView, saveBudgetReading } from "./budget-view.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -92,8 +92,15 @@ export function homePayload(env = process.env) {
       ? "The loop is healthy. A worker is running, a gate is waiting, or the queue is empty."
       : "The loop is stuck. Nothing is running and nothing is waiting on you.",
     killSwitch: stopped ? "stopped" : "running",
-    spend: spendBucketLines(readSpendBuckets(undefined, env)).join("\n"),
+    spend: budgetLines(env).join("\n"),
+    budgetPill: buildBudgetView(budgetHermesHome(env), new Date(), env).pill,
   };
+}
+
+/** One plain line per service for the phone's older Home text: what is used and when it was last read. Display only. */
+function budgetLines(env) {
+  const view = buildBudgetView(budgetHermesHome(env), new Date(), env);
+  return view.services.map((s) => `${s.title}: ${s.rows.map((r) => `${r.label} ${r.text}`).join(", ")}${s.reading?.live ? "" : s.reading ? ` (last reading ${s.reading.label})` : " (no reading yet)"}`);
 }
 
 const APPROVAL_HISTORY_STATUSES = new Set(["PENDING", "APPROVED", "CONSUMED", "STALE"]);
@@ -369,6 +376,22 @@ export async function handleAppApi(req, res, ctx) {
     const next = writePause({ paused, reason: paused ? "Paused from the phone" : "" }, env);
     writeAudit({ actor: "michael", action: paused ? "PAUSE_ON" : "PAUSE_OFF", ip: "app" });
     json(res, 200, { ok: true, paused: next.paused, reason: next.reason, label: next.paused ? "Rick is paused." : "Rick is not paused." });
+    return true;
+  }
+  if (p === "/api/app/v1/budget" && method === "GET") {
+    json(res, 200, { version: APP_API_VERSION, ...buildBudgetView(budgetHermesHome(env), new Date(), env) });
+    return true;
+  }
+  if (p === "/api/app/v1/budget/reading" && method === "POST") {
+    const body = await readBody(req);
+    const service = String(body.service || "");
+    const saved = saveBudgetReading(budgetHermesHome(env), service, body.values, new Date());
+    if (!saved.ok) {
+      json(res, 400, { ok: false, error: saved.error });
+      return true;
+    }
+    writeAudit({ actor: "michael", action: "BUDGET_READING", detail: service, ip: "app" });
+    json(res, 200, { ok: true, version: APP_API_VERSION, ...buildBudgetView(budgetHermesHome(env), new Date(), env) });
     return true;
   }
   if (p === "/api/app/v1/alerts" && method === "GET") {

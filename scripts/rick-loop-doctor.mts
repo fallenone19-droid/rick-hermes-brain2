@@ -20,6 +20,7 @@ import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/lan
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
 import { ESTIMATED_SPEND_CAP_RETIRED, monthlySpendStatus, spendCapLine, type SpendPeriodConfig } from "../src/lib/rick-loop-doctor/spend-cap";
 import { runSpendBucketsStep } from "../src/lib/rick-loop-doctor/spend-buckets";
+import { runBudgetStep } from "../src/lib/rick-loop-doctor/budget-step";
 import { LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
@@ -2021,6 +2022,10 @@ async function doctorPass() {
   const spendBucketsBlocked = spendStep.blocked;
   if (spendStep.alert) await phone(env, "Rick alert", spendStep.alert, "urgent");
   if (spendStep.notice) await phone(env, "Rick", spendStep.notice, "default");
+  // The budget view (Michael, 2026-10-20), display only: one quiet Alerts row per service that is nearly out or out. Nothing here stops or limits a launch.
+  const budgetStep = runBudgetStep({ hermes, now, infraAlerted: state.infraAlerted });
+  for (const line of budgetStep.lines) say(line);
+  state.infraAlerted = budgetStep.infraAlerted;
   // The no-limit test report: one each morning from 8 AM ET while the test runs, and one right after its 24 hours (a detached script; tested in doctor-step.ts).
   try {
     const result = reportStep({
