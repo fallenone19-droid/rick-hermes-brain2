@@ -9,6 +9,7 @@ import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, C
 import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
+import { bindHostsOrExit } from "./lib/bind-host.js";
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -279,6 +280,9 @@ import {
 
 assertNotLivePort(); // before anything touches a database or a port
 loadEnvFile();
+// Where this server may listen (Michael, 2026-10-20): this PC and its own Tailscale address only. A refused HOST exits (code 4) BEFORE the database, the BOOT row and any listener.
+const BIND = bindHostsOrExit(process.env.HOST);
+const HOST = BIND.hosts.join(",");
 runMigrations();
 reconcileStaleRunningChatRequests();
 insertSystemEvent("BOOT", `schema ready setup=${setupState()}`);
@@ -286,7 +290,6 @@ insertSystemEvent("BOOT", `schema ready setup=${setupState()}`);
 const ROOT = appRoot();
 const PUBLIC = path.join(ROOT, "public");
 const PORT = Number(process.env.PORT || 8788);
-const HOST = process.env.HOST || "127.0.0.1";
 
 const MIME = {
   ".css": "text/css; charset=utf-8",
@@ -3511,10 +3514,20 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, "Not found");
 });
 
-server.listen(PORT, HOST, () => {
+const extraServers = [];
+// The same request handler also listens on this PC's Tailscale address (a second server object; Node listens on one address per server). A failure there leaves the loopback server running.
+for (const extra of BIND.hosts.slice(1)) {
+  const second = http.createServer(server.listeners("request")[0]);
+  second.on("error", (err) => console.error(`Tailscale listener on ${extra}:${PORT} failed (${err && err.code ? err.code : err}); loopback only`));
+  second.listen(PORT, extra, () => console.log(`Rick Control Center also on http://${extra}:${PORT} (Tailscale)`));
+  extraServers.push(second);
+}
+if (BIND.tailscale === "absent") console.log("Tailscale address not found: listening on 127.0.0.1 only");
+
+server.listen(PORT, BIND.hosts[0], () => {
   warmPcStats();
   if (process.env.RICK_CC_HOME_SNAPSHOT !== "0") enableHeavySnapshot();
-  console.log(`Rick Control Center Stage 1 http://${HOST}:${PORT}`);
+  console.log(`Rick Control Center Stage 1 http://${BIND.hosts[0]}:${PORT}`);
   // Item #8: arm wake consumer ONLY after exclusive listen ownership.
   // Ready (drain/claim) stays false until runWakeStartupRecovery finishes
   // reconcile+orphan — HTTP intake may project+defer drain during that window.
@@ -3535,6 +3548,7 @@ server.listen(PORT, HOST, () => {
 });
 
 function shutdown() {
+  for (const s of extraServers) s.close();
   server.close();
   closeDb();
 }
