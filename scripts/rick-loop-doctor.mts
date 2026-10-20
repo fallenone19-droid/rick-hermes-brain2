@@ -84,6 +84,7 @@ import { createHash } from "node:crypto";
 import { reportStep } from "../src/lib/rick-test-report/doctor-step";
 import { noPassStep } from "../src/lib/rick-test-report/no-pass-notice";
 import { healthStep } from "../src/lib/rick-core-health/health-step";
+import { nightlyReport, nightlyStep } from "../src/lib/rick-core-health/nightly-step";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -2000,6 +2001,33 @@ async function doctorPass() {
     if (health === "started") say("Core Health is being measured again after a landing (CORE HEALTH.md).");
   } catch (error) {
     say(`Core Health step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // The daily hardening test (Michael, 2026-10-19): once a night after 3 AM New York time a detached run does one drill, the full tests with Core Health, a secret scan, a license check
+  // (Sundays: the abuse tests). The pass only starts it and reports a finished one once; a WORSE result is one silent row in the Alerts list (never a phone push).
+  try {
+    const night = nightlyStep({
+      hermesHome: hermes,
+      now,
+      spawn: (nightDate) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-nightly-hardening.mts");
+        mkdirSync(path.join(hermes, "rick-health"), { recursive: true });
+        const logFd = openSync(path.join(hermes, "rick-health", "nightly.log"), "a");
+        const child = spawnDetached(process.execPath, [...process.execArgv, script, "--date", nightDate], { detached: true, stdio: ["ignore", logFd, logFd], env: { ...process.env, HERMES_HOME: hermes }, cwd: process.cwd() });
+        closeSync(logFd);
+        child.unref();
+      },
+    });
+    if (night === "started") say("The nightly hardening test started (one drill, the full tests with Core Health, a secret scan and a license check; Sundays also the abuse tests).");
+    const report = nightlyReport({ hermesHome: hermes });
+    if (report) {
+      say(report.line);
+      if (report.alert) {
+        const failed = stopRows.writeRows(hermes, [{ kind: "alert", key: report.alert.key, title: "Rick", message: report.alert.message }]);
+        if (failed) say(`App alert not written (${scrubText(failed).slice(0, 80)}).`);
+      }
+    }
+  } catch (error) {
+    say(`Nightly hardening step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // A Cursor bucket is full: Cursor launches stop (above) and the next few ready tasks go to the Claude queue, so on-demand is never used.
   if (spendStep.blockedCode === "BUCKET_AT_STOP") {
