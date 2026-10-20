@@ -34,7 +34,7 @@ import { spawn as spawnDetached } from "node:child_process";
 import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
-import { abuseRelevantFiles, runAbuseChecks } from "../src/lib/rick-security/abuse-gate";
+import { abuseRelevantFiles, clearLeftoverAbuseWorktree, runAbuseChecks } from "../src/lib/rick-security/abuse-gate";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
 import { launcherSelfTestIfDue, liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
 import { checkChangedDependencies, knownDependencyNames } from "../src/lib/rick-security/supply-chain";
@@ -751,20 +751,21 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
   {
     const relevant = abuseRelevantFiles(names);
     if (relevant.length) {
-      const wt = `/tmp/rick-abuse-gate-${opts.pr}`;
-      git(["worktree", "add", "--detach", wt, prepared.head]);
+      const abuseWt = `/tmp/rick-abuse-gate-${opts.pr}`;
+      clearLeftoverAbuseWorktree(repo, abuseWt);
+      git(["worktree", "add", "--detach", abuseWt, prepared.head]);
       try {
         try {
-          if (!existsSync(path.join(wt, "node_modules"))) symlinkSync(path.join(repo, "node_modules"), path.join(wt, "node_modules"));
+          if (!existsSync(path.join(abuseWt, "node_modules"))) symlinkSync(path.join(repo, "node_modules"), path.join(abuseWt, "node_modules"));
         } catch { /* a missing link makes the checks fail, which refuses: fail closed */ }
-        const abuse = runAbuseChecks({ cwd: wt });
+        const abuse = runAbuseChecks({ cwd: abuseWt });
         if (!abuse.ok) {
           say(`Pull request ${opts.pr} was not gated: the abuse tests failed (${scrubText(abuse.details.join("; ")).slice(0, 220)}).`);
           throw new Error(`ABUSE_TESTS_FAILED: ${scrubText(abuse.details.join("; ")).slice(0, 200)}`);
         }
         say(`Abuse tests passed for pull request ${opts.pr} (${relevant.length} security-relevant file(s) changed).`);
       } finally {
-        git(["worktree", "remove", "--force", wt]);
+        git(["worktree", "remove", "--force", abuseWt]);
       }
     }
   }

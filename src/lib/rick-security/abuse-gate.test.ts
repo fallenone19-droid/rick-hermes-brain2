@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { publishFailureKind } from "../rick-loop-doctor/decide";
-import { abuseRelevantFiles, checksFromEnv, DEFAULT_ABUSE_CHECKS, runAbuseChecks } from "./abuse-gate";
+import { abuseRelevantFiles, clearLeftoverAbuseWorktree, checksFromEnv, DEFAULT_ABUSE_CHECKS, runAbuseChecks } from "./abuse-gate";
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const node = (code: string) => [process.execPath, "-e", code];
@@ -14,6 +14,22 @@ test("which pull requests are relevant: code that handles untrusted text, approv
   assert.deepEqual(abuseRelevantFiles(["docs/a.md", "src/lib/rick-security/external-content.ts", "control-center/public/home.css", "src/lib/rick-discord-human-gate/gate-store.ts", "src/lib/rick-worker-orchestrator/worker-launch-prompt.ts", "scripts/rick-security-abuse-smoke.mts", "control-center/server.js", "control-center/lib/phone-access.js"]),
     ["src/lib/rick-security/external-content.ts", "src/lib/rick-discord-human-gate/gate-store.ts", "src/lib/rick-worker-orchestrator/worker-launch-prompt.ts", "scripts/rick-security-abuse-smoke.mts", "control-center/server.js", "control-center/lib/phone-access.js"]);
   assert.deepEqual(abuseRelevantFiles(["README.md", "src/lib/rick-lessons/lessons.ts", "control-center/public/home.css"]), []);
+});
+
+test("a leftover abuse-gate folder is cleared; any other folder is refused", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "abuse-clear-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    assert.equal(clearLeftoverAbuseWorktree(repo, "/tmp/rick-abuse-gate-9961"), false, "nothing there");
+    fs.mkdirSync("/tmp/rick-abuse-gate-9961");
+    fs.writeFileSync("/tmp/rick-abuse-gate-9961/x", "left over");
+    assert.equal(clearLeftoverAbuseWorktree(repo, "/tmp/rick-abuse-gate-9961"), true);
+    assert.equal(fs.existsSync("/tmp/rick-abuse-gate-9961"), false);
+    assert.throws(() => clearLeftoverAbuseWorktree(repo, "/tmp/rick-doctor-pr-1"), /refusing/);
+    assert.throws(() => clearLeftoverAbuseWorktree(repo, "/home/omni"), /refusing/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("a failed abuse test is a content failure (the change is sent back), never an outage on our side", () => {
