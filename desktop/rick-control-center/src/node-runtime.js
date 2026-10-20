@@ -54,7 +54,8 @@ function buildProvisionCommand(distro, windowsResourceUnixPath) {
 function buildBackendStartCommand(distro, env = {}) {
   const cc = walls.CANONICAL_CONTROL_CENTER;
   const bin = privateNodeBinary();
-  const host = "0.0.0.0";
+  // Michael, 2026-10-20: this PC and its own Tailscale address, never the local network (a wildcard bind opened every address). The server turns this word into the two addresses (control-center/lib/bind-host.js) and refuses anything else.
+  const host = "loopback+tailscale";
   const port = walls.CONTROL_CENTER_PORT;
   const dataDir = env.CONTROL_CENTER_DATA_DIR || `${cc}/data`;
   const rickRoot = env.RICK_ROOT || walls.CANONICAL_WSL_RUNTIME;
