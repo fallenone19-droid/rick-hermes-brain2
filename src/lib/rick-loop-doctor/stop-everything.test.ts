@@ -11,6 +11,7 @@ import test from "node:test";
 import { planDoctorPass, type DoctorJob } from "./decide";
 import { createRoadmapTask, getTask, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { createWorkerJob, loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
+import { addAwaiting, readAwaiting } from "./awaiting-inspection";
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const NOW = new Date("2026-10-20T18:00:00.000Z");
@@ -120,6 +121,69 @@ test("THE REAL DOCTOR PASS: with STOP on, the running job is ended and its task 
     fs.writeFileSync(path.join(sb.hermes, "RICK_KILL_SWITCH.json"), `${JSON.stringify({ enabled: false, updatedAt: "2026-10-20T18:30:00.000Z" })}\n`);
     await runPass(sb);
     assert.ok(count(sb, /Checked for APPROVED gates/) >= 1, "after Start the landing step runs again");
+  } finally {
+    fs.rmSync(sb.root, { recursive: true, force: true });
+  }
+});
+
+const inLedger = async <T>(sb: ReturnType<typeof sandbox>, fn: () => Promise<T>): Promise<T> => {
+  const keep = Object.fromEntries(Object.keys(sb.ledgerEnv).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, sb.ledgerEnv);
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(keep)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+};
+
+test("THE REAL DOCTOR PASS: a pull request waiting for the Inspector is not sent for checking or approval while STOP is on (it stays on the list and is tried after Start)", { timeout: 900_000 }, async () => {
+  const sb = sandbox();
+  try {
+    await inLedger(sb, async () => {
+      const t = await createRoadmapTask({ roadmap_item: "item-waiting-pr", title: "waiting for the Inspector", priority: 4, state: "READY" });
+      await transitionTask(t.task_id, "RUNNING", {});
+      await transitionTask(t.task_id, "AWAITING_INSPECTION", {});
+      addAwaiting(sb.hermes, { pr: 9091, branch: "claude/waiting-pr", roadmapItem: "item-waiting-pr", taskId: t.task_id, jobId: "job-waiting" });
+    });
+    fs.writeFileSync(path.join(sb.hermes, "RICK_KILL_SWITCH.json"), `${JSON.stringify({ enabled: true, updatedAt: "2026-10-20T17:55:00.000Z" })}\n`);
+    await runPass(sb);
+    assert.equal(count(sb, /9091/), 0, "no line about the waiting pull request: nothing was sent for checking");
+    assert.ok(!fs.existsSync(sb.gates) || fs.readdirSync(sb.gates).length === 0, "no gate was written");
+    assert.deepEqual(readAwaiting(sb.hermes).map((e) => e.pr), [9091], "it stays on the waiting list");
+    fs.writeFileSync(path.join(sb.hermes, "RICK_KILL_SWITCH.json"), `${JSON.stringify({ enabled: false, updatedAt: "2026-10-20T18:30:00.000Z" })}\n`);
+    await runPass(sb);
+    assert.ok(count(sb, /9091|item-waiting-pr/) >= 1, "control: after Start the waiting pull request is tried again");
+  } finally {
+    fs.rmSync(sb.root, { recursive: true, force: true });
+  }
+});
+
+test("THE REAL DOCTOR PASS: a Cursor agent that cannot be shown to stop keeps its job running for two passes, then the job is closed and its task is NOT put back in the queue (no double spend)", { timeout: 900_000 }, async () => {
+  const sb = sandbox(); // no Cursor key: the stop request is refused and the run status cannot be read
+  try {
+    const ids = await inLedger(sb, async () => {
+      const t = await createRoadmapTask({ roadmap_item: "item-agent", title: "a task with a Cursor agent", priority: 5, state: "READY" });
+      await transitionTask(t.task_id, "RUNNING", {});
+      const j = await createWorkerJob({ task_id: t.task_id, roadmap_item: "item-agent", worker_adapter: "cursor-cloud", worker_provider: "cursor", idempotency_key: "stop-test-agent" });
+      await updateWorkerJob(j.worker_job_id, { state: "RUNNING", started_at: new Date().toISOString(), deadline_at: new Date(Date.now() + 3_600_000).toISOString(), worker_agent_id: "bc-stop-test", provider_run_id: "run-stop-test" });
+      return { taskId: t.task_id, jobId: j.worker_job_id };
+    });
+    fs.writeFileSync(path.join(sb.hermes, "RICK_KILL_SWITCH.json"), `${JSON.stringify({ enabled: true, updatedAt: "2026-10-20T17:55:00.000Z" })}\n`);
+    await runPass(sb);
+    await inLedger(sb, async () => {
+      assert.equal((await loadWorkerJob(ids.jobId))?.state, "RUNNING", "not confirmed stopped: the job is not closed on the first pass");
+      assert.equal((await getTask(ids.taskId))?.state, "RUNNING");
+    });
+    assert.equal(count(sb, /item-agent: Stop was pressed but its Cursor agent is not confirmed stopped yet/), 1);
+    await runPass(sb);
+    await runPass(sb);
+    await inLedger(sb, async () => {
+      const j = await loadWorkerJob(ids.jobId);
+      assert.equal(j?.state, "CANCELLED");
+      assert.equal((j?.failure_metadata as { agent_confirmed_stopped?: boolean } | null)?.agent_confirmed_stopped, false);
+      assert.equal((await getTask(ids.taskId))?.state, "ESCALATED", "the task is parked for Michael, not READY");
+    });
+    assert.equal(count(sb, /item-agent: .*NOT put back in the queue/), 1);
   } finally {
     fs.rmSync(sb.root, { recursive: true, force: true });
   }

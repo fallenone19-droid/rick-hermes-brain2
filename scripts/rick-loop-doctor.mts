@@ -2207,8 +2207,11 @@ async function doctorPass() {
 
   // Retry the waiting pull requests (two per pass at most). They are added AFTER the plan so that an inspection in progress never blocks a
   // launch: only a pull request fresh from a worker does that ("a pull request is being gated this pass").
-  for (const wait of stillWaiting.filter((e) => e.branch).slice(0, AWAITING_RETRIES_PER_PASS)) runMeta.set(wait.jobId, { branch: wait.branch });
-  actions.push(...retryActions(stillWaiting));
+  // STOP: nothing is sent for checking or approval while Michael's Stop is on; the waiting list is kept and retried after Start.
+  if (!stopped) {
+    for (const wait of stillWaiting.filter((e) => e.branch).slice(0, AWAITING_RETRIES_PER_PASS)) runMeta.set(wait.jobId, { branch: wait.branch });
+    actions.push(...retryActions(stillWaiting));
+  }
 
   if (!actions.length) {
     const holding = gatesWaitingOnMichael(rows).length > 0;
@@ -2234,7 +2237,7 @@ async function doctorPass() {
         delete state.infraAlerted[blockedKey];
         say(`The earlier Supervisor block on pull request ${action.prNumber} no longer applies (a gate exists), so its refreshes resume.`);
       }
-      if (supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[blockedKey]) continue;
+      if (stopped || supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[blockedKey]) continue;
       const branch = action.kind === "publish_gate" ? runMeta.get(action.jobId)?.branch : action.branch;
       try {
         if (!branch) throw new Error("NO_BRANCH");
@@ -2571,6 +2574,17 @@ async function doctorPass() {
         continue;
       }
       await updateWorkerJob(action.jobId, { state: "CANCELLED", finished_at: new Date().toISOString(), failure_metadata: { source: "stop_button", reason: "Michael pressed Stop", agent_confirmed_stopped: confirm.action !== "give_up" } });
+      if (confirm.action === "give_up") {
+        // The agent could not be shown to stop: the task is NOT put back in the queue (a second agent could double-spend). Michael decides.
+        try {
+          await transitionTask(action.taskId, "ESCALATED", { active_worker_job_id: null, last_error: `Stop was pressed but the Cursor agent could not be confirmed stopped (${confirm.why}); check Cursor, then re-queue it` });
+        } catch {
+          /* already moved */
+        }
+        say(`${action.roadmapItem}: ${confirm.why}. The job is closed and its task was NOT put back in the queue; it needs Michael.`);
+        await phone(env, "Rick alert", `Rick alert: Stop was pressed but the Cursor agent for ${action.roadmapItem} could not be confirmed stopped. Its task was not re-queued (no double spend). Check Cursor.`, "urgent");
+        continue;
+      }
       try {
         await transitionTask(action.taskId, "READY", { active_worker_job_id: null, last_error: "stopped by Michael (Stop button); starts again after Start" });
       } catch {
