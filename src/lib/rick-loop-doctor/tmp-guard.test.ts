@@ -88,12 +88,6 @@ test("a killed wrapper's folder is swept later, and the wrapper stops its comman
   assert.deepEqual(fs.readdirSync(out).filter((n) => n.startsWith("rick-test-run-")), [], "cleaned on SIGTERM");
 });
 
-test("the scheduled pass restores a tree with a missing tracked file (source check)", () => {
-  const text = fs.readFileSync(path.join(root, "scripts", "rick-watchdog-pass.sh"), "utf8");
-  assert.match(text, /ls-files -d/);
-  assert.match(text, /DOCTOR_TREE_INCOMPLETE/);
-});
-
 test("leaked Inspector checkouts go after 90 minutes, a fresh one (an inspection still running) and look-alikes stay", () => {
   const dir = tmp();
   const mk = (name: string, hours: number) => {

@@ -10,8 +10,10 @@
  *   7 duplicate gate: a second gate for the same pull request, head and main is never published; a moved head or main may be
  *   8 Cursor timeout: a launch that never gets a worker, or a worker that shows no branch for an hour, is failed and retried; real progress is spared
  *   9 PC sleep and wake: after hours of sleep a finished job is gated, not failed; an overdue one is failed once; the daily launch cap still holds
+ *   10 a task registered without the hidden launcher would flash a window: caught
+ *   11 scheduled tree incomplete (L-023): the watchdog pass cannot build a complete copy of main, so the doctor does not start (not from the repo checkout either)
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +29,7 @@ import { removeStaleTestRuns } from "./tmp-guard";
 import { mergeMainIntoWorktree } from "./merge-main-fallback";
 import { findDuplicateOpenGate } from "./carry-over";
 import { liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
+import { makeRepoWithOrigin } from "./watchdog-fixture";
 
 export type DrillResult = { id: number; name: string; pass: boolean; skipped?: boolean; checks: Array<{ ok: boolean; what: string }> };
 type Checks = DrillResult["checks"];
@@ -386,7 +389,52 @@ export async function drillVisibleTask(): Promise<DrillResult> {
   return done(10, "A task registered without the hidden launcher (it would flash a window over a game)", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask];
+/**
+ * Drill 11 (L-023): the REAL watchdog pass, in a bare environment (PATH=/usr/bin:/bin), against a temporary repository and scheduled path. The pass cannot stop the live doctor: its orphan-stop only sees doctors in its own temporary folders, and the drill also sets the age far out of reach. A git that cannot add the
+ * worktree means no complete copy of main can be built: the pass must say DOCTOR_TREE_INCOMPLETE=refused, write a FAIL heartbeat and never start the doctor. Control:
+ * the same pass without the fault builds the tree and starts the doctor once.
+ */
+export async function drillScheduledTreeIncomplete(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const script = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "scripts", "rick-watchdog-pass.sh");
+  const root = tmpDir("drill-tree-");
+  try {
+    const { repo } = makeRepoWithOrigin(root, { "control-center/lib/roadmap-order.js": "export const x = 1;\n" });
+    const seen = path.join(root, "seen.txt");
+    const bin = path.join(repo, "node_modules", ".bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "tsx"), `#!/bin/bash\necho "$RICK_REPO_ROOT" >> "${seen}"\n`, { mode: 0o755 });
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const shim = path.join(root, "shim");
+    fs.mkdirSync(shim);
+    fs.writeFileSync(path.join(shim, "git"), `#!/bin/bash\ncase "$*" in *"worktree add"*) exit 1 ;; esac\nexec ${realGit} "$@"\n`, { mode: 0o755 });
+    const envFor = (faulty: boolean, tag: string) =>
+      ({ PATH: `${faulty ? `${shim}:` : ""}/usr/bin:/bin`, HOME: root, RICK_LOOP_DOCTOR_REPO: repo, RICK_SCHEDULED_TREE: path.join(root, `scheduled-${tag}`), RICK_WATCHDOG_LOCK: path.join(root, `lock-${tag}`, "wd.lock"), HERMES_HOME: path.join(root, `hermes-${tag}`), RICK_PASS_FETCH_TIMEOUT_SEC: "10", RICK_PASS_WORKTREE_TIMEOUT_SEC: "20", RICK_PASS_DOCTOR_TIMEOUT_SEC: "20", RICK_PASS_ORPHAN_DOCTOR_SEC: "999999999" }) as NodeJS.ProcessEnv;
+    const runPass = (faulty: boolean, tag: string) => {
+      const r = spawnSync("/bin/bash", [script], { env: envFor(faulty, tag), encoding: "utf8", timeout: 60_000 });
+      return { code: r.status, out: `${r.stdout}${r.stderr}`, hermes: String(envFor(faulty, tag).HERMES_HOME) };
+    };
+    const starts = () => (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n").filter(Boolean) : []);
+    const heartbeat = (hermes: string) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(hermes, "rick-linux-mirror", "HEARTBEAT.json"), "utf8")).result;
+      } catch {
+        return null;
+      }
+    };
+    const bad = runPass(true, "bad");
+    check(checks, /DOCTOR_TREE_INCOMPLETE=refused/.test(bad.out), "no complete copy can be built: the pass says DOCTOR_TREE_INCOMPLETE=refused");
+    check(checks, starts().length === 0, "the doctor was never started (not from the repository checkout either)");
+    check(checks, heartbeat(bad.hermes) === "FAIL" && bad.code === 1, "the pass ends as a FAIL heartbeat with a non-zero exit");
+    const good = runPass(false, "good");
+    check(checks, good.code === 0 && starts().length === 1 && starts()[0] !== repo, "control: without the fault the doctor starts once, from a per-pass copy that is not the repository checkout");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  return done(11, "Scheduled tree incomplete: the pass refuses and the doctor does not start", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 

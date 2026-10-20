@@ -88,10 +88,25 @@ fi
 TREE_KEEP_MIN="${RICK_SCHEDULED_TREE_KEEP_MIN:-30}"
 
 # A tree is complete when every tracked file is on disk (and, for a fresh one, unchanged).
+# Strict (L-023): a git that fails, or a folder that is not there, is NOT "no missing files": it is an incomplete tree.
 tree_complete() {
-  local t="$1"
-  [ -z "$(git -C "$t" ls-files -d 2>/dev/null | head -1)" ] || return 1
-  [ "${2:-}" = "deleted-only" ] || [ -z "$(git -C "$t" ls-files -m 2>/dev/null | head -1)" ]
+  local t="$1" out
+  [ -d "$t" ] || return 1
+  out="$(timeout --kill-after=5s "${TREE_LIMIT:-20}s" git -C "$t" ls-files -d 2>/dev/null)" || return 1
+  [ -z "$(printf '%s' "$out" | head -1)" ] || return 1
+  [ "${2:-}" = "deleted-only" ] && return 0
+  out="$(timeout --kill-after=5s "${TREE_LIMIT:-20}s" git -C "$t" ls-files -m 2>/dev/null)" || return 1
+  [ -z "$(printf '%s' "$out" | head -1)" ]
+}
+
+# The doctor runs only from a verified scheduled snapshot: a per-pass tree (or the last good one), never the mutable repo checkout.
+scheduled_tree_ok() {
+  local t="$1" real family
+  [ -n "$t" ] && [ "$t" != "$REPO" ] || return 1
+  real="$(readlink -f "$t" 2>/dev/null)" || return 1
+  family="$(readlink -f "$(dirname "$LINK")" 2>/dev/null)/$(basename "$LINK")."
+  case "$real" in "$family"*) ;; *) return 1 ;; esac
+  tree_complete "$real" deleted-only
 }
 
 # A new copy of the doctor must at least parse before it replaces the one that works (2026-10-16: a merge left a syntax
@@ -140,9 +155,10 @@ phone_resolve_code_behind() { phone_clear_stop doctor-code; }
 
 # A doctor left running by an earlier pass (its parent was killed) must not run beside this one. Only a node/tsx process whose
 # argument is the doctor script counts (never match on the text of a command line: that once killed its own shell, L-021),
-# and a --gate-pr run by a person is left alone.
+# a --gate-pr run by a person is left alone, and so is every doctor that does not run from THIS pass's own family of folders
+# (the scheduled-tree link and its per-pass folders, or this repo): a test or a drill with a temporary tree must never stop the live doctor.
 stop_orphan_doctors() {
-  local pid age a is_doctor skip first
+  local pid age a is_doctor skip first path
   local -a argv
   for pid in $(pgrep -f 'rick-loop-doctor[.]mts' 2>/dev/null); do
     [ "$pid" = "$$" ] && continue
@@ -152,7 +168,10 @@ stop_orphan_doctors() {
     is_doctor=0; skip=0
     for a in "${argv[@]}"; do
       case "$a" in
-        */rick-loop-doctor.mts|rick-loop-doctor.mts) is_doctor=1 ;;
+        */rick-loop-doctor.mts|rick-loop-doctor.mts)
+          path="$a"
+          case "$a" in /*) ;; *) path="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)/$a" ;; esac
+          case "$path" in "$LINK"/*|"$LINK".*|"$REPO"/*) is_doctor=1 ;; esac ;;
         --gate-pr) skip=1 ;;
       esac
     done
@@ -326,6 +345,12 @@ if [ ! -x "$TSX" ]; then
   echo "MISSING_DEP=tsx"
   RESULT="FAIL"
   STEPS='{"name":"tsx","ms":0,"result":"MISSING_DEP"},'
+elif ! scheduled_tree_ok "$RUN"; then
+  # L-023: no complete scheduled snapshot, so no doctor pass (never the repo checkout, never an unverified tree).
+  echo "DOCTOR_TREE_INCOMPLETE=refused"
+  log_line "The doctor had no complete working copy, so this pass did not run (nothing was started from an unverified copy)"
+  RESULT="FAIL"
+  STEPS='{"name":"doctor","ms":0,"result":"NO_COMPLETE_TREE"},'
 else
   if [ ! -e "$RUN/node_modules" ]; then
     ln -s "$REPO/node_modules" "$RUN/node_modules"
