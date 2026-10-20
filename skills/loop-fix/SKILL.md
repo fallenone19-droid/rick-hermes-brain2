@@ -28,7 +28,7 @@ Item types: `loop-*`, `loop-repair-*`, `loop-lesson-fix-*`, and anything that ch
 6. **Prove it in the SCHEDULED environment (L-044):** bare PATH, no interactive profile, `/tmp/rick-loop-scheduled`, the watchdog env. Show the doctor log line, not a hand run.
 7. **New script a loop file imports -> install list** (L-001/L-013). New env, path or state file -> say where it lives and that a missing one fails closed.
 8. **PR body:** what and why in plain words; a `## Files in this PR` table with every new file named (the Supervisor's scope check escalates unnamed new files); any scope explanation under its OWN `##` heading; `fixed_in` is the PR number; claim only what the diff shows and name known failing smokes.
-9. **Gate it:** `origin pr create ... -H <branch> -B main`, then the doctor's `--gate-pr <n> <branch> loop-<name>` via `bash -ic` from `/tmp/rick-loop-scheduled` with the watchdog env (the item must start with `loop-` or the doctor refuses with LOOP_FREEZE). After main moves the gate goes STALE; re-gate.
+9. **Gate it:** `origin pr create ... -H <branch> -B main`, then the doctor's `--gate-pr <n> <branch> loop-<name>` via `bash -ic` from `/tmp/rick-loop-scheduled` with the watchdog env (the item must start with `loop-` AND the branch must be a `claude/` branch, or the trust ladder must be at Level 2+, or the doctor refuses with LOOP_FREEZE). After main moves the gate goes STALE; re-gate.
 10. **Memory line + lesson** when the mistake is new (the third repeat becomes a RUBRIC line).
 
 ## 4. Gotchas (each is a real outage or a repeat)

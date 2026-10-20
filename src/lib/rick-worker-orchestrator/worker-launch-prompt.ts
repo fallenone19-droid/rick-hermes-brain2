@@ -8,6 +8,7 @@ import { loadLessons, workerLessonsPrompt } from "../rick-lessons/lessons";
 import { loadFeedbackSection } from "../rick-report-card/feed";
 import { WORKER_PR_FILES_RULE } from "../rick-development-supervisor/files-in-pr";
 import { workerLoopFreezeRule } from "./loop-freeze-rule";
+import { readLadder } from "../rick-loop-doctor/trust-ladder";
 import { WORKER_SHARED_FILES_RULE } from "./shared-files-rule";
 import { WORKER_SKILLS_SOURCE_RULE } from "./skills-source-rule";
 import { WORKER_HYBRID_COMPUTE_RULE, WORKER_LICENSE_RULE, WORKER_QUALITY_RULE } from "./standing-rules";
@@ -26,9 +27,16 @@ export type WorkerLaunchTask = {
   task_id: string;
 };
 
-/** The loop-files rule for ordinary tasks; empty for loop- tasks. */
+/** The loop-files rule for every worker task; empty only for a loop- task while the trust ladder is at Level 2 or higher (an unreadable ladder counts as Level 0). */
 function loopFreezeSection(roadmapItem: string): string {
-  const text = workerLoopFreezeRule(roadmapItem);
+  let level = 0;
+  try {
+    const home = resolveHermesHome() || process.env.HERMES_HOME || "";
+    if (home) level = readLadder(home).level;
+  } catch {
+    level = 0;
+  }
+  const text = workerLoopFreezeRule(roadmapItem, level);
   return text ? `\n\n${text}` : "";
 }
 

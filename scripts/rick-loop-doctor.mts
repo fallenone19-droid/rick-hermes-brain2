@@ -61,7 +61,7 @@ import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, sup
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
 import { loadPackIndex, readPackConfig } from "../src/lib/rick-skill-packs/packs";
 import { planNeedsPack, tasksMissingPack, writeNeedsPack } from "../src/lib/rick-skill-packs/no-pack";
-import { ladderAfterLanding, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
+import { ladderAfterLanding, readLadder, runLadderStep } from "../src/lib/rick-loop-doctor/trust-ladder";
 import { closeLandedClaudeTasks, cursorMayTake, parkForFullBucket, parkLoopTasksForClaude, routedLaunchFilter, writeClaudeQueueFile } from "../src/lib/rick-loop-doctor/claude-routing";
 import { askSupervisorProviders, readSupervisorProviderConfig } from "../src/lib/rick-development-supervisor/supervisor-providers";
 import { runAutoRevertStep } from "../src/lib/rick-loop-doctor/auto-revert";
@@ -780,10 +780,11 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     say(`Pull request ${opts.pr} was not gated: a worker changed a shared file (${sharedRefusal}).`);
     throw new Error(sharedRefusal);
   }
-  if (!loopEditAllowed(opts.roadmapItem, names)) {
+  const ladderLevel = readLadder(hermes).level;
+  if (!loopEditAllowed(opts.roadmapItem, names, { branch: opts.branch, manual: Boolean(opts.manual), level: ladderLevel })) {
     // Said once per pull request and head (a retry every few minutes must not fill the log); how to route it is in the line. Log only: no phone message.
     if (shouldSayOnce(hermes, `loop-freeze:${opts.pr}:${opts.roadmapItem}:${git(["rev-parse", `origin/${opts.branch}`]).trim()}`)) {
-      say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated. Loop files go through the loop path: gate it under a roadmap item that starts with "loop-".`);
+      say(`Security alert: ${opts.roadmapItem} edited loop files. Pull request ${opts.pr} was not gated. Loop files go through the loop path: gate it under a roadmap item that starts with "loop-", and only Claude Code's branches may edit them until the trust ladder is at Level 2 (it is at Level ${ladderLevel}; the task name alone never opens it).`);
     }
     throw new Error("LOOP_FREEZE");
   }

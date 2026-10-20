@@ -293,9 +293,11 @@ assert.equal(blocked[1], "cc-bak-cleanup is blocked by cc-roadmap-view.");
 
 assert.equal(invariantHolds({ workerRunning: false, gateWaiting: true, queueEmpty: false }), true);
 assert.equal(invariantHolds({ workerRunning: false, gateWaiting: false, queueEmpty: false }), false);
-assert.equal(loopEditAllowed("cc-roadmap-view", ["control-center/lib/roadmap.js"]), true);
-assert.equal(loopEditAllowed("cc-roadmap-view", ["scripts/rick-loop-doctor.mts"]), false);
-assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"]), true);
+assert.equal(loopEditAllowed("cc-roadmap-view", ["control-center/lib/roadmap.js"], { branch: "cursor/a", manual: false, level: 1 }), true);
+assert.equal(loopEditAllowed("cc-roadmap-view", ["scripts/rick-loop-doctor.mts"], { branch: "claude/a", manual: true, level: 1 }), false);
+assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"], { branch: "claude/a", manual: true, level: 1 }), true);
+assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"], { branch: "cursor/a", manual: false, level: 1 }), false, "a worker renamed to loop-* is still a worker at Level 1");
+assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"], { branch: "cursor/a", manual: false, level: 2 }), true);
 
 const dupRows = [{ gate_id: "g1", status: "PENDING", pr_number: 764, bound_head: "aaa", bound_base_sha: "bbb" }];
 assert.equal(findDuplicateOpenGate(dupRows, 764, "aaa", "bbb")?.gate_id, "g1", "ALREADY_GATED: an open gate for the same PR, head and main is a duplicate");
