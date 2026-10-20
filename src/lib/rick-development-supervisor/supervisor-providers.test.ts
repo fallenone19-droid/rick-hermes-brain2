@@ -100,6 +100,8 @@ test("through the real reviewWithSupervisor with a stubbed network: Ollama first
   const realFetch = globalThis.fetch;
   try {
     fs.writeFileSync(path.join(dir, "RICK_SUPERVISOR_PROVIDER.json"), JSON.stringify({ order: ["ollama", "openai"] }));
+    // The shadow check (supervisor-shadow.ts) asks OpenAI a second time by default; this test counts the network calls of the reviewers themselves, so it is switched off here (its own tests cover it).
+    fs.writeFileSync(path.join(dir, "RICK_SUPERVISOR_SHADOW.json"), JSON.stringify({ enabled: false }));
     Object.assign(process.env, { HERMES_HOME: dir, OLLAMA_API_KEY: "test-not-a-key", OPENAI_API_KEY: "test-not-a-key-2" });
     delete process.env.RICK_SUPERVISOR_FIXTURE;
     const urls: string[] = [];

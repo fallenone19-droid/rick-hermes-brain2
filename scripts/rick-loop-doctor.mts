@@ -85,6 +85,7 @@ import { reportStep } from "../src/lib/rick-test-report/doctor-step";
 import { noPassStep } from "../src/lib/rick-test-report/no-pass-notice";
 import { healthStep } from "../src/lib/rick-core-health/health-step";
 import { nightlyReport, nightlyStep } from "../src/lib/rick-core-health/nightly-step";
+import { shadowReport } from "../src/lib/rick-development-supervisor/supervisor-shadow";
 import { stopNoticeForLogin } from "../src/lib/rick-loop-doctor/rick-stopped";
 import * as stopRows from "../src/lib/rick-loop-doctor/stop-rows";
 
@@ -2030,6 +2031,12 @@ async function doctorPass() {
     }
   } catch (error) {
     say(`Nightly hardening step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // Shadow check of the Supervisor (Michael, 2026-10-20): OpenAI is asked in parallel for the first reviews after Ollama became the first reviewer; each disagreement is said once here.
+  try {
+    for (const line of shadowReport({ hermesHome: hermes })) say(line);
+  } catch (error) {
+    say(`Supervisor shadow report skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // A Cursor bucket is full: Cursor launches stop (above) and the next few ready tasks go to the Claude queue, so on-demand is never used.
   if (spendStep.blockedCode === "BUCKET_AT_STOP") {
