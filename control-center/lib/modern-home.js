@@ -296,12 +296,18 @@ function statusHtml(s) {
   </section>`;
 }
 
+/** The banner's title is the pause reason itself, without a trailing "(who, when)", first letter capitalised ("workers paused until the 3090s (Michael, 10-19)" reads "Workers paused until the 3090s"). Michael, 2026-10-20. */
+export function pauseBannerTitle(reason) {
+  const text = String(reason || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Rick is paused";
+}
+
 /** Shown on every page (Home and Roadmap included) while Michael's pause switch is on. */
 export function pauseBannerHtml(env = process.env) {
   try {
     const p = readPause(env);
     if (!p.paused) return "";
-    return `<aside class="attention" role="status" data-rick-paused="1"><strong>Paused for quality audit</strong> <span>${escapeHtml(p.reason)}. Rick starts no new work; jobs already running finish, and approved changes still land.</span></aside>`;
+    return `<aside class="attention" role="status" data-rick-paused="1"><strong>${escapeHtml(pauseBannerTitle(p.reason))}</strong> <span>Rick starts no new work; jobs already running finish, and approved changes still land.</span></aside>`;
   } catch {
     return "";
   }

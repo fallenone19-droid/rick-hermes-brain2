@@ -63,17 +63,24 @@ test("the idle report explains a pause as a calm known cause", () => {
   assert.equal(whyNotStarting({ ...ctx, pausedReason: null }), "");
 });
 
-test("banner: 'Paused for quality audit' shows when paused and is absent when not", () => {
+test("banner: the title is the pause reason (without the trailing who-and-when), it shows when paused and is absent when not", () => {
   const dir = tmp();
   try {
     const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") };
     assert.equal(pauseBannerHtml(env), "");
-    writePause({ paused: true, reason: "Michael's quality audit" }, env, now);
+    writePause({ paused: true, reason: "workers paused until the 3090s (Michael, 10-19)" }, env, now);
     const html = pauseBannerHtml(env);
-    assert.match(html, /Paused for quality audit/);
+    assert.match(html, /<strong>Workers paused until the 3090s<\/strong>/, html);
+    assert.doesNotMatch(html, /quality audit/i, "the old title is gone");
+    assert.doesNotMatch(html, /Michael, 10-19/, "who and when stay out of the title");
     assert.match(html, /data-rick-paused="1"/);
-    assert.match(html, /Michael&#39;s quality audit|Michael's quality audit/);
+    assert.match(html, /Rick starts no new work; jobs already running finish, and approved changes still land\./);
+    writePause({ paused: true, reason: "<b>x</b> & y" }, env, now);
+    assert.match(pauseBannerHtml(env), /<strong>&lt;b&gt;x&lt;\/b&gt; &amp; y<\/strong>/, "the reason is escaped");
+    writePause({ paused: true, reason: "" }, env, now);
+    assert.match(pauseBannerHtml(env), /<strong>Paused<\/strong>/, "no reason: the switch file says Paused");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
