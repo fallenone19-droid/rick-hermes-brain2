@@ -4,26 +4,14 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { git, makeRepoWithOrigin, publishMain } from "./watchdog-fixture";
 
 const PASS = path.join(process.cwd(), "scripts", "rick-watchdog-pass.sh");
-const git = (cwd: string, ...args: string[]) =>
-  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
 
-/** A real origin + clone, and a fake tsx that records the tree it was started in and whether the files are there. */
+/** A real origin + clone (built without a push, every git call throws on failure), and a fake tsx that records the tree it was started in and whether the files are there. */
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "wd-tree-"));
-  const origin = path.join(root, "origin.git");
-  const repo = path.join(root, "repo");
-  git(root, "init", "-q", "--bare", "-b", "main", origin);
-  git(root, "clone", "-q", origin, repo);
-  mkdirSync(path.join(repo, "control-center", "lib"), { recursive: true });
-  writeFileSync(path.join(repo, "control-center", "lib", "roadmap-order.js"), "export const x = 1;\n");
-  writeFileSync(path.join(repo, "tsconfig.json"), "{}\n");
-  writeFileSync(path.join(repo, ".gitignore"), "node_modules\n");
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", "init");
-  git(repo, "push", "-q", "origin", "HEAD:main");
-  git(repo, "fetch", "-q", "origin");
+  const { origin, repo } = makeRepoWithOrigin(root, { "control-center/lib/roadmap-order.js": "export const x = 1;\n" });
   const bin = path.join(repo, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
   const seen = path.join(root, "seen.txt");
@@ -43,7 +31,7 @@ function fixture() {
     RICK_PASS_WORKTREE_TIMEOUT_SEC: "20",
     RICK_PASS_DOCTOR_TIMEOUT_SEC: "20",
   } as unknown as NodeJS.ProcessEnv;
-  return { root, repo, env, seen, link: env.RICK_SCHEDULED_TREE as string };
+  return { root, origin, repo, env, seen, link: env.RICK_SCHEDULED_TREE as string };
 }
 
 function pass(env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
@@ -136,14 +124,14 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
   writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function ok() {\n  return 1;\n}\n");
   git(f.repo, "add", "-A");
   git(f.repo, "commit", "-q", "-m", "doctor");
-  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  publishMain(f.origin, f.repo);
   const a = await pass(f.env);
   assert.equal(a.code, 0, a.out);
   const good = readlinkSync(f.link);
 
   writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function broken() {\n  return 1;\n");
   git(f.repo, "commit", "-q", "-am", "break it");
-  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  publishMain(f.origin, f.repo);
   const b = await pass(f.env);
   assert.match(b.out, /DOCTOR_TREE_SYNTAX_ERROR=scripts\/rick-loop-doctor\.mts/);
   assert.equal(readlinkSync(f.link), good, "the link still names the last good copy");
@@ -155,7 +143,7 @@ test("a new doctor copy that does not parse is not used: the last good copy keep
 
   writeFileSync(path.join(f.repo, "scripts", "rick-loop-doctor.mts"), "export function fixed() {\n  return 2;\n}\n");
   git(f.repo, "commit", "-q", "-am", "fix it");
-  git(f.repo, "push", "-q", "origin", "HEAD:main");
+  publishMain(f.origin, f.repo);
   const c = await pass(f.env);
   assert.equal(c.code, 0, c.out);
   assert.notEqual(readlinkSync(f.link), good, "the fixed copy takes over");
@@ -203,14 +191,14 @@ exec ${realGit} "$@"
 const doctorRuns = (f: ReturnType<typeof fixture>) => (existsSync(f.seen) ? readFileSync(f.seen, "utf8").trim().split("\n").filter(Boolean) : []);
 const hermesLog = (f: ReturnType<typeof fixture>) => readFileSync(path.join(f.env.HERMES_HOME as string, "rick-loop-doctor", "LOG.txt"), "utf8");
 const heartbeat = (f: ReturnType<typeof fixture>) => JSON.parse(readFileSync(path.join(f.env.HERMES_HOME as string, "rick-linux-mirror", "HEARTBEAT.json"), "utf8"));
-const snapshot = (f: ReturnType<typeof fixture>) => ({ head: git(f.repo, "rev-parse", "HEAD").stdout.trim(), status: git(f.repo, "status", "--porcelain").stdout });
+const snapshot = (f: ReturnType<typeof fixture>) => ({ head: git(f.repo, "rev-parse", "HEAD").trim(), status: git(f.repo, "status", "--porcelain") });
 
 test("L-023 (1): a tree that loses a tracked file and cannot be restored, with no last-good tree, is refused: the doctor does not run, no stable link, the repo is untouched", async () => {
   const f = fixture();
   const before = snapshot(f);
   const r = await pass(shimGit(f, "delete-after-add-no-restore"));
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=restoring missing files[\s\S]*DOCTOR_TREE_INCOMPLETE=refused/, "the tree build was attempted (and the restore tried) before the refusal");
   assert.deepEqual(doctorRuns(f), [], "the doctor never started");
   assert.equal(existsSync(f.link), false, "no stable link was created");
   assert.equal(heartbeat(f).result, "FAIL");
@@ -249,7 +237,7 @@ test("L-023 (4): a git that FAILS while checking the tree is read as an incomple
   const f = fixture();
   const r = await pass(shimGit(f, "ls-files-fails"));
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=refused/);
+  assert.match(r.out, /DOCTOR_TREE_INCOMPLETE=not used[\s\S]*DOCTOR_TREE_INCOMPLETE=refused/, "the new tree was built, judged incomplete and not used, before the refusal");
   assert.deepEqual(doctorRuns(f), []);
   assert.equal(existsSync(f.link), false);
 });

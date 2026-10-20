@@ -13,6 +13,9 @@
 ## 744 and 746: loop-lesson-fix-l-004 (D, C)
 - The done-criterion ("the repeat counter stops growing") was not delivered: the code still logged the counted phrase on correct refusals (744), and the new signature was never written by any code so the counter could not grow (746). The doctor smoke started failing on the change and was not run (L-036). The guard had no test that fails when it is switched off (L-040). `fixed_in` named a roadmap item instead of the PR. Lines 1, 9, 10, 11, 17.
 
+## 555, then 846 (L-023, ten Inspector rounds): the doctor still started from the repo checkout
+- PR 555 restored missing tracked files in the scheduled tree, but when no tree could be built the script kept `RUN=$REPO` and ran the doctor from the mutable checkout; `tree_complete` read a failed `git ls-files` as "no missing files". The first fixes added tests that grepped the script text and a fixture whose `git push` failed silently, so the tests passed with no origin at all. Later rounds were the same miss in new places: no scheduled-environment run, no drill, no smoke output, no rubric line. Lines 4, 9, 10, 11, 12, 13, 16, 20. Pre-flight lesson: a fixture that cannot be built must fail in setup, and every guard needs a drill that fails when the guard is off.
+
 ## 673: a syntax error on main (outage)
 - A merge left a syntax error in the doctor; every pass failed for 35 minutes and nothing landed. Now guarded by a parse check and the last-good copy (675). Line 11/12: run the loop's own checks before the gate.
 
