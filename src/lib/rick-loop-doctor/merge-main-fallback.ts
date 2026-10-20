@@ -17,6 +17,14 @@ import { resolvePackageJsonConflict } from "./package-scripts-merge";
 /** Every outside call has a limit (L-009): a hung git must not freeze the doctor pass. */
 const GIT_LIMIT_MS = 120_000;
 
+/** The line the doctor and the merge queue write when they give a pull request up as a conflict although a plain merge of main into it is clean (L-034). Nothing else prints it; the lesson counts it. */
+export const L034_MARKER = "L034_REBASE_GAVE_UP_WITH_CLEAN_MERGE";
+
+/** True when `git merge-tree --write-tree <main> <head>` (no worktree, nothing written to a branch) says the finished branch merges with main without a conflict. Any git error counts as "no". */
+export function cleanMergeExists(cwd: string, mainRef: string, headRef: string, env: NodeJS.ProcessEnv = loopGitEnv()): boolean {
+  return git(cwd, ["merge-tree", "--write-tree", mainRef, headRef], env).code === 0;
+}
+
 export type MergeFallbackResult =
   | { ok: true; head: string; addedScripts: string[]; stubbedHandoff: boolean }
   | { ok: false; reason: string; unmerged: string[] };

@@ -8,10 +8,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { L034_MARKER } from "./merge-main-fallback";
 import { rebaseBranchOntoMain } from "./rebase-onto-main";
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null" } as NodeJS.ProcessEnv;
 const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/** Puts the clone's branch on the origin without `git push` (a sandbox may block pushes; a fixture that cannot be built throws here, in setup). */
+const publish = (origin: string, repo: string, ref: string) => git(origin, "fetch", "-q", repo, `+refs/heads/${ref}:refs/heads/${ref}`);
 
 function world(branchCommits: Array<{ file: string; text: string; msg: string }>, mainText: string) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "l034-real-"));
@@ -22,18 +26,18 @@ function world(branchCommits: Array<{ file: string; text: string; msg: string }>
   fs.writeFileSync(path.join(repo, "f.txt"), "base\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "base");
-  git(repo, "push", "-q", "origin", "HEAD:main");
+  publish(origin, repo, "main");
   git(repo, "checkout", "-q", "-b", "pr-branch");
   for (const c of branchCommits) {
     fs.writeFileSync(path.join(repo, c.file), c.text);
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", c.msg);
   }
-  git(repo, "push", "-q", "origin", "pr-branch");
+  publish(origin, repo, "pr-branch");
   git(repo, "checkout", "-q", "main");
   fs.writeFileSync(path.join(repo, "f.txt"), mainText);
   git(repo, "commit", "-q", "-am", "main moves f.txt");
-  git(repo, "push", "-q", "origin", "main");
+  publish(origin, repo, "main");
   git(repo, "fetch", "-q", "origin");
   const refs = () => ({ main: git(repo, "rev-parse", "origin/main"), branch: git(origin, "rev-parse", "refs/heads/pr-branch") });
   return { root, repo, origin, refs, wt: path.join(root, "wt") };
@@ -73,6 +77,40 @@ test("a real conflict (the finished branch keeps different text from main) is re
     assert.throws(() => run(w), /REBASE_CONFLICT/);
     assert.deepEqual(w.refs(), before, "no ref moved");
     assert.equal(fs.existsSync(w.wt), false);
+  } finally {
+    fs.rmSync(w.root, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Makes the merge fallback fail in every worktree of the repo while a plain merge of main into the branch stays clean (PR 603's shape): pre-merge-commit refuses the merge's own commit,
+ * pre-commit refuses the follow-up `git commit` that concludes it.
+ */
+const breakMergeFallback = (repo: string) => {
+  for (const name of ["pre-merge-commit", "pre-commit"]) fs.writeFileSync(path.join(repo, ".git", "hooks", name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+};
+
+test("L-034 is a line the code prints: when the rebase fails and the merge fallback fails although a plain merge of main is clean (PR 603's shape), REBASE_CONFLICT is thrown AND the L034 line is written; nothing moves", () => {
+  const w = world([{ file: "f.txt", text: "first version\n", msg: "pr first" }, { file: "f.txt", text: "main text\n", msg: "pr second adopts main" }], "main text\n");
+  try {
+    breakMergeFallback(w.repo);
+    const before = w.refs();
+    const said: string[] = [];
+    assert.throws(() => rebaseBranchOntoMain({ repo: w.repo, wt: w.wt, branch: "pr-branch", pr: 603, main: before.main, say: (l) => said.push(l), env: ENV }), /REBASE_CONFLICT/);
+    assert.ok(said.some((l) => l.includes(L034_MARKER)), `the marker line is written: ${said.join(" | ")}`);
+    assert.deepEqual(w.refs(), before, "no ref moved");
+    assert.equal(fs.existsSync(w.wt), false);
+  } finally {
+    fs.rmSync(w.root, { recursive: true, force: true });
+  }
+});
+
+test("a REAL conflict never writes the L034 line (the merge of main is not clean either)", () => {
+  const w = world([{ file: "f.txt", text: "branch text\n", msg: "pr edits f.txt" }], "main text\n");
+  try {
+    const said: string[] = [];
+    assert.throws(() => rebaseBranchOntoMain({ repo: w.repo, wt: w.wt, branch: "pr-branch", pr: 603, main: w.refs().main, say: (l) => said.push(l), env: ENV }), /REBASE_CONFLICT/);
+    assert.ok(!said.some((l) => l.includes(L034_MARKER)), said.join(" | "));
   } finally {
     fs.rmSync(w.root, { recursive: true, force: true });
   }

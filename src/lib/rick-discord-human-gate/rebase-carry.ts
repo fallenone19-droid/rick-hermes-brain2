@@ -12,7 +12,7 @@
 import { spawnSync } from "../external-call";
 import path from "node:path";
 import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
-import { mergeMainIntoWorktree } from "@/lib/rick-loop-doctor/merge-main-fallback";
+import { cleanMergeExists, L034_MARKER, mergeMainIntoWorktree } from "@/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "@/lib/rick-loop-doctor/package-scripts-merge";
 import { createDurableHumanGate, markGateStale } from "./gate-store";
 import { stablePatchId } from "./patch-id";
@@ -24,8 +24,13 @@ export const REBASE_CONFLICT = "REBASE_CONFLICT";
 
 export type RebaseCarryResult =
   | { kind: "CARRIED"; successor: DiscordHumanGate; new_head: string; patch_id: string }
-  | { kind: "REGATE"; reason: string; old_gate_id: string }
+  | { kind: "REGATE"; reason: string; old_gate_id: string; /** True when the refusal was a conflict although a plain merge of main into the approved head is clean (L-034): the caller writes the line the lesson counts. */ gaveUpWithCleanMerge?: true }
   | { kind: "FAILED"; reason: string };
+
+/** The reason the merge queue logs for a carry that did not happen: REGATE_<reason>, and the L-034 line when the conflict was refused although a plain merge is clean. */
+export function queueRefusalReason(r: Exclude<RebaseCarryResult, { kind: "CARRIED" }>): string {
+  return r.kind === "REGATE" ? `REGATE_${r.reason}${r.gaveUpWithCleanMerge ? `; ${L034_MARKER}` : ""}` : r.reason;
+}
 
 function git(repoDir: string, args: string[]): { code: number; out: string } {
   const r = spawnSync("git", args, { cwd: repoDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: loopGitEnv() });
@@ -78,8 +83,10 @@ export async function rebasePrBranchAndCarry(opts: {
       // A merge keeps the patch the same when nothing really conflicts, so the approval still carries below.
       const merged = mergeMainIntoWorktree(wt, { pr: gate.pr_number || 0, mainRef: main });
       if (!merged.ok) {
+        // Both failed. A plain merge of main into the approved head that is clean after all is the L-034 mistake: say so, so the caller writes the one line the lesson counts.
+        const cleanAfterAll = cleanMergeExists(repoDir, main, oldHead);
         await markGateStale(gate.gate_id, REBASE_CONFLICT);
-        return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id };
+        return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id, ...(cleanAfterAll ? { gaveUpWithCleanMerge: true as const } : {}) };
       }
       console.log(`MERGE_QUEUE_MERGED_MAIN pr=${gate.pr_number} gate=${gate.gate_id} (the rebase conflicted, a merge of main did not)`);
     }

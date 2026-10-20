@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test, { after } from "node:test";
+import { L034_MARKER } from "../rick-loop-doctor/merge-main-fallback";
 import { WORKER_LESSONS_MAX_CHARS, WORKER_RULE_MAX_CHARS, lessonNote, loadLessons, matchLessons, renderLessonsMarkdown, scanLogLines, validateLessons, workerLessonsPrompt, type Lesson } from "./lessons";
 
 const root = process.cwd();
@@ -118,14 +119,19 @@ test("a lesson may count repeats on its own line (repeat_signature) while its si
   assert.ok(validateLessons([{ ...withRepeat, repeat_signature: "(" }]).some((p) => /repeat_signature is not a valid pattern/.test(p)));
 });
 
-test("L-034 is held by tests, not by counting log text: a genuine REBASE_CONFLICT (rebase AND merge both fail) and the guard's own refusals never count as the middle-commit mistake", () => {
+test("L-034 counts the line the code prints when it gives a pull request up although a plain merge of main is clean, and nothing else: not a genuine REBASE_CONFLICT, not the guard working", () => {
   const real = loadLessons();
   const at = "2026-12-01T00:00:00.000Z";
-  const lines = [
+  const notRepeats = [
     `${at} Could not publish a gate for pull request 603: REBASE_CONFLICT`,
     `${at} Pull request 603 stayed unmerged (REGATE_REBASE_CONFLICT).`,
     `${at} Pull request 603 would not rebase, so main was merged into it instead.`,
     `${at} Repeat of a known problem L-034: REBASE_CONFLICT`,
   ];
-  assert.equal(scanLogLines(lines, real, {}).hits["L-034"], undefined, "none of these lines is an L-034 repeat");
+  assert.equal(scanLogLines(notRepeats, real, {}).hits["L-034"], undefined, "none of these lines is an L-034 repeat");
+  const doctorLine = `${at} ${L034_MARKER}: pull request 603 was refused as a conflict although merging main into it is clean.`;
+  const queueLine = `${at} Pull request 603 stayed unmerged (REGATE_REBASE_CONFLICT; ${L034_MARKER}).`;
+  assert.equal(scanLogLines([doctorLine], real, {}).hits["L-034"]?.repeats, 1, "the doctor's line is an L-034 repeat");
+  assert.equal(scanLogLines([queueLine], real, {}).hits["L-034"]?.repeats, 1, "the merge queue's line is an L-034 repeat");
+  assert.equal(scanLogLines([doctorLine], real, {}).hits["L-002"]?.repeats ?? 0, 0, "the marker line alone is not an L-002 line (no REBASE_CONFLICT text in it)");
 });

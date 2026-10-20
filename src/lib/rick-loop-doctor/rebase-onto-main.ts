@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { execFileSync as boundedExecFileSync } from "../external-call";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "./git-identity";
-import { mergeMainIntoWorktree } from "./merge-main-fallback";
+import { cleanMergeExists, L034_MARKER, mergeMainIntoWorktree } from "./merge-main-fallback";
 import { resolveLessonsConflict } from "./lessons-merge";
 import { resolvePackageJsonConflict } from "./package-scripts-merge";
 
@@ -34,6 +34,11 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
     merged = true;
     say(`Pull request ${pr} would not rebase, so main was merged into it instead${m.addedScripts.length ? ` (added scripts: ${m.addedScripts.join(", ")})` : ""}${m.stubbedHandoff ? " (handoff stubbed)" : ""}.`);
     return true;
+  };
+  // Both the rebase and the merge fallback failed: a conflict. If a plain merge of main into the branch is clean after all, that is the L-034 mistake: say so in the one line the lesson counts.
+  const refuseAsConflict = (): never => {
+    if (cleanMergeExists(repo, "origin/main", `origin/${branch}`, env)) say(`${L034_MARKER}: pull request ${pr} was refused as a conflict although merging main into it is clean.`);
+    throw new Error("REBASE_CONFLICT");
   };
   try {
     try {
@@ -66,7 +71,7 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
       const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
       if (conflicts.length && !handoffOnly) {
         git(["rebase", "--abort"], wt);
-        if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
+        if (!mergeFallback()) refuseAsConflict();
         break;
       }
       for (const file of conflicts) {
@@ -84,7 +89,7 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
     }
     if (rebaseInProgress(wt)) {
       git(["rebase", "--abort"], wt);
-      if (!mergeFallback()) throw new Error("REBASE_CONFLICT");
+      if (!mergeFallback()) refuseAsConflict();
     }
     const head = git(["rev-parse", "HEAD"], wt).trim();
     if (head === main) throw new Error("ALREADY_ON_MAIN");

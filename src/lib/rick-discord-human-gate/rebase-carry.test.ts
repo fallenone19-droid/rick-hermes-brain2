@@ -9,12 +9,16 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyDiscordDecision, attachDiscordMessageId, createDurableHumanGate, loadHumanGate, recomputeCompleteDiffSha256 } from "./index";
-import { rebasePrBranchAndCarry } from "./rebase-carry";
+import { queueRefusalReason, rebasePrBranchAndCarry } from "./rebase-carry";
+import { L034_MARKER } from "@/lib/rick-loop-doctor/merge-main-fallback";
 import { stablePatchId } from "./patch-id";
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null" } as NodeJS.ProcessEnv;
 const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const channelBinding = { human_gate_channel_name: "#ricks-approvals" as const, human_gate_channel_id: "1555002829209600060", human_gate_channel_verified: true as const, live_gate_dispatch: "READY" as const, blocker: null };
+
+/** Puts the clone's branch on the origin without `git push` (a sandbox may block pushes; a fixture that cannot be built throws here, in setup). */
+const publish = (origin: string, repo: string, ref: string) => git(origin, "fetch", "-q", repo, `+refs/heads/${ref}:refs/heads/${ref}`);
 
 async function setup(kind: "pr603" | "real-conflict" | "clean") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "l034-carry-"));
@@ -32,7 +36,7 @@ async function setup(kind: "pr603" | "real-conflict" | "clean") {
   fs.writeFileSync(path.join(repo, "f.txt"), "base\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "base");
-  git(repo, "push", "-q", "origin", "HEAD:main");
+  publish(origin, repo, "main");
   const oldBase = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "-b", "pr-branch");
   const edit = (f: string, t: string, m: string) => { fs.writeFileSync(path.join(repo, f), t); git(repo, "add", "."); git(repo, "commit", "-q", "-m", m); };
@@ -45,14 +49,14 @@ async function setup(kind: "pr603" | "real-conflict" | "clean") {
   } else {
     edit("g.txt", "mine\n", "pr adds g.txt");
   }
-  git(repo, "push", "-q", "origin", "pr-branch");
+  publish(origin, repo, "pr-branch");
   const oldHead = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "main");
   fs.writeFileSync(path.join(repo, "f.txt"), kind === "clean" ? "base\n" : "main text\n");
   if (kind === "clean") fs.writeFileSync(path.join(repo, "h.txt"), "main moved\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "main moves");
-  git(repo, "push", "-q", "origin", "main");
+  publish(origin, repo, "main");
   git(repo, "fetch", "-q", "origin");
   const main = git(repo, "rev-parse", "origin/main");
   const gate = await createDurableHumanGate({
@@ -112,7 +116,7 @@ test("approved route, the remote head moved after approval: refused as PR_HEAD_M
     fs.writeFileSync(path.join(w.repo, "extra.txt"), "unreviewed\n");
     git(w.repo, "add", ".");
     git(w.repo, "commit", "-q", "-m", "someone pushes after approval");
-    git(w.repo, "push", "-q", "origin", "pr-branch");
+    publish(w.origin, w.repo, "pr-branch");
     const before = w.refs();
     const result = await rebasePrBranchAndCarry({ repoDir: w.repo, gate: w.approved, originMainSha: w.main });
     assert.deepEqual(result, { kind: "REGATE", reason: "PR_HEAD_MOVED_AFTER_APPROVAL", old_gate_id: w.approved.gate_id });
@@ -120,5 +124,28 @@ test("approved route, the remote head moved after approval: refused as PR_HEAD_M
     assert.equal(fs.readdirSync(path.join(w.root, "gates")).filter((f) => f.endsWith(".json")).length, 1);
   } finally {
     w.restore();
+  }
+});
+
+test("L-034 is a line the code prints, approved route: the rebase stops, the merge fallback fails although a plain merge of main is clean: REGATE carries the flag, the merge queue's reason names the L034 line, nothing moves; a real conflict has no flag", async () => {
+  const w = await setup("pr603");
+  try {
+    for (const name of ["pre-merge-commit", "pre-commit"]) fs.writeFileSync(path.join(w.repo, ".git", "hooks", name), "#!/bin/sh\nexit 1\n", { mode: 0o755 }); // the merge fallback cannot commit, a plain merge of main stays clean
+    const before = w.refs();
+    const result = await rebasePrBranchAndCarry({ repoDir: w.repo, gate: w.approved, originMainSha: w.main });
+    assert.deepEqual(result, { kind: "REGATE", reason: "REBASE_CONFLICT", old_gate_id: w.approved.gate_id, gaveUpWithCleanMerge: true });
+    if (result.kind !== "REGATE") return;
+    assert.equal(queueRefusalReason(result), `REGATE_REBASE_CONFLICT; ${L034_MARKER}`);
+    assert.deepEqual(w.refs(), before, "no ref moved");
+  } finally {
+    w.restore();
+  }
+  const real = await setup("real-conflict");
+  try {
+    const result = await rebasePrBranchAndCarry({ repoDir: real.repo, gate: real.approved, originMainSha: real.main });
+    if (result.kind !== "REGATE") throw new Error(JSON.stringify(result));
+    assert.equal(queueRefusalReason(result), "REGATE_REBASE_CONFLICT", "a real conflict does not carry the L034 line");
+  } finally {
+    real.restore();
   }
 });
