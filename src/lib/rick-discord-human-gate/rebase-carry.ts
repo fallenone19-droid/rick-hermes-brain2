@@ -21,6 +21,9 @@ import { stablePatchId } from "./patch-id";
 import { recomputeCompleteDiffSha256 } from "./remote-revalidate";
 import type { DiscordHumanGate } from "./types";
 
+// Where the doctor looks when HERMES_HOME is not set (scripts/rick-loop-doctor.mts).
+const DEFAULT_HERMES_HOME = "/mnt/c/Users/falle/AppData/Local/hermes";
+
 export const PATCH_ID_CHANGED = "PATCH_ID_CHANGED";
 export const REBASE_CONFLICT = "REBASE_CONFLICT";
 export const REBASE_CONFLICT_STOPPED = "REBASE_CONFLICT_STOPPED";
@@ -64,8 +67,9 @@ export async function rebasePrBranchAndCarry(opts: {
 
   // L-002 (Michael, 10-19, choice (a)): the same pull request at the same head already ended in a real conflict (here or in the gate-publish route): do not try again.
   // The old gate goes stale; the pull request stays open and Michael has been told once.
-  const hermes = resolveHermesHome();
-  const conflictFile = hermes ? conflictsFile(hermes) : null;
+  // The same Hermes folder the doctor uses (HERMES_HOME, else the fixed default), so both routes always read the SAME record: no folder never means "no record".
+  const hermes = resolveHermesHome() || DEFAULT_HERMES_HOME;
+  const conflictFile: string | null = conflictsFile(hermes);
   if (conflictFile) {
     const known = readConflictFile(conflictFile);
     if (known.unreadable) quarantineUnreadable(conflictFile);
