@@ -77,6 +77,7 @@ import { writePlainCard } from "../src/lib/rick-development-supervisor/plain-car
 import { describeClash, effectiveCaps, nightLaunchFilter, nightModeNow, nightShiftCaps, type NightClash, type OpenWork } from "../src/lib/rick-loop-doctor/night-shift";
 import { readNightShiftConfig } from "../control-center/lib/night-shift-config.js";
 import { readPause } from "../control-center/lib/rick-pause.js";
+import { readKillSwitch } from "../control-center/lib/kill-switch.js";
 import { launchOutcomeStep } from "../src/lib/rick-loop-doctor/launch-outcome";
 import { grokLaunchesToday, grokNoticeForLaunch, grokWaitLine, grokWaiting, readRoutingConfig } from "../src/lib/rick-worker-orchestrator/model-routing";
 import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
@@ -657,6 +658,24 @@ function clearStaleHandoffOnBranch(branch: string, markdown: string): boolean {
   }
 }
 
+/** True while Michael's STOP is on (the same file the Command Center and the phone write). */
+function stoppedByMichael(): boolean {
+  try {
+    return readKillSwitch({ ...process.env, HERMES_HOME: hermes } as NodeJS.ProcessEnv);
+  } catch {
+    return false;
+  }
+}
+
+/** When the STOP was pressed (the switch file's own time), so one log line is said per press. */
+function killSwitchSince(): string {
+  try {
+    return String((JSON.parse(readFileSync(path.join(hermes, "RICK_KILL_SWITCH.json"), "utf8").replace(/^\uFEFF/, "")) as { updatedAt?: string }).updatedAt ?? "");
+  } catch {
+    return "";
+  }
+}
+
 function rebaseInProgress(cwd: string): boolean {
   try {
     const rel = git(["rev-parse", "--git-path", "rebase-merge"], cwd).trim();
@@ -1035,7 +1054,7 @@ function buildLoopContext(jobs: JobRow[], jobList: unknown[], state: DoctorState
   const caps = capsForTest(effectiveCaps(readNightShiftConfig(process.env), new Date()), readTestMode());
   const pause = readPause(process.env);
   return {
-    pausedReason: pause.paused ? pause.reason : null,
+    pausedReason: stoppedByMichael() ? "Stopped by Michael" : pause.paused ? pause.reason : null,
     nightShiftNow: facts.quiet,
     cursorOutOfCredits: cursorOutOfCredits(jobList as never),
     cursorRenewsOn: cursorRenewalDate(),
@@ -1667,6 +1686,15 @@ async function doctorPass() {
   const env = envFile();
   const state = loadState();
   const now = new Date();
+  // Michael's STOP button (RICK_KILL_SWITCH.json): running jobs are ended and nothing new starts, is gated, inspected, planned or landed until he presses Start.
+  const stopped = stoppedByMichael();
+  if (stopped) {
+    const key = `stopped:${killSwitchSince()}`;
+    if (!state.infraAlerted[key]) {
+      state.infraAlerted[key] = true;
+      say("Rick is stopped (Michael pressed Stop): running workers are ended and nothing new starts, is gated, inspected or landed until he presses Start.");
+    }
+  }
   ensureDefaultAdapters();
   const removed = await removeStaleForegroundPlaceholders();
   if (removed.length) say(`Removed stale waiting rows: ${removed.join("; ")}.`);
@@ -1748,7 +1776,7 @@ async function doctorPass() {
   const rows = gates();
   const unlanded: Array<{ key: string; reason: string }> = [];
   try {
-    const lines = await landApprovedGates({ repoDir: repo, gates: rows as GateRow[] });
+    const lines = stopped ? [] : await landApprovedGates({ repoDir: repo, gates: rows as GateRow[] });
     for (const line of lines) say(line);
     unlanded.push(...unlandedFromLandLines(lines));
   } catch (error) {
@@ -1783,7 +1811,7 @@ async function doctorPass() {
   }
   const openPrs = openPullRequests();
   const refresh = gatesNeedingRefresh(rows as GateRow[], openPrs, now);
-  await runPlainCardBackfill(rows as GateRow[], openPrs, now);
+  if (!stopped) await runPlainCardBackfill(rows as GateRow[], openPrs, now);
   await runTmpGuard(env, now);
   runLessonScan();
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
@@ -1923,7 +1951,7 @@ async function doctorPass() {
     const q = await writeClaudeQueueFile(hermes, now, repo);
     // Trust ladder (Level 1: Rick plans, Claude Code builds): ask for plan tasks, record outcomes, show the level on Health.
     try {
-      const step = await runLadderStep({ hermesHome: hermes, logDir, repoRoot: repo, queue: q, now });
+      const step = stopped ? { lines: [] as string[], alerts: [] as string[] } : await runLadderStep({ hermesHome: hermes, logDir, repoRoot: repo, queue: q, now });
       for (const l of step.lines) say(l);
       for (const note of step.alerts) await phone(env, "Rick loop", `Rick: ${note}`, "default");
     } catch (ladderError) {
@@ -2091,7 +2119,7 @@ async function doctorPass() {
   // Auto-revert, prepare only: a breakage note from the watchdog (or Michael's RICK_REVERT_REQUEST.json) makes Rick PREPARE the revert pull request and send it
   // through the normal gate for Michael's approval. Nothing is merged or reverted here. Its own try block.
   try {
-    await runAutoRevertStep({
+    if (!stopped) await runAutoRevertStep({
       hermes,
       logDir,
       repo,
@@ -2155,7 +2183,8 @@ async function doctorPass() {
   const actions = planDoctorPass({
     awaitingInspectionCount: stillWaiting.length,
     tmpUsedPercent: (() => { try { return tmpUsedPercent("/tmp"); } catch { return 0; } })(),
-    pausedReason: readPause(process.env).paused ? readPause(process.env).reason : null,
+    pausedReason: stopped ? "Stopped by Michael" : readPause(process.env).paused ? readPause(process.env).reason : null,
+    stopped,
     spendCapReached: spend.reached && !ESTIMATED_SPEND_CAP_RETIRED,
     spendBucketsBlocked,
     maxWorkers: effectiveWorkerConcurrencyLimit(launcherState),
@@ -2178,8 +2207,11 @@ async function doctorPass() {
 
   // Retry the waiting pull requests (two per pass at most). They are added AFTER the plan so that an inspection in progress never blocks a
   // launch: only a pull request fresh from a worker does that ("a pull request is being gated this pass").
-  for (const wait of stillWaiting.filter((e) => e.branch).slice(0, AWAITING_RETRIES_PER_PASS)) runMeta.set(wait.jobId, { branch: wait.branch });
-  actions.push(...retryActions(stillWaiting));
+  // STOP: nothing is sent for checking or approval while Michael's Stop is on; the waiting list is kept and retried after Start.
+  if (!stopped) {
+    for (const wait of stillWaiting.filter((e) => e.branch).slice(0, AWAITING_RETRIES_PER_PASS)) runMeta.set(wait.jobId, { branch: wait.branch });
+    actions.push(...retryActions(stillWaiting));
+  }
 
   if (!actions.length) {
     const holding = gatesWaitingOnMichael(rows).length > 0;
@@ -2205,7 +2237,7 @@ async function doctorPass() {
         delete state.infraAlerted[blockedKey];
         say(`The earlier Supervisor block on pull request ${action.prNumber} no longer applies (a gate exists), so its refreshes resume.`);
       }
-      if (supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[blockedKey]) continue;
+      if (stopped || supervisorBackoffActive(state.supervisorBackoffUntil, now) || state.infraAlerted[blockedKey]) continue;
       const branch = action.kind === "publish_gate" ? runMeta.get(action.jobId)?.branch : action.branch;
       try {
         if (!branch) throw new Error("NO_BRANCH");
@@ -2527,6 +2559,38 @@ async function doctorPass() {
         }
       }
       say(`${action.roadmapItem} ${action.retry ? "failed and will be tried once more" : "failed twice and was skipped"} (${action.reason}). Agent ${action.runEnded ? "had already finished" : stopped ? "stopped" : "stop was refused"}.`);
+    } else if (action.kind === "stop_job") {
+      // STOP: end the agent and READ the run again; only when it is really over the job is cancelled and the task put back to READY (nothing counted as a failure, nothing lost: the branch stays).
+      const job = jobs.find((j) => j.worker_job_id === action.jobId);
+      let confirm = stopDecision({ runEnded: true, statusAfter: null, attempts: 0 });
+      if (!action.runEnded && job?.worker_agent_id) {
+        await stopAgent(job.worker_agent_id, job.provider_run_id);
+        const after = await fetchRunStatus(job.worker_agent_id, job.provider_run_id);
+        state.stopAttempts[action.jobId] = (state.stopAttempts[action.jobId] || 0) + 1;
+        confirm = stopDecision({ runEnded: false, statusAfter: after, attempts: state.stopAttempts[action.jobId] });
+      }
+      if (confirm.action === "wait") {
+        say(`${action.roadmapItem}: Stop was pressed but its Cursor agent is not confirmed stopped yet (${confirm.why}); trying again next pass.`);
+        continue;
+      }
+      await updateWorkerJob(action.jobId, { state: "CANCELLED", finished_at: new Date().toISOString(), failure_metadata: { source: "stop_button", reason: "Michael pressed Stop", agent_confirmed_stopped: confirm.action !== "give_up" } });
+      if (confirm.action === "give_up") {
+        // The agent could not be shown to stop: the task is NOT put back in the queue (a second agent could double-spend). Michael decides.
+        try {
+          await transitionTask(action.taskId, "ESCALATED", { active_worker_job_id: null, last_error: `Stop was pressed but the Cursor agent could not be confirmed stopped (${confirm.why}); check Cursor, then re-queue it` });
+        } catch {
+          /* already moved */
+        }
+        say(`${action.roadmapItem}: ${confirm.why}. The job is closed and its task was NOT put back in the queue; it needs Michael.`);
+        await phone(env, "Rick alert", `Rick alert: Stop was pressed but the Cursor agent for ${action.roadmapItem} could not be confirmed stopped. Its task was not re-queued (no double spend). Check Cursor.`, "urgent");
+        continue;
+      }
+      try {
+        await transitionTask(action.taskId, "READY", { active_worker_job_id: null, last_error: "stopped by Michael (Stop button); starts again after Start" });
+      } catch {
+        /* already moved */
+      }
+      say(`${action.roadmapItem} was ended by the Stop button; its task is back in the queue and nothing was counted as a failure.`);
     } else if (action.kind === "alert_skipped") {
       if (!state.skipAlerted[action.taskId]) {
         state.skipAlerted[action.taskId] = true;

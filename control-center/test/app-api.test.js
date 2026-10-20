@@ -125,7 +125,7 @@ test("app alerts serve the inbox once and drop a token", () => {
   writeKillSwitch(true, env);
   const alerts = appAlerts(env, { via: "list" });
   assert.equal(alerts[0].id, "kill");
-  assert.equal(alerts[0].screen, "Stop");
+  assert.equal(alerts[0].screen, "Home");
   assert.equal(alerts.filter((row) => row.id === "approval:dhg_abc123").length, 1);
   assert.equal(alerts.some((row) => row.id === "dhg_abc123"), false);
   assert.equal(alerts.some((row) => row.id === "dhg_def456"), true);
@@ -247,4 +247,52 @@ test("the phone's own checks get only what may buzz it; the Alerts list gets the
   }
   const again = appAlerts(env, { via: "service", now: new Date(now.getTime() + 60_000) });
   assert.equal(again[0].push, true, "a poll that missed the first one still gets it (the decision is kept)");
+});
+
+test("home says one plain state: running, paused (the gentle switch) or stopped (the STOP button), with why and since", () => {
+  const dir = path.join(os.tmpdir(), `rick-app-state-${Date.now()}`);
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "SNAPSHOT.json");
+  writeFileSync(file, JSON.stringify({ jobs: [], handoff: {} }));
+  const env = { RICK_LINUX_MIRROR_SNAPSHOT: file, HERMES_HOME: dir, RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json"), RICK_KILL_SWITCH_FILE: path.join(dir, "RICK_KILL_SWITCH.json") };
+  assert.equal(homePayload(env).state, "running");
+  assert.equal(homePayload(env).stateWhy, "");
+  assert.equal(homePayload(env).needsYou, 0);
+  assert.deepEqual(homePayload(env).needsYouTitles, []);
+  writeFileSync(env.RICK_PAUSE_FILE, JSON.stringify({ paused: true, reason: "a pause", since: "2026-10-20T10:00:00Z" }));
+  const paused = homePayload(env);
+  assert.equal(paused.state, "paused");
+  assert.match(paused.stateWhy, /Paused: a pause\. The running job finishes/);
+  assert.equal(paused.stateSince, "2026-10-20T10:00:00Z");
+  writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: true, updatedAt: "2026-10-20T12:41:00.000Z" }));
+  const stopped = homePayload(env);
+  assert.equal(stopped.state, "stopped", "STOP wins over a pause");
+  assert.match(stopped.stateWhy, /You pressed Stop\. Every worker was ended/);
+  assert.equal(stopped.stateSince, "2026-10-20T12:41:00.000Z");
+  assert.equal(stopped.invariantOk, true, "stopped on purpose is not a stuck loop");
+  assert.equal(stopped.killSwitch, "stopped");
+});
+
+test("the phone's pause and stop endpoints need a session, change the right switch file, and are written to the audit", async () => {
+  await withTestServer(async ({ base, dataDir }) => {
+    const denied = await httpRequest(base, "POST", "/api/app/v1/pause", { headers: { "content-type": "application/json" }, body: { paused: true } });
+    assert.equal(denied.status, 401);
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", { headers: { "content-type": "application/json" }, body: { password: "test-password-ok" } });
+    const auth = { authorization: `Bearer ${login.json.token}`, "content-type": "application/json" };
+    const on = await httpRequest(base, "POST", "/api/app/v1/pause", { headers: auth, body: { paused: true } });
+    assert.equal(on.status, 200);
+    assert.equal(on.json.paused, true);
+    assert.equal((await httpRequest(base, "GET", "/api/app/v1/pause", { headers: auth })).json.paused, true);
+    assert.equal((await httpRequest(base, "GET", "/api/app/v1/home", { headers: auth })).json.state, "paused");
+    const stop = await httpRequest(base, "POST", "/api/app/v1/kill-switch", { headers: auth, body: { stopped: true } });
+    assert.equal(stop.json.stopped, true);
+    const home = await httpRequest(base, "GET", "/api/app/v1/home", { headers: auth });
+    assert.equal(home.json.state, "stopped");
+    assert.match(home.json.stateSince, /^\d{4}-\d{2}-\d{2}T/);
+    assert.match((await httpRequest(base, "GET", "/api/app/v1/kill-switch", { headers: auth })).json.since, /^\d{4}-/);
+    await httpRequest(base, "POST", "/api/app/v1/kill-switch", { headers: auth, body: { stopped: false } });
+    await httpRequest(base, "POST", "/api/app/v1/pause", { headers: auth, body: { paused: false } });
+    assert.equal((await httpRequest(base, "GET", "/api/app/v1/home", { headers: auth })).json.state, "running");
+    void dataDir;
+  });
 });
