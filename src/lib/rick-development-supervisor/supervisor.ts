@@ -8,7 +8,8 @@ import {
   openaiSecretStatus,
   resolveOpenAIReviewModel,
 } from "@/lib/rick-dev-review/openai-client";
-import { askSupervisorProviders, providerConfigured, readSupervisorProviderConfig } from "./supervisor-providers";
+import { askSupervisorProviders, providerConfigured, readSupervisorProviderConfig, REAL_DEPS, type ProviderDeps } from "./supervisor-providers";
+import { runShadowReview } from "./supervisor-shadow";
 import { validateSupervisorDecision } from "./decision-validator";
 import { serializePacketForProvider } from "./review-packet";
 import type {
@@ -23,6 +24,8 @@ export type ReviewWithSupervisorOpts = {
   fixtureDecision?: SupervisorDecision;
   fixtureRequiredChanges?: string[];
   fixtureIssues?: SupervisorReviewResult["issues"];
+  /** Providers to ask instead of the real ones (tests). */
+  deps?: ProviderDeps;
 };
 
 function buildFixtureResult(
@@ -246,6 +249,7 @@ export async function reviewWithSupervisor(
     config: providerConfig,
     openaiModel: model,
     timeoutMs: 60_000,
+    ...(opts.deps ? { deps: opts.deps } : {}),
   });
   const providerName = completion.provider;
   const providerLabel = providerName === "ollama" ? "Ollama" : "OpenAI";
@@ -292,5 +296,19 @@ export async function reviewWithSupervisor(
     provider: providerName,
     model: completion.model || model,
   });
-  return validated.ok ? validated.result : validated.failClosed;
+  const result = validated.ok ? validated.result : validated.failClosed;
+  // Shadow check (no effect on the answer above): for the first reviews after Ollama became the first reviewer, OpenAI is asked too and the two answers are written down.
+  await runShadowReview({
+    hermesHome: process.env.HERMES_HOME,
+    primary: result,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    openaiModel: model,
+    diffHash: packet.diffHash,
+    deps: opts.deps ?? REAL_DEPS,
+    ...(opts.deps ? { configured: () => true } : {}),
+  });
+  return result;
 }
