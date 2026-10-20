@@ -65,6 +65,16 @@ test("the pass holds a conflict (no failure counted, no close) and tells Michael
   assert.equal(publishFailureKind("ALREADY_ON_MAIN"), "CONTENT");
 });
 
+test("a damaged record file is held under its own name and alert text, not as a conflict of the pull request", () => {
+  const alerted: Record<string, boolean> = {};
+  const first = conflictHold("REBASE_CONFLICT_RECORD_UNREADABLE: the record of stopped conflicts could not be read (moved aside)", 7, alerted);
+  assert.deepEqual({ hold: first.hold, alert: first.alert, kind: first.kind }, { hold: true, alert: true, kind: "record-unreadable" });
+  alerted[first.key] = true;
+  assert.equal(conflictHold("REBASE_CONFLICT_RECORD_UNREADABLE: again", 7, alerted).alert, false, "told once");
+  assert.equal(conflictHold(`REBASE_CONFLICT: ${conflictFingerprint(H1, ["a.txt"])} does not rebase`, 7, alerted).kind, "conflict");
+  assert.equal(conflictHold("EACCES", 7, alerted).kind, "none");
+});
+
 test("the lesson counts the one line the first detection writes (the alert line) and not the skipped retries: the repeat counter stops growing", () => {
   const at = "2099-01-01T00:00:00.000Z";
   const fp = conflictFingerprint(H1, ["a.txt"]);
@@ -113,13 +123,13 @@ function world(shape: "simple" | "many-steps") {
   const calls = path.join(root, "origin-calls.txt");
   const fake = path.join(root, "origin-tool.sh");
   // the stand-in for the forge tool: `pr view` answers as an open pull request, every call is written down
-  fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> '${calls}'\nif [ "$1 $2" = "pr view" ]; then echo "A test pull request #9057"; echo "m/r • open • claude/conflicting → main"; fi\nexit 0\n`, { mode: 0o755 });
+  fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> '${calls}'\nif [ "$1 $2" = "pr view" ]; then echo "A test pull request #9058"; echo "m/r • open • claude/conflicting → main"; fi\nexit 0\n`, { mode: 0o755 });
   return { root, origin, repo, hermes, calls, fake };
 }
 
 const runGate = (w: ReturnType<typeof world>): Promise<string> =>
   new Promise((resolve) => {
-    const child = spawn(path.join(REPO_ROOT, "node_modules", ".bin", "tsx"), ["--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9057", "claude/conflicting", "l002-test"], {
+    const child = spawn(path.join(REPO_ROOT, "node_modules", ".bin", "tsx"), ["--tsconfig", path.join(REPO_ROOT, "tsconfig.json"), path.join(REPO_ROOT, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9058", "claude/conflicting", "l002-test"], {
       cwd: REPO_ROOT,
       env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: w.repo, HERMES_HOME: w.hermes, RICK_ORIGIN_CLI: w.fake, RICK_DISCORD_HUMAN_GATE_DIR: path.join(w.root, "gates"), RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(w.root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(w.root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(w.root, "events") } as unknown as NodeJS.ProcessEnv,
       stdio: ["ignore", "pipe", "pipe"],
@@ -137,8 +147,8 @@ test("THE REAL DOCTOR (--gate-pr): a conflicting pull request is tried once and 
   try {
     const first = await runGate(w);
     assert.match(first, /Error: REBASE_CONFLICT: [0-9a-f]{8}:[0-9a-f]{6} does not rebase onto main/, first.slice(-600));
-    assert.deepEqual(Object.keys(readConflicts(conflictsFile(w.hermes))), ["9057"], "the conflict was recorded under the pull request");
-    assert.deepEqual(readConflicts(conflictsFile(w.hermes))["9057"]!.paths, ["a.txt"]);
+    assert.deepEqual(Object.keys(readConflicts(conflictsFile(w.hermes))), ["9058"], "the conflict was recorded under the pull request");
+    assert.deepEqual(readConflicts(conflictsFile(w.hermes))["9058"]!.paths, ["a.txt"]);
     const second = await runGate(w);
     assert.match(second, /Error: REBASE_CONFLICT_STOPPED: /, second.slice(-600));
     assert.doesNotMatch(second, /Error: REBASE_CONFLICT: /, "the same change is not tried again");
@@ -191,7 +201,7 @@ test("THE REAL DOCTOR with a damaged record file: this pass refuses without tryi
     fs.mkdirSync(path.dirname(conflictsFile(w.hermes)), { recursive: true });
     fs.writeFileSync(conflictsFile(w.hermes), "{ not json");
     const refused = await runGate(w);
-    assert.match(refused, /Error: REBASE_CONFLICT_STOPPED: [0-9a-f]{8}:000000 the record of stopped conflicts could not be read \(moved aside\)/, refused.slice(-600));
+    assert.match(refused, /Error: REBASE_CONFLICT_RECORD_UNREADABLE: the record of stopped conflicts could not be read \(moved aside\)/, refused.slice(-600));
     assert.doesNotMatch(refused, /Error: REBASE_CONFLICT: /, "no rebase was tried on that pass");
     const names = fs.readdirSync(path.dirname(conflictsFile(w.hermes)));
     assert.ok(names.some((n) => n.startsWith("rebase-conflicts.json.unreadable-")), `the damaged file is kept: ${names.join(",")}`);

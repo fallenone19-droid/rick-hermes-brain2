@@ -2377,10 +2377,16 @@ async function doctorPass() {
         const conflict = conflictHold(message, action.prNumber, state.infraAlerted);
         if (conflict.hold) {
           // L-002 (Michael, 10-19, choice (a)): a real merge conflict is not retried and does not close the pull request. Michael is told once; it waits for a new commit.
+          // A damaged record file is held the same way (nothing closed or counted) but is told as what it is.
           if (conflict.alert) {
             state.infraAlerted[conflict.key] = true;
-            say(`Pull request ${action.prNumber} conflicts with main and will not merge by itself (${message.slice(0, 120)}). Stopped retrying it; it stays open.`);
-            await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} conflicts with main and cannot be merged by itself. Rick stopped retrying it and left it open. It needs Claude Code or you to rebuild it.`, "urgent");
+            if (conflict.kind === "record-unreadable") {
+              say(`The record of stopped merge conflicts could not be read (${message.slice(0, 120)}). It was moved aside; pull request ${action.prNumber} is tried again on the next pass and nothing was closed.`);
+              await phone(env, "Rick alert", `Rick alert: Rick's list of stopped merge conflicts was damaged. It was moved aside and rebuilt; nothing was closed.`, "urgent");
+            } else {
+              say(`Pull request ${action.prNumber} conflicts with main and will not merge by itself (${message.slice(0, 120)}). Stopped retrying it; it stays open.`);
+              await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} conflicts with main and cannot be merged by itself. Rick stopped retrying it and left it open. It needs Claude Code or you to rebuild it.`, "urgent");
+            }
           }
           continue;
         }

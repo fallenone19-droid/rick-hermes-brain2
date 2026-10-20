@@ -81,9 +81,16 @@ export function conflictFingerprint(head: string, paths: readonly string[]): str
  * Pure. What the pass does with a REBASE_CONFLICT message: HOLD (not a failure, never closes the pull request, nothing is retried while the pull
  * request has the same head) and whether to tell Michael now (the first time for this pull request and head only).
  */
-export function conflictHold(message: string, prNumber: number, alreadyAlerted: Record<string, boolean>): { hold: boolean; alert: boolean; key: string } {
-  if (!message.startsWith("REBASE_CONFLICT")) return { hold: false, alert: false, key: "" };
+export const RECORD_UNREADABLE = "REBASE_CONFLICT_RECORD_UNREADABLE";
+
+export function conflictHold(message: string, prNumber: number, alreadyAlerted: Record<string, boolean>): { hold: boolean; alert: boolean; key: string; kind: "conflict" | "record-unreadable" | "none" } {
+  // A damaged record file is not a conflict of the pull request: it has its own prefix, its own key and its own alert text.
+  if (message.startsWith(RECORD_UNREADABLE)) {
+    const key = `rebase-record-unreadable:${prNumber}`;
+    return { hold: true, alert: !alreadyAlerted[key], key, kind: "record-unreadable" };
+  }
+  if (!message.startsWith("REBASE_CONFLICT")) return { hold: false, alert: false, key: "", kind: "none" };
   const head = /\b([0-9a-f]{8}):[0-9a-f]{6}\b/.exec(message)?.[1] ?? "unknown";
   const key = `rebase-conflict:${prNumber}:${head}`;
-  return { hold: true, alert: !alreadyAlerted[key], key };
+  return { hold: true, alert: !alreadyAlerted[key], key, kind: "conflict" };
 }

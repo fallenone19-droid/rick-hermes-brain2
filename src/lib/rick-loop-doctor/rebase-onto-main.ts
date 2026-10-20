@@ -12,7 +12,7 @@ import { execFileSync as boundedExecFileSync } from "../external-call";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "./git-identity";
 import { cleanMergeExists, L034_MARKER, mergeMainIntoWorktree } from "./merge-main-fallback";
 import { resolveLessonsConflict } from "./lessons-merge";
-import { clearConflict, conflictFingerprint, conflictKnown, quarantineUnreadable, readConflictFile, recordConflict } from "./rebase-conflict";
+import { clearConflict, conflictFingerprint, conflictKnown, quarantineUnreadable, readConflictFile, RECORD_UNREADABLE, recordConflict } from "./rebase-conflict";
 import { resolvePackageJsonConflict } from "./package-scripts-merge";
 
 export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: string; pr: number; main: string; say: (line: string) => void; env?: NodeJS.ProcessEnv; /** The L-002 record of real conflicts (rebase-conflicts.json); without it nothing is recorded. */ conflictFile?: string }): string {
@@ -34,7 +34,7 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
     const known = readConflictFile(opts.conflictFile);
     if (known.unreadable) {
       const moved = quarantineUnreadable(opts.conflictFile);
-      throw new Error(`REBASE_CONFLICT_STOPPED: ${startHead.slice(0, 8)}:000000 the record of stopped conflicts could not be read (${moved ? "moved aside" : "could not be moved aside"}); this pass does not try the rebase`);
+      throw new Error(`${RECORD_UNREADABLE}: the record of stopped conflicts could not be read (${moved ? "moved aside" : "could not be moved aside"}); this pass does not try the rebase`);
     }
     if (conflictKnown(known.records, pr, startHead)) throw new Error(`REBASE_CONFLICT_STOPPED: ${conflictFingerprint(startHead, known.records[String(pr)]!.paths)} conflicts with main and was already tried; waiting for a new commit on the branch`);
   }
