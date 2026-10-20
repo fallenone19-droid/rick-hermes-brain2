@@ -148,6 +148,8 @@ export type DoctorAction =
   | { kind: "close_done"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
   | { kind: "hold_for_michael"; jobId: string; taskId: string; roadmapItem: string; prNumber: number }
   | { kind: "fail_job"; jobId: string; taskId: string; roadmapItem: string; reason: string; retry: boolean; runEnded: boolean }
+  /** Michael pressed STOP: this running job is ended (its agent confirmed stopped), its task goes back to READY, nothing is counted as a failure. */
+  | { kind: "stop_job"; jobId: string; taskId: string; roadmapItem: string; runEnded: boolean }
   | { kind: "launch_next" }
   | { kind: "plan_tasks" }
   | { kind: "alert_idle" }
@@ -374,12 +376,23 @@ export function planDoctorPass(opts: {
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
   /** Michael's pause switch (RICK_PAUSE.json): no new worker starts, whatever else is true. Reason in plain words. */
   pausedReason?: string | null;
+  /** Michael's STOP button (RICK_KILL_SWITCH.json): every running job is ended and NOTHING new happens: no launch, no gate, no inspection, no plan. Stronger than the pause switch. */
+  stopped?: boolean;
   spendCapReached?: boolean;
   /** Why Michael's Cursor dashboard readings stop launches (a Pro+ bucket at 90%, on-demand in use, a reading too old once the credit is gone), or null. */
   spendBucketsBlocked?: string | null;
   /** How many workers may run at once (the launcher limit). Left out: 1. */
   maxWorkers?: number;
 }): DoctorAction[] {
+  if (opts.stopped) {
+    // STOP: end what runs, start and gate nothing. A job whose run is already over is left alone (it is gated after Start).
+    const stopActions: DoctorAction[] = [];
+    for (const job of opts.jobs) {
+      if (job.neverBound || !runAlreadyEnded(job.runStatus)) stopActions.push({ kind: "stop_job", jobId: job.id, taskId: job.taskId, roadmapItem: job.roadmapItem, runEnded: Boolean(job.neverBound) || runAlreadyEnded(job.runStatus) });
+    }
+    if (opts.runnableTaskCount > 0) stopActions.push({ kind: "no_launch", reason: "Rick is stopped (Michael pressed Stop)" });
+    return stopActions;
+  }
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
   for (const gate of opts.refresh || []) {

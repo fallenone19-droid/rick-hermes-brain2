@@ -2,7 +2,7 @@
  * Versioned JSON API for the Rick phone app.
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
-import { readPause } from "./rick-pause.js";
+import { readPause, writePause } from "./rick-pause.js";
 import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import {
 } from "./discord-gate-inbox.js";
 import { plainCardText, shortTitle } from "./plain-card-view.js";
 import { approveNightShiftBulk, currentNightShiftReport } from "./night-shift-batch.js";
-import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
+import { readKillSwitch, killSwitchSince, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
 import { resolveActiveUserThread } from "./chat-threads.js";
@@ -67,8 +67,16 @@ export function homePayload(env = process.env) {
   const queueEmpty = !queued && !running;
   // Michael's pause switch (RICK_PAUSE.json): no new workers start. Said on the phone in the fields the app already shows (no app change needed).
   const pause = readPause(env);
-  const invariant = workerRunning || gateWaiting || queueEmpty || pause.paused;
+  const stopped = readKillSwitch(env);
+  const invariant = workerRunning || gateWaiting || queueEmpty || pause.paused || stopped;
+  // One plain state for the phone's Home: stopped (the STOP button: everything ended), paused (the gentle switch: running jobs finish) or running.
+  const runState = stopped ? "stopped" : pause.paused ? "paused" : "running";
   return {
+    needsYou: pending.length,
+    needsYouTitles: pending.slice(0, 2).map((g) => plainRoadmapItem(g.roadmap_item)),
+    state: runState,
+    stateWhy: stopped ? "You pressed Stop. Every worker was ended, nothing is launching, posting or spending. Nothing is lost: the queue is kept." : pause.paused ? `Paused: ${pause.reason}. The running job finishes, then nothing new starts.` : "",
+    stateSince: stopped ? killSwitchSince(env) : pause.paused ? pause.since : "",
     version: APP_API_VERSION,
     worker: plainJob(running),
     nextTask: pause.paused ? `Workers are paused: ${pause.reason}. No new work starts.` : queued ? plainJob(queued) : "Nothing is queued.",
@@ -83,7 +91,7 @@ export function homePayload(env = process.env) {
       : invariant
       ? "The loop is healthy. A worker is running, a gate is waiting, or the queue is empty."
       : "The loop is stuck. Nothing is running and nothing is waiting on you.",
-    killSwitch: readKillSwitch(env) ? "stopped" : "running",
+    killSwitch: stopped ? "stopped" : "running",
     spend: spendBucketLines(readSpendBuckets(undefined, env)).join("\n"),
   };
 }
@@ -176,8 +184,8 @@ export function appAlerts(env = process.env, opts = {}) {
       id: "kill",
       kind: "stop",
       title: "Rick is stopped",
-      body: "Resume him from the Stop screen.",
-      screen: "Stop",
+      body: "Press Start again on Home when you are ready.",
+      screen: "Home",
       revision: "kill",
     });
   }
@@ -332,6 +340,7 @@ export async function handleAppApi(req, res, ctx) {
     json(res, 200, {
       version: APP_API_VERSION,
       stopped,
+      since: stopped ? killSwitchSince(env) : "",
       label: stopped ? "Rick is stopped." : "Rick is running.",
     });
     return true;
@@ -346,6 +355,20 @@ export async function handleAppApi(req, res, ctx) {
       ip: "app",
     });
     json(res, 200, { ok: true, stopped, label: stopped ? "Rick is stopped." : "Rick is running." });
+    return true;
+  }
+  if (p === "/api/app/v1/pause" && method === "GET") {
+    const pause = readPause(env);
+    json(res, 200, { version: APP_API_VERSION, paused: pause.paused, reason: pause.reason, since: pause.since, label: pause.paused ? "Rick is paused." : "Rick is not paused." });
+    return true;
+  }
+  if (p === "/api/app/v1/pause" && method === "POST") {
+    // The gentle switch (RICK_PAUSE.json): running jobs finish, nothing new starts. The STOP button is /kill-switch.
+    const body = await readBody(req);
+    const paused = body.paused === true;
+    const next = writePause({ paused, reason: paused ? "Paused from the phone" : "" }, env);
+    writeAudit({ actor: "michael", action: paused ? "PAUSE_ON" : "PAUSE_OFF", ip: "app" });
+    json(res, 200, { ok: true, paused: next.paused, reason: next.reason, label: next.paused ? "Rick is paused." : "Rick is not paused." });
     return true;
   }
   if (p === "/api/app/v1/alerts" && method === "GET") {

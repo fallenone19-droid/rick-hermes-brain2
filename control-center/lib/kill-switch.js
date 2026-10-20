@@ -31,3 +31,12 @@ export function writeKillSwitch(enabled, env = process.env) {
   writeFileSync(file, `${JSON.stringify(body)}\n`, "utf8");
   return body;
 }
+
+/** When the STOP was pressed (the switch file's own time); an empty text when it was never written. */
+export function killSwitchSince(env = process.env) {
+  try {
+    return String(JSON.parse(readFileSync(killSwitchPath(env), "utf8").replace(/^\uFEFF/, "")).updatedAt || "");
+  } catch {
+    return "";
+  }
+}
