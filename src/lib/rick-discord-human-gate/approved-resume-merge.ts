@@ -18,7 +18,7 @@ import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
 import { mergeAuthorizedByMichael, carryApprovalAfterBaseMove } from "./carry-approval";
 import { loadHumanGate } from "./gate-store";
-import { rebasePrBranchAndCarry } from "./rebase-carry";
+import { queueRefusalReason, rebasePrBranchAndCarry } from "./rebase-carry";
 import { michaelMergeGuard } from "./merge-guard";
 import {
   clearWaitingTask,
@@ -634,7 +634,7 @@ export async function executeApprovedResumeMerges(opts: {
           gate_id: gate.gate_id,
           pr_number: gate.pr_number,
           ok: false,
-          reason: queued.kind === "REGATE" ? `REGATE_${queued.reason}` : queued.reason,
+          reason: queueRefusalReason(queued),
           stale_base: true,
         });
         continue;
