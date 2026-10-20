@@ -6,7 +6,7 @@
  *   3 /tmp at 91%: new launches stop, finished artifacts untouched, cleanup frees space
  *   4 the doctor's scheduled task dies: the Windows guard restarts it (dry run against a sandbox) and alerts once
  *   5 the guard dies: no 8 AM message; and while it lives, exactly one per day (dead man's switch)
- *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused and the tree left clean
+ *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused, the tree left clean, and the conflict recorded under its head (a moved main is not a new change)
  *   7 duplicate gate: a second gate for the same pull request, head and main is never published; a moved head or main may be
  *   8 Cursor timeout: a launch that never gets a worker, or a worker that shows no branch for an hour, is failed and retried; real progress is spared
  *   9 PC sleep and wake: after hours of sleep a finished job is gated, not failed; an overdue one is failed once; the daily launch cap still holds
@@ -28,6 +28,7 @@ import { liveReservations } from "./reservations";
 import { removeStaleTestRuns } from "./tmp-guard";
 import { mergeMainIntoWorktree } from "./merge-main-fallback";
 import { findDuplicateOpenGate } from "./carry-over";
+import { conflictKnown, readConflictFile, readConflicts, recordConflict } from "./rebase-conflict";
 import { liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 import { makeRepoWithOrigin } from "./watchdog-fixture";
 
@@ -299,8 +300,25 @@ export async function drillRebaseConflict(): Promise<DrillResult> {
     const real = mergeMainIntoWorktree(root, { pr: 901, env });
     check(checks, real.ok === false && real.reason === "REBASE_CONFLICT" && real.unmerged.includes("g.txt"), "the merge fallback refuses a real overlap as REBASE_CONFLICT and names the file");
     check(checks, run(["rev-parse", "HEAD"]) === before && run(["status", "--porcelain"]) === "", "after the refusal the branch is untouched and the tree is clean (nothing half-merged)");
+    // L-002: the real conflict is recorded under the pull request and its head; main moving does not make it a new change, a new commit does; a damaged record is not "nothing recorded"
+    const conflictFile = path.join(`${root}-record`, "rebase-conflicts.json");
+    fs.mkdirSync(path.dirname(conflictFile), { recursive: true });
+    recordConflict(conflictFile, 901, before, real.ok ? [] : real.unmerged);
+    check(checks, conflictKnown(readConflicts(conflictFile), 901, before), "the conflict is recorded under the pull request and its head, so the same change is not tried again");
+    run(["checkout", "-q", "main"]);
+    write("h.txt", "main moves\n");
+    run(["add", "."]);
+    run(["commit", "-q", "-m", "main moves on"]);
+    run(["checkout", "-q", "pr-real-branch"]);
+    check(checks, conflictKnown(readConflicts(conflictFile), 901, before), "a moved main does not make it a new change");
+    write("g.txt", "branch text, second attempt\n");
+    run(["commit", "-q", "-am", "branch edits g again"]);
+    check(checks, !conflictKnown(readConflicts(conflictFile), 901, run(["rev-parse", "HEAD"])), "a new commit on the branch is a different change");
+    fs.writeFileSync(conflictFile, "{ not json");
+    check(checks, readConflictFile(conflictFile).unreadable === true, "a damaged record file is reported unreadable, never read as 'nothing recorded'");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(`${root}-record`, { recursive: true, force: true });
   }
   return done(6, "rebase conflict: a middle-commit stop is rescued by a merge, a real overlap is refused and the tree left clean", checks);
 }
