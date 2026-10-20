@@ -1147,6 +1147,13 @@ describe("Item #8 agent wake triggers slice-1", () => {
       opportunityId: pendingOpp.opportunityId,
       marker: pendingOpp.wakeEvent,
     });
+    // The claim order is created_at then id. In real life the two intents are created within the same millisecond, so which one the first claim takes is a coin toss (this test failed
+    // in the full suite about one run in three). Pin the worse case, the second intent first, so the test no longer depends on it.
+    {
+      const pin = new DatabaseSync(path.join(dataDir, "app.db"));
+      pin.prepare(`UPDATE wake_intents SET created_at = ? WHERE resource_id = ?`).run("2000-01-01T00:00:00.000Z", pendingOpp.opportunityId);
+      pin.close();
+    }
     const active = wake.claimNextWakeIntent();
     assert.equal(active.status, "CLAIMED");
     const queue = [];
@@ -1163,11 +1170,13 @@ describe("Item #8 agent wake triggers slice-1", () => {
     assert.equal(queue.length, 0);
     assert.equal(wake.getDrainFlightStateForTests().drainScheduled, false);
     assert.equal(wake.getDrainFlightStateForTests().drainRequested, false);
+    // What the test is about holds whichever of the two the first claim took: exactly one is CLAIMED (the active one) and the other is still PENDING (nothing claimed it behind the held slot).
     const db = openDb();
-    const p = db
-      .prepare(`SELECT state FROM wake_intents WHERE resource_id = ?`)
-      .get(pendingOpp.opportunityId);
-    assert.equal(p.state, "PENDING");
+    const states = db
+      .prepare(`SELECT state FROM wake_intents WHERE resource_id IN (?, ?) ORDER BY state`)
+      .all(held.opportunityId, pendingOpp.opportunityId)
+      .map((r) => r.state);
+    assert.deepEqual(states, ["CLAIMED", "PENDING"]);
     db.close();
   });
 
