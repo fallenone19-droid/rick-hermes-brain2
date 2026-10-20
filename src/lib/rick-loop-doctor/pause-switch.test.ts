@@ -77,6 +77,8 @@ test("banner: the title is the pause reason (without the trailing who-and-when),
     assert.match(html, /Rick starts no new work; jobs already running finish, and approved changes still land\./);
     writePause({ paused: true, reason: "<b>x</b> & y" }, env, now);
     assert.match(pauseBannerHtml(env), /<strong>&lt;b&gt;x&lt;\/b&gt; &amp; y<\/strong>/, "the reason is escaped");
+    writePause({ paused: true, reason: "waiting for the (new) hardware" }, env, now);
+    assert.match(pauseBannerHtml(env), /<strong>Waiting for the \(new\) hardware<\/strong>/, "a bracket that is part of the reason stays");
     writePause({ paused: true, reason: "" }, env, now);
     assert.match(pauseBannerHtml(env), /<strong>Paused<\/strong>/, "no reason: the switch file says Paused");
   } finally {
