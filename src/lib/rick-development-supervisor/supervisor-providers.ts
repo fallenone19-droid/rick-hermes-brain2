@@ -37,6 +37,12 @@ export type ProviderDeps = {
   ollama: (o: { messages: OpenAIChatMessage[]; model: string; temperature: number; timeoutMs: number }) => Promise<OpenAIChatResult>;
 };
 
+/** The address of the Ollama chat endpoint: Ollama Cloud, unless RICK_SUPERVISOR_OLLAMA_URL names another http(s) address (tests point it at a local stand-in). */
+export function ollamaChatUrl(env: Record<string, string | undefined> = process.env): string {
+  const override = (env.RICK_SUPERVISOR_OLLAMA_URL ?? "").trim();
+  return /^https?:\/\//.test(override) ? override : OLLAMA_CHAT_URL;
+}
+
 /** Ollama Cloud chat (OpenAI-compatible). The key is read from the environment at call time and never logged or returned. */
 export async function ollamaChatCompletion(o: { messages: OpenAIChatMessage[]; model: string; temperature: number; timeoutMs: number }): Promise<OpenAIChatResult> {
   const key = (process.env.OLLAMA_API_KEY ?? "").trim();
@@ -44,7 +50,7 @@ export async function ollamaChatCompletion(o: { messages: OpenAIChatMessage[]; m
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), o.timeoutMs);
   try {
-    const res = await fetch(OLLAMA_CHAT_URL, {
+    const res = await fetch(ollamaChatUrl(), {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: o.model, temperature: o.temperature, response_format: { type: "json_object" }, messages: o.messages }),

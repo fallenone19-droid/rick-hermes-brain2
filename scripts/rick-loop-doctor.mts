@@ -223,6 +223,8 @@ function envFile(): Record<string, string> {
     out[match[1]] = match[2].replace(/^["']|["']$/g, "");
   }
   if (out.CURSOR_API_KEY && !process.env.CURSOR_API_KEY) process.env.CURSOR_API_KEY = out.CURSOR_API_KEY;
+  // The Supervisor's Ollama provider (RICK_SUPERVISOR_PROVIDER.json) uses the key Hermes already has in this same file (Michael, 10-20). Only this one name is passed on, only when the environment has none, and it is never printed.
+  if (out.OLLAMA_API_KEY && !process.env.OLLAMA_API_KEY) process.env.OLLAMA_API_KEY = out.OLLAMA_API_KEY;
   return out;
 }
 
