@@ -6,7 +6,7 @@ import path from "node:path";
  * L-002: a pull request that will not rebase onto main must not be retried. A real conflict is recorded under the pull request and its head (never main's
  * head: main moves all day, and a moved main must not turn the same conflict into a new attempt). While the pull request still has that head it is not
  * tried again, it is not closed, no failure is counted, and Michael is told once. Only a new commit on the branch is a different change (Michael, 10-19:
- * "stop and tell once", choice (a); the plan's NEEDS_HUMAN alternative).
+ * "leave it alone and tell once", choice (a); the plan's NEEDS_HUMAN alternative).
  */
 export type ConflictRecord = { head: string; paths: string[]; at: string };
 export type ConflictRead = { records: Record<string, ConflictRecord>; /** The file exists but cannot be read as a record list. */ unreadable: boolean };

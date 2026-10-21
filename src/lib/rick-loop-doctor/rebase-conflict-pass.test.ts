@@ -129,8 +129,8 @@ test("THE REAL DOCTOR PASS with a damaged record file: held without closing or c
     fs.writeFileSync(path.join(sb.hermes, "rick-loop-doctor", "rebase-conflicts.json"), "{ not json");
     await runPass(sb);
     const first = logLines(sb);
-    assert.equal(first.filter((l) => /The record of stopped merge conflicts could not be read/.test(l)).length, 1, "told once, as what it is");
-    assert.equal(first.filter((l) => /App alert \(urgent\): Rick's list of stopped merge conflicts was damaged/.test(l)).length, 1);
+    assert.equal(first.filter((l) => /The record of known merge conflicts could not be read/.test(l)).length, 1, "told once, as what it is");
+    assert.equal(first.filter((l) => /App alert \(urgent\): Rick's list of known merge conflicts was damaged/.test(l)).length, 1);
     assert.equal(first.filter((l) => /conflicts with main and will not merge by itself/.test(l)).length, 0, "not told as a conflict of the pull request");
     assert.ok(fs.readdirSync(path.join(sb.hermes, "rick-loop-doctor")).some((n) => n.startsWith("rebase-conflicts.json.unreadable-")), "the damaged file is kept");
     assert.ok(!fs.existsSync(sb.calls) || !fs.readFileSync(sb.calls, "utf8").split("\n").some((l) => /^pr close/.test(l)), "nothing was closed");

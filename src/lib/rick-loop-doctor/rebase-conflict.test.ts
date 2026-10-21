@@ -78,7 +78,7 @@ test("a damaged record file is held under its own name and alert text, not as a 
 test("the lesson counts the one line the first detection writes (the alert line) and not the skipped retries: the repeat counter stops growing", () => {
   const at = "2099-01-01T00:00:00.000Z";
   const fp = conflictFingerprint(H1, ["a.txt"]);
-  const alertLine = `${at} Pull request 7 conflicts with main and will not merge by itself (REBASE_CONFLICT: ${fp} does not rebase onto main and main cannot be merged into it). Stopped retrying it; it stays open.`;
+  const alertLine = `${at} Pull request 7 conflicts with main and will not merge by itself (REBASE_CONFLICT: ${fp} does not rebase onto main and main cannot be merged into it). Not retrying it; it stays open.`;
   const publishLine = `${at} Could not publish a gate for pull request 7: REBASE_CONFLICT: ${fp} does not rebase onto main (known problem L-002: stop)`;
   const skip = `${at} Could not publish a gate for pull request 7: REBASE_CONFLICT_STOPPED: ${fp} conflicts with main and was already tried`;
   const lessons = loadLessons();

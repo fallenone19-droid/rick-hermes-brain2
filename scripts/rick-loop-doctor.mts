@@ -2381,11 +2381,11 @@ async function doctorPass() {
           if (conflict.alert) {
             state.infraAlerted[conflict.key] = true;
             if (conflict.kind === "record-unreadable") {
-              say(`The record of stopped merge conflicts could not be read (${message.slice(0, 120)}). It was moved aside; pull request ${action.prNumber} is tried again on the next pass and nothing was closed.`);
-              await phone(env, "Rick alert", `Rick alert: Rick's list of stopped merge conflicts was damaged. It was moved aside and rebuilt; nothing was closed.`, "urgent");
+              say(`The record of known merge conflicts could not be read (${message.slice(0, 120)}). It was moved aside; pull request ${action.prNumber} is tried again on the next pass and nothing was closed.`);
+              await phone(env, "Rick alert", `Rick alert: Rick's list of known merge conflicts was damaged. It was moved aside and rebuilt; nothing was closed.`, "urgent");
             } else {
-              say(`Pull request ${action.prNumber} conflicts with main and will not merge by itself (${message.slice(0, 120)}). Stopped retrying it; it stays open.`);
-              await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} conflicts with main and cannot be merged by itself. Rick stopped retrying it and left it open. It needs Claude Code or you to rebuild it.`, "urgent");
+              say(`Pull request ${action.prNumber} conflicts with main and will not merge by itself (${message.slice(0, 120)}). Not retrying it; it stays open.`);
+              await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} conflicts with main and cannot be merged by itself. Rick will not retry it and has left it open. It needs Claude Code or you to rebuild it.`, "urgent");
             }
           }
           continue;
