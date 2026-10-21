@@ -141,3 +141,22 @@ test("a second run while one is going does nothing (the lock); a Hermes folder i
     fs.rmSync(w.root, { recursive: true, force: true });
   }
 });
+
+test("RICK_NIGHTLY_DRILL_INDEX pins the drill, whatever the date; without it the date rotates the drill", () => {
+  const w = world();
+  try {
+    fs.writeFileSync(path.join(w.hermes, "rick-health", "suite.log"), SUITE_LOG(false));
+    const cmds = { RICK_NIGHTLY_CORE_HEALTH_CMD: node("console.log('CORE_HEALTH=WRITTEN page total=85.0')"), RICK_NIGHTLY_ABUSE_CMD: node("process.exit(0)") };
+    const drillOf = (r: ReturnType<typeof w.run>) => /drill (\d+) \(/.exec(out(r))?.[1];
+    const pinned0 = drillOf(w.run("2026-10-18", { ...cmds, RICK_NIGHTLY_DRILL_INDEX: "0" }));
+    const pinned0Other = drillOf(w.run("2026-10-25", { ...cmds, RICK_NIGHTLY_DRILL_INDEX: "0" }));
+    assert.ok(pinned0, "a drill ran");
+    assert.equal(pinned0, pinned0Other, "pinned: the same drill on two different dates");
+    const days = ["2026-10-18", "2026-10-19", "2026-10-20"].map((d) => drillOf(w.run(d, cmds)));
+    assert.ok(new Set(days).size > 1, "not pinned: the date rotates the drill");
+    const bad = drillOf(w.run("2026-10-18", { ...cmds, RICK_NIGHTLY_DRILL_INDEX: "9999" }));
+    assert.equal(bad, days[0], "a pin outside the list is ignored");
+  } finally {
+    fs.rmSync(w.root, { recursive: true, force: true });
+  }
+});

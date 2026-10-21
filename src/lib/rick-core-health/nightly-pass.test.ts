@@ -61,6 +61,8 @@ function sandbox() {
     RICK_WORKER_LAUNCH_RECORDS_DIR: path.join(root, "launches"),
     RICK_NIGHTLY_CORE_HEALTH_CMD: JSON.stringify([process.execPath, "-e", "console.log('CORE_HEALTH=WRITTEN page total=85.0')"]),
     RICK_NIGHTLY_ABUSE_CMD: JSON.stringify([process.execPath, "-e", "process.exit(0)"]),
+    // The rotating drill depends on the date (and one of them needs Windows): the test pins a drill that runs anywhere, so it passes on every day of the year.
+    RICK_NIGHTLY_DRILL_INDEX: "0",
   } as unknown as NodeJS.ProcessEnv;
   return { root, hermes, env, last: path.join(hermes, "rick-health", "nightly-last.json") };
 }
