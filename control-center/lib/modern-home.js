@@ -4,7 +4,7 @@
  * every number comes from lib/home-data.js. Missing data shows "—".
  * Name, persona, art, and colors come from the theme (lib/theme.js).
  */
-import { readSpendBuckets, spendBucketLines } from "./spend-status.js";
+import { budgetHermesHome, buildBudgetView } from "./budget-view.js";
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
@@ -138,29 +138,31 @@ function hidden(csrf) {
   return `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>`;
 }
 
-/** The Cursor spend tile: free credit, the three Pro+ included buckets, on-demand, and why launches stopped. Every figure is labelled an estimate or a reading. */
-export function spendPanel(env = process.env) {
-  const b = readSpendBuckets(undefined, env);
-  if (!b.reported) {
-    return `<section class="panel spend" aria-labelledby="spend-h"><h2 id="spend-h">Cursor spend <small>no reading yet</small></h2><p class="spend-note">${escapeHtml(spendBucketLines(b)[0])}</p></section>`;
-  }
-  const bucket = (x) =>
-    `<div><span>${escapeHtml(x.label)} <strong>${x.pct == null ? "?" : `${x.pct}%`}</strong></span><progress value="${x.pct == null ? 0 : x.pct}" max="100" aria-label="${escapeHtml(x.label)} Pro+ included usage"></progress></div>`;
-  const credit =
-    b.creditTotalUsd == null
-      ? "unknown"
-      : b.creditExhausted
-        ? "used up or expired"
-        : `about $${(b.creditLeftEstUsd ?? 0).toFixed(2)} of $${b.creditTotalUsd.toFixed(2)} left`;
+/** The Budget tile (display only): each plan and pay-as-you-go service with its bars, the date of the last reading and a one-tap "update reading" form. Rick stops nothing because of these numbers. */
+export function spendPanel(env = process.env, csrf = "") {
+  const view = buildBudgetView(budgetHermesHome(env), new Date(), env);
+  // The PC mockup's own row labels (the phone's differ a little), and which bars are the "main usage" bars (cyan).
+  const pcLabel = { openai: "Left of what you loaded", cursor_ondemand: "Cursor limit", research: "This week" };
+  const mainBar = (s, i) => (s.id === "claude" && i === 0) || s.id === "openai";
+  const card = (s) => {
+    const rows = s.rows
+      .map((r, i) => {
+        const label = pcLabel[s.id] || r.label;
+        return `<div class="budget-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(r.text)}</strong>${r.pct == null ? "" : `<progress class="budget-${r.level}${mainBar(s, i) && r.level === "ok" ? " budget-main" : ""}" value="${r.pct}" max="100" aria-label="${escapeHtml(s.title)} ${escapeHtml(label)}"></progress>`}</div>`;
+      })
+      .join("");
+    const pill = s.reading ? `<small class="budget-pill${s.reading.live ? " live" : ""}">${s.reading.live ? "live" : `last reading &middot; ${escapeHtml(s.reading.label)}`}</small>` : `<small class="budget-pill">no reading yet</small>`;
+    const form = !s.canUpdate
+      ? `<span class="budget-tag">Counted by Rick</span>`
+      : `<details class="budget-update"><summary>Update reading</summary><form method="post" action="/budget/reading">${hidden(csrf)}<input type="hidden" name="service" value="${escapeHtml(s.id)}"/>${s.fields
+          .map((f) => `<label>${escapeHtml(f.label)} (${f.unit === "%" ? "%" : "$"}) <input name="${escapeHtml(f.key)}" inputmode="decimal" autocomplete="off"/></label>`)
+          .join("")}<button type="submit">Save reading</button></form></details>`;
+    return `<article class="budget-card budget-${s.level}"><h3>${escapeHtml(s.title)} ${pill}</h3>${rows}<p class="spend-note">${escapeHtml(s.note)}</p>${form}</article>`;
+  };
   return `<section class="panel spend" aria-labelledby="spend-h">
-    <h2 id="spend-h">Cursor spend <small>estimate</small></h2>
-    ${b.blockedReason ? `<p class="spend-stop">Launches stopped: ${escapeHtml(b.blockedReason)}</p>` : b.askReason ? `<p class="spend-ask">Fresh reading needed: ${escapeHtml(b.askReason)}</p>` : ""}
-    <div class="spend-grid">
-      <div><span>Free credit</span><strong>${escapeHtml(credit)}</strong></div>
-      ${b.buckets.map(bucket).join("")}
-      <div><span>On-demand (hard limit${b.onDemandLimitUsd != null ? ` $${b.onDemandLimitUsd.toFixed(0)}` : ""})</span><strong>$${b.onDemandUsedUsd.toFixed(2)}</strong></div>
-    </div>
-    <p class="spend-note">Rick asks you for a fresh reading at 70% of a bucket (or after 7 days) and stops launching at 90% (or after 10 days). Cursor shows Rick no live usage: these are Michael's dashboard readings (${escapeHtml(b.asOf.slice(0, 16).replace("T", " "))}Z${b.ageHours != null ? `, ${Math.round(b.ageHours)} h old` : ""}) plus Rick's estimates since.</p>
+    <h2 id="spend-h">Budget <small>display only${view.pill ? ` &middot; ${escapeHtml(view.pill)}` : ""}</small></h2>
+    <div class="budget-grid">${view.services.map(card).join("")}</div>
+    <p class="spend-note">${escapeHtml(view.footer)} The services' own limits stay as they are.</p>
   </section>`;
 }
 
@@ -235,7 +237,7 @@ export function renderModernHome(_counts, extras = {}) {
     ${t.art.avatar ? `<img class="rick-art" src="${escapeHtml(t.art.avatar)}" alt="" width="195" height="255" decoding="async"/>` : ""}
   </section>
 
-  ${spendPanel()}
+  ${spendPanel(process.env, csrf)}
 
   <section class="panel perf" aria-labelledby="perf-h">
     <h2 id="perf-h">Performance (24h)</h2>

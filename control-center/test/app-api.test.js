@@ -254,7 +254,8 @@ test("home says one plain state: running, paused (the gentle switch) or stopped 
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "SNAPSHOT.json");
   writeFileSync(file, JSON.stringify({ jobs: [], handoff: {} }));
-  const env = { RICK_LINUX_MIRROR_SNAPSHOT: file, HERMES_HOME: dir, RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json"), RICK_KILL_SWITCH_FILE: path.join(dir, "RICK_KILL_SWITCH.json") };
+  // Its own gate folder too: the count of approvals waiting on Michael must not read the live ones (a real waiting gate made this test fail on 2026-10-21).
+  const env = { RICK_LINUX_MIRROR_SNAPSHOT: file, HERMES_HOME: dir, RICK_DISCORD_HUMAN_GATE_DIR: path.join(dir, "gates"), RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json"), RICK_KILL_SWITCH_FILE: path.join(dir, "RICK_KILL_SWITCH.json") };
   assert.equal(homePayload(env).state, "running");
   assert.equal(homePayload(env).stateWhy, "");
   assert.equal(homePayload(env).needsYou, 0);

@@ -15,9 +15,6 @@ test("Health spend row reads the doctor's file and says when the cap stopped Ric
 });
 
 import { readSpendBuckets, spendBucketLines } from "../lib/spend-status.js";
-import { homePayload } from "../lib/app-api.js";
-import { spendPanel } from "../lib/modern-home.js";
-import { withTestServer, httpRequest, login } from "./helpers.js";
 
 const BUCKETS = {
   asOf: "2026-10-18T00:18:00Z",
@@ -59,45 +56,6 @@ test("when launches are stopped the first line says why; no file says there is n
   const asked = spendBucketLines(readSpendBuckets(bucketsFile({ ask: { code: "READING_OLD", reason: "the last Cursor usage reading is 8 days old (more than 7). Please send a fresh dashboard reading" } })));
   assert.match(asked[0], /^FRESH READING NEEDED: the last Cursor usage reading is 8 days old/);
   assert.doesNotMatch(asked.join("\n"), /STOPPED/);
-});
-
-test("the phone Home payload carries the same spend text", () => {
-  const f = bucketsFile();
-  const home = homePayload({ RICK_SPEND_BUCKETS: f, HERMES_HOME: "/tmp/rick-no-such-hermes" });
-  assert.match(home.spend, /Free credit: about \$7\.00/);
-  assert.match(home.spend, /Grok Bot 0%/);
-});
-
-test("the Spend tile: one meter per bucket, an estimate label, and the stop message when launches are stopped", () => {
-  const ok = spendPanel({ RICK_SPEND_BUCKETS: bucketsFile() });
-  assert.equal((ok.match(/<progress /g) || []).length, 3);
-  assert.match(ok, /Cursor spend <small>estimate<\/small>/);
-  assert.match(ok, /asks you for a fresh reading at 70% of a bucket .* stops launching at 90%/);
-  assert.doesNotMatch(ok, /Launches stopped/);
-  const hot = spendPanel({ RICK_SPEND_BUCKETS: bucketsFile({ buckets: BUCKETS.buckets.map((b) => (b.id === "other_models" ? { ...b, pct: 92 } : b)), blocked: { code: "BUCKET_AT_STOP", reason: "Other Models is at 92%" } }) });
-  assert.match(hot, /Launches stopped: Other Models is at 92%/);
-  assert.match(hot, /value="92"/);
-  assert.match(spendPanel({ RICK_SPEND_BUCKETS: "/nonexistent/BUCKETS.json" }), /no reading yet/);
-  const asked = spendPanel({ RICK_SPEND_BUCKETS: bucketsFile({ ask: { code: "BUCKET_HIGH", reason: "Other Models is estimated at 75%. Please send a fresh Cursor dashboard reading" } }) });
-  assert.match(asked, /<p class="spend-ask">Fresh reading needed: Other Models is estimated at 75%/);
-  assert.doesNotMatch(asked, /Launches stopped/);
-});
-
-test("the real Home page shows the tile", async () => {
-  const f = bucketsFile();
-  await withTestServer(
-    async ({ base }) => {
-      const { cookie } = await login(base);
-      const home = await httpRequest(base, "GET", "/", { headers: { cookie } });
-      assert.equal(home.status, 200);
-      assert.match(home.body, /<section class="panel spend"/);
-      assert.match(home.body, /Cursor spend <small>estimate<\/small>/);
-      assert.match(home.body, /Other Models/);
-      const css = await httpRequest(base, "GET", "/home.css", { headers: { cookie } });
-      assert.match(css.body, /"kpis kpis kpis"\s+"spend spend spend"/);
-    },
-    { serverEnv: { RICK_SPEND_BUCKETS: f } },
-  );
 });
 
 test("the Spend tile shows both numbers for a bucket: Rick's estimate and what Michael's dashboard said (2026-10-18: estimate 6% while the dashboard said 48%)", () => {
