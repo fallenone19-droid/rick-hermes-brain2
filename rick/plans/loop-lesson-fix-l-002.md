@@ -10,7 +10,7 @@ confidence: high
 evidence_base: origin/main dfa5d303bb65676834b42d4cfbc1a13a626d82d1
 ```
 
-> **Decision by Michael (2026-10-19, recorded in `rick/decisions/2026-10-19-l002-stop-and-tell-once.md`):** of the two outcomes below the second one is built: record `NEEDS_HUMAN` (a record under the pull request and its head), refuse every later attempt, tell once. The rebuild by Rick himself is not built.
+> **Decision by Michael (2026-10-19, recorded in `rick/decisions/2026-10-19-l002-leave-alone-and-tell-once.md`):** of the two outcomes below the second one is built: record `NEEDS_HUMAN` (a record under the pull request and its head), refuse every later attempt, tell once. The rebuild by Rick himself is not built.
 
 The decision is to replace the generic “count the failure and try again” handling for a real `REBASE_CONFLICT` with one durable recovery rule: the first hard conflict must either rebuild the change once on a new branch from current `origin/main`, open one replacement pull request, and retire the old pull request, or record `NEEDS_HUMAN` and refuse every later attempt on the old pull request. Claude Code should build this rule in the real gate-publish and approved-gate merge paths; another note or another retry limit will not fix L-002.
 
