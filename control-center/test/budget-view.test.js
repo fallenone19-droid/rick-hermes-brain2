@@ -175,6 +175,11 @@ test("the Budget tile on the PC Home page and its Update reading form", async ()
   assert.equal((tile.match(/<article class="budget-card/g) || []).length, 6);
   assert.match(tile, /last reading &middot; Oct 18, 5:35 PM/);
   assert.match(tile, /Rick does not stop or limit anything because of these numbers/);
+  // the approved PC mockup's own labels and the Counted by Rick tag
+  for (const label of ["Left of what you loaded", "Cursor limit", "This week"]) assert.ok(tile.includes(`<span>${label}</span>`), label);
+  assert.match(tile, /<span class="budget-tag">Counted by Rick<\/span>/);
+  assert.match(tile, /class="budget-ok budget-main"/, "the main usage bars are cyan");
+  assert.match(tile, /class="budget-out"/, "an out bar is red");
   assert.doesNotMatch(tile, /Change cap|\$200|stops launching/);
   await withTestServer(
     async ({ base }) => {
@@ -182,6 +187,9 @@ test("the Budget tile on the PC Home page and its Update reading form", async ()
       const page = await httpRequest(base, "GET", "/", { headers: { cookie } });
       assert.match(page.body, /<section class="panel spend"/);
       assert.match(page.body, /Update reading/);
+      const healthPage = await httpRequest(base, "GET", "/health", { headers: { cookie } });
+      assert.equal(healthPage.status, 200);
+      assert.match(healthPage.body, /<section class="panel spend"/, "Health shows the Budget panel (the approved mockup is Health > Budget)");
       const csrf = extractCsrf(page.body);
       const post = await httpRequest(base, "POST", "/budget/reading", { headers: { cookie, "content-type": "application/x-www-form-urlencoded" }, body: `csrf=${encodeURIComponent(csrf)}&service=ollama&credits_used_pct=40` });
       assert.equal(post.status, 302);

@@ -155,7 +155,7 @@ import {
 } from "./lib/runtime-sync-status.js";
 import { warmPcStats } from "./lib/pc-stats.js";
 import { enableHeavySnapshot } from "./lib/home-snapshot.js";
-import { renderHomeDocument } from "./lib/modern-home.js";
+import { renderHomeDocument, spendPanel } from "./lib/modern-home.js";
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
@@ -743,6 +743,7 @@ function facHealthPage(req, res, flash = "") {
     `<h1>Health</h1>
      <p class="lede">Is Command Center up, and is the loop moving?</p>
      ${renderLoopSummaryHtml()}
+     ${spendPanel(process.env, getCsrf(req))}
      ${renderHealthOpsHtml(ops, getCsrf(req))}
      ${detailsBlock("Server details", kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],

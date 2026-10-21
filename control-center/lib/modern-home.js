@@ -141,16 +141,22 @@ function hidden(csrf) {
 /** The Budget tile (display only): each plan and pay-as-you-go service with its bars, the date of the last reading and a one-tap "update reading" form. Rick stops nothing because of these numbers. */
 export function spendPanel(env = process.env, csrf = "") {
   const view = buildBudgetView(budgetHermesHome(env), new Date(), env);
+  // The PC mockup's own row labels (the phone's differ a little), and which bars are the "main usage" bars (cyan).
+  const pcLabel = { openai: "Left of what you loaded", cursor_ondemand: "Cursor limit", research: "This week" };
+  const mainBar = (s, i) => (s.id === "claude" && i === 0) || s.id === "openai";
   const card = (s) => {
     const rows = s.rows
-      .map((r) => `<div class="budget-row"><span>${escapeHtml(r.label)}</span><strong>${escapeHtml(r.text)}</strong>${r.pct == null ? "" : `<progress class="budget-${r.level}" value="${r.pct}" max="100" aria-label="${escapeHtml(s.title)} ${escapeHtml(r.label)}"></progress>`}</div>`)
+      .map((r, i) => {
+        const label = pcLabel[s.id] || r.label;
+        return `<div class="budget-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(r.text)}</strong>${r.pct == null ? "" : `<progress class="budget-${r.level}${mainBar(s, i) && r.level === "ok" ? " budget-main" : ""}" value="${r.pct}" max="100" aria-label="${escapeHtml(s.title)} ${escapeHtml(label)}"></progress>`}</div>`;
+      })
       .join("");
     const pill = s.reading ? `<small class="budget-pill${s.reading.live ? " live" : ""}">${s.reading.live ? "live" : `last reading &middot; ${escapeHtml(s.reading.label)}`}</small>` : `<small class="budget-pill">no reading yet</small>`;
-    const form = s.canUpdate
-      ? `<details class="budget-update"><summary>Update reading</summary><form method="post" action="/budget/reading">${hidden(csrf)}<input type="hidden" name="service" value="${escapeHtml(s.id)}"/>${s.fields
+    const form = !s.canUpdate
+      ? `<span class="budget-tag">Counted by Rick</span>`
+      : `<details class="budget-update"><summary>Update reading</summary><form method="post" action="/budget/reading">${hidden(csrf)}<input type="hidden" name="service" value="${escapeHtml(s.id)}"/>${s.fields
           .map((f) => `<label>${escapeHtml(f.label)} (${f.unit === "%" ? "%" : "$"}) <input name="${escapeHtml(f.key)}" inputmode="decimal" autocomplete="off"/></label>`)
-          .join("")}<button type="submit">Save reading</button></form></details>`
-      : "";
+          .join("")}<button type="submit">Save reading</button></form></details>`;
     return `<article class="budget-card budget-${s.level}"><h3>${escapeHtml(s.title)} ${pill}</h3>${rows}<p class="spend-note">${escapeHtml(s.note)}</p>${form}</article>`;
   };
   return `<section class="panel spend" aria-labelledby="spend-h">

@@ -1497,17 +1497,73 @@ h2 {
   height: 8px;
 }
 
-.budget-row progress.budget-out {
-  accent-color: var(--bad, #f87171);
+.budget-row progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
 }
 
-.budget-row progress.budget-nearly {
-  accent-color: var(--warn, #fbbf24);
+.budget-row progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.budget-row progress::-webkit-progress-value {
+  background: var(--ok, #3ddc84);
+  border-radius: 4px;
+}
+
+.budget-row progress::-moz-progress-bar {
+  background: var(--ok, #3ddc84);
+}
+
+.budget-row progress.budget-main::-webkit-progress-value {
+  background: #3cc8e0;
+}
+
+.budget-row progress.budget-main::-moz-progress-bar {
+  background: #3cc8e0;
+}
+
+.budget-row progress.budget-nearly::-webkit-progress-value {
+  background: var(--warn, #fbbf24);
+}
+
+.budget-row progress.budget-nearly::-moz-progress-bar {
+  background: var(--warn, #fbbf24);
+}
+
+.budget-row progress.budget-out::-webkit-progress-value {
+  background: var(--bad, #ff5a4f);
+}
+
+.budget-row progress.budget-out::-moz-progress-bar {
+  background: var(--bad, #ff5a4f);
+}
+
+.budget-tag {
+  justify-self: start;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.2));
+  border-radius: 8px;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .budget-update summary {
+  display: inline-block;
   cursor: pointer;
+  list-style: none;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.25));
+  border-radius: 8px;
+  padding: 4px 10px;
   font-size: 12px;
+}
+
+.budget-update summary::-webkit-details-marker {
+  display: none;
 }
 
 .budget-update form {
