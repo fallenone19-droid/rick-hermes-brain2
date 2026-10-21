@@ -442,3 +442,38 @@ test("the listener query is retried: a first run that times out and a second tha
   s = seq(good);
   assert.equal(listenerCheckWithRetry(s.run).attempts, 1);
 });
+
+test("a test run or a mixed run can never write the real page or the real baseline: it is refused and the files stay as they were", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "health-real-"));
+  const realPage = path.join(home, "REAL CORE HEALTH.md");
+  const realHermes = path.join(home, "real-hermes");
+  fs.mkdirSync(path.join(realHermes, "rick-health"), { recursive: true });
+  fs.mkdirSync(path.join(realHermes, "rick-loop-doctor"), { recursive: true });
+  fs.writeFileSync(realPage, "THE REAL PAGE\n");
+  fs.writeFileSync(path.join(realHermes, "rick-health", "baseline.json"), '{"total":49.8}\n');
+  const script = path.resolve(__dirname, "../../../scripts/rick-core-health.mts");
+  const base = { ...process.env, RICK_CORE_HEALTH_REAL_PAGE: realPage, RICK_CORE_HEALTH_REAL_HERMES: realHermes } as NodeJS.ProcessEnv;
+  delete base.RICK_CORE_HEALTH_PAGE;
+  delete base.HERMES_HOME;
+  const run = (env: Record<string, string | undefined>, args: string[] = ["--write", "--baseline", "--no-mutations", "--no-drills"]) => spawnSync(process.execPath, [...process.execArgv, script, ...args], { encoding: "utf8", env: { ...base, ...env } as NodeJS.ProcessEnv });
+  const unchanged = () => fs.readFileSync(realPage, "utf8") === "THE REAL PAGE\n" && fs.readFileSync(path.join(realHermes, "rick-health", "baseline.json"), "utf8") === '{"total":49.8}\n';
+  try {
+    // 1. a test run (the wrapper sets RICK_TEST_RUN) that points at the real defaults
+    let r = run({ RICK_TEST_RUN: "1" });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.match(r.stdout, /CORE_HEALTH=REFUSED_REAL_FILES/);
+    assert.ok(unchanged(), "test run: the real files are untouched");
+    // 2. the real page with some other Hermes folder
+    r = run({ HERMES_HOME: path.join(home, "other-hermes") });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.ok(unchanged(), "mixed run: the real files are untouched");
+    // 3. a test run with its own page and its own Hermes folder is allowed (that is how the other tests work)
+    fs.mkdirSync(path.join(home, "mine", "rick-health"), { recursive: true });
+    fs.mkdirSync(path.join(home, "mine", "rick-loop-doctor"), { recursive: true });
+    r = run({ RICK_TEST_RUN: "1", HERMES_HOME: path.join(home, "mine"), RICK_CORE_HEALTH_PAGE: path.join(home, "mine-page.md") });
+    assert.notEqual(r.status, 3, r.stdout + r.stderr);
+    assert.ok(unchanged());
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -21,8 +21,20 @@ const argv = process.argv.slice(2);
 const flag = (n: string) => argv.includes(`--${n}`);
 const val = (n: string, d = "") => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1]! : d; };
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
-const PAGE = process.env.RICK_CORE_HEALTH_PAGE || "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/CORE HEALTH.md";
+const REAL_HERMES = process.env.RICK_CORE_HEALTH_REAL_HERMES || "/mnt/c/Users/falle/AppData/Local/hermes";
+const REAL_PAGE = process.env.RICK_CORE_HEALTH_REAL_PAGE || "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/CORE HEALTH.md";
+const hermes = process.env.HERMES_HOME || REAL_HERMES;
+const PAGE = process.env.RICK_CORE_HEALTH_PAGE || REAL_PAGE;
+// The real page and the real baseline are Michael's record (CORE HEALTH.md and rick-health/baseline.json). A test run, or a run pointed at some other Hermes folder, must never write them:
+// on 2026-10-21 a test run overwrote the real page with a 5% score and a reset baseline. Such a run prints the page and writes nothing.
+if (flag("write")) {
+  const touchesReal = path.resolve(PAGE) === path.resolve(REAL_PAGE) || path.resolve(hermes) === path.resolve(REAL_HERMES);
+  const notReal = process.env.RICK_TEST_RUN === "1" || path.resolve(hermes) !== path.resolve(REAL_HERMES) || path.resolve(PAGE) !== path.resolve(REAL_PAGE);
+  if (touchesReal && notReal) {
+    console.log(`CORE_HEALTH=REFUSED_REAL_FILES (this run ${process.env.RICK_TEST_RUN === "1" ? "is a test run" : "mixes the real page with another folder"}; it would write the real page or baseline. Nothing was written.)`);
+    process.exit(3);
+  }
+}
 const LEDGER = process.env.RICK_ROADMAP_TASKS_PATH || "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json";
 const GIT_MS = 60_000;
 const baselineFile = path.join(hermes, "rick-health", "baseline.json");
