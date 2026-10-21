@@ -20,7 +20,7 @@ export const LEAK_MIN_BYTES = 64 * 1024 * 1024;
 export const LEAK_ALERT_EVERY_MS = 6 * 60 * 60 * 1000;
 
 export type DirSize = { dir: string; bytes: number };
-export type Sample = { at: string; usedBytes: number; totalBytes: number; usedPercent: number; top: DirSize[]; deletedOpenBytes: number; freedBytes: number };
+export type Sample = { at: string; usedBytes: number; totalBytes: number; usedPercent: number; top: DirSize[]; deletedOpenBytes: number; freedBytes: number; /** Bytes held by test runs in progress (a suite legitimately needs about a gigabyte while it runs); they are not a leak. */ liveRunBytes?: number };
 
 /** Pure: `du -x -d 2 -B1` lines ("bytes<TAB>path"), the biggest `limit` top-level children of `root` (the root line itself is dropped). */
 export function parseDu(text: string, root = "/tmp", limit = 8): DirSize[] {
@@ -82,7 +82,9 @@ export function shouldSample(samples: readonly Sample[], now: Date): boolean {
 export function detectLeak(samples: readonly Sample[]): { leaking: boolean; culprit: string | null; growthBytes: number } {
   if (samples.length < 3) return { leaking: false, culprit: null, growthBytes: 0 };
   const [a, b, c] = samples.slice(-3);
-  const grew = (x: Sample, y: Sample) => y.usedBytes - x.usedBytes > LEAK_MIN_BYTES;
+  // A suite that is running right now holds up to a gigabyte of private temp space and gives it all back when it ends: net of runs in progress.
+  const net = (x: Sample) => x.usedBytes - (x.liveRunBytes ?? 0);
+  const grew = (x: Sample, y: Sample) => net(y) - net(x) > LEAK_MIN_BYTES;
   if (!(grew(a, b) && grew(b, c))) return { leaking: false, culprit: null, growthBytes: 0 };
   const before = new Map(a.top.map((d) => [d.dir, d.bytes]));
   let culprit: string | null = null;
@@ -94,7 +96,7 @@ export function detectLeak(samples: readonly Sample[]): { leaking: boolean; culp
       culprit = d.dir;
     }
   }
-  return { leaking: true, culprit, growthBytes: c.usedBytes - a.usedBytes };
+  return { leaking: true, culprit, growthBytes: net(c) - net(a) };
 }
 
 /** Pure: the plain line for a leak (one alert per 6 hours). */
@@ -109,7 +111,7 @@ export function shouldAlertLeak(lastAlertedAt: string | null, now: Date): boolea
 }
 
 /** Impure: one measurement. Each command has a hard time limit; a failed one is recorded as zero, never thrown. */
-export function measureTmp(opts: { dir?: string; now: Date; freedBytes: number; usedPercent: number; usedBytes: number; totalBytes: number }): Sample {
+export function measureTmp(opts: { dir?: string; now: Date; freedBytes: number; usedPercent: number; usedBytes: number; totalBytes: number; liveRunBytes?: number }): Sample {
   const dir = opts.dir ?? "/tmp";
   let top: DirSize[] = [];
   let deletedOpenBytes = 0;
@@ -126,7 +128,7 @@ export function measureTmp(opts: { dir?: string; now: Date; freedBytes: number; 
     const out = (e as { stdout?: string }).stdout;
     if (typeof out === "string") deletedOpenBytes = parseLsofDeleted(out);
   }
-  return { at: opts.now.toISOString(), usedBytes: opts.usedBytes, totalBytes: opts.totalBytes, usedPercent: opts.usedPercent, top, deletedOpenBytes, freedBytes: opts.freedBytes };
+  return { at: opts.now.toISOString(), usedBytes: opts.usedBytes, totalBytes: opts.totalBytes, usedPercent: opts.usedPercent, top, deletedOpenBytes, freedBytes: opts.freedBytes, liveRunBytes: opts.liveRunBytes ?? 0 };
 }
 
 /** Total bytes of some folders (for "bytes freed" before a cleanup removes them). Never throws. */

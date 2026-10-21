@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { rmSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -86,12 +86,16 @@ test("a run for any repo other than the real one never uses the live tree's name
   const f = fixture();
   const env = { ...f.env } as Record<string, string | undefined>;
   delete env.RICK_SCHEDULED_TREE;
+  // Another repo's tree goes under TMPDIR (a test run's private folder, deleted with it), not into /tmp where it used to pile up (L-011).
+  const priv = mkdtempSync(path.join(os.tmpdir(), "wd-other-"));
+  env.TMPDIR = priv;
   const r = await pass(env as NodeJS.ProcessEnv);
   assert.equal(r.code, 0, r.out);
   const m = r.out.match(/DOCTOR_TREE=origin\/main (\S+)/);
   assert.ok(m, r.out);
-  assert.ok(m![1].startsWith("/tmp/rick-loop-scheduled-other-"), m![1]);
+  assert.ok(m![1].startsWith(`${priv}/rick-loop-scheduled-other-`), m![1]);
   assert.ok(!m![1].startsWith("/tmp/rick-loop-scheduled.pass-"));
+  rmSync(priv, { recursive: true, force: true });
   spawnSync("git", ["-C", f.repo, "worktree", "remove", "--force", m![1]]);
   spawnSync("rm", ["-f", m![1].replace(/\.pass-.*$/, "")]);
 });

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, usedPercent } from "./tmp-guard";
+import { findStaleTestRuns, liveTestRuns, planTmpWarning, removeStaleTestRuns, trimTsxCache, usedPercent } from "./tmp-guard";
 
 const root = process.cwd();
 const made: string[] = [];
@@ -108,4 +108,58 @@ test("leaked Inspector checkouts go after 90 minutes, a fresh one (an inspection
   assert.deepEqual(found, [stale, staleCfg, staleBox, staleOpenai].sort());
   assert.deepEqual(removeStaleTestRuns(dir, new Date()).sort(), [stale, staleCfg, staleBox, staleOpenai].sort());
   for (const keep of [running, runningOpenai, lookalike, other]) assert.ok(fs.existsSync(keep), keep);
+});
+
+test("a test run in progress is never swept and is counted as live; one whose wrapper is gone is garbage after ten minutes, not six hours", () => {
+  const dir = tmp();
+  const owned = (name: string, pid: number, ageMin: number) => {
+    const d = path.join(dir, name);
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, ".owner.json"), JSON.stringify({ pid, at: new Date(Date.now() - ageMin * 60_000).toISOString() }));
+    old(d, ageMin / 60);
+  };
+  const dead = spawnSync("true").pid ?? 999999; // a pid that has ended
+  owned("rick-test-run-live", process.pid, 90); // alive, 90 minutes old: still in progress
+  owned("rick-test-run-dead", dead, 15); // wrapper gone, quiet for 15 minutes
+  owned("rick-test-run-deadnew", dead, 3); // wrapper gone but only 3 minutes: wait
+  owned("rick-test-run-stuck", process.pid, 200); // alive but older than three hours: stuck
+  fs.mkdirSync(path.join(dir, "rick-test-run-noowner"));
+  old(path.join(dir, "rick-test-run-noowner"), 0.5); // no owner file: the old six-hour rule
+  const names = (l: string[]) => l.map((p) => path.basename(p)).sort();
+  assert.deepEqual(names(findStaleTestRuns(dir, new Date())), ["rick-test-run-dead", "rick-test-run-stuck"]);
+  assert.deepEqual(names(liveTestRuns(dir, new Date())), ["rick-test-run-live"]);
+  removeStaleTestRuns(dir, new Date());
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["rick-test-run-deadnew", "rick-test-run-live", "rick-test-run-noowner"]);
+});
+
+test("the compiled-file cache keeps what is fresh and drops what is older than two hours, and nothing else in /tmp", () => {
+  const dir = tmp();
+  const uid = 4242;
+  const cache = path.join(dir, `tsx-${uid}`);
+  fs.mkdirSync(cache);
+  fs.mkdirSync(path.join(dir, "tsx-9999"));
+  fs.writeFileSync(path.join(cache, "fresh"), "x");
+  fs.writeFileSync(path.join(cache, "stale"), "xxxx");
+  fs.writeFileSync(path.join(dir, "tsx-9999", "stale"), "other user");
+  old(path.join(cache, "stale"), 180);
+  old(path.join(dir, "tsx-9999", "stale"), 180);
+  assert.deepEqual(trimTsxCache(dir, new Date(), uid), { files: 1, bytes: 4 });
+  assert.deepEqual(fs.readdirSync(cache), ["fresh"]);
+  assert.equal(fs.existsSync(path.join(dir, "tsx-9999", "stale")), true, "another user's cache is not ours to touch");
+  assert.deepEqual(trimTsxCache(path.join(dir, "missing"), new Date(), uid), { files: 0, bytes: 0 });
+});
+
+test("the test wrapper: gives the run a private owned folder, removes it afterwards, and hides Rick's live state from the tests", () => {
+  const live = "/mnt/c/Users/falle/AppData/Local/hermes";
+  const probe = "const fs=require('fs');const t=process.env.TMPDIR;console.log(JSON.stringify({tmp:t,owner:fs.existsSync(t+'/.owner.json'),home:process.env.HERMES_HOME??null,ledger:process.env.RICK_ROADMAP_TASKS_PATH??null,odd:process.env.SOMETHING_ELSE??null,keep:process.env.KEEP_ME??null}))";
+  const r = spawnSync(process.execPath, [path.join(root, "scripts", "with-test-tmp.mjs"), "--", process.execPath, "-e", probe], {
+    encoding: "utf8",
+    env: { ...process.env, HERMES_HOME: live, RICK_ROADMAP_TASKS_PATH: "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json", SOMETHING_ELSE: `${live}/x.json`, KEEP_ME: "yes" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const seen = JSON.parse(r.stdout.trim());
+  assert.match(seen.tmp, /rick-test-run-/);
+  assert.equal(seen.owner, true, "the folder says whose it is");
+  assert.deepEqual([seen.home, seen.ledger, seen.odd, seen.keep], [null, null, null, "yes"], "live folders are gone, everything else is kept");
+  assert.equal(fs.existsSync(seen.tmp), false, "the private folder is removed when the run ends");
 });

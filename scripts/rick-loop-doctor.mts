@@ -70,7 +70,7 @@ import { evaluateMax, parseMaxReading } from "../src/lib/rick-test-mode/claude-m
 import { appendSample, detectLeak, dirsBytes, leakMessage, measureTmp, readSamples, shouldAlertLeak, shouldSample } from "../src/lib/rick-loop-doctor/disk-watch";
 import { CURSOR_CHEAP_MODEL_ID, CURSOR_PREMIUM_MODEL_ID } from "../src/lib/rick-worker-orchestrator/cursor-model";
 import { requiredLadderModelIds } from "../src/lib/rick-worker-orchestrator/model-routing";
-import { findStaleTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent } from "../src/lib/rick-loop-doctor/tmp-guard";
+import { findStaleTestRuns, liveTestRuns, planTmpWarning, removeStaleTestRuns, tmpUsedPercent, trimTsxCache } from "../src/lib/rick-loop-doctor/tmp-guard";
 import { assessLoop, cursorOutOfCredits, parseRenewalDate, whyNotStarting, type GateInfo, type JobRow, type LoopContext, type TaskRow } from "../src/lib/rick-loop-doctor/next-action";
 import { lessonNote, loadLessons, scanLogLines, type LessonHits } from "../src/lib/rick-lessons/lessons";
 import { backfillPlainCards } from "../src/lib/rick-loop-doctor/plain-card-backfill";
@@ -899,6 +899,8 @@ async function runTmpGuard(env: Record<string, string>, now: Date) {
     // Bytes freed are counted BEFORE the folders go, so the sampler can tell cleanups from writes.
     const freedBytes = dirsBytes(findStaleTestRuns("/tmp", now));
     const removed = removeStaleTestRuns("/tmp", now);
+    const trimmed = trimTsxCache("/tmp", now);
+    if (trimmed.files) say(`Trimmed ${trimmed.files} old compiled-file cache entries from the temporary space (${Math.round(trimmed.bytes / 1024 / 1024)} MB).`);
     if (removed.length) say(`Removed ${removed.length} old test-run folder(s) from the temporary space (${Math.round(freedBytes / 1024 / 1024)} MB).`);
     tmpFreedSinceSample += freedBytes;
     // Measure: what fills /tmp, every 15 minutes, kept 7 days (rick-loop-doctor/tmp-usage.jsonl). Leak = writes ahead of cleanups twice running.
@@ -908,7 +910,7 @@ async function runTmpGuard(env: Record<string, string>, now: Date) {
       const st = statfsSync("/tmp");
       const total = Number(st.blocks) * Number(st.bsize);
       const avail = Number(st.bavail) * Number(st.bsize);
-      const sample = measureTmp({ now, freedBytes: tmpFreedSinceSample, usedPercent: tmpUsedPercent("/tmp"), usedBytes: total - avail, totalBytes: total });
+      const sample = measureTmp({ now, freedBytes: tmpFreedSinceSample, usedPercent: tmpUsedPercent("/tmp"), usedBytes: total - avail, totalBytes: total, liveRunBytes: dirsBytes(liveTestRuns("/tmp", now)) });
       appendSample(usageFile, sample, now);
       tmpFreedSinceSample = 0;
       const leak = detectLeak([...samples, sample]);
