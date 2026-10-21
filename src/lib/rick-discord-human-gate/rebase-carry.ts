@@ -14,13 +14,19 @@ import path from "node:path";
 import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
 import { cleanMergeExists, L034_MARKER, mergeMainIntoWorktree } from "@/lib/rick-loop-doctor/merge-main-fallback";
 import { resolvePackageJsonConflict } from "@/lib/rick-loop-doctor/package-scripts-merge";
+import { clearConflict, conflictKnown, conflictsFile, quarantineUnreadable, readConflictFile, recordConflict } from "@/lib/rick-loop-doctor/rebase-conflict";
+import { resolveHermesHome } from "@/lib/rick-worker-orchestrator/hermes-fac-paths";
 import { createDurableHumanGate, markGateStale } from "./gate-store";
 import { stablePatchId } from "./patch-id";
 import { recomputeCompleteDiffSha256 } from "./remote-revalidate";
 import type { DiscordHumanGate } from "./types";
 
+// Where the doctor looks when HERMES_HOME is not set (scripts/rick-loop-doctor.mts).
+const DEFAULT_HERMES_HOME = "/mnt/c/Users/falle/AppData/Local/hermes";
+
 export const PATCH_ID_CHANGED = "PATCH_ID_CHANGED";
 export const REBASE_CONFLICT = "REBASE_CONFLICT";
+export const REBASE_CONFLICT_STOPPED = "REBASE_CONFLICT_STOPPED";
 
 export type RebaseCarryResult =
   | { kind: "CARRIED"; successor: DiscordHumanGate; new_head: string; patch_id: string }
@@ -59,6 +65,20 @@ export async function rebasePrBranchAndCarry(opts: {
     return { kind: "REGATE", reason: "PR_HEAD_MOVED_AFTER_APPROVAL", old_gate_id: gate.gate_id };
   }
 
+  // L-002 (Michael, 10-19, choice (a)): the same pull request at the same head already ended in a real conflict (here or in the gate-publish route): do not try again.
+  // The old gate goes stale; the pull request stays open and Michael has been told once.
+  // The same Hermes folder the doctor uses (HERMES_HOME, else the fixed default), so both routes always read the SAME record: no folder never means "no record".
+  const hermes = resolveHermesHome() || DEFAULT_HERMES_HOME;
+  const conflictFile: string | null = conflictsFile(hermes);
+  if (conflictFile) {
+    const known = readConflictFile(conflictFile);
+    if (known.unreadable) quarantineUnreadable(conflictFile);
+    if (known.unreadable || conflictKnown(known.records, gate.pr_number || 0, oldHead)) {
+      await markGateStale(gate.gate_id, REBASE_CONFLICT_STOPPED);
+      return { kind: "REGATE", reason: REBASE_CONFLICT_STOPPED, old_gate_id: gate.gate_id };
+    }
+  }
+
   const approvedPatch = gate.bound_patch_id || stablePatchId(repoDir, oldBase, oldHead);
   const wt = path.join("/tmp", `rick-queue-${gate.pr_number}-${oldHead.slice(0, 8)}-${Date.now().toString(36)}`);
   const add = git(repoDir, ["worktree", "add", "--detach", wt, oldHead]);
@@ -85,6 +105,7 @@ export async function rebasePrBranchAndCarry(opts: {
       if (!merged.ok) {
         // Both failed. A plain merge of main into the approved head that is clean after all is the L-034 mistake: say so, so the caller writes the one line the lesson counts.
         const cleanAfterAll = cleanMergeExists(repoDir, main, oldHead);
+        if (conflictFile) recordConflict(conflictFile, gate.pr_number || 0, oldHead, unmerged);
         await markGateStale(gate.gate_id, REBASE_CONFLICT);
         return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id, ...(cleanAfterAll ? { gaveUpWithCleanMerge: true as const } : {}) };
       }
@@ -109,6 +130,7 @@ export async function rebasePrBranchAndCarry(opts: {
     git(repoDir, ["fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
 
     // Old gate goes STALE (base move) so the successor can carry its approval.
+    if (conflictFile) clearConflict(conflictFile, gate.pr_number || 0);
     await markGateStale(gate.gate_id, "STALE_BASE_ADVANCED");
     const successor = await createDurableHumanGate({
       run_id: gate.run_id,

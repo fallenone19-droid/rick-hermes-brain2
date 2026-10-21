@@ -19,4 +19,7 @@
 ## 673: a syntax error on main (outage)
 - A merge left a syntax error in the doctor; every pass failed for 35 minutes and nothing landed. Now guarded by a parse check and the last-good copy (675). Line 11/12: run the loop's own checks before the gate.
 
+## 841: L-002, the "never retry the same conflict" guard (D four times)
+- The conflict record was keyed by pull request, head AND main's head, so every time main moved the same conflicting change was tried again and Michael was told again (the plan said the key must not contain main's SHA). A damaged record file read as "nothing recorded", so a damaged file allowed another retry. One of the two hard-conflict exits, the approved-gate route and the pass-level hold (no close, no counted failure, one alert) could each be switched off with every test still green, because only the unit function and one entry point were tested. The first fix had also re-encoded an unrelated lesson. Lines 4, 9, 10, 21.
+
 Pattern across all of them: a guard or counter that no real path exercises, tests that read source text or inject around the thing under test, and a smoke or scheduled-environment run skipped.

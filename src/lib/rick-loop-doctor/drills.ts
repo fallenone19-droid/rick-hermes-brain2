@@ -6,11 +6,12 @@
  *   3 /tmp at 91%: new launches stop, finished artifacts untouched, cleanup frees space
  *   4 the doctor's scheduled task dies: the Windows guard restarts it (dry run against a sandbox) and alerts once
  *   5 the guard dies: no 8 AM message; and while it lives, exactly one per day (dead man's switch)
- *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused and the tree left clean
+ *   6 rebase conflict: a conflict that main's later commits already resolved is merged; a real one is refused, the tree left clean, and the conflict recorded under its head (a moved main is not a new change)
  *   7 duplicate gate: a second gate for the same pull request, head and main is never published; a moved head or main may be
  *   8 Cursor timeout: a launch that never gets a worker, or a worker that shows no branch for an hour, is failed and retried; real progress is spared
  *   9 PC sleep and wake: after hours of sleep a finished job is gated, not failed; an overdue one is failed once; the daily launch cap still holds
  *   10 a task registered without the hidden launcher would flash a window: caught
+ *   12 conflict hold (L-002): the real doctor tries a conflicting pull request once, then skips it, never closing it
  *   11 scheduled tree incomplete (L-023): the watchdog pass cannot build a complete copy of main, so the doctor does not start (not from the repo checkout either)
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -28,6 +29,7 @@ import { liveReservations } from "./reservations";
 import { removeStaleTestRuns } from "./tmp-guard";
 import { mergeMainIntoWorktree } from "./merge-main-fallback";
 import { findDuplicateOpenGate } from "./carry-over";
+import { conflictKnown, readConflictFile, readConflicts, recordConflict } from "./rebase-conflict";
 import { liveTasksNotHidden, parseLiveTasks, visibleTaskRegistrations, visibleTaskRegistrationsInRepo } from "./hidden-tasks";
 import { makeRepoWithOrigin } from "./watchdog-fixture";
 
@@ -299,8 +301,25 @@ export async function drillRebaseConflict(): Promise<DrillResult> {
     const real = mergeMainIntoWorktree(root, { pr: 901, env });
     check(checks, real.ok === false && real.reason === "REBASE_CONFLICT" && real.unmerged.includes("g.txt"), "the merge fallback refuses a real overlap as REBASE_CONFLICT and names the file");
     check(checks, run(["rev-parse", "HEAD"]) === before && run(["status", "--porcelain"]) === "", "after the refusal the branch is untouched and the tree is clean (nothing half-merged)");
+    // L-002: the real conflict is recorded under the pull request and its head; main moving does not make it a new change, a new commit does; a damaged record is not "nothing recorded"
+    const conflictFile = path.join(`${root}-record`, "rebase-conflicts.json");
+    fs.mkdirSync(path.dirname(conflictFile), { recursive: true });
+    recordConflict(conflictFile, 901, before, real.ok ? [] : real.unmerged);
+    check(checks, conflictKnown(readConflicts(conflictFile), 901, before), "the conflict is recorded under the pull request and its head, so the same change is not tried again");
+    run(["checkout", "-q", "main"]);
+    write("h.txt", "main moves\n");
+    run(["add", "."]);
+    run(["commit", "-q", "-m", "main moves on"]);
+    run(["checkout", "-q", "pr-real-branch"]);
+    check(checks, conflictKnown(readConflicts(conflictFile), 901, before), "a moved main does not make it a new change");
+    write("g.txt", "branch text, second attempt\n");
+    run(["commit", "-q", "-am", "branch edits g again"]);
+    check(checks, !conflictKnown(readConflicts(conflictFile), 901, run(["rev-parse", "HEAD"])), "a new commit on the branch is a different change");
+    fs.writeFileSync(conflictFile, "{ not json");
+    check(checks, readConflictFile(conflictFile).unreadable === true, "a damaged record file is reported unreadable, never read as 'nothing recorded'");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(`${root}-record`, { recursive: true, force: true });
   }
   return done(6, "rebase conflict: a middle-commit stop is rescued by a merge, a real overlap is refused and the tree left clean", checks);
 }
@@ -434,7 +453,59 @@ export async function drillScheduledTreeIncomplete(): Promise<DrillResult> {
   return done(11, "Scheduled tree incomplete: the pass refuses and the doctor does not start", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete];
+/**
+ * Drill 12 (L-002): the REAL doctor (`--gate-pr`) against a temporary repository whose pull request conflicts with main, with a stand-in forge tool: the first try says REBASE_CONFLICT, the second
+ * is skipped (REBASE_CONFLICT_STOPPED) even after main moved, and the pull request is never closed. Nothing touches the live loop (temporary Hermes folder, ledger and repositories).
+ */
+export async function drillConflictHold(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const repoRoot = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
+  const root = tmpDir("drill-conflict-");
+  try {
+    const env0 = { ...process.env, GIT_AUTHOR_NAME: "drill", GIT_AUTHOR_EMAIL: "drill@example.invalid", GIT_COMMITTER_NAME: "drill", GIT_COMMITTER_EMAIL: "drill@example.invalid" } as NodeJS.ProcessEnv;
+    const g = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env: env0, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 }).trim();
+    const origin = path.join(root, "origin");
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(origin);
+    g(origin, "init", "-q", "-b", "main");
+    g(origin, "config", "receive.denyCurrentBranch", "ignore");
+    fs.writeFileSync(path.join(origin, "a.txt"), "base\n");
+    g(origin, "add", ".");
+    g(origin, "commit", "-q", "-m", "base");
+    g(origin, "checkout", "-q", "-b", "claude/conflicting", "main");
+    fs.writeFileSync(path.join(origin, "a.txt"), "branch text\n");
+    g(origin, "commit", "-q", "-am", "branch change");
+    g(origin, "checkout", "-q", "main");
+    fs.writeFileSync(path.join(origin, "a.txt"), "main text\n");
+    g(origin, "commit", "-q", "-am", "main change");
+    g(root, "clone", "-q", origin, repo);
+    const calls = path.join(root, "forge-calls.txt");
+    const forge = path.join(root, "forge.sh");
+    fs.writeFileSync(forge, `#!/bin/sh\necho "$@" >> '${calls}'\nif [ "$1 $2" = "pr view" ]; then echo "A drill pull request #9059"; echo "m/r - open - claude/conflicting -> main"; fi\nexit 0\n`, { mode: 0o755 });
+    const gate = () => {
+      const r = spawnSync(process.execPath, [...process.execArgv, path.join(repoRoot, "scripts", "rick-loop-doctor.mts"), "--gate-pr", "9059", "claude/conflicting", "drill-conflict"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        timeout: 120_000,
+        env: { PATH: "/usr/bin:/bin", HOME: root, RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_ORIGIN_CLI: forge, RICK_DISCORD_HUMAN_GATE_DIR: path.join(root, "gates"), RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events") } as unknown as NodeJS.ProcessEnv,
+      });
+      return `${r.stdout}${r.stderr}`;
+    };
+    check(checks, /Error: REBASE_CONFLICT: [0-9a-f]{8}:[0-9a-f]{6} /.test(gate()), "the first try of a really conflicting pull request says REBASE_CONFLICT");
+    g(origin, "checkout", "-q", "main");
+    fs.writeFileSync(path.join(origin, "b.txt"), "main moves\n");
+    g(origin, "add", ".");
+    g(origin, "commit", "-q", "-m", "main moves");
+    const second = gate();
+    check(checks, /Error: REBASE_CONFLICT_STOPPED: /.test(second) && !/Error: REBASE_CONFLICT: /.test(second), "the second try is skipped (REBASE_CONFLICT_STOPPED) even though main moved: it is the same change");
+    check(checks, !(fs.existsSync(calls) && fs.readFileSync(calls, "utf8").split("\n").some((l) => /^pr close/.test(l))), "the pull request was never closed");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  return done(12, "Conflict hold: a conflicting pull request is tried once, then skipped, never closed", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete, drillConflictHold];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 

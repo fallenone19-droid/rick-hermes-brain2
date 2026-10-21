@@ -12,9 +12,10 @@ import { execFileSync as boundedExecFileSync } from "../external-call";
 import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "./git-identity";
 import { cleanMergeExists, L034_MARKER, mergeMainIntoWorktree } from "./merge-main-fallback";
 import { resolveLessonsConflict } from "./lessons-merge";
+import { clearConflict, conflictFingerprint, conflictKnown, quarantineUnreadable, readConflictFile, RECORD_UNREADABLE, recordConflict } from "./rebase-conflict";
 import { resolvePackageJsonConflict } from "./package-scripts-merge";
 
-export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: string; pr: number; main: string; say: (line: string) => void; env?: NodeJS.ProcessEnv }): string {
+export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: string; pr: number; main: string; say: (line: string) => void; env?: NodeJS.ProcessEnv; /** The L-002 record of real conflicts (rebase-conflicts.json); without it nothing is recorded. */ conflictFile?: string }): string {
   const { repo, wt, branch, pr, main, say } = opts;
   const env = { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true", ...(opts.env ?? {}) } as NodeJS.ProcessEnv;
   const git = (args: string[], cwd = repo): string => boundedExecFileSync("git", args, { cwd, encoding: "utf8", env });
@@ -26,6 +27,17 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
       return false;
     }
   };
+  // L-002 (Michael, 10-19, choice (a)): a pull request whose rebase and merge of main both ended in a real conflict is recorded under its head (never main's head). While it has that
+  // head it is not tried again, not closed, no failure is counted; Michael is told once. A record file that cannot be read is moved aside and this pass refuses.
+  const startHead = git(["rev-parse", `origin/${branch}`]).trim();
+  if (opts.conflictFile) {
+    const known = readConflictFile(opts.conflictFile);
+    if (known.unreadable) {
+      const moved = quarantineUnreadable(opts.conflictFile);
+      throw new Error(`${RECORD_UNREADABLE}: the record of stopped conflicts could not be read (${moved ? "moved aside" : "could not be moved aside"}); this pass does not try the rebase`);
+    }
+    if (conflictKnown(known.records, pr, startHead)) throw new Error(`REBASE_CONFLICT_STOPPED: ${conflictFingerprint(startHead, known.records[String(pr)]!.paths)} conflicts with main and was already tried; waiting for a new commit on the branch`);
+  }
   git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
   let merged = false;
   const mergeFallback = (): boolean => {
@@ -36,9 +48,10 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
     return true;
   };
   // Both the rebase and the merge fallback failed: a conflict. If a plain merge of main into the branch is clean after all, that is the L-034 mistake: say so in the one line the lesson counts.
-  const refuseAsConflict = (): never => {
+  const refuseAsConflict = (paths: string[]): never => {
     if (cleanMergeExists(repo, "origin/main", `origin/${branch}`, env)) say(`${L034_MARKER}: pull request ${pr} was refused as a conflict although merging main into it is clean.`);
-    throw new Error("REBASE_CONFLICT");
+    if (opts.conflictFile) recordConflict(opts.conflictFile, pr, startHead, paths);
+    throw new Error(`REBASE_CONFLICT: ${conflictFingerprint(startHead, paths)} does not rebase onto main and main cannot be merged into it`);
   };
   try {
     try {
@@ -71,7 +84,7 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
       const handoffOnly = conflicts.length > 0 && conflicts.every((file) => file.endsWith("RICK_HANDOFF__CURRENT.md"));
       if (conflicts.length && !handoffOnly) {
         git(["rebase", "--abort"], wt);
-        if (!mergeFallback()) refuseAsConflict();
+        if (!mergeFallback()) refuseAsConflict(conflicts);
         break;
       }
       for (const file of conflicts) {
@@ -88,10 +101,12 @@ export function rebaseBranchOntoMain(opts: { repo: string; wt: string; branch: s
       }
     }
     if (rebaseInProgress(wt)) {
+      const stuck = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
       git(["rebase", "--abort"], wt);
-      if (!mergeFallback()) refuseAsConflict();
+      if (!mergeFallback()) refuseAsConflict(stuck);
     }
     const head = git(["rev-parse", "HEAD"], wt).trim();
+    if (opts.conflictFile) clearConflict(opts.conflictFile, pr);
     if (head === main) throw new Error("ALREADY_ON_MAIN");
     // A merge commit goes up as a normal push; only a rebase rewrites the branch and needs the lease.
     git(["push", ...(merged ? [] : ["--force-with-lease"]), "origin", `HEAD:${branch}`], wt);

@@ -35,6 +35,7 @@ import { clearStaleWorktree } from "../src/lib/rick-loop-doctor/stale-worktree";
 import { runWeeklyWatchIfDue } from "../src/lib/rick-platform-policy/weekly";
 import { runWeeklyDrillIfDue } from "../src/lib/rick-loop-doctor/drills";
 import { abuseRelevantFiles, clearLeftoverAbuseWorktree, runAbuseChecks } from "../src/lib/rick-security/abuse-gate";
+import { conflictHold, conflictsFile } from "../src/lib/rick-loop-doctor/rebase-conflict";
 import { shouldSayOnce } from "../src/lib/rick-loop-doctor/say-once";
 import { launcherSelfTestIfDue, liveHiddenCheckIfDue } from "../src/lib/rick-loop-doctor/hidden-tasks";
 import { checkChangedDependencies, knownDependencyNames } from "../src/lib/rick-security/supply-chain";
@@ -703,7 +704,7 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
     throw new Error(guard);
   }
   if (mergeBase !== main) {
-    head = rebaseBranchOntoMain({ repo, wt: `/tmp/rick-doctor-rebase-${pr}`, branch, pr, main, say });
+    head = rebaseBranchOntoMain({ repo, wt: `/tmp/rick-doctor-rebase-${pr}`, branch, pr, main, say, conflictFile: conflictsFile(hermes) });
   }
   const view = boundedExecFileSync(ORIGIN_CLI, ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
   if (/\bdraft\b/i.test(view)) {
@@ -2371,6 +2372,22 @@ async function doctorPass() {
           state.infraAlerted[blockedKey] = true;
           say(`The Supervisor did not approve pull request ${action.prNumber} (${message.replace(/^SUPERVISOR_BLOCKED:\s*/, "").slice(0, 200)}). Not retrying; it needs Michael.`);
           await phone(env, "Rick alert", `Rick alert: the Supervisor did not approve pull request ${action.prNumber}: ${scrubText(message.replace(/^SUPERVISOR_BLOCKED:\s*/, "")).slice(0, 160)}. It needs your decision.`, "urgent");
+          continue;
+        }
+        const conflict = conflictHold(message, action.prNumber, state.infraAlerted);
+        if (conflict.hold) {
+          // L-002 (Michael, 10-19, choice (a)): a real merge conflict is not retried and does not close the pull request. Michael is told once; it waits for a new commit.
+          // A damaged record file is held the same way (nothing closed or counted) but is told as what it is.
+          if (conflict.alert) {
+            state.infraAlerted[conflict.key] = true;
+            if (conflict.kind === "record-unreadable") {
+              say(`The record of known merge conflicts could not be read (${message.slice(0, 120)}). It was moved aside; pull request ${action.prNumber} is tried again on the next pass and nothing was closed.`);
+              await phone(env, "Rick alert", `Rick alert: Rick's list of known merge conflicts was damaged. It was moved aside and rebuilt; nothing was closed.`, "urgent");
+            } else {
+              say(`Pull request ${action.prNumber} conflicts with main and will not merge by itself (${message.slice(0, 120)}). Not retrying it; it stays open.`);
+              await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} conflicts with main and cannot be merged by itself. Rick will not retry it and has left it open. It needs Claude Code or you to rebuild it.`, "urgent");
+            }
+          }
           continue;
         }
         const infra = publishFailureKind(message) === "INFRA";

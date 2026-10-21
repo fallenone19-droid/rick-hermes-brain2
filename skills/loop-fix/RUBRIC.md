@@ -13,6 +13,7 @@ Scored line by line by the Inspector with evidence or the exact miss. **B** = ev
 - MUST 6. No new timer or rule without the root cause of the one that failed.
 - MUST 7. No secret read, printed or stored; nothing deleted (moved instead); no Discord dependency.
 - MUST 8. A field added to a job or task record survives the finishing patches (store and ingest).
+- MUST 21. A guard that stops a retry is keyed by what the retry depends on and never by something that keeps moving (main's head, a clock): the same failing input is skipped however often main moves; a damaged record refuses instead of reading as empty; the skip is proven through the real pass or entry point, with the skip removed making a test fail (L-002).
 
 ## Proof
 - MUST 9. A test drives the REAL path (real route, real ledger in a temp folder, real file format). Not a helper call, not a text grep, not an injected fetch that skips the thing under test (743, 746).
