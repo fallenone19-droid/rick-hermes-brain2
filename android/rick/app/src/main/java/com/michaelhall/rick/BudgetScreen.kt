@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -83,10 +85,10 @@ internal fun BudgetScreen(api: RickApi, guard: Guard, resumeTick: Int) {
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
-private fun levelColor(level: String): Color = when (level) {
+private fun levelColor(level: String, main: Boolean = false): Color = when (level) {
     "out" -> RedLine
     "nearly" -> AmberLine
-    else -> Green
+    else -> if (main) Cyan else Green
 }
 
 @Composable
@@ -117,7 +119,8 @@ private fun ServiceCard(service: JSONObject, onUpdate: () -> Unit) {
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(service.optString("title"), color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(service.optString("title"), color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false), maxLines = 1)
+                Spacer(Modifier.width(8.dp))
                 when {
                     reading == null -> Pill("no reading yet", DimText)
                     reading.optBoolean("live") -> Pill("live", Green)
@@ -132,17 +135,24 @@ private fun ServiceCard(service: JSONObject, onUpdate: () -> Unit) {
                     Text(if (id == "openai") "left" else "so far", color = DimText)
                 }
             } else {
-                rows.forEach { row ->
+                rows.forEachIndexed { i, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.optString("label"), color = DimText)
-                        Text(row.optString("text"), color = if (row.optString("level") == "out") RedText else DimText)
+                        Text(row.optString("label"), color = DimText, modifier = Modifier.weight(1f, fill = false))
+                        Text(row.optString("text"), color = if (row.optString("level") == "out") RedText else DimText, maxLines = 1)
                     }
-                    if (!row.isNull("pct")) Bar(row.optDouble("pct", 0.0), levelColor(row.optString("level")))
+                    // The Claude weekly bar is the "main usage" bar (cyan in the approved screen); the others are green until they are nearly out or out.
+                    if (!row.isNull("pct")) Bar(row.optDouble("pct", 0.0), levelColor(row.optString("level"), main = id == "claude" && i == 0))
                 }
             }
             val noteText = service.optString("note")
             if (noteText.isNotBlank()) Text(noteText, color = DimText, style = MaterialTheme.typography.bodySmall)
-            if (service.optBoolean("canUpdate")) OutlinedButton(onClick = onUpdate) { Text("Update reading") }
+            // Small outlined button with light text, as in the approved screen.
+            if (service.optBoolean("canUpdate")) OutlinedButton(
+                onClick = onUpdate,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Ink),
+                border = BorderStroke(1.dp, Color(0xFF2B5566)),
+            ) { Text("Update reading", style = MaterialTheme.typography.labelMedium) }
         }
     }
 }

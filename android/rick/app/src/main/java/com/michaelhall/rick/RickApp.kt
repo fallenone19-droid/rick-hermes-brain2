@@ -119,18 +119,7 @@ fun RickApp(activity: MainActivity) {
                 val api = remember(token) { RickApi(token) }
                 Scaffold(
                     containerColor = Paper,
-                    bottomBar = {
-                        NavigationBar(containerColor = Color(0xFF050A0F)) {
-                            listOf("Home", "Approvals", "Chat", "Alerts").forEach { name ->
-                                NavigationBarItem(
-                                    selected = screen == name || (name == "Home" && screen == "Budget"),
-                                    onClick = { screen = name },
-                                    icon = {},
-                                    label = { Text(name) },
-                                )
-                            }
-                        }
-                    },
+                    bottomBar = { RickBottomBar(selected = if (screen == "Budget" || screen == "Stop") "Home" else screen, onSelect = { screen = it }) },
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                         when (screen) {
@@ -143,6 +132,16 @@ fun RickApp(activity: MainActivity) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** The app's bottom tabs. One place, so the screens and the screenshot tests draw the same bar. */
+@Composable
+internal fun RickBottomBar(selected: String, onSelect: (String) -> Unit) {
+    NavigationBar(containerColor = Color(0xFF050A0F)) {
+        listOf("Home", "Approvals", "Chat", "Alerts").forEach { name ->
+            NavigationBarItem(selected = selected == name, onClick = { onSelect(name) }, icon = {}, label = { Text(name) })
         }
     }
 }

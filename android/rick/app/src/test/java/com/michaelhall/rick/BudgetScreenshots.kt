@@ -9,7 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -47,15 +52,18 @@ class BudgetScreenshots {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun show(sheet: String = "", onSave: (String, Map<String, String>, (Boolean) -> Unit) -> Unit = { _, _, _ -> }) {
+    /** The whole screen as the app draws it: the content inside the app's own scaffold, with the bottom tabs and the same padding. */
+    private fun show(v: JSONObject? = view, note: String = "", sheet: String = "", onSave: (String, Map<String, String>, (Boolean) -> Unit) -> Unit = { _, _, _ -> }) {
         compose.setContent {
             RickTheme {
-                Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) {
-                    Column(Modifier.padding(16.dp)) { BudgetContent(view = view, note = "", busy = false, onSave = onSave, initialSheet = sheet) }
+                androidx.compose.material3.Scaffold(containerColor = Color(0xFF04080C), bottomBar = { RickBottomBar(selected = "Home", onSelect = {}) }) { padding ->
+                    Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) { BudgetContent(view = v, note = note, busy = false, onSave = onSave, initialSheet = sheet) }
                 }
             }
         }
     }
+
+    private fun services(): List<JSONObject> = (0 until view.getJSONArray("services").length()).map { view.getJSONArray("services").getJSONObject(it) }
 
     @Test fun budget() {
         show()
@@ -63,6 +71,7 @@ class BudgetScreenshots {
         compose.onNodeWithTextExact("1 service out")
         compose.onNodeWithTextExact("last reading · Oct 18, 5:35 PM")
         compose.onNodeWithTextExact("100% used")
+        compose.onNodeWithTextExact("Alerts") // the app's bottom tabs are on screen
         shoot("4-budget")
     }
 
@@ -72,14 +81,35 @@ class BudgetScreenshots {
         compose.onNodeWithTextExact("PLANS (FLAT MONTHLY)")
         compose.onNodeWithTextExact("PAY AS YOU GO")
         compose.onNodeWithTextExact("Display only: Rick does not stop or limit anything because of these numbers.")
-        // nothing on the screen offers a cap or a limit change
-        val all = compose.onAllNodesWithTextExact("Change cap").fetchSemanticsNodes()
-        assertTrue("no cap button", all.isEmpty())
+        // The only things on the screen that can be tapped are "Update reading" buttons and the four bottom tabs: no cap, no limit, no switch.
+        val tappable = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().flatMap { n ->
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.map { it.text } ?: emptyList()
+        }.toSet()
+        assertEquals(setOf("Update reading", "Home", "Approvals", "Chat", "Alerts"), tappable)
+    }
+
+    @Test fun errorState() {
+        // The phone asked for the budget and the PC could not answer (for example the server has no budget route yet): one plain line, nothing else.
+        show(v = null, note = "Rick could not do that (error 404). Tap Refresh.")
+        compose.onNodeWithTextExact("Rick could not do that (error 404). Tap Refresh.")
+        assertTrue(compose.onAllNodesWithTextExact("Update reading").fetchSemanticsNodes().isEmpty())
+        shoot("4c-budget-error")
+    }
+
+    @Test fun emptyState() {
+        // A PC with no readings yet: every card says so and offers Update reading; nothing is out.
+        val all = view.getJSONArray("services")
+        val bare = org.json.JSONArray((0 until all.length()).map { JSONObject(all.getJSONObject(it).toString()).put("reading", JSONObject.NULL).put("level", "unknown") })
+        val empty = JSONObject(view.toString()).put("services", bare).put("pill", "")
+        show(v = empty)
+        assertEquals(6, compose.onAllNodesWithTextExact("no reading yet").fetchSemanticsNodes().size)
+        assertTrue(compose.onAllNodesWithTextExact("1 service out").fetchSemanticsNodes().isEmpty())
+        shoot("4d-budget-empty")
     }
 
     @Test fun updateSheet() {
         // The sheet is its own window, which a bitmap of the activity does not include: its content is drawn on the sheet colour, as the Stop sheet is.
-        val claude = (0 until view.getJSONArray("services").length()).map { view.getJSONArray("services").getJSONObject(it) }.first { it.optString("id") == "claude" }
+        val claude = services().first { it.optString("id") == "claude" }
         compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF0B1A24))) { Column { UpdateReadingSheet(claude, busy = false, onCancel = {}, onSave = {}) } } } }
         compose.onNodeWithTextExact("Update Claude Max 5x")
         compose.onNodeWithTextExact("Type what the Claude app shows now.")
@@ -89,23 +119,43 @@ class BudgetScreenshots {
 
     @Test fun budgetScrolledToPayAsYouGo() {
         // The same view, only its pay-as-you-go cards: what the screen shows after scrolling down.
-        val all = view.getJSONArray("services")
-        val payg = org.json.JSONArray((0 until all.length()).map { all.getJSONObject(it) }.filter { it.optString("group") == "payg" })
-        val scrolled = JSONObject(view.toString()).put("services", payg)
-        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) { Column(Modifier.padding(16.dp)) { BudgetContent(view = scrolled, note = "", busy = false, onSave = { _, _, _ -> }) } } } }
+        val payg = org.json.JSONArray(services().filter { it.optString("group") == "payg" })
+        show(v = JSONObject(view.toString()).put("services", payg))
         compose.onNodeWithTextExact("Cursor on-demand")
         compose.onNodeWithTextExact("Research spend this week")
         shoot("4b-budget-scrolled")
     }
 
-    @Test fun savingSendsOnlyWhatWasTypedForThatService() {
+    @Test fun typingAndSavingSendsExactlyWhatWasTypedForThatService() {
+        var calls = 0
         var service = ""
         var values: Map<String, String> = emptyMap()
-        show(onSave = { s, v, done -> service = s; values = v; done(true) })
+        show(onSave = { s, v, done -> calls += 1; service = s; values = v; done(true) })
         // the first "Update reading" button belongs to the first plan (Cursor Pro+)
         compose.onAllNodesWithTextExact("Update reading")[0].performClick()
         compose.waitForIdle()
         compose.onNodeWithTextExact("Update Cursor Pro+")
-        assertEquals("", service)
+        assertEquals("nothing is saved by opening the sheet", 0, calls)
+        compose.onNodeWithTextExact("Save reading").assertIsNotEnabled()
+        compose.onNodeWithText("Other Models (%)", substring = true).performTextInput("5")
+        compose.onNodeWithTextExact("Save reading").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls)
+        assertEquals("cursor", service)
+        assertEquals("only the box that was typed in is sent", mapOf("other_models_pct" to "5"), values)
+    }
+
+    @Test fun savingFromTheSecondPlanNamesThatPlan() {
+        var service = ""
+        var values: Map<String, String> = emptyMap()
+        show(onSave = { s, v, done -> service = s; values = v; done(true) })
+        compose.onAllNodesWithTextExact("Update reading")[1].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextInput("58")
+        compose.onNodeWithText("Fable (%)", substring = true).performTextInput("21")
+        compose.onNodeWithTextExact("Save reading").performClick()
+        compose.waitForIdle()
+        assertEquals("claude", service)
+        assertEquals(mapOf("week_pct" to "58", "fable_pct" to "21"), values)
     }
 }
