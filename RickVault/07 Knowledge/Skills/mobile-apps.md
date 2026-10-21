@@ -103,8 +103,51 @@ None. App Store search unread. Next: Michael screenshots of 10 utilities in the 
 
 Depends on `mobile-games.md`, `saas.md`, `platform-policy.md`, `research-method.md`, `asset-library.md`. Later `income-mobile-apps` / `income-apps-games-store-expert`. Command Center: no app-store adapter (`market-analysis.md`).
 
+## Rick App Test Lab: the plan (for Michael's OK, 2026-10-21)
+
+### What it is, in plain words
+A test bench inside Rick for phone apps. Rick builds an app, installs it on a **virtual phone** (an Android emulator on this PC), opens it, taps through the main journey like a person, takes a picture of every screen, reads the crash log, and writes a result you can read in the Command Center. If a flow fails you see which tap failed, the pictures and the log, and one quiet row appears in Alerts. Nothing touches your real phone, real accounts or money, and nothing is uploaded anywhere. It is the proof tool for the `app-build` skill pack.
+
+### What is already here
+- The Android toolkit (SDK, emulator, a phone image for Android 14 and a virtual phone called `rick-phone`) is installed in Rick's Linux (about 3 GB).
+- The Rick phone app already renders its screens for tests without a phone (Robolectric); that stays, and the lab adds the real "install and tap" level on top.
+- Two blockers found today: (1) the emulator needs one missing system library (a one-line install); (2) it is very slow without hardware acceleration, and Rick's Linux has none (no `/dev/kvm`). This PC is ready for it: Windows 11, Ryzen 5 3600 with virtualization on, 32 GB memory.
+
+### Three ways to get the speed (you choose; my recommendation is A)
+- **A. Turn on nested virtualization for Rick's Linux (WSL).** One line in `C:\Users\falle\.wslconfig` (`[wsl2]` then `nestedVirtualization=true`) and one WSL restart (about a minute with Rick offline). Then the emulator runs inside Rick's Linux at near-normal speed. Cost: $0. Risk: low; the line can be removed to undo it.
+- **B. Run the emulator on Windows** (Android Studio's emulator using Windows' own acceleration) and let Rick drive it over the network. Cost: $0. More moving parts (two machines' worth of tools), so second choice.
+- **C. Use a real Android phone** on the same network (Wi-Fi debugging). Cost: $0 but it uses a real device and cannot run on its own at night. Good as a final check, not as the main bench.
+
+### The tools (all license-safe)
+Android SDK tools and `adb` (the SDK's own terms; development tool only, nothing from it is shipped), **Maestro** (Apache-2.0) for the tap flows written as short plain files, **Appium** (Apache-2.0) when deeper control is needed, Robolectric and Paparazzi (Apache-2.0) for pictures without a phone. Each is recorded in the asset library before use.
+
+### How a run works
+1. Build the app from a clean checkout (one command). 2. Start the virtual phone (or reuse it). 3. Install and open the app. 4. Run each Maestro flow: tap, type, wait, check, take a picture. 5. Read the filtered crash log (no crash, no frozen screen). 6. Write `rick-app-test-lab/RESULTS.json` and the pictures in Rick's folder. 7. The Command Center shows it; a failure adds one quiet Alerts row, once. A run takes about three minutes for five flows.
+
+### What you will see
+The App Test Lab panel on the Health page: last run, virtual phone status, the flows with pass or fail, the pictures, the crash log, and a "Run all flows now" button that asks you first. Mockup: `Claude Handoff/screens-test-lab/v1-2026-10-21-test-lab-panel/` (`1-test-lab-panel.png` and `2-run-detail.png`, an example of a failed run).
+
+### Safety
+Test data only; the virtual phone has no Google account and no payment method; no secrets in the flows; nothing is uploaded to a store; a run can be stopped by the Stop button; Rick stops nothing and spends nothing because of a result.
+
+### Build order (small pull requests, after your OK)
+1. The runner script, the Maestro install and the first flows for the Rick app, run once by hand. 2. The results file and the Health page panel (the mockup). 3. The doctor starts a run after an app change lands and files the quiet Alerts row on a failure. 4. The `app-build` pack's proof lines use the lab's results.
+
+## Apple (iPhone) options and costs, in plain English
+An iPhone app can only be built with Apple's tools, which run only on a Mac. A Windows or Linux PC cannot do it, and macOS may not be installed on a PC (Apple's license forbids it), so there is no legal workaround. Flutter or React Native let one codebase serve both phones, but the final iPhone build still needs a Mac somewhere. Prices below are from searches on 2026-10-21 and change often: check each before paying.
+| Option | Cost (approx.) | What you get | Fit for Rick |
+|---|---|---|---|
+| Buy a Mac mini (M4) | about $599 to $799 new (reports say Apple raised the base price in 2026); refurbished cheaper | A Mac of your own that Rick can use all the time | Best long term if iPhone apps become a real business |
+| Cloud Mac builds (Codemagic) | free: 500 Mac build minutes per month for an individual; then about $0.10 per minute | Builds and tests on a rented Mac only while a build runs; no Mac to look after | Best first step: $0 to start, pay only when used |
+| GitHub Actions Mac runners | free allowance is small (Mac minutes count ten times); then about $0.06 to $0.10 per minute | Same idea inside GitHub | Fine if the code already lives on GitHub; Rick uses another host today |
+| Rent a whole cloud Mac by the hour | AWS about $1.23 per hour with a 24-hour minimum (about $30 for a day); MacinCloud about $1 per hour or about $25 to $50 per month | A full Mac you control over the network | For occasional hands-on work; costly if left running |
+| Apple Developer Program | $99 per year | Required to publish to the App Store or use TestFlight. Not required just to try an app on your own iPhone (a free account works for 7 days at a time) | Only when an iPhone app is ready to ship |
+| Web app (PWA) instead of an iPhone app | $0 | Works on iPhone through Safari ("Add to Home Screen"); no App Store | A good first answer for many ideas |
+**Recommendation:** build and prove everything on Android first (the lab above); for iPhone start with a web app or a Codemagic free-tier build when a real app needs it; buy a Mac mini only when iPhone apps are earning. No iPhone work starts without your decision.
+
 ## Update log
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
 | 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Created playbook; defer to game slice; no publish | Remaining stub list |
+- 2026-10-21 (Claude Code, Rick Skills Program): added the Rick App Test Lab plan and the Apple/Mac options and costs; waiting for Michael's OK.
