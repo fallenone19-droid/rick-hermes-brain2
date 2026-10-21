@@ -22,4 +22,7 @@
 ## 841: L-002, the "never retry the same conflict" guard (D four times)
 - The conflict record was keyed by pull request, head AND main's head, so every time main moved the same conflicting change was tried again and Michael was told again (the plan said the key must not contain main's SHA). A damaged record file read as "nothing recorded", so a damaged file allowed another retry. One of the two hard-conflict exits, the approved-gate route and the pass-level hold (no close, no counted failure, one alert) could each be switched off with every test still green, because only the unit function and one entry point were tested. The first fix had also re-encoded an unrelated lesson. Lines 4, 9, 10, 21.
 
+## 874: L-004, break tests for the four approved-by checks (C three times)
+- One break test was named for the carried-approval check but its find string first matched a different function in the same file, so the real carry check could be switched off and every test still passed; the description also dated the last repeat before the fix when it was after the fix was written. Each break test must hit its own line (unique find string, tried by hand), and every date in the text must be checked against the log.
+
 Pattern across all of them: a guard or counter that no real path exercises, tests that read source text or inject around the thing under test, and a smoke or scheduled-environment run skipped.
