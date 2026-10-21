@@ -4,7 +4,7 @@
  * One rotating safe drill, the full test suite with a fresh Core Health measurement, a secret scan of what changed since the last night, a license check of the locked packages,
  * and on Sundays the abuse tests. The result is written to <hermes>/rick-health/nightly-last.json (the doctor reports it once and, only when it is worse than the night before,
  * writes one silent Alerts row). Nothing here pushes, merges, spends or touches the live loop: the drill runs in a sandbox, the rest only reads.
- * RICK_NIGHTLY_CORE_HEALTH_CMD / RICK_NIGHTLY_ABUSE_CMD (a JSON array) replace the two slow commands in tests, the same way RICK_HEALTH_SUITE_CMD does.
+ * RICK_NIGHTLY_CORE_HEALTH_CMD / RICK_NIGHTLY_ABUSE_CMD (a JSON array) replace the two slow commands in tests, the same way RICK_HEALTH_SUITE_CMD does; RICK_NIGHTLY_DRILL_INDEX pins the drill.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +46,9 @@ const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "u
 
 // 1. one rotating safe drill (a sandbox: nothing touches the live loop)
 try {
-  const index = drillIndexFor(date, PURE_DRILLS.length);
+  // RICK_NIGHTLY_DRILL_INDEX pins the drill (tests do: the rotating one depends on the date, and some drills need Windows).
+  const pinned = Number(process.env.RICK_NIGHTLY_DRILL_INDEX);
+  const index = process.env.RICK_NIGHTLY_DRILL_INDEX !== undefined && Number.isInteger(pinned) && pinned >= 0 && pinned < PURE_DRILLS.length ? pinned : drillIndexFor(date, PURE_DRILLS.length);
   const r = await PURE_DRILLS[index]!();
   recordDrill(hermes, r, now);
   step("drill", r.pass, `drill ${r.id} (${r.name}) ${r.pass ? "passed" : `FAILED: ${r.checks.filter((c) => !c.ok).map((c) => c.what).join("; ").slice(0, 200)}`}`);
