@@ -44,6 +44,8 @@ test("limits: one revert per pull request ever, at most two a day", () => {
   assert.equal(mayPrepare({ reverts: [{ pr: 1, at: ago(60 * 25), revertPr: 9, status: "gated" }, { pr: 2, at: ago(120), revertPr: 10, status: "gated" }] }, 3, now).ok, true);
 });
 
+/** Like the doctor's real runner: on failure the output is git's own error text. */
+const realRunErr: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) + String(r.stderr) }; };
 const realRun: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) }; };
 const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" }).trim();
 
@@ -263,6 +265,15 @@ test("a real conflict is still called a conflict, and any other refusal says wha
     const odd = prepareRevertFor(origin, repo, root, "0".repeat(40), []);
     assert.equal(odd.status, "failed");
     assert.doesNotMatch(odd.detail, /later landing touched/);
+    // The commit IS on main and the revert is refused with NO files left unmerged (git is told nothing about which side is main): that is not a conflict.
+    const clean = repoWithMergeLanding();
+    try {
+      const dropM: Runner = (cmd, args, o) => realRunErr(cmd, args[0] === "-c" ? args.filter((a, i, all) => !(a === "-m" || (all[i - 1] === "-m" && a === "1"))) : args, o);
+      const refused = prepareRevert({ repo: clean.repo, culprit: { sha: clean.sha, pr: 802, subject: "Break the doctor (#802)", files: [], reason: "test" } as never, run: dropM, workDir: path.join(clean.root, "work") });
+      assert.equal(refused.status, "failed", refused.detail);
+      assert.match(refused.detail, /is a merge but no -m option was given/, "git's own reason is carried, not a guess");
+      assert.doesNotMatch(refused.detail, /later landing touched/);
+    } finally { fs.rmSync(clean.root, { recursive: true, force: true }); }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

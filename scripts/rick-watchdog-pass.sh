@@ -385,11 +385,13 @@ if [ "$RESULT" != "PASS" ]; then
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
   # A pass that only ran out of time (no error line) is far more often a busy PC than broken code: on 2026-10-20 three test suites, a 25-minute Windows sync and other
-  # work made 7 passes in one hour time out, the newest landing (870) was blamed and its revert was prepared. Six timeouts in a row (30 minutes) are needed to blame
-  # a landing; a pass that printed a real error still needs three.
-  need=3
-  if [ "$TIMED_OUT" = 1 ] && [ "$line" = "doctor step failed" ]; then need=6; fi
-  if [ "$n" -ge "$need" ]; then note_breakage fail-streak "the doctor failed ${n} passes in a row" ""; fi
+  # work made 7 passes in one hour time out, the newest landing (870) was blamed and its revert was prepared. A landing is blamed after three passes IN A ROW that
+  # printed a real error, or after six failed passes in a row of any kind (30 minutes). A timeout resets the run of real errors, so a mixed streak is counted on purpose.
+  e=0
+  if [ -f "$LOGDIR/fail-streak-err" ]; then e=$(cat "$LOGDIR/fail-streak-err"); fi
+  if [ "$TIMED_OUT" = 1 ] && [ "$line" = "doctor step failed" ]; then e=0; else e=$((e + 1)); fi
+  echo "$e" > "$LOGDIR/fail-streak-err"
+  if [ "$e" -ge 3 ] || [ "$n" -ge 6 ]; then note_breakage fail-streak "the doctor failed ${n} passes in a row" ""; fi
   if [ "$n" -ge 2 ]; then
     # Rick is not starting or landing work: this is a RICK STOPPED case (one push, then one "working again" when a pass succeeds).
     phone_alert "The loop doctor failed ${n} passes in a row, so Rick is not starting or landing work.
@@ -397,7 +399,7 @@ If it does not fix itself, the guard restarts it a few times; after that open th
   fi
 else
   if [ -f "$LOGDIR/fail-streak" ]; then phone_clear_doctor_stop </dev/null 9>&- || true; fi
-  rm -f "$LOGDIR/fail-streak"
+  rm -f "$LOGDIR/fail-streak" "$LOGDIR/fail-streak-err"
   echo "LOOP_DOCTOR_ONCE=DONE"
 fi
 
