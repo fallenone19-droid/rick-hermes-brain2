@@ -44,6 +44,19 @@ class RickApi(private val token: String?) {
         return call("POST", "/api/app/v1/approvals/$gateId", body)
     }
 
+    fun setPaused(paused: Boolean): JSONObject {
+        val body = JSONObject().put("paused", paused).toString()
+        return call("POST", "/api/app/v1/pause", body)
+    }
+
+    fun budget(): JSONObject = get("/api/app/v1/budget")
+
+    /** Saves what Michael typed for one service (values: field key to the number as text). The PC stamps the time. */
+    fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject {
+        val body = JSONObject().put("service", service).put("values", JSONObject(values)).toString()
+        return call("POST", "/api/app/v1/budget/reading", body)
+    }
+
     fun setStopped(stopped: Boolean): JSONObject {
         val body = JSONObject().put("stopped", stopped).toString()
         return call("POST", "/api/app/v1/kill-switch", body)
