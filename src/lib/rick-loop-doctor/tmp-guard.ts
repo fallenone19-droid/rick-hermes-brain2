@@ -56,6 +56,16 @@ export function testRunOwner(dir: string): { pid: number; alive: boolean } | nul
   }
 }
 
+/** When the wrapper says the run began (.owner.json "at"), else the fallback (the folder's own time). */
+function ownerStartedMs(dir: string, fallback: number): number {
+  try {
+    const at = Date.parse(String(JSON.parse(fs.readFileSync(path.join(dir, ".owner.json"), "utf8")).at));
+    return Number.isFinite(at) ? at : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 /** Test-run folders whose wrapper is alive and not stuck: work in progress, counted separately by the leak watch and never swept. */
 export function liveTestRuns(dir: string, now: Date): string[] {
   const out: string[] = [];
@@ -68,7 +78,7 @@ export function liveTestRuns(dir: string, now: Date): string[] {
       const st = fs.lstatSync(full);
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
       const owner = testRunOwner(full);
-      if (owner?.alive && now.getTime() - Date.parse(String(JSON.parse(fs.readFileSync(path.join(full, ".owner.json"), "utf8")).at)) < LIVE_RUN_MAX_MS) out.push(full);
+      if (owner?.alive && now.getTime() - ownerStartedMs(full, st.mtimeMs) < LIVE_RUN_MAX_MS) out.push(full);
     } catch {
       /* gone already */
     }
@@ -138,7 +148,8 @@ export function findStaleTestRuns(dir: string, now: Date, uid: number | null = t
       if (!inspector && name.startsWith(TEST_RUN_PREFIX)) {
         const owner = testRunOwner(full);
         // A run in progress is never garbage (until it is stuck); one whose wrapper is gone is garbage after ten minutes.
-        if (owner?.alive) { if (now.getTime() - st.mtimeMs >= LIVE_RUN_MAX_MS) out.push(full); continue; }
+        // The same clock as liveTestRuns: when the owner says the run began (the folder's own time if it does not say).
+        if (owner?.alive) { if (now.getTime() - ownerStartedMs(full, st.mtimeMs) >= LIVE_RUN_MAX_MS) out.push(full); continue; }
         if (owner && !owner.alive && now.getTime() - st.mtimeMs >= STALE_DEAD_RUN_MS) { out.push(full); continue; }
       }
       if (now.getTime() - st.mtimeMs < (inspector ? STALE_INSPECTOR_MS : STALE_TEST_RUN_MS)) continue;

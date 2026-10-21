@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -251,13 +251,6 @@ test("launch next task uses the pass script's own lock: a held lock is refused, 
   const repo = path.join(dir, "repo");
   mkdirSync(path.join(repo, "node_modules", ".bin"), { recursive: true });
   writeFileSync(path.join(repo, "node_modules", ".bin", "tsx"), "#!/bin/bash\nsleep 1\n", { mode: 0o755 });
-  // The pass refuses a loop checkout that is not a complete git tree (L-023), so the fixture is a real one-file repository.
-  writeFileSync(path.join(repo, "README.md"), "fixture\n");
-  const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, stdio: "ignore" });
-  g("init", "-q", "-b", "main");
-  g("add", "README.md");
-  g("commit", "-q", "-m", "fixture");
-  g("update-ref", "refs/remotes/origin/main", "HEAD"); // the pass builds its scheduled copy from origin/main
   const once = path.join(dir, "once.sh");
   writeFileSync(once, `#!/bin/bash\nexec bash "${pass}"\n`);
   const env = {
@@ -267,7 +260,6 @@ test("launch next task uses the pass script's own lock: a held lock is refused, 
     RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json"),
     RICK_WATCHDOG_LOCK: lock,
     RICK_LOOP_DOCTOR_REPO: repo,
-    TMPDIR: dir, // the pass's copy of the fixture lives under this test's own folder, not in /tmp
   };
   writeFileSync(env.RICK_KILL_SWITCH_FILE, JSON.stringify({ enabled: false }));
   const holder = spawn("flock", [lock, "sleep", "6"], { stdio: "ignore" });

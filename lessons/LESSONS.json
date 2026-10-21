@@ -153,7 +153,7 @@
       "area": "tests",
       "signature": "/tmp .* (full|% full)|temporary space is \\d+% full|No space left on device",
       "root_cause": "Test suites created thousands of temp folders and never removed them.",
-      "fix": "with-test-tmp.mjs gives a run one private temp folder and deletes it; the doctor warns above 80% and sweeps old rick-test-run-* folders. Locked (PR 873): the wrapper also writes who owns the folder, so a run in progress is not a leak and a run whose wrapper died is swept after ten minutes (it was six hours); the doctor trims the compiled-file cache older than two hours; trees the watchdog builds for tests go under the run's private folder; and the wrapper hides Rick's live folders from the tests.",
+      "fix": "with-test-tmp.mjs gives a run one private temp folder and deletes it; the doctor warns above 80% and sweeps old rick-test-run-* folders. Locked (PR 873): the wrapper also writes who owns the folder, so a run in progress is not a leak and a run whose wrapper died is swept after ten minutes (it was six hours); the doctor trims the compiled-file cache older than two hours; trees the watchdog builds for tests go under the run's private folder.",
       "fixed_in": "PR 555, 873",
       "fixed_at": "2026-10-13T23:50:00Z",
       "rule": "A test removes the folders it creates (after() hook or the with-test-tmp wrapper). Use os.tmpdir(), never a hardcoded /tmp. Never touch /tmp/rick-loop-scheduled.",

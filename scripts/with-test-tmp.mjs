@@ -32,17 +32,7 @@ const clean = () => {
     /* the doctor sweeps it later */
   }
 };
-// A test run must never see Rick's live state. The doctor and the watchdog export the live ledger, jobs and Hermes folders, and a test that reads the default instead of making
-// its own fixture then fails (or worse, writes) depending on what is happening live: the nightly run of 2026-10-21 failed six test files that pass alone, all on live state.
-// So every variable whose name is a known live-state folder, or whose value points into Rick's live folders, is removed for the test process.
-const LIVE_KEYS = ["HERMES_HOME", "RICK_ROADMAP_TASKS_PATH", "RICK_WORKER_JOBS_DIR", "RICK_DISCORD_HUMAN_GATE_DIR", "RICK_BRAIN_LEDGER", "RICK_DISCORD_GATE_INBOX_DIR", "RICK_SCHEDULER_EVENTS_DIR", "RICK_WORKER_RESULTS_DIR", "RICK_WORKER_RUN_LOG_DIR", "RICK_WORKER_LAUNCH_RECORDS_DIR"];
-const LIVE_VALUE = /AppData[\\/]+Local[\\/]+hermes|rick-hermes-brain2[\\/]+\.hermes/i;
-function scrubLiveState(env) {
-  const out = { ...env };
-  for (const [k, v] of Object.entries(out)) if (LIVE_KEYS.includes(k) || (typeof v === "string" && LIVE_VALUE.test(v))) delete out[k];
-  return out;
-}
-const child = spawn(cmd[0], cmd.slice(1), { stdio: "inherit", env: { ...scrubLiveState(process.env), TMPDIR: root, TMP: root, TEMP: root, RICK_TEST_RUN: "1" } });
+const child = spawn(cmd[0], cmd.slice(1), { stdio: "inherit", env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root, RICK_TEST_RUN: "1" } });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => child.kill(sig));
 child.on("error", (e) => {
   console.error(`with-test-tmp: could not start ${cmd[0]}: ${e.message}`);

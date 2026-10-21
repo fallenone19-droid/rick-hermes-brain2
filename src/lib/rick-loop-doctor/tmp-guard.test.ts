@@ -122,7 +122,7 @@ test("a test run in progress is never swept and is counted as live; one whose wr
   owned("rick-test-run-live", process.pid, 90); // alive, 90 minutes old: still in progress
   owned("rick-test-run-dead", dead, 15); // wrapper gone, quiet for 15 minutes
   owned("rick-test-run-deadnew", dead, 3); // wrapper gone but only 3 minutes: wait
-  owned("rick-test-run-stuck", process.pid, 200); // alive but older than three hours: stuck
+  owned("rick-test-run-stuck", process.pid, 200); // alive but older than three hours: stuck (the owner file and the folder agree on the age)
   fs.mkdirSync(path.join(dir, "rick-test-run-noowner"));
   old(path.join(dir, "rick-test-run-noowner"), 0.5); // no owner file: the old six-hour rule
   const names = (l: string[]) => l.map((p) => path.basename(p)).sort();
@@ -149,17 +149,26 @@ test("the compiled-file cache keeps what is fresh and drops what is older than t
   assert.deepEqual(trimTsxCache(path.join(dir, "missing"), new Date(), uid), { files: 0, bytes: 0 });
 });
 
-test("the test wrapper: gives the run a private owned folder, removes it afterwards, and hides Rick's live state from the tests", () => {
-  const live = "/mnt/c/Users/falle/AppData/Local/hermes";
-  const probe = "const fs=require('fs');const t=process.env.TMPDIR;console.log(JSON.stringify({tmp:t,owner:fs.existsSync(t+'/.owner.json'),home:process.env.HERMES_HOME??null,ledger:process.env.RICK_ROADMAP_TASKS_PATH??null,odd:process.env.SOMETHING_ELSE??null,keep:process.env.KEEP_ME??null}))";
-  const r = spawnSync(process.execPath, [path.join(root, "scripts", "with-test-tmp.mjs"), "--", process.execPath, "-e", probe], {
-    encoding: "utf8",
-    env: { ...process.env, HERMES_HOME: live, RICK_ROADMAP_TASKS_PATH: "/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json", SOMETHING_ELSE: `${live}/x.json`, KEEP_ME: "yes" },
-  });
+test("the test wrapper gives the run a private folder that says whose it is, and removes it afterwards", () => {
+  const probe = "const fs=require('fs');const t=process.env.TMPDIR;console.log(JSON.stringify({tmp:t,owner:fs.existsSync(t+'/.owner.json'),pid:JSON.parse(fs.readFileSync(t+'/.owner.json','utf8')).pid}))";
+  const r = spawnSync(process.execPath, [path.join(root, "scripts", "with-test-tmp.mjs"), "--", process.execPath, "-e", probe], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const seen = JSON.parse(r.stdout.trim());
   assert.match(seen.tmp, /rick-test-run-/);
   assert.equal(seen.owner, true, "the folder says whose it is");
-  assert.deepEqual([seen.home, seen.ledger, seen.odd, seen.keep], [null, null, null, "yes"], "live folders are gone, everything else is kept");
+  assert.equal(typeof seen.pid, "number");
   assert.equal(fs.existsSync(seen.tmp), false, "the private folder is removed when the run ends");
+});
+
+// L-011 as a standing check: a test that writes into a fixed /tmp path escapes the wrapper's private folder and is never cleaned up with it.
+test("no test file writes to a fixed /tmp path (the wrapper's private folder only holds os.tmpdir() paths); the one allowed file is named", () => {
+  const files = spawnSync("git", ["ls-files", "*.test.ts", "*.test.js"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  const bad = /(mkdirSync|mkdtempSync|writeFileSync|mkdir|appendFileSync)\(\s*[`'"]\/tmp|path\.join\(\s*["']\/tmp["']/;
+  // abuse-gate's worktree folder is a fixed name in production code on purpose (the doctor clears a leftover one); its test makes that same folder and removes it.
+  const allowed = new Set(["src/lib/rick-security/abuse-gate.test.ts", "src/lib/rick-loop-doctor/tmp-guard.test.ts"]); // the second one only contains the example strings the check itself uses
+  const offenders = files.filter((f) => !allowed.has(f) && bad.test(fs.readFileSync(path.join(root, f), "utf8")));
+  assert.deepEqual(offenders, [], "use os.tmpdir() (the wrapper makes it private and deletes it), never a hardcoded /tmp");
+  // the check really sees a violation
+  assert.equal(bad.test('fs.mkdirSync("/tmp/leaky-folder")'), true);
+  assert.equal(bad.test("fs.mkdtempSync(path.join(os.tmpdir(), 'ok-'))"), false);
 });
