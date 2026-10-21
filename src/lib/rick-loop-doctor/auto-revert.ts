@@ -105,10 +105,17 @@ export function prepareRevert(opts: { repo: string; culprit: Culprit; run: Runne
   const added = git(["worktree", "add", "-B", branch, workDir, "origin/main"]);
   if (!added.ok) return { status: "failed", branch, detail: "could not make the throwaway copy" };
   try {
-    const rev = run("git", ["-c", "user.name=Rick Loop", "-c", "user.email=rick-loop@local", "revert", "--no-edit", c.sha], { cwd: workDir });
+    // A landing is a MERGE commit (the merger lands with a merge commit); git refuses to revert one without saying which side is main ("-m 1" = the first parent).
+    // This was missing on 2026-10-20 (pull request 870): the revert failed at once and was reported as a conflict that did not exist.
+    const parents = run("git", ["rev-list", "--parents", "-n", "1", c.sha], { cwd: repo });
+    const isMerge = parents.ok && parents.out.trim().split(/\s+/).length > 2;
+    const rev = run("git", ["-c", "user.name=Rick Loop", "-c", "user.email=rick-loop@local", "revert", "--no-edit", ...(isMerge ? ["-m", "1"] : []), c.sha], { cwd: workDir });
     if (!rev.ok) {
+      // Only a real conflict (files left unmerged) is called one; any other refusal says what git said, so a person is not sent to look for a later landing that is not there.
+      const unmerged = run("git", ["diff", "--name-only", "--diff-filter=U"], { cwd: workDir });
       run("git", ["revert", "--abort"], { cwd: workDir });
-      return { status: "conflict", branch, detail: "the revert does not apply cleanly on main (a later landing touched the same lines): a person must do it" };
+      if (unmerged.ok && unmerged.out.trim()) return { status: "conflict", branch, detail: "the revert does not apply cleanly on main (a later landing touched the same lines): a person must do it" };
+      return { status: "failed", branch, detail: `git could not revert it: ${rev.out.replace(/\s+/g, " ").trim().slice(0, 160) || "no reason given"}` };
     }
     const pushed = run("git", ["push", "origin", `${branch}:${branch}`], { cwd: workDir });
     return pushed.ok ? { status: "prepared", branch, detail: "revert commit pushed" } : { status: "failed", branch, detail: "could not push the branch" };
@@ -125,7 +132,8 @@ export function readLandings(run: Runner, repo: string, limit = 15): Landing[] {
   for (const line of log.out.split("\n").filter(Boolean)) {
     const [sha, landedAt, subject] = line.split("\x1f");
     if (!sha || !landedAt || subject == null) continue;
-    const files = run("git", ["show", "--name-only", "--format=", sha], { cwd: repo });
+    // `-m --first-parent` also lists a merge commit's files (plain `git show` prints nothing for a merge).
+    const files = run("git", ["show", "--name-only", "--format=", "-m", "--first-parent", sha], { cwd: repo });
     out.push({ sha, landedAt, subject, files: files.ok ? files.out.split("\n").map((f) => f.trim()).filter(Boolean) : [] });
   }
   return out;

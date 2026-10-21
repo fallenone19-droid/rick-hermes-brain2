@@ -2127,7 +2127,7 @@ async function doctorPass() {
       now,
       workDir: "/tmp/rick-revert-work",
       run: (cmd, args, o) => {
-        try { return { ok: true, out: String(boundedExecFileSync(cmd, args, { cwd: o?.cwd ?? repo, encoding: "utf8", timeout: 60_000, env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" } })) }; } catch { return { ok: false, out: "" }; }
+        try { return { ok: true, out: String(boundedExecFileSync(cmd, args, { cwd: o?.cwd ?? repo, encoding: "utf8", timeout: 60_000, env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" } })) }; } catch (error) { const e = error as { stderr?: unknown; stdout?: unknown; message?: string }; return { ok: false, out: String(e.stderr || e.stdout || e.message || "") }; }
       },
       createPr: (branch, title, body) => {
         try {

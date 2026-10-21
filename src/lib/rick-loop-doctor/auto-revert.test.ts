@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mayPrepare, pickCulprit, prOfSubject, readLandings, readSignals, runAutoRevertStep, revertBody, type Landing, type Runner, type Signal } from "./auto-revert";
+import { mayPrepare, pickCulprit, prepareRevert, prOfSubject, readLandings, readSignals, runAutoRevertStep, revertBody, type Landing, type Runner, type Signal } from "./auto-revert";
 
 const now = new Date("2026-10-19T12:00:00Z");
 const ago = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
@@ -44,6 +44,8 @@ test("limits: one revert per pull request ever, at most two a day", () => {
   assert.equal(mayPrepare({ reverts: [{ pr: 1, at: ago(60 * 25), revertPr: 9, status: "gated" }, { pr: 2, at: ago(120), revertPr: 10, status: "gated" }] }, 3, now).ok, true);
 });
 
+/** Like the doctor's real runner: on failure the output is git's own error text. */
+const realRunErr: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) + String(r.stderr) }; };
 const realRun: Runner = (cmd, args, o) => { const r = spawnSync(cmd, args, { cwd: o?.cwd, encoding: "utf8" }); return { ok: r.status === 0, out: String(r.stdout) }; };
 const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" }).trim();
 
@@ -225,3 +227,56 @@ test("a revert that fails its checks is told to Michael once with the reason and
     assert.match(told[told.length - 1]!, /could not be gated in 48 hours/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// The merger lands with a MERGE commit, not a squash. On 2026-10-20 the revert of pull request 870 failed at once ("a merge but no -m option was given") and was reported as a conflict.
+function repoWithMergeLanding() {
+  const { root, origin, repo, land } = repoWithLandings();
+  git(origin, "checkout", "-q", "-b", "feature");
+  fs.writeFileSync(path.join(origin, "scripts", "doctor.mts"), "export const ok = ;\n");
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", "work on the branch");
+  git(origin, "checkout", "-q", "main");
+  git(origin, "merge", "-q", "--no-ff", "-m", "Break the doctor (#802)", "feature");
+  git(repo, "fetch", "-q", "origin");
+  git(repo, "reset", "-q", "--hard", "origin/main");
+  return { root, origin, repo, land, sha: git(repo, "rev-parse", "HEAD") };
+}
+
+test("a MERGE landing: its files are listed, and the revert is prepared with -m 1 on the first try", async () => {
+  const { root, origin, repo, sha } = repoWithMergeLanding();
+  try {
+    const l = readLandings(realRun, repo);
+    assert.deepEqual(l[0]!.files, ["scripts/doctor.mts"], "a merge commit's files are listed, not an empty list");
+    const pushes: string[][] = [];
+    const r = prepareRevertFor(origin, repo, root, sha, pushes);
+    assert.equal(r.status, "prepared", r.detail);
+    assert.equal(git(origin, "show", "rick/revert-pr-802:scripts/doctor.mts"), "export const ok = 1;");
+    assert.deepEqual(pushes, [["push", "origin", "rick/revert-pr-802:rick/revert-pr-802"]]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a real conflict is still called a conflict, and any other refusal says what it was", () => {
+  const { root, origin, repo, land, sha } = repoWithMergeLanding();
+  try {
+    land("Fix it again (#803)", "scripts/doctor.mts", "export const ok = 2;\n"); // a later landing touches the same lines
+    const r = prepareRevertFor(origin, repo, root, sha, []);
+    assert.equal(r.status, "conflict");
+    assert.match(r.detail, /later landing touched the same lines/);
+    const odd = prepareRevertFor(origin, repo, root, "0".repeat(40), []);
+    assert.equal(odd.status, "failed");
+    assert.doesNotMatch(odd.detail, /later landing touched/);
+    // The commit IS on main and the revert is refused with NO files left unmerged (git is told nothing about which side is main): that is not a conflict.
+    const clean = repoWithMergeLanding();
+    try {
+      const dropM: Runner = (cmd, args, o) => realRunErr(cmd, args[0] === "-c" ? args.filter((a, i, all) => !(a === "-m" || (all[i - 1] === "-m" && a === "1"))) : args, o);
+      const refused = prepareRevert({ repo: clean.repo, culprit: { sha: clean.sha, pr: 802, subject: "Break the doctor (#802)", files: [], reason: "test" } as never, run: dropM, workDir: path.join(clean.root, "work") });
+      assert.equal(refused.status, "failed", refused.detail);
+      assert.match(refused.detail, /is a merge but no -m option was given/, "git's own reason is carried, not a guess");
+      assert.doesNotMatch(refused.detail, /later landing touched/);
+    } finally { fs.rmSync(clean.root, { recursive: true, force: true }); }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+function prepareRevertFor(origin: string, repo: string, root: string, sha: string, pushes: string[][]) {
+  return prepareRevert({ repo, culprit: { sha, pr: 802, subject: "Break the doctor (#802)", files: [], reason: "test" } as never, run: runnerWithPushViaFetch(origin, pushes), workDir: path.join(root, "work") });
+}

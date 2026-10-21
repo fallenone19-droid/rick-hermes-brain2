@@ -36,5 +36,42 @@ test("the watchdog's breakage note: written with the kind, the bad files and the
 
 test("the watchdog calls note_breakage for a code that does not parse and after three failed passes, and not earlier", () => {
   assert.match(SCRIPT, /echo "DOCTOR_TREE_SYNTAX_ERROR=\$\{BADSYNTAX\} \(last good copy kept\)"\n\s*note_breakage syntax /);
-  assert.match(SCRIPT, /if \[ "\$n" -ge 3 \]; then note_breakage fail-streak /);
+  assert.match(SCRIPT, /if \[ "\$e" -ge 3 \] \|\| \[ "\$n" -ge 6 \]; then note_breakage fail-streak /);
+});
+
+// The failure branch of the watchdog, run for real with stubs: a pass that only timed out needs six in a row before a landing is blamed; one that printed an error needs three.
+const FAIL_BLOCK = (() => {
+  const a = SCRIPT.indexOf('if [ "$RESULT" != "PASS" ]; then');
+  const b = SCRIPT.indexOf("\nelse\n  if [ -f \"$LOGDIR/fail-streak\" ]; then phone_clear_doctor_stop", a);
+  return SCRIPT.slice(a, b) + "\nfi\n";
+})();
+
+function streak(dir: string, passes: Array<"timeout" | "error">): number[] {
+  const err = path.join(dir, "pass.err");
+  const noted: number[] = [];
+  passes.forEach((kind, i) => {
+    fs.writeFileSync(err, kind === "error" ? "Error: Cannot find module 'x'\n" : "");
+    const r = spawnSync("bash", ["-c", `LOGDIR='${dir}'; ERR='${err}'; RESULT=FAIL; TIMED_OUT=${kind === "timeout" ? 1 : 0}; note_breakage() { echo NOTED; }; phone_alert() { :; }\n${FAIL_BLOCK}`], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    if (/NOTED/.test(r.stdout)) noted.push(i + 1);
+  });
+  return noted;
+}
+const reset = (dir: string) => { for (const f of ["fail-streak", "fail-streak-err"]) fs.rmSync(path.join(dir, f), { force: true }); };
+const T = (n: number) => Array<"timeout">(n).fill("timeout");
+const E = (n: number) => Array<"error">(n).fill("error");
+
+test("the watchdog blames a landing after three real-error passes in a row, or six failed passes in a row of any kind; a timeout resets the run of errors", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wd-streak-"));
+  try {
+    assert.deepEqual(streak(dir, T(7)), [6, 7], "timeouts only: nothing before the sixth");
+    reset(dir);
+    assert.deepEqual(streak(dir, E(4)), [3, 4], "real errors: from the third");
+    reset(dir);
+    assert.deepEqual(streak(dir, [...T(3), "error"]), [], "three timeouts then one error: not blamed (the error run is one)");
+    reset(dir);
+    assert.deepEqual(streak(dir, [...E(2), "timeout", "error"]), [], "a timeout in the middle resets the run of errors");
+    reset(dir);
+    assert.deepEqual(streak(dir, [...E(2), "timeout", ...E(1), ...T(2)]), [6], "six failures in a row of mixed kinds are blamed");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
