@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -86,3 +86,18 @@ test("banner: the title is the pause reason (without the trailing who-and-when),
   }
 });
 
+
+test("banner look: the stylesheet does not upper-case the paused banner's title (it read 3090S), and only that banner is exempt", () => {
+  const css = readFileSync(path.resolve(__dirname, "../../../control-center/public/home.css"), "utf8");
+  const exempt = /\.attention\[data-rick-paused\] strong\s*\{[^}]*text-transform:\s*none/.exec(css);
+  assert.ok(exempt, "the rule for the paused banner's title is there");
+  assert.match(css, /\.attention strong\s*\{[^}]*text-transform:\s*uppercase/, "other notices keep their capitals");
+  const dir = tmp();
+  try {
+    const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") };
+    writePause({ paused: true, reason: "workers paused until the 3090s (Michael, 10-19)" }, env, now);
+    assert.match(pauseBannerHtml(env), /<aside class="attention" role="status" data-rick-paused="1"><strong>/, "the banner carries the marker the rule matches");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
