@@ -13,7 +13,13 @@ import java.util.concurrent.TimeUnit
  * or an ApiException (reached, but refused), and the screens turn those into plain sentences. One shared client
  * is used for the whole app, so a watcher that checks every minute does not pile up connections.
  */
-class RickApi(private val token: String?) {
+/** What the Budget screen needs from the PC: lets a test stand in for the network. */
+interface BudgetSource {
+    fun budget(): JSONObject
+    fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject
+}
+
+class RickApi(private val token: String?) : BudgetSource {
     fun login(password: String): String {
         val body = JSONObject().put("password", password).toString()
         val request = Request.Builder()
@@ -49,10 +55,10 @@ class RickApi(private val token: String?) {
         return call("POST", "/api/app/v1/pause", body)
     }
 
-    fun budget(): JSONObject = get("/api/app/v1/budget")
+    override fun budget(): JSONObject = get("/api/app/v1/budget")
 
     /** Saves what Michael typed for one service (values: field key to the number as text). The PC stamps the time. */
-    fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject {
+    override fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject {
         val body = JSONObject().put("service", service).put("values", JSONObject(values)).toString()
         return call("POST", "/api/app/v1/budget/reading", body)
     }

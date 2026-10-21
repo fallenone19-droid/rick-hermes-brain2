@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -49,14 +51,15 @@ import org.json.JSONObject
  * "Update reading". Rick stops and limits nothing because of these numbers. The numbers and the wording come from the PC (GET /api/app/v1/budget).
  */
 @Composable
-internal fun BudgetScreen(api: RickApi, guard: Guard, resumeTick: Int) {
+internal fun BudgetScreen(api: BudgetSource, guard: Guard, resumeTick: Int) {
     var view by remember { mutableStateOf<JSONObject?>(null) }
     var note by remember { mutableStateOf("Loading.") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         busy = true
-        val loaded = guard.attempt("load Budget", { note = it }) { api.budget() }
+        // The reason is kept for "Report a problem"; Michael sees one plain line (no HTTP code) and a Refresh button.
+        val loaded = guard.attempt("load Budget", { note = BUDGET_LOAD_FAILED }) { api.budget() }
         if (loaded != null) {
             view = loaded
             note = ""
@@ -68,6 +71,7 @@ internal fun BudgetScreen(api: RickApi, guard: Guard, resumeTick: Int) {
         view = view,
         note = note,
         busy = busy,
+        onRefresh = { scope.launch { load() } },
         onSave = { service, values, done ->
             scope.launch {
                 busy = true
@@ -82,6 +86,9 @@ internal fun BudgetScreen(api: RickApi, guard: Guard, resumeTick: Int) {
         },
     )
 }
+
+/** What the Budget screen says when the PC cannot answer. */
+internal const val BUDGET_LOAD_FAILED = "Rick could not load the budget. Tap Refresh to try again."
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
@@ -99,8 +106,8 @@ private fun Pill(text: String, color: Color) {
 }
 
 @Composable
-private fun Bar(pct: Double, color: Color) {
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF14202A))) {
+private fun Bar(pct: Double, color: Color, description: String) {
+    Box(Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = description }.clip(RoundedCornerShape(4.dp)).background(Color(0xFF14202A))) {
         Box(Modifier.fillMaxWidth((pct.coerceIn(0.0, 100.0) / 100.0).toFloat()).height(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
     }
 }
@@ -141,7 +148,7 @@ private fun ServiceCard(service: JSONObject, onUpdate: () -> Unit) {
                         Text(row.optString("text"), color = if (row.optString("level") == "out") RedText else DimText, maxLines = 1)
                     }
                     // The Claude weekly bar is the "main usage" bar (cyan in the approved screen); the others are green until they are nearly out or out.
-                    if (!row.isNull("pct")) Bar(row.optDouble("pct", 0.0), levelColor(row.optString("level"), main = id == "claude" && i == 0))
+                    if (!row.isNull("pct")) Bar(row.optDouble("pct", 0.0), levelColor(row.optString("level"), main = id == "claude" && i == 0), "${service.optString("title")}, ${row.optString("label")}: ${row.optString("text")}")
                 }
             }
             val noteText = service.optString("note")
@@ -164,6 +171,7 @@ internal fun BudgetContent(
     note: String,
     busy: Boolean,
     onSave: (service: String, values: Map<String, String>, done: (Boolean) -> Unit) -> Unit,
+    onRefresh: () -> Unit = {},
     initialSheet: String = "",
 ) {
     var sheet by remember { mutableStateOf(initialSheet) }
@@ -175,6 +183,8 @@ internal fun BudgetContent(
             if (pill.isNotEmpty()) Pill(pill, AmberLine)
         }
         if (note.isNotEmpty()) Text(note, color = Warn)
+        // Nothing to show, or the last load failed: a button that tries again (otherwise the message would be a dead end).
+        if (view == null || note == BUDGET_LOAD_FAILED) OutlinedButton(enabled = !busy, onClick = onRefresh) { Text(if (busy) "Loading" else "Refresh") }
         val plans = services.filter { it.optString("group") == "plan" }
         val payg = services.filter { it.optString("group") == "payg" }
         if (plans.isNotEmpty()) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -83,14 +84,34 @@ class HomeScreenshots {
 
     @Test fun homePaused() { screen("paused"); compose.onNodeWithTextExact("▶ Start Rick again"); shoot("3b-home-paused") }
 
+    private fun overlayHome(sheet: @Composable () -> Unit) {
+        compose.setContent {
+            RickTheme {
+                SheetOverPage(
+                    page = { androidx.compose.material3.Scaffold(containerColor = Color(0xFF04080C), bottomBar = { RickBottomBar(selected = "Home", onSelect = {}) }) { pad -> Column(Modifier.padding(pad).padding(16.dp)) { HomeContent(home = home("running"), update = null, note = "", busy = false, onRefresh = {}, onReport = {}, onOpenBudget = {}, onInstall = { _, _ -> }, onStart = {}, onPause = {}, onStop = { _, _ -> }) } } },
+                    sheet = sheet,
+                )
+            }
+        }
+    }
+
     @Test fun stopSheet() {
-        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF0B1A24))) { Column { StopSheetContent(busy = false, onCancel = {}, onConfirm = {}) } } } }
+        overlayHome { StopSheetContent(busy = false, onCancel = {}, onConfirm = {}) }
+        compose.onNodeWithTextExact("Stop everything now?")
         shoot("2-stop-confirm")
     }
 
     @Test fun pauseSheet() {
-        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF0B1A24))) { Column { PauseSheetContent(busy = false, onCancel = {}, onConfirm = {}) } } } }
+        overlayHome { PauseSheetContent(busy = false, onCancel = {}, onConfirm = {}) }
+        compose.onNodeWithTextExact("Pause Rick?")
         shoot("2b-pause-confirm")
+    }
+
+    @Test fun homeBudgetCardOpensBudgetAndNothingElseOnHomeChangesAnything() {
+        var opened = 0
+        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) { Column(Modifier.padding(16.dp)) { HomeContent(home = home("running"), update = null, note = "", busy = false, onRefresh = {}, onReport = {}, onOpenBudget = { opened += 1 }, onInstall = { _, _ -> }, onStart = {}, onPause = {}, onStop = { _, _ -> }) } } } }
+        compose.onNodeWithTextExact("BUDGET · 1 SERVICE OUT ›").performClick()
+        assertEquals(1, opened)
     }
 
     @Test fun buttonsOpenTheRightSheetsAndStopNeedsConfirmation() {

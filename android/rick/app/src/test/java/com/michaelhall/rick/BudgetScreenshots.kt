@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -88,12 +89,25 @@ class BudgetScreenshots {
         assertEquals(setOf("Update reading", "Home", "Approvals", "Chat", "Alerts"), tappable)
     }
 
-    @Test fun errorState() {
-        // The phone asked for the budget and the PC could not answer (for example the server has no budget route yet): one plain line, nothing else.
-        show(v = null, note = "Rick could not do that (error 404). Tap Refresh.")
-        compose.onNodeWithTextExact("Rick could not do that (error 404). Tap Refresh.")
-        assertTrue(compose.onAllNodesWithTextExact("Update reading").fetchSemanticsNodes().isEmpty())
+    /** A stand-in for the PC: fails with the given error the first `failures` times, then answers with the real budget view. */
+    private class FakePc(val view: JSONObject, var failures: Int) : BudgetSource {
+        var loads = 0
+        override fun budget(): JSONObject { loads += 1; if (failures > 0) { failures -= 1; throw ApiException(404, "") }; return view }
+        override fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject = view
+    }
+
+    @Test fun errorStateIsOnePlainLineWithARefreshButtonThatTriesAgain() {
+        // The PC cannot answer (for example it has no budget route yet): the REAL Budget screen is driven with a PC that fails once.
+        val pc = FakePc(view, failures = 1)
+        compose.setContent { RickTheme { androidx.compose.material3.Scaffold(containerColor = Color(0xFF04080C), bottomBar = { RickBottomBar(selected = "Home", onSelect = {}) }) { pad -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) { BudgetScreen(pc, Guard(compose.activity) {}, 0) } } } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact(BUDGET_LOAD_FAILED).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("no HTTP code is shown to Michael", compose.onAllNodesWithText("404", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("no Update reading button on an empty screen", compose.onAllNodesWithTextExact("Update reading").fetchSemanticsNodes().isEmpty())
         shoot("4c-budget-error")
+        compose.onNodeWithTextExact("Refresh").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact("Cursor Pro+").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("one failed load and one that worked", 2, pc.loads)
+        assertTrue("the error line is gone once it loaded", compose.onAllNodesWithTextExact(BUDGET_LOAD_FAILED).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun emptyState() {
@@ -108,13 +122,20 @@ class BudgetScreenshots {
     }
 
     @Test fun updateSheet() {
-        // The sheet is its own window, which a bitmap of the activity does not include: its content is drawn on the sheet colour, as the Stop sheet is.
         val claude = services().first { it.optString("id") == "claude" }
-        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF0B1A24))) { Column { UpdateReadingSheet(claude, busy = false, onCancel = {}, onSave = {}) } } } }
+        compose.setContent { RickTheme { SheetOverPage(page = { androidx.compose.material3.Scaffold(containerColor = Color(0xFF04080C), bottomBar = { RickBottomBar(selected = "Home", onSelect = {}) }) { pad -> Column(Modifier.padding(pad).padding(16.dp)) { BudgetContent(view = view, note = "", busy = false, onSave = { _, _, _ -> }) } } }, sheet = { UpdateReadingSheet(claude, busy = false, onCancel = {}, onSave = {}) }) } }
         compose.onNodeWithTextExact("Update Claude Max 5x")
         compose.onNodeWithTextExact("Type what the Claude app shows now.")
         compose.onNodeWithTextExact("Save reading")
         shoot("5-update-reading")
+    }
+
+    @Test fun everyBarHasAReadableDescription() {
+        show()
+        val described = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("has a content description") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) }).fetchSemanticsNodes()
+            .flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] }
+        assertTrue(described.any { it == "Cursor Pro+, Other Models: 100% used" })
+        assertTrue(described.any { it == "Claude Max 5x, This week: 53%" })
     }
 
     @Test fun budgetScrolledToPayAsYouGo() {

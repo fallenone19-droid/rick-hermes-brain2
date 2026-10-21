@@ -2,6 +2,7 @@ package com.michaelhall.rick
 
 import android.content.Context
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -364,10 +365,14 @@ internal fun HomeContent(
                 }
             }
             // Budget is display only: one card that says how many services are out and opens the Budget screen.
+            // Shaped like the approved "Spend this month" card (label with an arrow, one line, a hint, the whole card opens the next screen); Michael's 2026-10-20 review
+            // replaced its "$118 of $200" total with this: no Rick caps, display only.
             val pill = h.optString("budgetPill", "")
-            HomeCard(if (pill.isNotEmpty()) "Budget · $pill" else "Budget", line = if (pill.isNotEmpty()) AmberLine else CardLine, labelColor = if (pill.isNotEmpty()) Color(0xFFFFCC33) else Cyan) {
-                Text("Plans and pay-as-you-go balances, with the date of each last reading. Display only: Rick stops nothing because of these numbers.", color = DimText)
-                OutlinedButton(onClick = onOpenBudget) { Text("Open Budget") }
+            androidx.compose.foundation.layout.Box(Modifier.clickable(onClickLabel = "Open Budget", onClick = onOpenBudget)) {
+                HomeCard(if (pill.isNotEmpty()) "Budget · $pill ›" else "Budget ›", line = if (pill.isNotEmpty()) AmberLine else CardLine, labelColor = if (pill.isNotEmpty()) Color(0xFFFFCC33) else Cyan) {
+                    Text(if (pill.isNotEmpty()) "$pill: upgrade or wait" else "Every plan and balance, with its last reading", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("Tap for each service. Display only: Rick stops nothing because of these numbers.", color = DimText)
+                }
             }
         }
         if (h != null) {
