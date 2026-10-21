@@ -387,7 +387,7 @@ export async function handleAppApi(req, res, ctx) {
     const service = String(body.service || "");
     const saved = saveBudgetReading(budgetHermesHome(env), service, body.values, new Date());
     if (!saved.ok) {
-      json(res, 400, { ok: false, error: saved.error });
+      json(res, 400, { ok: false, error: saved.error, reason: saved.error });
       return true;
     }
     writeAudit({ actor: "michael", action: "BUDGET_READING", detail: service, ip: "app" });

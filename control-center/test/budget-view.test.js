@@ -154,6 +154,7 @@ test("the phone API: budget view, saving a reading, a bad number, and the Home t
       const bad = await httpRequest(base, "POST", "/api/app/v1/budget/reading", { headers: auth, body: { service: "claude", values: { week_pct: 500 } } });
       assert.equal(bad.status, 400);
       assert.match(bad.json.error, /This week needs a number from 0 to 100/);
+      assert.equal(bad.json.reason, bad.json.error, "the phone app shows the reason field");
       const ok = await httpRequest(base, "POST", "/api/app/v1/budget/reading", { headers: auth, body: { service: "claude", values: { week_pct: 58, fable_pct: 21 } } });
       assert.equal(ok.status, 200);
       assert.deepEqual(ok.json.services.find((s) => s.id === "claude").rows.map((r) => r.text), ["58%", "21%"]);
