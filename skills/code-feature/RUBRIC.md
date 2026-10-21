@@ -9,3 +9,7 @@ Scored line by line by the Inspector: **pass with evidence** or the **exact miss
 - MUST 8. Only the task's files changed; the PR has a files table naming every new file; it states known limits and any failing smoke.
 - A 9. Edge cases and an empty or error state are handled and tested.
 - A 10. Margin or cost to run is stated for anything meant to earn.
+- A 11. Reviewed against the engineering-practices standard: one purpose, small, understandable; the PR says what a reviewer would flag and what was done about it.
+- A 12. Security: the OWASP risks that apply are named and each has a test or a scan result in the PR; no secret, no unsafe default, input validated at the edge.
+- A 13. Proof tools ran and their output is shown: tests, break test, linter, secret scan and dependency scan; no rule silenced to pass.
+- A 14. Another developer could run it from the PR alone: how to run the tests, where the real entry point is, no dead code.

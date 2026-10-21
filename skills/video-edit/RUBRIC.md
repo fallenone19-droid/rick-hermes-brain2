@@ -1,0 +1,12 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The brief states platform, length, hook and audience; the first three seconds carry the hook (a frame and a line are shown).
+- MUST 2. Every clip, image, sound and music track is in a license ledger with an allowed license or Michael's own; nothing is ripped or unlicensed.
+- MUST 3. ffprobe output for the final file is in the PR: resolution, aspect ratio, frame rate, codecs, duration and loudness, each within the platform's numbers.
+- MUST 4. Captions were made, corrected against the audio, and a sample of ten lines is shown matched to the words spoken.
+- MUST 5. At least five frames (start, middle, end, a title, a caption) and the full audio were reviewed, with what was checked written down; the check is from the file, not from the project.
+- MUST 6. The edit rebuilds from the project files with one command and gives the same file.
+- MUST 7. The platform's policy pages were read and the answers (reused content, AI disclosure, music rights) are written; the video makes no claim that cannot be backed.
+- MUST 8. Rick Studio and FFmpeg were used only for a personal-use draft and nothing from them is in any file meant to be sold or hosted; nothing is uploaded or published.
+- A 9. Retention thinking: the cut keeps one idea per beat and the first ten seconds were compared with three working creators' openings (noted, not copied).
+- A 10. Loudness, contrast and caption legibility were checked on a phone-sized preview.
+- A 11. A thumbnail test: three options compared at small size and the choice explained.

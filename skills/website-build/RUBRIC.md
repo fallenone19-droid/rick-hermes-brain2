@@ -7,3 +7,8 @@ Scored line by line by the Inspector: **pass with evidence** or the **exact miss
 - MUST 6. Everything in `code-feature` MUST lines 2 to 8 also holds (real-path tests, break test, wired in, files table).
 - A 7. Page weight and load are sensible and measured; accessibility checked with a tool.
 - A 8. Price, running cost and margin shown; a competitor comparison for the offer.
+- A 9. A design system exists (tokens file, components, one template per page type) and the pages use it; no one-off colours or sizes.
+- A 10. Lighthouse mobile and desktop are 90 or more in all four categories for every page type, with the report attached; the numbers in the PR match the report.
+- A 11. Accessibility: axe-core shows no serious or critical issue, the whole page works with the keyboard, focus is visible, contrast meets WCAG 2.2 AA.
+- A 12. Screenshots at 390, 768 and 1366 px sit next to the approved design; every difference is fixed or explained.
+- A 13. Search and sharing basics are present and valid (title, description, one h1, canonical, structured data that validates, Open Graph, sitemap).

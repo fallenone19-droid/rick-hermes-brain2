@@ -1,0 +1,13 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The rung, the one idea and what is fun are stated; the game plays from title to a win and to a lose state.
+- MUST 2. The project is plain text files and runs headless from one command with a non-zero exit code on error; the command and its output are in the PR.
+- MUST 3. Tests cover the game rules (not only that the scene loads) and run headless; a break test (change a rule) fails one of them.
+- MUST 4. A play-test bot drives the real input path, reaches the win state within a time limit, and a bad strategy loses; its run output is shown.
+- MUST 5. Screenshots of the title, mid-play, win and lose are in the PR next to the design sketch.
+- MUST 6. Every asset (art, sound, font) is in a license ledger with an allowed license; nothing unlicensed; no secret in the repo.
+- MUST 7. An export for at least one target was made from the command line, opened and played; the size and the command are shown.
+- MUST 8. Everything in `code-feature` MUST lines 2 to 8 also holds; nothing is uploaded, charged or published.
+- A 9. Frame rate and memory were measured over a ten-minute bot run and stated; no growth.
+- A 10. Game feel is shown: a short capture of input response and feedback on the main action.
+- A 11. A save and load round trip and a pause and resume are tested.
+- A 12. Profit thinking: price, store cut and a comparison with three similar small games on itch.io.

@@ -1,0 +1,12 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The level asked for is stated and the work stays inside it (a proofread has no rewrites; a copyedit has no restructuring; a developmental pass has a report and no line edits).
+- MUST 2. A style sheet exists and the edits follow it; the Vale (or equivalent) run on the final text is shown with zero errors against the sheet.
+- MUST 3. Every change is tracked with before and after and a reason code; the author can accept or reject each one.
+- MUST 4. A change report gives counts by type, the most important changes and the open questions.
+- MUST 5. Facts, quotations and names that need checking are listed with the source to check; nothing new was invented.
+- MUST 6. Meaning was not changed: five sampled changes were compared with the original and the comparison is written down.
+- MUST 7. The author's voice is kept: a before and after of one page shows the same voice with clearer sentences.
+- MUST 8. Tool licenses are allowed (Vale, Harper, proselint, write-good); nothing is published or sent.
+- A 9. Reading level and sentence length are measured before and after and the change is explained.
+- A 10. A second pass over the edited text finds no new error (a re-run of the checks and a read of ten random pages).
+- A 11. The report is useful to the author: each major point has a suggested fix, ordered by importance.
