@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mayPrepare, pickCulprit, prOfSubject, readLandings, readSignals, runAutoRevertStep, revertBody, type Landing, type Runner, type Signal } from "./auto-revert";
+import { mayPrepare, pickCulprit, prepareRevert, prOfSubject, readLandings, readSignals, runAutoRevertStep, revertBody, type Landing, type Runner, type Signal } from "./auto-revert";
 
 const now = new Date("2026-10-19T12:00:00Z");
 const ago = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
@@ -225,3 +225,47 @@ test("a revert that fails its checks is told to Michael once with the reason and
     assert.match(told[told.length - 1]!, /could not be gated in 48 hours/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// The merger lands with a MERGE commit, not a squash. On 2026-10-20 the revert of pull request 870 failed at once ("a merge but no -m option was given") and was reported as a conflict.
+function repoWithMergeLanding() {
+  const { root, origin, repo, land } = repoWithLandings();
+  git(origin, "checkout", "-q", "-b", "feature");
+  fs.writeFileSync(path.join(origin, "scripts", "doctor.mts"), "export const ok = ;\n");
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", "work on the branch");
+  git(origin, "checkout", "-q", "main");
+  git(origin, "merge", "-q", "--no-ff", "-m", "Break the doctor (#802)", "feature");
+  git(repo, "fetch", "-q", "origin");
+  git(repo, "reset", "-q", "--hard", "origin/main");
+  return { root, origin, repo, land, sha: git(repo, "rev-parse", "HEAD") };
+}
+
+test("a MERGE landing: its files are listed, and the revert is prepared with -m 1 on the first try", async () => {
+  const { root, origin, repo, sha } = repoWithMergeLanding();
+  try {
+    const l = readLandings(realRun, repo);
+    assert.deepEqual(l[0]!.files, ["scripts/doctor.mts"], "a merge commit's files are listed, not an empty list");
+    const pushes: string[][] = [];
+    const r = prepareRevertFor(origin, repo, root, sha, pushes);
+    assert.equal(r.status, "prepared", r.detail);
+    assert.equal(git(origin, "show", "rick/revert-pr-802:scripts/doctor.mts"), "export const ok = 1;");
+    assert.deepEqual(pushes, [["push", "origin", "rick/revert-pr-802:rick/revert-pr-802"]]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a real conflict is still called a conflict, and any other refusal says what it was", () => {
+  const { root, origin, repo, land, sha } = repoWithMergeLanding();
+  try {
+    land("Fix it again (#803)", "scripts/doctor.mts", "export const ok = 2;\n"); // a later landing touches the same lines
+    const r = prepareRevertFor(origin, repo, root, sha, []);
+    assert.equal(r.status, "conflict");
+    assert.match(r.detail, /later landing touched the same lines/);
+    const odd = prepareRevertFor(origin, repo, root, "0".repeat(40), []);
+    assert.equal(odd.status, "failed");
+    assert.doesNotMatch(odd.detail, /later landing touched/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+function prepareRevertFor(origin: string, repo: string, root: string, sha: string, pushes: string[][]) {
+  return prepareRevert({ repo, culprit: { sha, pr: 802, subject: "Break the doctor (#802)", files: [], reason: "test" } as never, run: runnerWithPushViaFetch(origin, pushes), workDir: path.join(root, "work") });
+}

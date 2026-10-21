@@ -36,5 +36,36 @@ test("the watchdog's breakage note: written with the kind, the bad files and the
 
 test("the watchdog calls note_breakage for a code that does not parse and after three failed passes, and not earlier", () => {
   assert.match(SCRIPT, /echo "DOCTOR_TREE_SYNTAX_ERROR=\$\{BADSYNTAX\} \(last good copy kept\)"\n\s*note_breakage syntax /);
-  assert.match(SCRIPT, /if \[ "\$n" -ge 3 \]; then note_breakage fail-streak /);
+  assert.match(SCRIPT, /if \[ "\$n" -ge "\$need" \]; then note_breakage fail-streak /);
+  assert.match(SCRIPT, /need=3\n\s*if \[ "\$TIMED_OUT" = 1 \] && \[ "\$line" = "doctor step failed" \]; then need=6; fi/);
+});
+
+// The failure branch of the watchdog, run for real with stubs: a pass that only timed out needs six in a row before a landing is blamed; one that printed an error needs three.
+const FAIL_BLOCK = (() => {
+  const a = SCRIPT.indexOf('if [ "$RESULT" != "PASS" ]; then');
+  const b = SCRIPT.indexOf("\nelse\n  if [ -f \"$LOGDIR/fail-streak\" ]; then phone_clear_doctor_stop", a);
+  return SCRIPT.slice(a, b) + "\nfi\n";
+})();
+
+function streak(dir: string, timedOut: 0 | 1, errText: string, passes: number): number[] {
+  const err = path.join(dir, "pass.err");
+  fs.writeFileSync(err, errText);
+  const noted: number[] = [];
+  for (let i = 1; i <= passes; i++) {
+    const r = spawnSync("bash", ["-c", `LOGDIR='${dir}'; ERR='${err}'; RESULT=FAIL; TIMED_OUT=${timedOut}; note_breakage() { echo NOTED; }; phone_alert() { :; }\n${FAIL_BLOCK}`], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    if (/NOTED/.test(r.stdout)) noted.push(i);
+  }
+  return noted;
+}
+
+test("the watchdog blames a landing after six timed-out passes in a row, or three passes that printed a real error", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wd-streak-"));
+  try {
+    assert.deepEqual(streak(dir, 1, "", 7), [6, 7], "timeouts only: nothing before the sixth");
+    fs.rmSync(path.join(dir, "fail-streak"));
+    assert.deepEqual(streak(dir, 0, "Error: Cannot find module 'x'\n", 4), [3, 4], "a real error: from the third");
+    fs.rmSync(path.join(dir, "fail-streak"));
+    assert.deepEqual(streak(dir, 1, "Error: boom\n", 3), [3], "a timeout that also printed an error counts as an error");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

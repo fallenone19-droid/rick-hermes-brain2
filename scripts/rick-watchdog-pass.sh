@@ -314,6 +314,7 @@ PASS_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 START=$(date +%s)
 STEPS=""
 RESULT="PASS"
+TIMED_OUT=0
 
 run_step() {
   local name="$1" limit="$2"
@@ -330,6 +331,7 @@ run_step() {
   if [ "$ec" -eq 124 ] || [ "$ec" -eq 137 ]; then
     step_result="TIMEOUT"
     RESULT="FAIL"
+    TIMED_OUT=1
     echo "STEP_TIMEOUT=$name"
   elif [ "$ec" -ne 0 ]; then
     step_result="FAIL"
@@ -382,7 +384,12 @@ if [ "$RESULT" != "PASS" ]; then
   if [ -f "$LOGDIR/fail-streak" ]; then n=$(cat "$LOGDIR/fail-streak"); fi
   n=$((n + 1))
   echo "$n" > "$LOGDIR/fail-streak"
-  if [ "$n" -ge 3 ]; then note_breakage fail-streak "the doctor failed ${n} passes in a row" ""; fi
+  # A pass that only ran out of time (no error line) is far more often a busy PC than broken code: on 2026-10-20 three test suites, a 25-minute Windows sync and other
+  # work made 7 passes in one hour time out, the newest landing (870) was blamed and its revert was prepared. Six timeouts in a row (30 minutes) are needed to blame
+  # a landing; a pass that printed a real error still needs three.
+  need=3
+  if [ "$TIMED_OUT" = 1 ] && [ "$line" = "doctor step failed" ]; then need=6; fi
+  if [ "$n" -ge "$need" ]; then note_breakage fail-streak "the doctor failed ${n} passes in a row" ""; fi
   if [ "$n" -ge 2 ]; then
     # Rick is not starting or landing work: this is a RICK STOPPED case (one push, then one "working again" when a pass succeeds).
     phone_alert "The loop doctor failed ${n} passes in a row, so Rick is not starting or landing work.
