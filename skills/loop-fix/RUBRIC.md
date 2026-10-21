@@ -15,6 +15,8 @@ Scored line by line by the Inspector with evidence or the exact miss. **B** = ev
 - MUST 8. A field added to a job or task record survives the finishing patches (store and ingest).
 - MUST 21. A guard that stops a retry is keyed by what the retry depends on and never by something that keeps moving (main's head, a clock): the same failing input is skipped however often main moves; a damaged record refuses instead of reading as empty; the skip is proven through the real pass or entry point, with the skip removed making a test fail (L-002).
 
+- MUST 22. A break test targets the exact line it is named for, and its find string is unique in that file: the test must fail when THAT line is switched off (try it), never a similar line elsewhere. A claim that every check is proven is true only if each one was switched off and a test failed.
+
 ## Proof
 - MUST 9. A test drives the REAL path (real route, real ledger in a temp folder, real file format). Not a helper call, not a text grep, not an injected fetch that skips the thing under test (743, 746).
 - MUST 10. **Break test shown:** the key line removed or neutralised makes at least one test fail; the PR says which.

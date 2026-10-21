@@ -46,6 +46,20 @@ test("does not carry when the diff changed", () => {
   assert.deepEqual(decision, { carry: false, reason: "DIFF_CHANGED" });
 });
 
+test("a carried approval is only ever Michael's: a gate approved by anyone else, or by no one, is not carried over a base move that changed nothing else", () => {
+  const carry = (approved_by: string | null) =>
+    carryApprovalAfterBaseMove({
+      previous: { gate_id: "dhg_carry_who", status: "STALE", approved_by, stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", bound_diff_sha256: sameDiff, bound_base_sha: oldBase },
+      nextDiffSha256: sameDiff,
+      nextBaseSha: newBase,
+    });
+  assert.deepEqual(carry("rick"), { carry: false, reason: "NOT_MICHAEL" });
+  assert.deepEqual(carry(null), { carry: false, reason: "NOT_MICHAEL" });
+  assert.deepEqual(carry("  Michael "), carry("michael"), "case and spaces do not matter");
+  assert.equal(carry("michael").carry, true, "the same inputs from Michael are carried");
+  assert.deepEqual(carryApprovalAfterBaseMove({ previous: null, nextDiffSha256: sameDiff, nextBaseSha: newBase }), { carry: false, reason: "NOT_MICHAEL" }, "no earlier gate: nothing to carry");
+});
+
 test("refuses a merge unless approved_by is michael", () => {
   assert.equal(mergeAuthorizedByMichael({ status: "APPROVED", approved_by: null }).ok, false);
   assert.equal(mergeAuthorizedByMichael({ status: "PENDING", approved_by: "michael" }).ok, false);
