@@ -46,6 +46,14 @@ describe("temp-space measurement and attribution", () => {
     assert.equal(l.culprit, "/tmp/tsx-1000");
     assert.match(leakMessage(l), /leaking.*\/tmp\/tsx-1000/);
   });
+  it("a suite running right now is not a leak: growth that is a live test run's private folder is taken off (the 2026-10-20 false alarm), but real growth beside it still counts", () => {
+    const run = (at: number, used: number, live: number) => sample(at, used, { liveRunBytes: live * MB });
+    assert.equal(detectLeak([run(0, 1000, 0), run(15, 1500, 500), run(30, 2000, 1000)]).leaking, false, "a gigabyte of growth, all of it a live run");
+    const l = detectLeak([run(0, 1000, 0), run(15, 1700, 500), run(30, 2400, 1000)]);
+    assert.equal(l.leaking, true, "1700 then 2400 MB used with live runs at 500 then 1000 MB: 200 MB per interval is not explained, so it is still a leak");
+    assert.equal(l.growthBytes, 400 * MB);
+    assert.equal(detectLeak([sample(0, 1000), sample(15, 1500), sample(30, 2000)]).leaking, true, "with no live run recorded, nothing changes");
+  });
   it("cleanups that keep up are not a leak; one growing interval is not a leak; growth below the noise floor is not a leak", () => {
     assert.equal(detectLeak([sample(0, 1000), sample(15, 1000), sample(30, 1000)]).leaking, false);
     assert.equal(detectLeak([sample(0, 1000), sample(15, 1300), sample(30, 1300)]).leaking, false);

@@ -83,7 +83,8 @@ if [ -n "${RICK_SCHEDULED_TREE:-}" ]; then
 elif [ "$REPO" = "$DEFAULT_REPO" ]; then
   LINK=/tmp/rick-loop-scheduled
 else
-  LINK="/tmp/rick-loop-scheduled-other-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+  # Under the test wrapper (scripts/with-test-tmp.mjs) TMPDIR is the run's private folder, so these folders are deleted with it instead of piling up in /tmp (L-011).
+  LINK="${TMPDIR:-/tmp}/rick-loop-scheduled-other-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
 fi
 TREE_KEEP_MIN="${RICK_SCHEDULED_TREE_KEEP_MIN:-30}"
 

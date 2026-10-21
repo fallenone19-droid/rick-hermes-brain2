@@ -33,6 +33,80 @@ const LEAKED_NAME = new RegExp(`^(?:${LEAKED_TEST_PREFIXES.join("|")})-[A-Za-z0-
 export const TMP_WARN_PERCENT = 80;
 export const TMP_WARN_EVERY_MS = 6 * 60 * 60 * 1000;
 export const STALE_TEST_RUN_MS = 6 * 60 * 60 * 1000;
+/** A test-run folder whose wrapper process is gone (killed) is garbage after ten minutes, not six hours. */
+export const STALE_DEAD_RUN_MS = 10 * 60 * 1000;
+/** A run whose wrapper is alive is in progress; the suite is cut off after 45 minutes, so one older than three hours is stuck and may go. */
+export const LIVE_RUN_MAX_MS = 3 * 60 * 60 * 1000;
+/** tsx keeps a compiled-file cache in /tmp/tsx-<uid>; every doctor pass runs from a new folder, so old entries are never used again. */
+export const TSX_CACHE_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+/** The wrapper's pid written by scripts/with-test-tmp.mjs, or null when there is no owner file. */
+export function testRunOwner(dir: string): { pid: number; alive: boolean } | null {
+  try {
+    const pid = Number(JSON.parse(fs.readFileSync(path.join(dir, ".owner.json"), "utf8")).pid);
+    if (!Number.isInteger(pid) || pid <= 0) return null;
+    try {
+      process.kill(pid, 0);
+      return { pid, alive: true };
+    } catch (e) {
+      return { pid, alive: (e as NodeJS.ErrnoException)?.code === "EPERM" };
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** When the wrapper says the run began (.owner.json "at"), else the fallback (the folder's own time). */
+function ownerStartedMs(dir: string, fallback: number): number {
+  try {
+    const at = Date.parse(String(JSON.parse(fs.readFileSync(path.join(dir, ".owner.json"), "utf8")).at));
+    return Number.isFinite(at) ? at : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Test-run folders whose wrapper is alive and not stuck: work in progress, counted separately by the leak watch and never swept. */
+export function liveTestRuns(dir: string, now: Date): string[] {
+  const out: string[] = [];
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir); } catch { return out; }
+  for (const name of names) {
+    if (!name.startsWith(TEST_RUN_PREFIX)) continue;
+    const full = path.join(dir, name);
+    try {
+      const st = fs.lstatSync(full);
+      if (!st.isDirectory() || st.isSymbolicLink()) continue;
+      const owner = testRunOwner(full);
+      if (owner?.alive && now.getTime() - ownerStartedMs(full, st.mtimeMs) < LIVE_RUN_MAX_MS) out.push(full);
+    } catch {
+      /* gone already */
+    }
+  }
+  return out;
+}
+
+/** Removes compiled-file cache entries older than `maxAgeMs` from <dir>/tsx-<uid> and returns how many files and bytes went. Never throws, never touches anything else. */
+export function trimTsxCache(dir: string, now: Date, uid: number | null = typeof process.getuid === "function" ? process.getuid() : null, maxAgeMs = TSX_CACHE_MAX_AGE_MS): { files: number; bytes: number } {
+  const res = { files: 0, bytes: 0 };
+  if (uid == null) return res;
+  const cache = path.join(dir, `tsx-${uid}`);
+  let names: string[] = [];
+  try { names = fs.readdirSync(cache); } catch { return res; }
+  for (const name of names) {
+    const f = path.join(cache, name);
+    try {
+      const st = fs.lstatSync(f);
+      if (!st.isFile() || now.getTime() - st.mtimeMs < maxAgeMs) continue;
+      fs.rmSync(f, { force: true });
+      res.files++;
+      res.bytes += st.size;
+    } catch {
+      /* in use or gone */
+    }
+  }
+  return res;
+}
 
 export function usedPercent(total: number, available: number): number {
   if (!(total > 0)) return 0;
@@ -71,6 +145,13 @@ export function findStaleTestRuns(dir: string, now: Date, uid: number | null = t
       const st = fs.lstatSync(full);
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
       if (uid != null && st.uid !== uid) continue;
+      if (!inspector && name.startsWith(TEST_RUN_PREFIX)) {
+        const owner = testRunOwner(full);
+        // A run in progress is never garbage (until it is stuck); one whose wrapper is gone is garbage after ten minutes.
+        // The same clock as liveTestRuns: when the owner says the run began (the folder's own time if it does not say).
+        if (owner?.alive) { if (now.getTime() - ownerStartedMs(full, st.mtimeMs) >= LIVE_RUN_MAX_MS) out.push(full); continue; }
+        if (owner && !owner.alive && now.getTime() - st.mtimeMs >= STALE_DEAD_RUN_MS) { out.push(full); continue; }
+      }
       if (now.getTime() - st.mtimeMs < (inspector ? STALE_INSPECTOR_MS : STALE_TEST_RUN_MS)) continue;
       out.push(full);
     } catch {

@@ -16,6 +16,12 @@ if (process.argv.indexOf("--") < 0 || cmd.length === 0) {
   process.exit(2);
 }
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "rick-test-run-"));
+// Who owns this folder, so the doctor can tell a run in progress (not a leak) from one whose wrapper was killed (garbage after ten minutes).
+try {
+  fs.writeFileSync(path.join(root, ".owner.json"), `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`);
+} catch {
+  /* the six-hour sweep still applies */
+}
 let cleaned = false;
 const clean = () => {
   if (cleaned) return;
