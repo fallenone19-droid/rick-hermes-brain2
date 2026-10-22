@@ -17,7 +17,12 @@ picture of every screen, reads the crash log and writes one results file. Plan a
 npx tsx scripts/rick-app-test-lab.mts            # build, boot (or reuse) the phone, run every flow, write RESULTS.json
 npx tsx scripts/rick-app-test-lab.mts --skip-build --apk android/rick/app/build/outputs/apk/debug/app-debug.apk
 ```
-It prints `APP_TEST_LAB=PASS` or `APP_TEST_LAB=FAIL` with one line per flow. A failing flow is not a Rick stop and spends nothing.
+npx tsx scripts/rick-app-test-lab.mts --dry-run          # no phone: a stand-in APK and a stand-in Windows half that talks to the real stand-in PC
+```
+(`npm run test:app-lab`, `npm run test:app-lab:dry`.) It prints `APP_TEST_LAB=PASS` or `APP_TEST_LAB=FAIL` with one line per flow,
+the request checks and any crash or unexpected error line. Exit 0 PASS, 1 FAIL, 2 the run could not finish. A failing flow is not a
+Rick stop and spends nothing.
+```
 
 ## Flows (`flows/*.yaml`, Maestro, Apache-2.0)
 1. `01-sign-in` fresh install, sign-in screen, password, Home.
@@ -25,8 +30,14 @@ It prints `APP_TEST_LAB=PASS` or `APP_TEST_LAB=FAIL` with one line per flow. A f
 3. `03-pause-cancel` Pause sheet opens, Cancel closes it; the stand-in PC must receive no pause request.
 4. `04-stop-confirm-only` STOP opens the confirm sheet only; Cancel closes it; no stop request may reach the PC.
 5. `05-budget-reading` Budget screen, Update reading on Cursor, type 42, Save; the PC must receive exactly that reading.
+6. `06-wrong-password` (error state) a wrong password shows "The password did not match."; the PC must have refused exactly one sign-in.
+7. `07-empty-approvals` (empty state) Approvals says "Nothing is waiting for you."
+8. `flows-pc-down/08-pc-down` (no-network state, second phase) while the stand-in PC drops every connection, Home shows "Can't reach Rick right now…" and Refresh keeps the app alive; the PC's log must show dropped requests.
 
-Tests that need no phone: `npx tsx --test src/lib/rick-app-test-lab/results.test.ts src/lib/rick-app-test-lab/fake-pc.test.ts`.
+After the flows the runner reads the phone's crash buffer and the error-level lines of the main and system logs: a fatal exception,
+an ANR or a death of the app, or any error line naming the app that is not on the short harmless list in `results.ts`, fails the run.
+
+Tests that need no phone: `npx tsx --test src/lib/rick-app-test-lab/*.test.ts` (the results builder, the stand-in PC through its real handler, and the whole run with stand-ins).
 
 `last-run/` holds the pictures and RESULTS.json of the last hand run recorded in `LAST-RUN.md`.
 

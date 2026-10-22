@@ -10,6 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+type Service = { id: string; title: string; rows: { text: string }[]; reading: { label: string } };
+type Payload = { ok?: boolean; reason?: string; token?: string; worker?: string; needsYou?: number; budgetPill?: string; state?: string; updateAvailable?: boolean; paused?: boolean; services?: Service[] };
+
 const serverModule = path.resolve(__dirname, "..", "..", "..", "android", "rick", "testlab", "fake-pc.mjs");
 
 async function start(logFile: string) {
@@ -20,7 +23,7 @@ async function start(logFile: string) {
   const port = (server.address() as { port: number }).port;
   const call = async (method: string, p: string, body?: unknown, token?: string) => {
     const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-    return { status: r.status, json: (await r.json()) as Record<string, any> };
+    return { status: r.status, json: (await r.json()) as Payload };
   };
   return { call, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
@@ -32,7 +35,7 @@ test("fake-pc: sign-in, auth, Home and Budget, a saved reading, and the request 
   try {
     const bad = await s.call("POST", "/api/app/v1/login", { password: "wrong" });
     assert.equal(bad.status, 401);
-    assert.match(bad.json.reason, /did not match/);
+    assert.match(String(bad.json.reason), /did not match/);
     const noToken = await s.call("GET", "/api/app/v1/home");
     assert.equal(noToken.status, 401, "no token means signed out, never data");
     const login = await s.call("POST", "/api/app/v1/login", { password: "test-lab" });
@@ -47,23 +50,30 @@ test("fake-pc: sign-in, auth, Home and Budget, a saved reading, and the request 
     const update = await s.call("GET", "/api/app/v1/update?versionCode=4", undefined, token);
     assert.equal(update.json.updateAvailable, false);
     const budget = await s.call("GET", "/api/app/v1/budget", undefined, token);
-    const cursor = budget.json.services.find((x: { id: string }) => x.id === "cursor");
-    assert.equal(cursor.title, "Cursor Pro+");
-    assert.equal(cursor.rows[0].text, "1%");
+    const cursor = budget.json.services?.find((x) => x.id === "cursor");
+    assert.equal(cursor?.title, "Cursor Pro+");
+    assert.equal(cursor?.rows[0]?.text, "1%");
     const refused = await s.call("POST", "/api/app/v1/budget/reading", { service: "cursor", values: { cursor_models_pct: "" } }, token);
     assert.equal(refused.status, 400, "an empty reading is refused with a reason");
-    assert.match(refused.json.reason, /Nothing was typed/);
+    assert.match(String(refused.json.reason), /Nothing was typed/);
     const saved = await s.call("POST", "/api/app/v1/budget/reading", { service: "cursor", values: { cursor_models_pct: "42" } }, token);
     assert.equal(saved.status, 200);
-    const after = saved.json.services.find((x: { id: string }) => x.id === "cursor");
-    assert.equal(after.rows[0].text, "42%");
-    assert.equal(after.reading.label, "Just now");
+    const after = saved.json.services?.find((x) => x.id === "cursor");
+    assert.equal(after?.rows[0]?.text, "42%");
+    assert.equal(after?.reading.label, "Just now");
     const pause = await s.call("POST", "/api/app/v1/pause", { paused: true }, token);
     assert.equal(pause.json.paused, true, "the stand-in only records a pause; nothing real is touched");
     const unknown = await s.call("GET", "/api/app/v1/nothing", undefined, token);
     assert.equal(unknown.status, 404);
+    // Down mode: the connection is dropped (the app's "Can't reach Rick" state), then back.
+    await s.call("GET", "/lab/mode?down=1");
+    await assert.rejects(s.call("GET", "/api/app/v1/home", undefined, token), "a request while down gets no answer at all");
+    await s.call("GET", "/lab/mode?down=0");
+    assert.equal((await s.call("GET", "/api/app/v1/home", undefined, token)).status, 200);
     const log = fs.readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.deepEqual(log.filter((e) => e.method === "POST" && e.path === "/api/app/v1/pause").length, 1);
+    assert.deepEqual(log.filter((e) => e.path === "/api/app/v1/login").map((e) => e.status), [401, 200], "each sign-in attempt is logged with its status");
+    assert.equal(log.filter((e) => e.dropped).length, 1, "the dropped request is logged");
     assert.deepEqual(log.filter((e) => e.path === "/api/app/v1/kill-switch").length, 0);
     assert.ok(log.every((e) => e.path !== "/api/app/v1/login" || e.body.password === "(hidden)"), "the password is never written to the log");
   } finally {

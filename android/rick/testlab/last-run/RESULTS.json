@@ -1,25 +1,25 @@
 {
  "schema": 1,
- "ranAt": "2026-10-22T14:07:05.579Z",
+ "ranAt": "2026-10-22T14:43:03.619Z",
  "ok": true,
- "summary": "5 of 5 flows passed, 0 crash(es), 0 request check(s) failed",
+ "summary": "8 of 8 flows passed, 0 crash(es), 0 unexpected error line(s), 0 request check(s) failed",
  "apk": {
   "file": "android/rick/app/build/outputs/apk/debug/app-debug.apk",
   "versionName": "4",
-  "sha256": "381c43734d4d66548f26b86240d47c0897a9492c1c482bbecc359605136d4a8e"
+  "sha256": "5b32d6fb7c3b49a27b1db54885992f3c4dabafd0a6c8327c592a56f2222e59e9"
  },
  "phone": {
   "serial": "emulator-5554",
   "android": "14",
-  "accel": "WHPX(10.0.26200) is installed and usable.",
-  "bootedByLab": true,
-  "bootSeconds": 5
+  "accel": "",
+  "bootedByLab": false,
+  "bootSeconds": 0
  },
  "flows": [
   {
    "name": "01 sign in",
    "passed": true,
-   "seconds": 13.903,
+   "seconds": 14.135,
    "failure": "",
    "screenshots": [
     "01-home-after-sign-in.png",
@@ -29,7 +29,7 @@
   {
    "name": "02 home",
    "passed": true,
-   "seconds": 9.147,
+   "seconds": 9.163,
    "failure": "",
    "screenshots": [
     "02-home.png"
@@ -38,7 +38,7 @@
   {
    "name": "03 pause then cancel",
    "passed": true,
-   "seconds": 15.09,
+   "seconds": 14.534,
    "failure": "",
    "screenshots": [
     "03-after-cancel.png",
@@ -48,7 +48,7 @@
   {
    "name": "04 stop opens confirm only",
    "passed": true,
-   "seconds": 14.895,
+   "seconds": 15.079,
    "failure": "",
    "screenshots": [
     "04-after-cancel.png",
@@ -58,21 +58,55 @@
   {
    "name": "05 budget update reading",
    "passed": true,
-   "seconds": 26.291,
+   "seconds": 25.549,
    "failure": "",
    "screenshots": [
     "05-after-save.png",
     "05-budget.png",
     "05-update-sheet.png"
    ]
+  },
+  {
+   "name": "06 wrong password refused",
+   "passed": true,
+   "seconds": 14.377,
+   "failure": "",
+   "screenshots": [
+    "06-wrong-password.png"
+   ]
+  },
+  {
+   "name": "07 empty approvals",
+   "passed": true,
+   "seconds": 15.851,
+   "failure": "",
+   "screenshots": [
+    "07-empty-approvals.png"
+   ]
+  },
+  {
+   "name": "08 pc down",
+   "passed": true,
+   "seconds": 8.381,
+   "failure": "",
+   "screenshots": [
+    "08-pc-down-after-refresh.png",
+    "08-pc-down.png"
+   ]
   }
  ],
  "crashes": [],
+ "errors": [],
  "requestChecks": [
   {
    "name": "signed in",
    "ok": true,
-   "detail": "1 sign-in request(s)"
+   "detail": "2 accepted sign-in(s)"
+  },
+  {
+   "name": "wrong password refused",
+   "ok": true,
+   "detail": "1 refused sign-in(s); the wrong-password flow must cause exactly one"
   },
   {
    "name": "Pause sent nothing",
@@ -88,8 +122,13 @@
    "name": "Budget reading saved once",
    "ok": true,
    "detail": "1 reading(s): [{\"service\":\"cursor\",\"values\":{\"cursor_models_pct\":\"42\",\"other_models_pct\":\"100\"}}]"
+  },
+  {
+   "name": "PC-down phase was real",
+   "ok": true,
+   "detail": "3 request(s) dropped while the stand-in PC was down"
   }
  ],
- "runDir": "/mnt/c/Users/falle/AppData/Local/hermes/rick-app-test-lab/runs/2026-10-22T14-07-05",
+ "runDir": "/mnt/c/Users/falle/AppData/Local/hermes/rick-app-test-lab/runs/2026-10-22T14-43-03",
  "error": ""
 }

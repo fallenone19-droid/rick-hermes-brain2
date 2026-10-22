@@ -9,6 +9,8 @@
     "start": "next start --port 3847 --hostname 127.0.0.1",
     "lint": "eslint",
     "test:clean": "node scripts/with-test-tmp.mjs -- npx tsx --test",
+    "test:app-lab": "npx tsx scripts/rick-app-test-lab.mts",
+    "test:app-lab:dry": "npx tsx scripts/rick-app-test-lab.mts --dry-run",
     "setup:hermes": "bash scripts/setup-hermes.sh",
     "install:rick": "bash scripts/install-rick.sh",
     "smoke:phase0": "npx tsx scripts/phase0-smoke.ts",
