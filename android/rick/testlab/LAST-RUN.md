@@ -24,4 +24,4 @@ Crashes in the phone's crash log for the app: 0.
 
 Earlier the same day: the first run failed flow 05 because the Update reading sheet pre-fills the current value and the flow typed after it (142); the flow now clears the field first. A run with the phone already up took about 1.5 minutes; with the lab booting the phone from its snapshot, under 2 minutes.
 
-Pictures and this run's RESULTS.json are also in `RickVault/02 Current State/Claude Handoff/screens-test-lab/run-2026-10-22-first-flows/`.
+The ten pictures and this run's RESULTS.json are committed next to this file in `android/rick/testlab/last-run/` (so a checker needs nothing outside the repo: the Hermes folder, `/mnt/c` and Windows are not reachable from a sandbox and are not needed). The same files are in `RickVault/02 Current State/Claude Handoff/screens-test-lab/run-2026-10-22-first-flows/` for Michael.

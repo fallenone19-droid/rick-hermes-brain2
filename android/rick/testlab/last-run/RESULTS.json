@@ -1,0 +1,95 @@
+{
+ "schema": 1,
+ "ranAt": "2026-10-22T14:07:05.579Z",
+ "ok": true,
+ "summary": "5 of 5 flows passed, 0 crash(es), 0 request check(s) failed",
+ "apk": {
+  "file": "android/rick/app/build/outputs/apk/debug/app-debug.apk",
+  "versionName": "4",
+  "sha256": "381c43734d4d66548f26b86240d47c0897a9492c1c482bbecc359605136d4a8e"
+ },
+ "phone": {
+  "serial": "emulator-5554",
+  "android": "14",
+  "accel": "WHPX(10.0.26200) is installed and usable.",
+  "bootedByLab": true,
+  "bootSeconds": 5
+ },
+ "flows": [
+  {
+   "name": "01 sign in",
+   "passed": true,
+   "seconds": 13.903,
+   "failure": "",
+   "screenshots": [
+    "01-home-after-sign-in.png",
+    "01-sign-in-screen.png"
+   ]
+  },
+  {
+   "name": "02 home",
+   "passed": true,
+   "seconds": 9.147,
+   "failure": "",
+   "screenshots": [
+    "02-home.png"
+   ]
+  },
+  {
+   "name": "03 pause then cancel",
+   "passed": true,
+   "seconds": 15.09,
+   "failure": "",
+   "screenshots": [
+    "03-after-cancel.png",
+    "03-pause-sheet.png"
+   ]
+  },
+  {
+   "name": "04 stop opens confirm only",
+   "passed": true,
+   "seconds": 14.895,
+   "failure": "",
+   "screenshots": [
+    "04-after-cancel.png",
+    "04-stop-sheet.png"
+   ]
+  },
+  {
+   "name": "05 budget update reading",
+   "passed": true,
+   "seconds": 26.291,
+   "failure": "",
+   "screenshots": [
+    "05-after-save.png",
+    "05-budget.png",
+    "05-update-sheet.png"
+   ]
+  }
+ ],
+ "crashes": [],
+ "requestChecks": [
+  {
+   "name": "signed in",
+   "ok": true,
+   "detail": "1 sign-in request(s)"
+  },
+  {
+   "name": "Pause sent nothing",
+   "ok": true,
+   "detail": "0 pause request(s); Cancel must send none"
+  },
+  {
+   "name": "STOP sent nothing",
+   "ok": true,
+   "detail": "0 stop request(s); the confirm sheet alone must send none"
+  },
+  {
+   "name": "Budget reading saved once",
+   "ok": true,
+   "detail": "1 reading(s): [{\"service\":\"cursor\",\"values\":{\"cursor_models_pct\":\"42\",\"other_models_pct\":\"100\"}}]"
+  }
+ ],
+ "runDir": "/mnt/c/Users/falle/AppData/Local/hermes/rick-app-test-lab/runs/2026-10-22T14-07-05",
+ "error": ""
+}

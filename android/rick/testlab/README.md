@@ -26,4 +26,6 @@ It prints `APP_TEST_LAB=PASS` or `APP_TEST_LAB=FAIL` with one line per flow. A f
 4. `04-stop-confirm-only` STOP opens the confirm sheet only; Cancel closes it; no stop request may reach the PC.
 5. `05-budget-reading` Budget screen, Update reading on Cursor, type 42, Save; the PC must receive exactly that reading.
 
+`last-run/` holds the pictures and RESULTS.json of the last hand run recorded in `LAST-RUN.md`.
+
 The password in the flows ("test-lab") is test data for the stand-in PC, not a secret.
