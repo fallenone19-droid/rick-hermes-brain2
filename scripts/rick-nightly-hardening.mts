@@ -121,7 +121,9 @@ try {
   const r = sh(cmdFrom(process.env.RICK_NIGHTLY_PAGE_TIMES_CMD, ["node", "scripts/rick-cc-page-times.mjs", "--max-ms", "2000", "--json", path.join(dir, "page-times.json")]), 10 * 60_000);
   const line = `${r.stdout || ""}`.split("\n").find((l) => l.startsWith("PAGE_TIMES=")) || "";
   const ok = !r.error && r.status === 0;
-  step("page times", ok, ok ? line.replace(/^PAGE_TIMES=OK /, "every main page under 2 s: ") : line ? line.replace(/^PAGE_TIMES=SLOW /, "a main page is over 2 s: ") : `the page timing did not run (${r.error ? r.error.message.slice(0, 80) : `exit ${r.status}`})`);
+  // The tool's own last line, in words: "PAGE_TIMES=OK 26 pages, slowest warm click /health 900 ms (limit 2000 ms), 0 failing"
+  // or "PAGE_TIMES=SLOW ... N failing: /health (a warm click took 5581 ms (limit 2000))".
+  step("page times", ok, ok ? line.replace(/^PAGE_TIMES=OK /, "every main page answered and under 2 s: ") : line ? line.replace(/^PAGE_TIMES=SLOW /, "a main page failed: ") : `the page timing did not run (${r.error ? r.error.message.slice(0, 80) : `exit ${r.status}`})`);
 }
 
 // 6. Sundays: the abuse tests (prompt injection, fake approvals, secret theft)
