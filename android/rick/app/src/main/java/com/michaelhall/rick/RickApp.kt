@@ -349,7 +349,7 @@ internal fun HomeContent(
                 }
             } else {
                 if (state == "paused") HomeCard("Paused", line = AmberLine, labelColor = Color(0xFFFFCC33)) {
-                    Text(h.optString("stateWhy", ""), color = Ink)
+                    Text(h.optString("stateWhy", "").removePrefix("Paused: "), color = Ink)
                 }
                 HomeCard("Doing now") {
                     Text(h.optString("worker", ""), color = Ink, style = MaterialTheme.typography.titleSmall)

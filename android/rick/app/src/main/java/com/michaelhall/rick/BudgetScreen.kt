@@ -75,7 +75,8 @@ internal fun BudgetScreen(api: BudgetSource, guard: Guard, resumeTick: Int) {
         onSave = { service, values, done ->
             scope.launch {
                 busy = true
-                val saved = guard.attempt("save a budget reading", { note = it }) { api.saveBudgetReading(service, values) }
+                // A failed save is shown inside the open sheet (done(false)), not on the page behind it.
+                val saved = guard.attempt("save a budget reading", { }) { api.saveBudgetReading(service, values) }
                 if (saved != null) {
                     view = saved
                     note = ""
@@ -89,6 +90,8 @@ internal fun BudgetScreen(api: BudgetSource, guard: Guard, resumeTick: Int) {
 
 /** What the Budget screen says when the PC cannot answer. */
 internal const val BUDGET_LOAD_FAILED = "Rick could not load the budget. Tap Refresh to try again."
+/** What the update sheet says when the PC would not take the reading. */
+internal const val BUDGET_SAVE_FAILED = "Rick could not save that reading. Check the number and try again."
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
@@ -144,8 +147,8 @@ private fun ServiceCard(service: JSONObject, onUpdate: () -> Unit) {
             } else {
                 rows.forEachIndexed { i, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.optString("label"), color = DimText, modifier = Modifier.weight(1f, fill = false))
-                        Text(row.optString("text"), color = if (row.optString("level") == "out") RedText else DimText, maxLines = 1)
+                        Text(row.optString("label"), color = DimText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+                        Text(row.optString("text"), color = if (row.optString("level") == "out") RedText else DimText, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     }
                     // The Claude weekly bar is the "main usage" bar (cyan in the approved screen); the others are green until they are nearly out or out.
                     if (!row.isNull("pct")) Bar(row.optDouble("pct", 0.0), levelColor(row.optString("level"), main = id == "claude" && i == 0), "${service.optString("title")}, ${row.optString("label")}: ${row.optString("text")}")
@@ -175,6 +178,7 @@ internal fun BudgetContent(
     initialSheet: String = "",
 ) {
     var sheet by remember { mutableStateOf(initialSheet) }
+    var sheetError by remember { mutableStateOf("") }
     val services = view?.optJSONArray("services").objects()
     val pill = view?.optString("pill").orEmpty()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -200,14 +204,14 @@ internal fun BudgetContent(
     val open = services.firstOrNull { it.optString("id") == sheet }
     if (open != null) {
         ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Color(0xFF0B1A24)) {
-            UpdateReadingSheet(open, busy = busy, onCancel = { sheet = "" }, onSave = { values -> onSave(open.optString("id"), values) { ok -> if (ok) sheet = "" } })
+            UpdateReadingSheet(open, busy = busy, error = sheetError, onCancel = { sheet = ""; sheetError = "" }, onSave = { values -> sheetError = ""; onSave(open.optString("id"), values) { ok -> if (ok) sheet = "" else sheetError = BUDGET_SAVE_FAILED } })
         }
     }
 }
 
 /** "Type what the Claude app shows now." One box per number; saved with today's date as "last reading". Nothing else changes. */
 @Composable
-internal fun UpdateReadingSheet(service: JSONObject, busy: Boolean, onCancel: () -> Unit, onSave: (Map<String, String>) -> Unit) {
+internal fun UpdateReadingSheet(service: JSONObject, busy: Boolean, onCancel: () -> Unit, onSave: (Map<String, String>) -> Unit, error: String = "") {
     val fields = service.optJSONArray("fields").objects()
     val typed = remember { mutableStateMapOf<String, String>() }
     val where = when (service.optString("id")) {
@@ -233,6 +237,7 @@ internal fun UpdateReadingSheet(service: JSONObject, busy: Boolean, onCancel: ()
                 )
             }
         }
+        if (error.isNotEmpty()) Text(error, color = Warn)
         Text("It is saved with today's date as \"last reading\". Nothing else changes.", color = DimText, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }

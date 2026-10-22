@@ -107,6 +107,35 @@ class HomeScreenshots {
         shoot("2b-pause-confirm")
     }
 
+    private fun homeWith(state: String, onStart: (Boolean) -> Unit = {}, onPause: ((() -> Unit)) -> Unit = {}) {
+        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) { Column(Modifier.padding(16.dp)) { HomeContent(home = home(state), update = null, note = "", busy = false, onRefresh = {}, onReport = {}, onOpenBudget = {}, onInstall = { _, _ -> }, onStart = onStart, onPause = onPause, onStop = { _, _ -> }) } } } }
+    }
+
+    @Test fun pauseNeedsTheConfirmButtonAndThenAsksOnce() {
+        var pauses = 0
+        homeWith("running", onPause = { pauses += 1 })
+        compose.onNodeWithTextExact("⏸ Pause Rick (finishes the running job)").performClick()
+        compose.waitForIdle()
+        assertEquals("opening the sheet pauses nothing", 0, pauses)
+        compose.onNodeWithTextExact("Pause Rick").performClick()
+        compose.waitForIdle()
+        assertEquals("the confirm button asks once", 1, pauses)
+    }
+
+    @Test fun startAfterStopEndsTheStopAndAsksOnce() {
+        val asked = mutableListOf<Boolean>()
+        homeWith("stopped", onStart = { asked += it })
+        compose.onNodeWithTextExact("▶ Start Rick again").performClick()
+        assertEquals("stopped: Start ends the Stop (wasStopped = true)", listOf(true), asked)
+    }
+
+    @Test fun startAfterPauseEndsThePauseAndAsksOnce() {
+        val asked = mutableListOf<Boolean>()
+        homeWith("paused", onStart = { asked += it })
+        compose.onNodeWithTextExact("▶ Start Rick again").performClick()
+        assertEquals("paused: Start ends the Pause (wasStopped = false)", listOf(false), asked)
+    }
+
     @Test fun homeBudgetCardOpensBudgetAndNothingElseOnHomeChangesAnything() {
         var opened = 0
         compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) { Column(Modifier.padding(16.dp)) { HomeContent(home = home("running"), update = null, note = "", busy = false, onRefresh = {}, onReport = {}, onOpenBudget = { opened += 1 }, onInstall = { _, _ -> }, onStart = {}, onPause = {}, onStop = { _, _ -> }) } } } }

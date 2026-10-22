@@ -89,11 +89,40 @@ class BudgetScreenshots {
         assertEquals(setOf("Update reading", "Home", "Approvals", "Chat", "Alerts"), tappable)
     }
 
-    /** A stand-in for the PC: fails with the given error the first `failures` times, then answers with the real budget view. */
-    private class FakePc(val view: JSONObject, var failures: Int) : BudgetSource {
+    /** A stand-in for the PC: fails the first `failures` loads with a 404, then answers with the real budget view; records every save, and can refuse them. */
+    private class FakePc(val view: JSONObject, var failures: Int, var refuseSaves: Boolean = false) : BudgetSource {
         var loads = 0
+        val saves = mutableListOf<Pair<String, Map<String, String>>>()
         override fun budget(): JSONObject { loads += 1; if (failures > 0) { failures -= 1; throw ApiException(404, "") }; return view }
-        override fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject = view
+        override fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject { if (refuseSaves) throw ApiException(400, "This week needs a number from 0 to 100."); saves += service to values; return view }
+    }
+
+    private fun showScreen(pc: BudgetSource) {
+        compose.setContent { RickTheme { androidx.compose.material3.Scaffold(containerColor = Color(0xFF04080C), bottomBar = { RickBottomBar(selected = "Home", onSelect = {}) }) { pad -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) { BudgetScreen(pc, Guard(compose.activity) {}, 0) } } } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact("Cursor Pro+").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun savingThroughTheRealScreenCallsThePcOnceWithWhatWasTyped() {
+        val pc = FakePc(view, failures = 0)
+        showScreen(pc)
+        compose.onAllNodesWithTextExact("Update reading")[1].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextInput("58")
+        compose.onNodeWithTextExact("Save reading").performClick()
+        compose.waitUntil(5_000) { pc.saves.isNotEmpty() }
+        assertEquals(listOf("claude" to mapOf("week_pct" to "58")), pc.saves)
+    }
+
+    @Test fun aRefusedSaveIsExplainedInsideTheSheetAndTheSheetStaysOpen() {
+        val pc = FakePc(view, failures = 0, refuseSaves = true)
+        showScreen(pc)
+        compose.onAllNodesWithTextExact("Update reading")[1].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextInput("500")
+        compose.onNodeWithTextExact("Save reading").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact(BUDGET_SAVE_FAILED).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("the sheet is still open", compose.onAllNodesWithTextExact("Update Claude Max 5x").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("nothing was saved", pc.saves.isEmpty())
     }
 
     @Test fun errorStateIsOnePlainLineWithARefreshButtonThatTriesAgain() {
