@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { redactValue, jsonHasRawSecret } from "./gates.js";
@@ -298,15 +298,21 @@ export function appendAuditAsk({ stageId, question, actor = "michael" }) {
 }
 
 // Several panels of one page ask for this snapshot (up to 13 times on Analytics), and each ask read about a dozen files: it is
-// kept for two seconds per process (RICK_CC_FOLDER_CACHE_MS=0 switches that off, as the tests do when they rewrite the files).
-const SNAPSHOT_MEMO_MS = Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
+// kept for two seconds per process. Off in test mode (RICK_CC_TEST_MODE=1): the tests rewrite these files and read at once.
+const SNAPSHOT_MEMO_MS = process.env.RICK_CC_TEST_MODE === "1" ? 0 : Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
 let snapshotMemo = null;
+
+/** The folders whose contents the snapshot lists: a file created or removed in one of them changes its modified time. */
+function snapshotFolderStamp(root) {
+  return ["", "audits", "supervisor/reviews"].map((d) => { try { return String(statSync(path.join(root, ".hermes/development", d)).mtimeMs); } catch { return "-"; } }).join("|");
+}
 
 export function loadDevelopmentSnapshot() {
   const root = rickRoot();
-  if (snapshotMemo && snapshotMemo.root === root && Date.now() - snapshotMemo.at < SNAPSHOT_MEMO_MS) return snapshotMemo.value;
+  const stamp = SNAPSHOT_MEMO_MS > 0 ? snapshotFolderStamp(root) : "";
+  if (snapshotMemo && snapshotMemo.root === root && snapshotMemo.stamp === stamp && Date.now() - snapshotMemo.at < SNAPSHOT_MEMO_MS) return snapshotMemo.value;
   const value = loadDevelopmentSnapshotNow();
-  snapshotMemo = { root, at: Date.now(), value };
+  snapshotMemo = { root, stamp, at: Date.now(), value };
   return value;
 }
 
