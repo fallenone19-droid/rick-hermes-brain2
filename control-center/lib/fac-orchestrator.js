@@ -14,6 +14,7 @@ import {
   preferHermesDurableState,
 } from "./hermes-durable-state.js";
 import { readPermanentAgentRoster } from "./multi-agent.js";
+import { readJsonFolderCached } from "./folder-cache.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO =
@@ -29,21 +30,8 @@ function readJson(p, fallback) {
 }
 
 function listJsonDir(dir, prefix = "") {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((n) => n.endsWith(".json") && (!prefix || n.startsWith(prefix)))
-      .map((n) => {
-        try {
-          return JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
-        } catch {
-          return null;
-        }
-      })
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
+  // Worker jobs and scheduler events (hundreds of files) come from the shared folder cache.
+  return readJsonFolderCached(dir, { filter: (n) => n.endsWith(".json") && (!prefix || n.startsWith(prefix)) }).map((row) => row.json);
 }
 
 export function loadFacSnapshot() {

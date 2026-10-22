@@ -297,7 +297,20 @@ export function appendAuditAsk({ stageId, question, actor = "michael" }) {
   return item;
 }
 
+// Several panels of one page ask for this snapshot (up to 13 times on Analytics), and each ask read about a dozen files: it is
+// kept for two seconds per process (RICK_CC_FOLDER_CACHE_MS=0 switches that off, as the tests do when they rewrite the files).
+const SNAPSHOT_MEMO_MS = Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
+let snapshotMemo = null;
+
 export function loadDevelopmentSnapshot() {
+  const root = rickRoot();
+  if (snapshotMemo && snapshotMemo.root === root && Date.now() - snapshotMemo.at < SNAPSHOT_MEMO_MS) return snapshotMemo.value;
+  const value = loadDevelopmentSnapshotNow();
+  snapshotMemo = { root, at: Date.now(), value };
+  return value;
+}
+
+function loadDevelopmentSnapshotNow() {
   const checkpoint = readJson(".hermes/development/CURRENT_CHECKPOINT.json");
   const supervisor = readJson(".hermes/development/supervisor/STATE.json");
   const pendingApproval = readJson(".hermes/development/PENDING_APPROVAL.json");

@@ -39,7 +39,7 @@ function world() {
       cwd: REPO_ROOT,
       encoding: "utf8",
       timeout: 240_000,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, HERMES_HOME: hermes, RICK_NIGHTLY_CORE_HEALTH_CMD: node("console.log('CORE_HEALTH=WRITTEN page total=90.0')"), RICK_NIGHTLY_ABUSE_CMD: node("process.exit(0)"), ...env } as unknown as NodeJS.ProcessEnv,
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, HERMES_HOME: hermes, RICK_NIGHTLY_PAGE_TIMES_CMD: node("console.log('PAGE_TIMES=OK 26 pages, slowest /health 900 ms (limit 2000 ms), 0 over the limit')"), RICK_NIGHTLY_CORE_HEALTH_CMD: node("console.log('CORE_HEALTH=WRITTEN page total=90.0')"), RICK_NIGHTLY_ABUSE_CMD: node("process.exit(0)"), ...env } as unknown as NodeJS.ProcessEnv,
     });
   return { root, repo, hermes, first, record, run, writePrev };
 }
@@ -63,6 +63,8 @@ test("a quiet night (a Monday): one drill passes, the same numbers as the night 
     assert.match(stepOf(rec, "secret scan")!.detail, /nothing changed since the last night/);
     assert.match(stepOf(rec, "license check")!.detail, /0 package/);
     assert.equal(stepOf(rec, "abuse tests"), undefined, "the abuse tests run on Sundays only");
+    assert.equal(stepOf(rec, "page times")?.ok, true, "the page times run every night");
+    assert.match(stepOf(rec, "page times")!.detail, /^every main page under 2 s: 26 pages, slowest \/health 900 ms/);
     assert.equal(rec.scannedTo, w.first);
     assert.ok(fs.existsSync(path.join(w.hermes, "rick-loop-doctor", "drill-last.json")), "the drill result is recorded like the weekly one");
     assert.match(fs.readFileSync(path.join(w.hermes, "rick-health", "nightly-history.jsonl"), "utf8"), /"date":"2026-10-19"/);
@@ -82,7 +84,7 @@ test("a bad Sunday: a secret added since the last night, a worse Core Health, mo
     git(w.repo, "commit", "-q", "-m", "second");
     fs.writeFileSync(path.join(w.hermes, "rick-health", "suite.log"), SUITE_LOG(true));
     w.writePrev({ suiteFailingFiles: 0 });
-    const r = w.run("2026-10-18", { RICK_NIGHTLY_CORE_HEALTH_CMD: node("console.log('CORE_HEALTH=WRITTEN page total=85.0')"), RICK_NIGHTLY_ABUSE_CMD: node("process.exit(3)") });
+    const r = w.run("2026-10-18", { RICK_NIGHTLY_CORE_HEALTH_CMD: node("console.log('CORE_HEALTH=WRITTEN page total=85.0')"), RICK_NIGHTLY_ABUSE_CMD: node("process.exit(3)"), RICK_NIGHTLY_PAGE_TIMES_CMD: node("console.log('PAGE_TIMES=SLOW 26 pages, slowest /health 5581 ms (limit 2000 ms), 7 over the limit'); process.exit(1)") });
     assert.equal(r.status, 0, out(r));
     assert.match(out(r), /NIGHTLY_HARDENING=WORSE 2026-10-18/);
     const rec = w.record();
@@ -93,6 +95,9 @@ test("a bad Sunday: a secret added since the last night, a worse Core Health, mo
     assert.match(text, /new package\(s\) with a license that is not allowed: evil@1\.0\.0 \(AGPL-3\.0\)/);
     assert.match(text, /abuse tests: failed \(exit 3\)/);
     assert.equal(stepOf(rec, "abuse tests")?.ok, false, "Sunday: the abuse tests ran");
+    assert.equal(stepOf(rec, "page times")?.ok, false, "a main page over 2 s fails the page-times step");
+    assert.match(stepOf(rec, "page times")!.detail, /^a main page is over 2 s: 26 pages, slowest \/health 5581 ms/);
+    assert.match(rec.worse.join(" | "), /page times: a main page is over 2 s/);
     assert.ok(!fs.readFileSync(path.join(w.hermes, "rick-health", "nightly-last.json"), "utf8").includes(key), "the secret is not in the record");
     assert.ok(!out(r).includes(key), "the secret is not printed");
     assert.notEqual(rec.scannedTo, w.first, "the scan moved on to the new commit");

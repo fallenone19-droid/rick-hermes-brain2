@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hermesHome } from "./poll-status.js";
-import { readdirSync, statSync } from "node:fs";
+import { folderSizeCached } from "./folder-cache.js";
 
 const TREND = { up: "getting better", down: "getting worse", flat: "steady", new: "too new to tell" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -13,15 +13,10 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 /** Training examples saved for Rick's own model (outside the repo): counts and size, for Health. */
 export function readTrainingDatasetSize(env = process.env) {
   const root = path.join(hermesHome(env), "rick-training-dataset");
-  const list = (d) => {
-    try {
-      return readdirSync(path.join(root, d)).filter((n) => n.endsWith(".json"));
-    } catch {
-      return [];
-    }
-  };
-  const bytes = (d) => list(d).reduce((n, f) => { try { return n + statSync(path.join(root, d, f)).size; } catch { return n; } }, 0);
-  return { good: list("good").length, negative: list("negative").length, kb: Math.round((bytes("good") + bytes("negative")) / 1024) };
+  // Hundreds of files: counted once a minute (or when the folder changes), not on every Health page.
+  const good = folderSizeCached(path.join(root, "good"));
+  const negative = folderSizeCached(path.join(root, "negative"));
+  return { good: good.count, negative: negative.count, kb: Math.round((good.bytes + negative.bytes) / 1024) };
 }
 
 export function readReportCard(env = process.env) {

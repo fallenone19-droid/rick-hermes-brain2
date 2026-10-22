@@ -19,11 +19,25 @@ function readJson(file) {
   }
 }
 
-/** The newest Inspector verdict's grade, or null. */
+/** The newest Inspector verdict's grade, or null. Looked up once per few seconds: the jobs folder holds hundreds of files. */
+const gradeMemo = new Map();
+const GRADE_MEMO_MS = 10_000;
 export function lastInspectorGrade(env = process.env) {
   try {
     const dir = path.join(hermesHome(env), "rick-inspections", "jobs");
     if (!existsSync(dir)) return null;
+    const hit = gradeMemo.get(dir);
+    if (hit && Date.now() - hit.at < GRADE_MEMO_MS) return hit.grade;
+    const grade = newestGrade(dir);
+    gradeMemo.set(dir, { at: Date.now(), grade });
+    return grade;
+  } catch {
+    return null;
+  }
+}
+
+function newestGrade(dir) {
+  try {
     let best = null;
     for (const f of readdirSync(dir)) {
       if (!f.endsWith(".outcome.json")) continue;

@@ -18,6 +18,7 @@ picture of every screen, reads the crash log and writes one results file. Plan a
 ```bash
 npx tsx scripts/rick-app-test-lab.mts            # build, boot (or reuse) the phone, run every flow, write RESULTS.json
 npx tsx scripts/rick-app-test-lab.mts --skip-build --apk android/rick/app/build/outputs/apk/debug/app-debug.apk
+npx tsx scripts/rick-app-test-lab.mts --keep-phone         # leave the virtual phone running after the run (it is shut down otherwise)
 ```
 npx tsx scripts/rick-app-test-lab.mts --dry-run          # no phone: a stand-in APK and a stand-in Windows half that talks to the real stand-in PC
 ```

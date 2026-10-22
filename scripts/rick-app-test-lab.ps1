@@ -7,7 +7,8 @@ param(
   [Parameter(Mandatory = $true)][string]$RunDir,
   [string]$Avd = "rick-phone",
   [int]$BootTimeoutSec = 300,
-  [int]$Port = 8799
+  [int]$Port = 8799,
+  [switch]$KeepPhone
 )
 $ErrorActionPreference = "Continue"
 $base = if ($env:RICK_ANDROID_WIN_ROOT) { $env:RICK_ANDROID_WIN_ROOT } else { "$env:LOCALAPPDATA\Android" }
@@ -88,6 +89,17 @@ if (Test-Path (Join-Path $RunDir "flows-pc-down")) {
 & $adb -s $serial logcat -d -b main,system -v time "*:E" 2>&1 | Set-Content -Encoding UTF8 (Join-Path $RunDir "logcat-errors.txt")
 & $adb -s $serial shell am force-stop com.michaelhall.rick 2>&1 | Out-Null
 & $adb -s $serial reverse --remove "tcp:$Port" 2>&1 | Out-Null
+# The virtual phone is shut down after every run (Michael, 2026-10-22): it uses about 2 GB of memory while it sits idle, and
+# the next run boots it from its snapshot in a few seconds. -KeepPhone leaves it up (for a quick second run by hand).
+$state.phoneShutDown = $false
+if (-not $KeepPhone) {
+  & $adb -s $serial emu kill 2>&1 | Out-Null
+  $t1 = Get-Date
+  while (((Get-Date) - $t1).TotalSeconds -lt 60) {
+    Start-Sleep 2
+    if (-not (Online-Emulator)) { $state.phoneShutDown = $true; break }
+  }
+}
 $state.finishedAt = (Get-Date).ToUniversalTime().ToString("o")
 Save-State
 exit 0
