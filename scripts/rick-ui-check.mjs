@@ -3,7 +3,10 @@
  * UI check for a PR: real screenshots of the LIVE page (a real Control Center server on a temp data folder with realistic
  * seeded chats) at 1920x1080, 1366x768 and phone width, put next to the approved mockup, so the Inspector (and Michael) can compare.
  *
- *   node scripts/rick-ui-check.mjs --pr 776 --mockup "<path to the approved mockup png>" [--path /chat] [--out <folder>] [--seed chat] [--repo <checkout>]
+ *   node scripts/rick-ui-check.mjs --pr 776 --mockup "<path to the approved mockup png>" [--path /chat] [--out <folder>] [--seed chat] [--repo <checkout>] [--height <px>]
+ *
+ * --height <px>: a taller window for the desktop shots (same widths), for a panel that sits below the fold of a long page such
+ * as Health; the file names keep the standard size labels so the Inspector finds them.
  *
  * Output (default RickVault/02 Current State/Claude Handoff/ui-checks/<pr>/): shot-1920x1080.png, shot-1366x768.png,
  * shot-390x844.png, mockup.png, compare.png (mockup left, 1920 shot right), CHECK.md. Nothing here touches the live Control Center:
@@ -151,10 +154,12 @@ try {
     fs.rmSync(file, { force: true });
     // Chrome sometimes exits without a file (a leftover process holding its profile): try again, up to three times.
     let log = "";
-    const shotUrl = w < 500 ? `http://127.0.0.1:${proxyPort}/__frame?w=${w}&h=${h}&path=${encodeURIComponent(pagePath)}` : url;
+    // --height makes every shot taller (the phone frame too), so a panel below the fold of a long page is in the picture.
+    const winH = Number(arg("height", 0)) > h ? Number(arg("height", 0)) : h;
+    const shotUrl = w < 500 ? `http://127.0.0.1:${proxyPort}/__frame?w=${w}&h=${winH}&path=${encodeURIComponent(pagePath)}` : url;
     const winW = Math.max(w, 500);
     for (let attempt = 0; attempt < 3 && !fs.existsSync(file); attempt++) {
-      log = await runChrome(["--headless=new", "--disable-gpu", "--hide-scrollbars", `--window-size=${winW},${h}`, `--screenshot=${wsl(file)}`, shotUrl]);
+      log = await runChrome(["--headless=new", "--disable-gpu", "--hide-scrollbars", `--window-size=${winW},${winH}`, `--screenshot=${wsl(file)}`, shotUrl]);
       if (!fs.existsSync(file)) await sleep(1500);
     }
     if (!fs.existsSync(file)) throw new Error(`no screenshot for ${name}: ${log}`.slice(0, 600));

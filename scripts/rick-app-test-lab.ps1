@@ -35,11 +35,12 @@ function Online-Emulator {
   if ($lines) { return (($lines | Select-Object -First 1) -split "\s+")[0] }
   return ""
 }
+# The acceleration check is recorded on every run (the Health page says "fast mode" only from this line, never from a guess).
+$accel = (& "$sdk\emulator\emulator.exe" -accel-check 2>&1 | Select-String "installed and usable|not" | Select-Object -First 1)
+$state.accel = "$accel".Trim()
 $serial = Online-Emulator
 if (-not $serial) {
   $state.bootedByLab = $true
-  $accel = (& "$sdk\emulator\emulator.exe" -accel-check 2>&1 | Select-String "installed and usable|not" | Select-Object -First 1)
-  $state.accel = "$accel".Trim()
   # No output redirection on purpose: a redirected child inherits this script's pipes, and when the script is run from WSL the
   # caller then waits for the emulator itself to exit. Started this way (ShellExecute) the emulator inherits nothing and outlives the script.
   Start-Process -WindowStyle Hidden -FilePath "$sdk\emulator\emulator.exe" -ArgumentList "-avd", $Avd, "-no-window", "-no-audio", "-no-boot-anim", "-gpu", "swiftshader_indirect", "-accel", "on"
