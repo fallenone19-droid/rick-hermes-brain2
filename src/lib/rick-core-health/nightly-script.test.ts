@@ -97,7 +97,7 @@ test("a bad Sunday: a secret added since the last night, a worse Core Health, mo
     assert.equal(stepOf(rec, "abuse tests")?.ok, false, "Sunday: the abuse tests ran");
     assert.equal(stepOf(rec, "page times")?.ok, false, "a main page over 2 s fails the page-times step");
     assert.match(stepOf(rec, "page times")!.detail, /^a main page failed: 26 pages, slowest warm click \/health 5581 ms .* 1 failing: \/health \(a warm click took 5581 ms/);
-    assert.match(rec.worse.join(" | "), /page times: a main page is over 2 s/);
+    assert.match(rec.worse.join(" | "), /page times: a main page failed/);
     assert.ok(!fs.readFileSync(path.join(w.hermes, "rick-health", "nightly-last.json"), "utf8").includes(key), "the secret is not in the record");
     assert.ok(!out(r).includes(key), "the secret is not printed");
     assert.notEqual(rec.scannedTo, w.first, "the scan moved on to the new commit");
