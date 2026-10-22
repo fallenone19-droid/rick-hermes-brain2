@@ -154,9 +154,10 @@ try {
     fs.rmSync(file, { force: true });
     // Chrome sometimes exits without a file (a leftover process holding its profile): try again, up to three times.
     let log = "";
-    const shotUrl = w < 500 ? `http://127.0.0.1:${proxyPort}/__frame?w=${w}&h=${h}&path=${encodeURIComponent(pagePath)}` : url;
+    // --height makes every shot taller (the phone frame too), so a panel below the fold of a long page is in the picture.
+    const winH = Number(arg("height", 0)) > h ? Number(arg("height", 0)) : h;
+    const shotUrl = w < 500 ? `http://127.0.0.1:${proxyPort}/__frame?w=${w}&h=${winH}&path=${encodeURIComponent(pagePath)}` : url;
     const winW = Math.max(w, 500);
-    const winH = w >= 500 && Number(arg("height", 0)) > h ? Number(arg("height", 0)) : h;
     for (let attempt = 0; attempt < 3 && !fs.existsSync(file); attempt++) {
       log = await runChrome(["--headless=new", "--disable-gpu", "--hide-scrollbars", `--window-size=${winW},${winH}`, `--screenshot=${wsl(file)}`, shotUrl]);
       if (!fs.existsSync(file)) await sleep(1500);
