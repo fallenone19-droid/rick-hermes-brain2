@@ -60,7 +60,7 @@ export async function runLab(deps: LabDeps, opts: LabOptions): Promise<{ results
   const runDir = path.join(opts.labDir, "runs", ranAt.replace(/[:.]/g, "-").slice(0, 19));
   fs.mkdirSync(runDir, { recursive: true });
   let error = "";
-  let phone: PhoneInfo = { serial: "", android: "", accel: "", bootedByLab: false, bootSeconds: 0 };
+  let phone: PhoneInfo = { serial: "", android: "", accel: "", bootedByLab: false, bootSeconds: 0, shutDown: "unknown" };
   let apk = { file: "", versionName: opts.apkVersionName, sha256: "", sizeBytes: 0 };
   const expectedFlows = [...flowNames(opts.flowsDir), ...flowNames(opts.flowsPcDownDir)];
   try {
@@ -76,7 +76,7 @@ export async function runLab(deps: LabDeps, opts: LabOptions): Promise<{ results
       deps.log("Windows: phone, install, Maestro flows in two phases (a cold boot takes about a minute)");
       const w = await deps.runWindows(runDir);
       const s = w.state;
-      phone = { serial: String(s.serial ?? ""), android: String(s.android ?? ""), accel: String(s.accel ?? ""), bootedByLab: s.bootedByLab === true, bootSeconds: Number(s.bootSeconds ?? 0) };
+      phone = { serial: String(s.serial ?? ""), android: String(s.android ?? ""), accel: String(s.accel ?? ""), bootedByLab: s.bootedByLab === true, bootSeconds: Number(s.bootSeconds ?? 0), shutDown: s.phoneKept === true ? "kept" : s.phoneShutDown === true ? "yes" : s.phoneShutDown === false ? "no" : "unknown" };
       // The Windows script writes finishedAt last; a run that got there is complete even if the PowerShell host died afterwards.
       if (w.exit !== 0 && !s.finishedAt) error = String(s.error || `the Windows script exited with ${w.exit}: ${w.tail}`);
     } finally {
@@ -115,7 +115,7 @@ export function sampleJunit(flows: { name: string; passed: boolean }[]): string 
  * the way the flows make the app talk to it (one refused sign-in, one accepted, the Budget reading, a dropped request while the PC
  * is down), writes Maestro-shaped reports and one picture per flow, and the phone facts of a reused phone.
  */
-export function dryRunWindows(port: number, failing: string[] = []): (runDir: string) => Promise<WindowsRun> {
+export function dryRunWindows(port: number, failing: string[] = [], phone: { shutDown?: boolean; kept?: boolean } = {}): (runDir: string) => Promise<WindowsRun> {
   return async (runDir) => {
     const flows = flowNames(path.join(runDir, "flows"));
     const pcDownFlows = flowNames(path.join(runDir, "flows-pc-down"));
@@ -142,7 +142,7 @@ export function dryRunWindows(port: number, failing: string[] = []): (runDir: st
     fs.writeFileSync(path.join(runDir, "report-pc-down.xml"), sampleJunit(pcDownFlows.map((name) => ({ name, passed: !failing.includes(name) }))));
     fs.writeFileSync(path.join(runDir, "logcat-crash.txt"), "--------- beginning of crash\n");
     fs.writeFileSync(path.join(runDir, "logcat-errors.txt"), "--------- beginning of main\n10-22 10:08:41.724 E/FrameTracker(11715): force finish cuj, time out: J<IME_INSETS_ANIMATION::0@1@com.michaelhall.rick>\n");
-    const state = { serial: "emulator-5554", android: "14", accel: "dry run: no phone", bootedByLab: false, bootSeconds: 0, maestroExit: failing.length ? 1 : 0, installOk: true, error: "", finishedAt: new Date().toISOString() };
+    const state = { serial: "emulator-5554", android: "14", accel: "dry run: no phone", bootedByLab: false, bootSeconds: 0, maestroExit: failing.length ? 1 : 0, installOk: true, error: "", phoneShutDown: phone.kept ? false : phone.shutDown !== false, phoneKept: phone.kept === true, finishedAt: new Date().toISOString() };
     fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify(state, null, 1));
     return { state, exit: 0, tail: "" };
   };

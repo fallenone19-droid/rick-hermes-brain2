@@ -31,6 +31,22 @@ if (-not (Test-Path $maestro)) { $state.error = "Maestro is not installed at $ma
 
 # The adb server is started detached (adb's own start-server would inherit this script's pipes and keep the WSL caller waiting); -a also lets WSL use it later.
 if (-not (Get-Process adb -ErrorAction SilentlyContinue)) { Start-Process -WindowStyle Hidden -FilePath $adb -ArgumentList "-a", "nodaemon", "server"; Start-Sleep 3 }
+# The virtual phone is shut down on EVERY way out of this script once it is online (Michael, 2026-10-22): it uses about 2 GB
+# of memory while idle, and the next run boots it from its snapshot in a few seconds. -KeepPhone leaves it up.
+function Stop-Phone {
+  $state.phoneShutDown = $false
+  if ($KeepPhone) { $state.phoneKept = $true; return }
+  $serialNow = Online-Emulator
+  if (-not $serialNow) { $state.phoneShutDown = $true; return }
+  & $adb -s $serialNow emu kill 2>&1 | Out-Null
+  $t1 = Get-Date
+  while (((Get-Date) - $t1).TotalSeconds -lt 60) {
+    Start-Sleep 2
+    if (-not (Online-Emulator)) { $state.phoneShutDown = $true; break }
+  }
+}
+function Leave([int]$code) { Stop-Phone; $state.finishedAt = (Get-Date).ToUniversalTime().ToString("o"); Save-State; exit $code }
+
 function Online-Emulator {
   $lines = & $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s+device" }
   if ($lines) { return (($lines | Select-Object -First 1) -split "\s+")[0] }
@@ -56,7 +72,7 @@ if (-not $serial) {
     }
   }
   $state.bootSeconds = [int](((Get-Date) - $t0).TotalSeconds)
-  if (-not $serial) { $state.error = "the virtual phone did not boot within $BootTimeoutSec s"; Save-State; exit 3 }
+  if (-not $serial) { $state.error = "the virtual phone did not boot within $BootTimeoutSec s"; Leave 3 }
 }
 $state.serial = $serial
 $state.android = (& $adb -s $serial shell getprop ro.build.version.release 2>&1 | Out-String).Trim()
@@ -69,9 +85,9 @@ Save-State
 & $adb -s $serial shell settings put global animator_duration_scale 0 2>&1 | Out-Null
 $install = (& $adb -s $serial install -r -t (Join-Path $RunDir "app.apk") 2>&1 | Out-String)
 $state.installOk = $install -match "Success"
-if (-not $state.installOk) { $state.error = "install failed: " + $install.Trim(); Save-State; exit 4 }
+if (-not $state.installOk) { $state.error = "install failed: " + $install.Trim(); Leave 4 }
 & $adb -s $serial logcat -c 2>&1 | Out-Null
-if (-not (Lab-Mode 0)) { $state.error = "the stand-in PC did not answer at localhost:$Port before the flows"; Save-State; exit 5 }
+if (-not (Lab-Mode 0)) { $state.error = "the stand-in PC did not answer at localhost:$Port before the flows"; Leave 5 }
 
 $debugOut = Join-Path $RunDir "maestro-debug"
 & $maestro --device $serial test --format junit --output (Join-Path $RunDir "report.xml") --debug-output $debugOut --flatten-debug-output (Join-Path $RunDir "flows") 2>&1 | Tee-Object -FilePath (Join-Path $RunDir "maestro.log") | Out-Null
@@ -89,17 +105,4 @@ if (Test-Path (Join-Path $RunDir "flows-pc-down")) {
 & $adb -s $serial logcat -d -b main,system -v time "*:E" 2>&1 | Set-Content -Encoding UTF8 (Join-Path $RunDir "logcat-errors.txt")
 & $adb -s $serial shell am force-stop com.michaelhall.rick 2>&1 | Out-Null
 & $adb -s $serial reverse --remove "tcp:$Port" 2>&1 | Out-Null
-# The virtual phone is shut down after every run (Michael, 2026-10-22): it uses about 2 GB of memory while it sits idle, and
-# the next run boots it from its snapshot in a few seconds. -KeepPhone leaves it up (for a quick second run by hand).
-$state.phoneShutDown = $false
-if (-not $KeepPhone) {
-  & $adb -s $serial emu kill 2>&1 | Out-Null
-  $t1 = Get-Date
-  while (((Get-Date) - $t1).TotalSeconds -lt 60) {
-    Start-Sleep 2
-    if (-not (Online-Emulator)) { $state.phoneShutDown = $true; break }
-  }
-}
-$state.finishedAt = (Get-Date).ToUniversalTime().ToString("o")
-Save-State
-exit 0
+Leave 0

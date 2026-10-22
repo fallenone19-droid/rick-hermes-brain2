@@ -72,7 +72,7 @@ async function main(): Promise<number> {
         buildApk: (runDir) => { const f = path.join(runDir, "stand-in.apk"); fs.writeFileSync(f, "stand-in APK for the dry run"); fs.writeFileSync(path.join(runDir, "gradle-build.log"), "dry run: no build\n"); return f; },
         startFakePc,
         // The stand-in Windows half talks to the stand-in PC on whatever port it got (0 = a free one).
-        runWindows: (runDir) => dryRunWindows(fakePcPort)(runDir),
+        runWindows: (runDir) => dryRunWindows(fakePcPort, [], { kept: flag("keep-phone") })(runDir),
         log,
       }
     : { buildApk, startFakePc, runWindows, log };

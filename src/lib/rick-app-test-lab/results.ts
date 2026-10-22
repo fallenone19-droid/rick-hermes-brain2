@@ -9,7 +9,8 @@ export const RESULTS_SCHEMA = 1;
 export type FlowResult = { name: string; passed: boolean; seconds: number; failure: string; screenshots: string[] };
 export type PcRequest = { at?: string; method: string; path: string; body?: Record<string, unknown>; authed?: boolean; status?: number; dropped?: boolean; lab?: boolean };
 export type RequestCheck = { name: string; ok: boolean; detail: string };
-export type PhoneInfo = { serial: string; android: string; accel: string; bootedByLab: boolean; bootSeconds: number };
+/** shutDown: the Windows half shut the phone down at the end (or it was asked to keep it: kept). "unknown" when the run never reached that point. */
+export type PhoneInfo = { serial: string; android: string; accel: string; bootedByLab: boolean; bootSeconds: number; shutDown: "yes" | "no" | "kept" | "unknown" };
 export type LabResults = {
   schema: number;
   ranAt: string;
@@ -133,11 +134,13 @@ export function buildResults(input: {
   const checks = requestChecks(parseRequestLog(input.requestLog));
   const error = input.error ?? "";
   const missingFlows = input.expectedFlows.filter((name) => !flows.some((f) => f.name === name));
-  const ok = !error && input.expectedFlows.length > 0 && missingFlows.length === 0 && flows.every((f) => f.passed) && crashes.length === 0 && errors.length === 0 && checks.every((c) => c.ok);
+  // A phone left running when it should have been shut down is a failed step, said as such (never a silent PASS).
+  const phoneOk = input.phone.shutDown !== "no";
+  const ok = !error && input.expectedFlows.length > 0 && missingFlows.length === 0 && flows.every((f) => f.passed) && crashes.length === 0 && errors.length === 0 && checks.every((c) => c.ok) && phoneOk;
   const passed = flows.filter((f) => f.passed).length;
   const summary = error
     ? `The run did not finish: ${error}`
-    : `${passed} of ${input.expectedFlows.length} flows passed${missingFlows.length ? ` (${missingFlows.length} never reported: ${missingFlows.join(", ")})` : ""}, ${crashes.length} crash(es), ${errors.length} unexpected error line(s), ${checks.filter((c) => !c.ok).length} request check(s) failed`;
+    : `${passed} of ${input.expectedFlows.length} flows passed${missingFlows.length ? ` (${missingFlows.length} never reported: ${missingFlows.join(", ")})` : ""}, ${crashes.length} crash(es), ${errors.length} unexpected error line(s), ${checks.filter((c) => !c.ok).length} request check(s) failed${phoneOk ? "" : ", the virtual phone is STILL RUNNING"}`;
   const coldStartSeconds = flows.find((f) => f.name.startsWith("01"))?.seconds ?? 0;
   return { schema: RESULTS_SCHEMA, ranAt: input.ranAt, ok, summary, apk: input.apk, phone: input.phone, coldStartSeconds, flows, missingFlows, crashes, errors, requestChecks: checks, runDir: input.runDir, error };
 }
@@ -146,7 +149,7 @@ export function buildResults(input: {
 export function renderLines(r: LabResults): string[] {
   const lines = [
     `APP_TEST_LAB=${r.ok ? "PASS" : "FAIL"} ${r.summary}`,
-    `phone ${r.phone.serial || "(none)"} Android ${r.phone.android || "?"} ${r.phone.bootedByLab ? `booted by the lab in ${r.phone.bootSeconds} s` : "already running"}${r.phone.accel ? `; ${r.phone.accel}` : ""}`,
+    `phone ${r.phone.serial || "(none)"} Android ${r.phone.android || "?"} ${r.phone.bootedByLab ? `booted by the lab in ${r.phone.bootSeconds} s` : "already running"}${r.phone.accel ? `; ${r.phone.accel}` : ""}; ${{ yes: "shut down at the end", no: "FAIL: still running at the end", kept: "kept running (asked)", unknown: "shutdown unknown (the run did not get that far)" }[r.phone.shutDown]}`,
     `apk ${r.apk.versionName} ${(r.apk.sizeBytes / 1024 / 1024).toFixed(1)} MB; cleared install to Home in ${r.coldStartSeconds.toFixed(1)} s`,
   ];
   for (const f of r.flows) lines.push(`${f.passed ? "PASS" : "FAIL"} ${f.name} (${f.seconds.toFixed(1)} s)${f.failure ? `: ${f.failure}` : ""}${f.screenshots.length ? ` [${f.screenshots.length} picture(s)]` : ""}`);

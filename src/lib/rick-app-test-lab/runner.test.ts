@@ -34,7 +34,7 @@ function world() {
   return { root, apk, opts };
 }
 
-async function withLab(failing: string[], windowsError?: string, after?: (runDir: string) => void) {
+async function withLab(failing: string[], windowsError?: string, after?: (runDir: string) => void, phone: { shutDown?: boolean; kept?: boolean } = {}) {
   const w = world();
   let port = 0;
   let child: ChildProcess | null = null;
@@ -43,7 +43,7 @@ async function withLab(failing: string[], windowsError?: string, after?: (runDir
     startFakePc: async (logFile) => { const s = await startFakePc(logFile); port = s.port; child = s.child; return () => s.child.kill(); },
     runWindows: async (runDir) => {
       if (windowsError) { fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify({ error: windowsError })); return { state: { error: windowsError }, exit: 3, tail: "" }; }
-      const r = await dryRunWindows(port, failing)(runDir);
+      const r = await dryRunWindows(port, failing, phone)(runDir);
       if (after) after(runDir);
       return r;
     },
@@ -94,6 +94,31 @@ test("runLab: a flow report that never arrived is FAIL and named, even though ev
     assert.deepEqual(r.results.missingFlows, ["08 pc down"]);
     assert.match(r.lines[0]!, /8 of 9 flows passed \(1 never reported: 08 pc down\)/);
   } finally { fs.rmSync(r.root, { recursive: true, force: true }); }
+});
+
+test("runLab: the virtual phone's shutdown is part of the result: shut down passes, kept on request passes and says so, still running is a FAIL", async () => {
+  const down = await withLab([]);
+  try {
+    assert.equal(down.results.phone.shutDown, "yes");
+    assert.ok(down.lines[1]!.endsWith("; shut down at the end"), down.lines[1]);
+  } finally { fs.rmSync(down.root, { recursive: true, force: true }); }
+  const kept = await withLab([], undefined, undefined, { kept: true });
+  try {
+    assert.equal(kept.results.ok, true);
+    assert.equal(kept.results.phone.shutDown, "kept");
+    assert.match(kept.lines[1]!, /kept running \(asked\)$/);
+  } finally { fs.rmSync(kept.root, { recursive: true, force: true }); }
+  const stillUp = await withLab([], undefined, undefined, { shutDown: false });
+  try {
+    assert.equal(stillUp.results.ok, false, "a phone left running is a failed step");
+    assert.equal(exitCodeFor(stillUp.results), 1);
+    assert.match(stillUp.results.summary, /the virtual phone is STILL RUNNING/);
+    assert.match(stillUp.lines[1]!, /FAIL: still running at the end$/);
+  } finally { fs.rmSync(stillUp.root, { recursive: true, force: true }); }
+  const broke = await withLab([], "the virtual phone did not boot within 300 s");
+  try {
+    assert.equal(broke.results.phone.shutDown, "unknown", "a run that never reached the end says so");
+  } finally { fs.rmSync(broke.root, { recursive: true, force: true }); }
 });
 
 test("flowNames: the name line of each flow file, in file order", () => {
