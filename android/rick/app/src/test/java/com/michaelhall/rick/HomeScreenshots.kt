@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -134,6 +136,81 @@ class HomeScreenshots {
         homeWith("paused", onStart = { asked += it })
         compose.onNodeWithTextExact("▶ Start Rick again").performClick()
         assertEquals("paused: Start ends the Pause (wasStopped = false)", listOf(false), asked)
+    }
+
+    /** A stand-in for the PC: answers Home with the given state and records every switch Home flips. */
+    private class FakeHomePc(private val state: String, private val home: (String) -> JSONObject) : HomeActions {
+        val pauses = mutableListOf<Boolean>()
+        val stops = mutableListOf<Boolean>()
+        override fun home(): JSONObject = home(state)
+        override fun update(versionCode: Int): JSONObject = JSONObject()
+        override fun setPaused(paused: Boolean): JSONObject { pauses += paused; return JSONObject() }
+        override fun setStopped(stopped: Boolean): JSONObject { stops += stopped; return JSONObject() }
+    }
+
+    /** The REAL Home screen (HomeScreen, not only its content) with a stand-in PC and a stand-in fingerprint check. */
+    private fun realHome(state: String, fingerprint: Boolean?): FakeHomePc {
+        val pc = FakeHomePc(state) { home(it) }
+        val check = StopConfirmer { unavailable, result -> if (fingerprint == null) { unavailable("This phone has no fingerprint, face or screen lock set up, so Stop cannot be confirmed here. Use the Command Center on the PC."); result(false) } else result(fingerprint) }
+        compose.setContent { RickTheme { Box(Modifier.fillMaxSize().background(Color(0xFF04080C))) { Column(Modifier.padding(16.dp)) { HomeScreen(pc = pc, confirmStop = check, guard = Guard(compose.activity) {}, resumeTick = 0, onOpenBudget = {}) } } } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact("RICK").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Loading.", substring = false).fetchSemanticsNodes().isEmpty() }
+        return pc
+    }
+
+    private fun tapStopAndConfirm() {
+        compose.onNodeWithTextExact("⏹ STOP EVERYTHING").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTextExact("Stop everything").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun stopDoesNothingWhenTheFingerprintIsNotPassed() {
+        val pc = realHome("running", fingerprint = false)
+        tapStopAndConfirm()
+        assertEquals("the stop switch was never touched", emptyList<Boolean>(), pc.stops)
+        assertEquals(emptyList<Boolean>(), pc.pauses)
+    }
+
+    @Test fun stopDoesNothingWhenThePhoneCannotCheckAndSaysWhy() {
+        val pc = realHome("running", fingerprint = null)
+        tapStopAndConfirm()
+        assertEquals(emptyList<Boolean>(), pc.stops)
+        compose.onNodeWithText("so Stop cannot be confirmed here", substring = true)
+    }
+
+    @Test fun stopFlipsTheStopSwitchOnceAfterTheFingerprintPassed() {
+        val pc = realHome("running", fingerprint = true)
+        tapStopAndConfirm()
+        compose.waitUntil(5_000) { pc.stops.isNotEmpty() }
+        assertEquals(listOf(true), pc.stops)
+        assertEquals("the pause switch is not touched by Stop", emptyList<Boolean>(), pc.pauses)
+    }
+
+    @Test fun startAfterStopEndsTheStopSwitchOnTheRealScreen() {
+        val pc = realHome("stopped", fingerprint = true)
+        compose.onNodeWithTextExact("▶ Start Rick again").performClick()
+        compose.waitUntil(5_000) { pc.stops.isNotEmpty() }
+        assertEquals(listOf(false), pc.stops)
+        assertEquals(emptyList<Boolean>(), pc.pauses)
+    }
+
+    @Test fun startAfterPauseEndsThePauseSwitchOnTheRealScreen() {
+        val pc = realHome("paused", fingerprint = true)
+        compose.onNodeWithTextExact("▶ Start Rick again").performClick()
+        compose.waitUntil(5_000) { pc.pauses.isNotEmpty() }
+        assertEquals(listOf(false), pc.pauses)
+        assertEquals(emptyList<Boolean>(), pc.stops)
+    }
+
+    @Test fun pauseFlipsThePauseSwitchOnceAfterTheConfirmButton() {
+        val pc = realHome("running", fingerprint = true)
+        compose.onNodeWithTextExact("⏸ Pause Rick (finishes the running job)").performClick()
+        compose.waitForIdle()
+        assertEquals("opening the sheet pauses nothing", emptyList<Boolean>(), pc.pauses)
+        compose.onNodeWithTextExact("Pause Rick").performClick()
+        compose.waitUntil(5_000) { pc.pauses.isNotEmpty() }
+        assertEquals(listOf(true), pc.pauses)
+        assertEquals(emptyList<Boolean>(), pc.stops)
     }
 
     @Test fun homeBudgetCardOpensBudgetAndNothingElseOnHomeChangesAnything() {

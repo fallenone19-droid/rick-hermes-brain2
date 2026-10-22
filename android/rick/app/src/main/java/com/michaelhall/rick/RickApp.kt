@@ -124,7 +124,15 @@ fun RickApp(activity: MainActivity) {
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                         when (screen) {
-                            "Home", "Stop" -> HomeScreen(api, activity, guard, resumeTick, onOpenBudget = { screen = "Budget" })
+                            "Home", "Stop" -> HomeScreen(
+                                pc = api,
+                                confirmStop = StopConfirmer { unavailable, result -> Fingerprint.confirm(activity, "Stop everything", "Confirm with your fingerprint, face or screen lock", unavailable, result) },
+                                guard = guard,
+                                resumeTick = resumeTick,
+                                onOpenBudget = { screen = "Budget" },
+                                onInstall = { code, offer, onStatus -> activity.offerUpdate(code, offer.optString("sha256"), offer.optString("path"), onStatus) },
+                                report = { onClose, onResult -> ReportDialog(api, activity, guard, onClose = onClose, onResult = onResult) },
+                            )
                             "Budget" -> BudgetScreen(api, guard, resumeTick)
                             "Approvals" -> ApprovalsScreen(api, guard, resumeTick)
                             "Chat" -> ChatScreen(api, guard)
@@ -142,7 +150,13 @@ fun RickApp(activity: MainActivity) {
 internal fun RickBottomBar(selected: String, onSelect: (String) -> Unit) {
     NavigationBar(containerColor = Color(0xFF050A0F)) {
         listOf("Home", "Approvals", "Chat", "Alerts").forEach { name ->
-            NavigationBarItem(selected = selected == name, onClick = { onSelect(name) }, icon = {}, label = { Text(name) })
+            NavigationBarItem(
+                selected = selected == name,
+                onClick = { onSelect(name) },
+                icon = {},
+                label = { Text(name) },
+                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(selectedTextColor = Green, unselectedTextColor = DimText, indicatorColor = Color.Transparent),
+            )
         }
     }
 }
@@ -257,7 +271,19 @@ private fun StatePill(state: String) {
 }
 
 @Composable
-private fun HomeScreen(api: RickApi, activity: MainActivity, guard: Guard, resumeTick: Int, onOpenBudget: () -> Unit) {
+/**
+ * Home with its real wiring: STOP EVERYTHING goes through [confirmStop] (the fingerprint on the phone) and only then to the PC's stop switch; Start after Stop
+ * ends the stop, Start after Pause ends the pause. The PC and the fingerprint are interfaces so a test drives this screen for real with stand-ins.
+ */
+internal fun HomeScreen(
+    pc: HomeActions,
+    confirmStop: StopConfirmer,
+    guard: Guard,
+    resumeTick: Int,
+    onOpenBudget: () -> Unit,
+    onInstall: (versionCode: Int, offer: JSONObject, onStatus: (String) -> Unit) -> Unit = { _, _, _ -> },
+    report: @Composable (onClose: () -> Unit, onResult: (String) -> Unit) -> Unit = { _, _ -> },
+) {
     var home by remember { mutableStateOf<JSONObject?>(null) }
     var update by remember { mutableStateOf<JSONObject?>(null) }
     var note by remember { mutableStateOf("Loading.") }
@@ -267,8 +293,8 @@ private fun HomeScreen(api: RickApi, activity: MainActivity, guard: Guard, resum
     suspend fun load() {
         busy = true
         val loaded = guard.attempt("load Home", { note = it }) {
-            val h = api.home()
-            val newer = api.update(BuildConfig.VERSION_CODE)
+            val h = pc.home()
+            val newer = pc.update(BuildConfig.VERSION_CODE)
             (if (newer.optBoolean("updateAvailable")) newer else null) to h
         }
         if (loaded != null) {
@@ -298,18 +324,20 @@ private fun HomeScreen(api: RickApi, activity: MainActivity, guard: Guard, resum
         onOpenBudget = onOpenBudget,
         onInstall = { code, offer ->
             CrashReporter.action = "tap Install update"
-            activity.offerUpdate(code, offer.optString("sha256"), offer.optString("path")) { note = it }
+            onInstall(code, offer) { note = it }
         },
-        onStart = { wasStopped -> change(if (wasStopped) "tap Start Rick again" else "tap Start after Pause", { if (wasStopped) api.setStopped(false) else api.setPaused(false) }) {} },
-        onPause = { done -> change("confirm Pause", { api.setPaused(true) }, done) },
+        // Start after Stop ends the Stop; Start after Pause ends the Pause (the two switches are different files on the PC).
+        onStart = { wasStopped -> change(if (wasStopped) "tap Start Rick again" else "tap Start after Pause", { if (wasStopped) pc.setStopped(false) else pc.setPaused(false) }) {} },
+        onPause = { done -> change("confirm Pause", { pc.setPaused(true) }, done) },
         onStop = { done, onNote ->
             CrashReporter.action = "tap Stop everything"
-            Fingerprint.confirm(activity, "Stop everything", "Confirm with your fingerprint, face or screen lock", onUnavailable = { onNote(it) }) { passed ->
-                if (passed) change("confirm Stop", { api.setStopped(true) }, done) else done()
+            // The stop switch is touched only after the person passed the phone's own check; "not passed" and "no check possible" both do nothing.
+            confirmStop.confirm({ onNote(it) }) { passed ->
+                if (passed) change("confirm Stop", { pc.setStopped(true) }, done) else done()
             }
         },
     )
-    if (reporting) ReportDialog(api, activity, guard, onClose = { reporting = false }, onResult = { note = it })
+    if (reporting) report({ reporting = false }, { note = it })
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -431,7 +459,7 @@ internal fun StopSheetContent(busy: Boolean, onCancel: () -> Unit, onConfirm: ()
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(enabled = !busy, onClick = onConfirm, modifier = Modifier.weight(1f), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RedBg, contentColor = RedText)) { Text("Stop everything") }
         }
-        Text("Asks for your fingerprint, face or screen lock. Backup if the app is down: send \"Rick stop\" in the Rick app chat, or press Stop in the Command Center on the PC.", color = DimText, style = MaterialTheme.typography.bodySmall)
+        Text("🔒 Asks for your fingerprint, face or screen lock. Backup if the app is down: send \"Rick stop\" in the Rick app chat, or press Stop in the Command Center on the PC.", color = DimText, style = MaterialTheme.typography.bodySmall)
     }
 }
 
