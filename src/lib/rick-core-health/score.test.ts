@@ -307,6 +307,9 @@ test("a failed suite refresh keeps the old log, leaves the landing pending and e
   assert.match(r.stdout, /SUITE_REFRESH_FAILED/);
   assert.equal(fs.readFileSync(path.join(d, "suite.log"), "utf8"), old, "the old log is kept");
   assert.ok(!fs.existsSync(path.join(d, "STATE.json")), "the landing stays pending");
+  const failed = fs.readFileSync(path.join(d, "suite.failed.log"), "utf8");
+  assert.match(failed, /suite refresh failed .*: the suite output has no summary/, "why it failed is on the first line");
+  assert.match(failed, /ok 1 - x\/a\.test\.js/, "what the run printed is kept for the morning");
   r = run(["node", "-e", "console.log('ok 1 - x/new.test.js\\n# tests 3\\n# fail 0')"]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(fs.readFileSync(path.join(d, "suite.log"), "utf8"), /new\.test\.js/);
