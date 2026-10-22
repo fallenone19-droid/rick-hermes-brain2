@@ -13,7 +13,26 @@ import java.util.concurrent.TimeUnit
  * or an ApiException (reached, but refused), and the screens turn those into plain sentences. One shared client
  * is used for the whole app, so a watcher that checks every minute does not pile up connections.
  */
-class RickApi(private val token: String?) {
+/** What Home needs from the PC (state, update offer, the pause and stop switches); a test stands in for the network. */
+interface HomeActions {
+    fun home(): JSONObject
+    fun update(versionCode: Int): JSONObject
+    fun setPaused(paused: Boolean): JSONObject
+    fun setStopped(stopped: Boolean): JSONObject
+}
+
+/** The check STOP EVERYTHING needs before it does anything (the phone's fingerprint, face or screen lock); a test stands in for the prompt. */
+fun interface StopConfirmer {
+    fun confirm(onUnavailable: (String) -> Unit, onResult: (Boolean) -> Unit)
+}
+
+/** What the Budget screen needs from the PC: lets a test stand in for the network. */
+interface BudgetSource {
+    fun budget(): JSONObject
+    fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject
+}
+
+class RickApi(private val token: String?) : BudgetSource, HomeActions {
     fun login(password: String): String {
         val body = JSONObject().put("password", password).toString()
         val request = Request.Builder()
@@ -29,11 +48,11 @@ class RickApi(private val token: String?) {
         }
     }
 
-    fun home(): JSONObject = get("/api/app/v1/home")
+    override fun home(): JSONObject = get("/api/app/v1/home")
     fun approvals(): JSONObject = get("/api/app/v1/approvals")
     fun killSwitch(): JSONObject = get("/api/app/v1/kill-switch")
     fun chat(): JSONObject = get("/api/app/v1/chat")
-    fun update(versionCode: Int): JSONObject = get("/api/app/v1/update?versionCode=$versionCode")
+    override fun update(versionCode: Int): JSONObject = get("/api/app/v1/update?versionCode=$versionCode")
 
     /** `via` says who is asking (service, job, app); the PC shows it on the Health page as the phone's last check-in. */
     fun alerts(via: String = "app", notificationsOn: Boolean = true): JSONObject =
@@ -44,7 +63,20 @@ class RickApi(private val token: String?) {
         return call("POST", "/api/app/v1/approvals/$gateId", body)
     }
 
-    fun setStopped(stopped: Boolean): JSONObject {
+    override fun setPaused(paused: Boolean): JSONObject {
+        val body = JSONObject().put("paused", paused).toString()
+        return call("POST", "/api/app/v1/pause", body)
+    }
+
+    override fun budget(): JSONObject = get("/api/app/v1/budget")
+
+    /** Saves what Michael typed for one service (values: field key to the number as text). The PC stamps the time. */
+    override fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject {
+        val body = JSONObject().put("service", service).put("values", JSONObject(values)).toString()
+        return call("POST", "/api/app/v1/budget/reading", body)
+    }
+
+    override fun setStopped(stopped: Boolean): JSONObject {
         val body = JSONObject().put("stopped", stopped).toString()
         return call("POST", "/api/app/v1/kill-switch", body)
     }

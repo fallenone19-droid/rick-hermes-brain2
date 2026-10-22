@@ -1,6 +1,8 @@
 package com.michaelhall.rick
 
 import android.content.Context
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,16 +48,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Paper = Color(0xFF1C1915)
-private val Ink = Color(0xFFF4F1EA)
-private val Accent = Color(0xFFE7B008)
-private val Warn = Color(0xFFFFB4A8)
+internal val Paper = Color(0xFF04080C)
+internal val Ink = Color(0xFFF4F1EA)
+internal val Accent = Color(0xFFE7B008)
+internal val Warn = Color(0xFFFFB4A8)
 
 /**
  * Runs one network action off the main thread. It can never crash the app: a failure becomes a plain sentence
  * (shown through onMessage), a note for "Report a problem", and, if the sign-in expired, a trip back to sign-in.
  */
-private class Guard(val context: Context, val onSignedOut: () -> Unit) {
+internal class Guard(val context: Context, val onSignedOut: () -> Unit) {
     suspend fun <T> attempt(what: String, onMessage: (String) -> Unit, block: () -> T): T? {
         CrashReporter.action = what
         return try {
@@ -69,6 +71,12 @@ private class Guard(val context: Context, val onSignedOut: () -> Unit) {
             null
         }
     }
+}
+
+/** The app's look: one place, so the screens and the screenshot tests use the same colours. */
+@Composable
+internal fun RickTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = darkColorScheme(background = Paper, surface = Paper, primary = Accent, onPrimary = Paper, onBackground = Ink), content = content)
 }
 
 @Composable
@@ -93,7 +101,7 @@ fun RickApp(activity: MainActivity) {
             token = null
         }
     }
-    MaterialTheme(colorScheme = darkColorScheme(background = Paper, surface = Paper, primary = Accent, onPrimary = Paper, onBackground = Ink)) {
+    RickTheme {
         Column(Modifier.fillMaxSize()) {
             pending?.let { report ->
                 CrashBanner(report, token, guard, onDone = {
@@ -112,30 +120,43 @@ fun RickApp(activity: MainActivity) {
                 val api = remember(token) { RickApi(token) }
                 Scaffold(
                     containerColor = Paper,
-                    bottomBar = {
-                        NavigationBar(containerColor = Color(0xFF2A241C)) {
-                            listOf("Home", "Approvals", "Stop", "Chat", "Alerts").forEach { name ->
-                                NavigationBarItem(
-                                    selected = screen == name,
-                                    onClick = { screen = name },
-                                    icon = {},
-                                    label = { Text(name) },
-                                )
-                            }
-                        }
-                    },
+                    bottomBar = { RickBottomBar(selected = if (screen == "Budget" || screen == "Stop") "Home" else screen, onSelect = { screen = it }) },
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                         when (screen) {
-                            "Home" -> HomeScreen(api, activity, guard, resumeTick)
+                            "Home", "Stop" -> HomeScreen(
+                                pc = api,
+                                confirmStop = StopConfirmer { unavailable, result -> Fingerprint.confirm(activity, "Stop everything", "Confirm with your fingerprint, face or screen lock", unavailable, result) },
+                                guard = guard,
+                                resumeTick = resumeTick,
+                                onOpenBudget = { screen = "Budget" },
+                                onInstall = { code, offer, onStatus -> activity.offerUpdate(code, offer.optString("sha256"), offer.optString("path"), onStatus) },
+                                report = { onClose, onResult -> ReportDialog(api, activity, guard, onClose = onClose, onResult = onResult) },
+                            )
+                            "Budget" -> BudgetScreen(api, guard, resumeTick)
                             "Approvals" -> ApprovalsScreen(api, guard, resumeTick)
-                            "Stop" -> KillScreen(api, guard, resumeTick)
                             "Chat" -> ChatScreen(api, guard)
                             else -> AlertsScreen(api, activity, guard, resumeTick)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** The app's bottom tabs. One place, so the screens and the screenshot tests draw the same bar. */
+@Composable
+internal fun RickBottomBar(selected: String, onSelect: (String) -> Unit) {
+    NavigationBar(containerColor = Color(0xFF050A0F)) {
+        listOf("Home", "Approvals", "Chat", "Alerts").forEach { name ->
+            NavigationBarItem(
+                selected = selected == name,
+                onClick = { onSelect(name) },
+                icon = {},
+                label = { Text(name) },
+                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(selectedTextColor = Green, unselectedTextColor = DimText, indicatorColor = Color.Transparent),
+            )
         }
     }
 }
@@ -203,49 +224,243 @@ private fun LoginScreen(onLogin: suspend (String) -> Unit) {
     }
 }
 
+internal val Navy = Color(0xFF04080C)
+internal val CardBg = Color(0xFF08121A)
+internal val CardLine = Color(0xFF14303D)
+internal val Cyan = Color(0xFF3CC8E0)
+internal val Green = Color(0xFF3DDC84)
+internal val RedLine = Color(0xFFFF5A4F)
+internal val RedText = Color(0xFFFF8A80)
+internal val RedBg = Color(0xFF3A0F0C)
+internal val DimText = Color(0xFF8FA7B5)
+internal val AmberLine = Color(0xFFD4A017)
+
+/** "Tue 12:41 PM" in the phone's own time zone, or "" when the time cannot be read. */
+private fun pressedAt(iso: String): String = try {
+    java.time.ZonedDateTime.parse(iso).withZoneSameInstant(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a", java.util.Locale.US))
+} catch (e: Exception) {
+    ""
+}
+
 @Composable
-private fun HomeScreen(api: RickApi, activity: MainActivity, guard: Guard, resumeTick: Int) {
-    var body by remember { mutableStateOf("Loading.") }
+internal fun HomeCard(label: String, line: Color = CardLine, labelColor: Color = Cyan, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = androidx.compose.foundation.BorderStroke(1.dp, line),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label.uppercase(), color = labelColor, style = MaterialTheme.typography.labelSmall)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun StatePill(state: String) {
+    val (text, color) = when (state) {
+        "stopped" -> "● Stopped" to RedLine
+        "paused" -> "● Paused" to AmberLine
+        else -> "● Working" to Green
+    }
+    androidx.compose.foundation.layout.Box(
+        Modifier.border(1.dp, color, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+    ) { Text(text, color = color, style = MaterialTheme.typography.labelMedium) }
+}
+
+@Composable
+/**
+ * Home with its real wiring: STOP EVERYTHING goes through [confirmStop] (the fingerprint on the phone) and only then to the PC's stop switch; Start after Stop
+ * ends the stop, Start after Pause ends the pause. The PC and the fingerprint are interfaces so a test drives this screen for real with stand-ins.
+ */
+internal fun HomeScreen(
+    pc: HomeActions,
+    confirmStop: StopConfirmer,
+    guard: Guard,
+    resumeTick: Int,
+    onOpenBudget: () -> Unit,
+    onInstall: (versionCode: Int, offer: JSONObject, onStatus: (String) -> Unit) -> Unit = { _, _, _ -> },
+    report: @Composable (onClose: () -> Unit, onResult: (String) -> Unit) -> Unit = { _, _ -> },
+) {
+    var home by remember { mutableStateOf<JSONObject?>(null) }
     var update by remember { mutableStateOf<JSONObject?>(null) }
-    var note by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("Loading.") }
     var busy by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         busy = true
-        val loaded = guard.attempt("load Home", { note = it; body = "" }) {
-            val home = api.home()
-            val newer = api.update(BuildConfig.VERSION_CODE)
-            val text = listOf("worker", "nextTask", "lastLand", "invariant", "spend").map { home.optString(it, "") }.filter { it.isNotBlank() }.joinToString("\n\n")
-            (if (newer.optBoolean("updateAvailable")) newer else null) to text
+        val loaded = guard.attempt("load Home", { note = it }) {
+            val h = pc.home()
+            val newer = pc.update(BuildConfig.VERSION_CODE)
+            (if (newer.optBoolean("updateAvailable")) newer else null) to h
         }
         if (loaded != null) {
             update = loaded.first
-            body = loaded.second.ifBlank { "Rick has not reported yet." }
+            home = loaded.second
             note = ""
         }
         busy = false
     }
+    fun change(what: String, block: () -> JSONObject, done: () -> Unit) {
+        scope.launch {
+            busy = true
+            val ok = guard.attempt(what, { note = it }) { block(); true }
+            done()
+            busy = false
+            if (ok == true) load()
+        }
+    }
     LaunchedEffect(resumeTick) { load() }
+    HomeContent(
+        home = home,
+        update = update,
+        note = note,
+        busy = busy,
+        onRefresh = { scope.launch { load() } },
+        onReport = { reporting = true },
+        onOpenBudget = onOpenBudget,
+        onInstall = { code, offer ->
+            CrashReporter.action = "tap Install update"
+            onInstall(code, offer) { note = it }
+        },
+        // Start after Stop ends the Stop; Start after Pause ends the Pause (the two switches are different files on the PC).
+        onStart = { wasStopped -> change(if (wasStopped) "tap Start Rick again" else "tap Start after Pause", { if (wasStopped) pc.setStopped(false) else pc.setPaused(false) }) {} },
+        onPause = { done -> change("confirm Pause", { pc.setPaused(true) }, done) },
+        onStop = { done, onNote ->
+            CrashReporter.action = "tap Stop everything"
+            // The stop switch is touched only after the person passed the phone's own check; "not passed" and "no check possible" both do nothing.
+            confirmStop.confirm({ onNote(it) }) { passed ->
+                if (passed) change("confirm Stop", { pc.setStopped(true) }, done) else done()
+            }
+        },
+    )
+    if (reporting) report({ reporting = false }, { note = it })
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomeContent(
+    home: JSONObject?,
+    update: JSONObject?,
+    note: String,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onReport: () -> Unit,
+    onOpenBudget: () -> Unit,
+    onInstall: (Int, JSONObject) -> Unit,
+    onStart: (Boolean) -> Unit,
+    onPause: (done: () -> Unit) -> Unit,
+    onStop: (done: () -> Unit, onNote: (String) -> Unit) -> Unit,
+    initialSheet: String = "",
+) {
+    var sheet by remember { mutableStateOf(initialSheet) }
+    var localNote by remember { mutableStateOf("") }
+    val h = home
+    val state = h?.optString("state", "running") ?: "running"
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Home", style = MaterialTheme.typography.headlineMedium, color = Ink)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("RICK", style = MaterialTheme.typography.titleMedium, color = Ink)
+            if (h != null) StatePill(state)
+        }
         if (note.isNotEmpty()) Text(note, color = Warn)
-        Text(body, color = Ink)
-        Text("Build ${BuildConfig.VERSION_NAME}", color = Ink)
+        if (localNote.isNotEmpty()) Text(localNote, color = Warn)
+        if (h != null) {
+            if (state == "stopped") {
+                val at = pressedAt(h.optString("stateSince", ""))
+                HomeCard("Why Rick stopped", line = RedLine, labelColor = RedText) {
+                    Text("You pressed Stop${if (at.isNotEmpty()) " ($at)" else ""}.", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("Every worker was ended, nothing is launching, nothing is posting, nothing is spending. Nothing is lost: the queue is kept.", color = DimText)
+                    Text("What to do: press Start again when you are ready.", color = Ink)
+                }
+            } else {
+                if (state == "paused") HomeCard("Paused", line = AmberLine, labelColor = Color(0xFFFFCC33)) {
+                    Text(h.optString("stateWhy", "").removePrefix("Paused: "), color = Ink)
+                }
+                HomeCard("Doing now") {
+                    Text(h.optString("worker", ""), color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text(h.optString("nextTask", ""), color = DimText)
+                }
+                val needs = h.optInt("needsYou", 0)
+                HomeCard(if (needs > 0) "Needs you · $needs" else "Needs you", line = if (needs > 0) AmberLine else CardLine, labelColor = if (needs > 0) Color(0xFFFFCC33) else Cyan) {
+                    if (needs > 0) {
+                        val titles = h.optJSONArray("needsYouTitles")
+                        for (i in 0 until (titles?.length() ?: 0)) Text(titles!!.optString(i), color = Ink, style = MaterialTheme.typography.titleSmall)
+                        Text("Open Approvals to decide.", color = DimText)
+                    } else Text("Nothing is waiting for you.", color = DimText)
+                }
+            }
+            // Budget is display only: one card that says how many services are out and opens the Budget screen.
+            // Shaped like the approved "Spend this month" card (label with an arrow, one line, a hint, the whole card opens the next screen); Michael's 2026-10-20 review
+            // replaced its "$118 of $200" total with this: no Rick caps, display only.
+            val pill = h.optString("budgetPill", "")
+            androidx.compose.foundation.layout.Box(Modifier.clickable(onClickLabel = "Open Budget", onClick = onOpenBudget)) {
+                HomeCard(if (pill.isNotEmpty()) "Budget · $pill ›" else "Budget ›", line = if (pill.isNotEmpty()) AmberLine else CardLine, labelColor = if (pill.isNotEmpty()) Color(0xFFFFCC33) else Cyan) {
+                    Text(if (pill.isNotEmpty()) "$pill: upgrade or wait" else "Every plan and balance, with its last reading", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text("Tap for each service. Display only: Rick stops nothing because of these numbers.", color = DimText)
+                }
+            }
+        }
+        if (h != null) {
+            when (state) {
+                "stopped" -> Button(enabled = !busy, onClick = { onStart(true) }, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF06241A), contentColor = Green)) { Text("▶ Start Rick again") }
+                else -> {
+                    if (state == "paused") Button(enabled = !busy, onClick = { onStart(false) }, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF06241A), contentColor = Green)) { Text("▶ Start Rick again") }
+                    else OutlinedButton(enabled = !busy, onClick = { sheet = "pause" }, modifier = Modifier.fillMaxWidth()) { Text("⏸ Pause Rick (finishes the running job)") }
+                    Button(enabled = !busy, onClick = { sheet = "stop" }, modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RedBg, contentColor = RedText)) { Text("⏹ STOP EVERYTHING") }
+                }
+            }
+        }
         update?.let { offer ->
             val code = offer.optInt("versionCode", 0)
             if (code > 0) {
                 Text("Rick build $code is ready. Tap Install update to download it and open the Android installer.", color = Accent)
-                Button(onClick = {
-                    CrashReporter.action = "tap Install update"
-                    activity.offerUpdate(code, offer.optString("sha256"), offer.optString("path")) { note = it }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Install update") }
+                Button(onClick = { onInstall(code, offer) }, modifier = Modifier.fillMaxWidth()) { Text("Install update") }
             }
         }
-        Button(enabled = !busy, onClick = { scope.launch { load() } }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Loading" else "Refresh") }
-        OutlinedButton(onClick = { reporting = true }, modifier = Modifier.fillMaxWidth()) { Text("Report a problem") }
+        Text("Build ${BuildConfig.VERSION_NAME}", color = DimText)
+        Button(enabled = !busy, onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Loading" else "Refresh") }
+        OutlinedButton(onClick = onReport, modifier = Modifier.fillMaxWidth()) { Text("Report a problem") }
     }
-    if (reporting) ReportDialog(api, activity, guard, onClose = { reporting = false }, onResult = { note = it })
+    if (sheet == "pause") {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Color(0xFF0B1A24)) {
+            PauseSheetContent(busy = busy, onCancel = { sheet = "" }, onConfirm = { onPause { sheet = "" } })
+        }
+    }
+    if (sheet == "stop") {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Color(0xFF0B1A24)) {
+            StopSheetContent(busy = busy, onCancel = { sheet = "" }, onConfirm = { onStop({ sheet = "" }, { localNote = it }) })
+        }
+    }
+}
+
+@Composable
+internal fun PauseSheetContent(busy: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Pause Rick?", style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text("Rick finishes the job that is running, then starts nothing new until you press Start. Nothing is lost.", color = DimText)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(enabled = !busy, onClick = onConfirm, modifier = Modifier.weight(1f)) { Text("Pause Rick") }
+        }
+    }
+}
+
+@Composable
+internal fun StopSheetContent(busy: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Stop everything now?", style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text("This ends right now:", color = DimText)
+        Text("• every worker that is running (their unfinished work is kept as a draft)\n• new launches, posting and publishing\n• all spending", color = DimText)
+        Text("Rick keeps listening and lands nothing new. Nothing is deleted. It stays stopped until you press Start again.", color = Ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(enabled = !busy, onClick = onConfirm, modifier = Modifier.weight(1f), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RedBg, contentColor = RedText)) { Text("Stop everything") }
+        }
+        Text("🔒 Asks for your fingerprint, face or screen lock. Backup if the app is down: send \"Rick stop\" in the Rick app chat, or press Stop in the Command Center on the PC.", color = DimText, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -308,32 +523,6 @@ private fun ApprovalsScreen(api: RickApi, guard: Guard, resumeTick: Int) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun KillScreen(api: RickApi, guard: Guard, resumeTick: Int) {
-    var label by remember { mutableStateOf("Loading.") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    fun run(what: String, block: () -> JSONObject) {
-        scope.launch {
-            busy = true
-            val result = guard.attempt(what, { label = it }) { block().optString("label", "Rick did not say.") }
-            if (result != null) label = result
-            busy = false
-        }
-    }
-    LaunchedEffect(resumeTick) {
-        val result = guard.attempt("load Stop", { label = it }) { api.killSwitch().optString("label", "Rick did not say.") }
-        if (result != null) label = result
-    }
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Stop", style = MaterialTheme.typography.headlineMedium, color = Ink)
-        Text(label, color = Ink, style = MaterialTheme.typography.headlineSmall)
-        Button(enabled = !busy, onClick = { run("tap Stop") { api.setStopped(true) } }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
-        Button(enabled = !busy, onClick = { run("tap Resume") { api.setStopped(false) } }, modifier = Modifier.fillMaxWidth()) { Text("Resume") }
-        Button(enabled = !busy, onClick = { run("refresh Stop") { api.killSwitch() } }, modifier = Modifier.fillMaxWidth()) { Text("Refresh") }
     }
 }
 

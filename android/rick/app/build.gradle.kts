@@ -14,6 +14,7 @@ val keystorePass = if (keystorePassFile.isNotEmpty()) {
 android {
     namespace = "com.michaelhall.rick"
     compileSdk = 34
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 
     defaultConfig {
         applicationId = "com.michaelhall.rick"
@@ -73,4 +74,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.0.0")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

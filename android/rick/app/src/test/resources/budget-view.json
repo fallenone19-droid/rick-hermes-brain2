@@ -1,0 +1,209 @@
+{
+ "updatedAt": "2026-10-20T18:00:00.000Z",
+ "services": [
+  {
+   "id": "cursor",
+   "title": "Cursor Pro+",
+   "group": "plan",
+   "fields": [
+    {
+     "key": "cursor_models_pct",
+     "label": "Cursor Models",
+     "unit": "%"
+    },
+    {
+     "key": "other_models_pct",
+     "label": "Other Models",
+     "unit": "%"
+    }
+   ],
+   "reading": {
+    "at": "2026-10-18T21:35:00Z",
+    "label": "Oct 18, 5:35 PM"
+   },
+   "canUpdate": true,
+   "alert": {
+    "level": "out",
+    "text": "Cursor: Other Models is used up. Upgrade or wait until Nov 15."
+   },
+   "rows": [
+    {
+     "label": "Cursor Models",
+     "kind": "pct",
+     "pct": 1,
+     "text": "1%",
+     "level": "ok"
+    },
+    {
+     "label": "Other Models",
+     "kind": "pct",
+     "pct": 100,
+     "text": "100% used",
+     "level": "out"
+    }
+   ],
+   "level": "out",
+   "note": "Resets Nov 15. Other Models is used up: upgrade or wait."
+  },
+  {
+   "id": "claude",
+   "title": "Claude Max 5x",
+   "group": "plan",
+   "fields": [
+    {
+     "key": "week_pct",
+     "label": "This week",
+     "unit": "%"
+    },
+    {
+     "key": "fable_pct",
+     "label": "Fable",
+     "unit": "%"
+    }
+   ],
+   "reading": {
+    "at": "2026-10-20T17:10:00Z",
+    "label": "Oct 20, 1:10 PM"
+   },
+   "canUpdate": true,
+   "alert": null,
+   "rows": [
+    {
+     "label": "This week",
+     "kind": "pct",
+     "pct": 53,
+     "text": "53%",
+     "level": "ok"
+    },
+    {
+     "label": "Fable",
+     "kind": "pct",
+     "pct": 18,
+     "text": "18%",
+     "level": "ok"
+    }
+   ],
+   "level": "ok",
+   "note": "Weekly limit resets Friday 8 PM.",
+   "resetsAt": "2026-10-24T00:00:00.000Z"
+  },
+  {
+   "id": "ollama",
+   "title": "Ollama Cloud",
+   "group": "plan",
+   "fields": [
+    {
+     "key": "credits_used_pct",
+     "label": "Monthly credits used",
+     "unit": "%"
+    }
+   ],
+   "reading": {
+    "at": "2026-10-17T15:00:00Z",
+    "label": "Oct 17"
+   },
+   "canUpdate": true,
+   "alert": null,
+   "rows": [
+    {
+     "label": "Monthly credits used",
+     "kind": "pct",
+     "pct": 34,
+     "text": "34%",
+     "level": "ok"
+    }
+   ],
+   "level": "ok",
+   "note": "Resets on your billing day."
+  },
+  {
+   "id": "openai",
+   "title": "OpenAI prepaid balance",
+   "group": "payg",
+   "fields": [
+    {
+     "key": "balance_usd",
+     "label": "Balance left",
+     "unit": "$"
+    }
+   ],
+   "reading": {
+    "at": "2026-10-19T15:00:00Z",
+    "label": "Oct 19"
+   },
+   "canUpdate": true,
+   "alert": null,
+   "rows": [
+    {
+     "label": "Left",
+     "kind": "usd",
+     "usd": 20.4,
+     "text": "$20.40",
+     "pct": 51,
+     "level": "ok"
+    }
+   ],
+   "level": "ok",
+   "note": "Your prepaid limit; Rick cannot read this live."
+  },
+  {
+   "id": "cursor_ondemand",
+   "title": "Cursor on-demand",
+   "group": "payg",
+   "fields": [
+    {
+     "key": "used_usd",
+     "label": "Used",
+     "unit": "$"
+    }
+   ],
+   "reading": {
+    "at": "2026-10-18T21:35:00Z",
+    "label": "Oct 18"
+   },
+   "canUpdate": true,
+   "alert": null,
+   "rows": [
+    {
+     "label": "Used of Cursor limit",
+     "kind": "usd",
+     "usd": 0.07,
+     "text": "$0.07 of $20",
+     "pct": 0.4,
+     "level": "ok"
+    }
+   ],
+   "level": "ok",
+   "note": "The $20 limit is set inside Cursor."
+  },
+  {
+   "id": "research",
+   "title": "Research spend this week",
+   "group": "payg",
+   "fields": [],
+   "reading": {
+    "live": true,
+    "at": "2026-10-20T18:00:00.000Z",
+    "label": "live"
+   },
+   "canUpdate": false,
+   "rows": [
+    {
+     "label": "So far",
+     "kind": "usd",
+     "usd": 3.1,
+     "text": "$3.10",
+     "pct": null,
+     "level": "ok"
+    }
+   ],
+   "level": "ok",
+   "note": "Counted by Rick from its own jobs.",
+   "alert": null
+  }
+ ],
+ "outCount": 1,
+ "nearlyCount": 0,
+ "pill": "1 service out",
+ "footer": "Display only: Rick does not stop or limit anything because of these numbers."
+}
