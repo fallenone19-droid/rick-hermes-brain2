@@ -1,0 +1,19 @@
+# Flow 4: STOP EVERYTHING opens the confirm sheet only; Cancel closes it. The runner checks no stop request reached the stand-in PC.
+appId: com.michaelhall.rick
+name: 04 stop opens confirm only
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- tapOn: ".*STOP EVERYTHING"
+- assertVisible: "Stop everything now?"
+- takeScreenshot: 04-stop-sheet
+- tapOn: "Cancel"
+- assertNotVisible: "Stop everything now?"
+- assertVisible: "Doing now"
+- takeScreenshot: 04-after-cancel

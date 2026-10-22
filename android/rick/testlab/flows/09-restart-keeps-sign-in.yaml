@@ -1,0 +1,19 @@
+# Flow 9 (process kill): the app is killed and opened again; the sign-in survives (the token is in encrypted storage) and Home loads.
+appId: com.michaelhall.rick
+name: 09 restart keeps sign-in
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- assertNotVisible: "Password"
+- takeScreenshot: 09-after-restart

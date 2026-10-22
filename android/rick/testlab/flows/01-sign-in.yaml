@@ -1,0 +1,12 @@
+# Flow 1: a fresh install opens on the sign-in screen; the password signs in and Home appears.
+appId: com.michaelhall.rick
+name: 01 sign in
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in with the Command Center password. This phone stays signed in for 14 days."
+    timeout: 20000
+- takeScreenshot: 01-sign-in-screen
+- runFlow: shared/sign-in.yaml
+- takeScreenshot: 01-home-after-sign-in

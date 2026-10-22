@@ -1,0 +1,34 @@
+# Flow 5: the Budget card opens the Budget screen; Update reading on Cursor saves a typed value and the sheet closes.
+appId: com.michaelhall.rick
+name: 05 budget update reading
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- tapOn: "Budget · 1 service out ›"
+- extendedWaitUntil:
+    visible: "Cursor Pro+"
+    timeout: 20000
+- takeScreenshot: 05-budget
+- tapOn:
+    text: "Update reading"
+    index: 0
+- assertVisible: "Update Cursor Pro+"
+- tapOn: "Cursor Models \\(%\\)"
+# The sheet pre-fills the current value; clear it before typing.
+- eraseText
+- inputText: "42"
+- hideKeyboard
+- takeScreenshot: 05-update-sheet
+- tapOn: "Save reading"
+- extendedWaitUntil:
+    notVisible: "Update Cursor Pro+"
+    timeout: 20000
+- assertVisible: "last reading · Just now"
+- assertVisible: "42%"
+- takeScreenshot: 05-after-save

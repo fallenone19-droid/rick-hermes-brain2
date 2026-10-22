@@ -1,0 +1,10 @@
+# Shared: sign in with the test-lab password when the app shows the sign-in screen. Test data only; the stand-in PC accepts it.
+appId: com.michaelhall.rick
+---
+- tapOn: "Password"
+- inputText: "test-lab"
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000

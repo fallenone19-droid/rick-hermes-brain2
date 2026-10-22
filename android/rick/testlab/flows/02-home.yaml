@@ -1,0 +1,18 @@
+# Flow 2: Home shows what Rick is doing, what needs Michael, the Budget card and the two switches.
+appId: com.michaelhall.rick
+name: 02 home
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- assertVisible: "Building: skills-websites-playbook"
+- assertVisible: "Needs you · 2"
+- assertVisible: "Budget · 1 service out ›"
+- assertVisible: ".*Pause Rick.*"
+- assertVisible: ".*STOP EVERYTHING"
+- takeScreenshot: 02-home

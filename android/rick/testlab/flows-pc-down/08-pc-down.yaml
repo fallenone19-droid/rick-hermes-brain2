@@ -1,0 +1,16 @@
+# Flow 8 (no-network state), run in the second phase while the stand-in PC drops every connection: Home shows the
+# "Can't reach Rick" line instead of data, and Refresh keeps the app alive.
+appId: com.michaelhall.rick
+name: 08 pc down
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Can't reach Rick right now.*"
+    timeout: 30000
+- takeScreenshot: 08-pc-down
+- tapOn: "Refresh"
+- extendedWaitUntil:
+    visible: "Can't reach Rick right now.*"
+    timeout: 30000
+- assertNotVisible: "Doing now"
+- takeScreenshot: 08-pc-down-after-refresh

@@ -1,0 +1,17 @@
+# Flow 7 (empty state): Approvals with nothing waiting says so in plain words.
+appId: com.michaelhall.rick
+name: 07 empty approvals
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- tapOn: "Approvals"
+- extendedWaitUntil:
+    visible: "Nothing is waiting for you."
+    timeout: 20000
+- takeScreenshot: 07-empty-approvals
