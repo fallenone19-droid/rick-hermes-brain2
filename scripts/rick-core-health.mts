@@ -167,7 +167,13 @@ if (flag("refresh-suite")) {
     if (commit.startsWith("unknown")) console.log(`CORE_HEALTH=GIT_REV_PARSE_FAILED ${commit}`);
     fs.writeFileSync(path.join(hermes, "rick-health", "suite.meta.json"), `${JSON.stringify({ commit, at: now.toISOString() })}\n`, "utf8");
   }
-  else { refreshFailed = true; console.log(`CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept): ${completed.ok ? "no results in the output" : completed.why}`); }
+  else {
+    refreshFailed = true;
+    // The last part of what the run printed is kept, so a failed refresh can be understood the next morning (on 2026-10-22 it was "sh: tsx: not found" and nobody could see it).
+    const tail = (t: string) => (t.length > 20_000 ? `[... ${t.length - 20_000} characters cut]\n${t.slice(-20_000)}` : t);
+    fs.writeFileSync(path.join(hermes, "rick-health", "suite.failed.log"), `# suite refresh failed ${now.toISOString()}: ${completed.ok ? "no results in the output" : completed.why}\n# command: ${suiteCmd.join(" ")}\n# exit ${r.status} signal ${r.signal ?? ""} ${r.error ? `error ${r.error.message}` : ""}\n## stdout\n${tail(String(r.stdout ?? ""))}\n## stderr\n${tail(String(r.stderr ?? ""))}\n`, "utf8");
+    console.log(`CORE_HEALTH=SUITE_REFRESH_FAILED (the old suite log is kept; the output is in rick-health/suite.failed.log): ${completed.ok ? "no results in the output" : completed.why}`);
+  }
 }
 const areas: Area[] = [guards()];
 areas.push(flag("no-mutations") ? { id: "breaks", name: "Break tests", weight: WEIGHTS.breaks!, score: 0, line: "skipped", details: ["skipped (--no-mutations)"] } : breaks());
