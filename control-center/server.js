@@ -156,6 +156,7 @@ import {
 import { warmPcStats } from "./lib/pc-stats.js";
 import { enableHeavySnapshot } from "./lib/home-snapshot.js";
 import { renderHomeDocument, spendPanel } from "./lib/modern-home.js";
+import { picturePath as appTestLabPicture, readAppTestLab, renderAppTestLabHtml, renderAppTestLabRunHtml, requestRun as requestAppTestLabRun } from "./lib/app-test-lab.js";
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
@@ -744,6 +745,7 @@ function facHealthPage(req, res, flash = "") {
      <p class="lede">Is Command Center up, and is the loop moving?</p>
      ${renderLoopSummaryHtml()}
      ${spendPanel(process.env, getCsrf(req))}
+     ${renderAppTestLabHtml(readAppTestLab(process.env), getCsrf(req))}
      ${renderHealthOpsHtml(ops, getCsrf(req))}
      ${detailsBlock("Server details", kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],
@@ -3002,6 +3004,23 @@ const server = http.createServer(async (req, res) => {
   if (p === "/permanent-ai-team" && method === "GET") return facPermanentAiTeamPage(req, res);
   if (p === "/event-stream" && method === "GET") return facEventStreamPage(req, res);
   if (p === "/health" && method === "GET") return facHealthPage(req, res);
+  // Health > App Test Lab: the run page, its pictures, and the one safe button (a request file; the doctor runs it in step 3).
+  if (p === "/health/app-test-lab" && method === "GET") {
+    return page(req, res, "App Test Lab", renderAppTestLabRunHtml(readAppTestLab(process.env)));
+  }
+  if (p === "/health/app-test-lab/picture" && method === "GET") {
+    const q = new URL(req.url || "/", "http://local").searchParams;
+    const file = appTestLabPicture(q.get("run"), q.get("name"), process.env);
+    if (!file) return send(res, 404, "No such picture.");
+    return send(res, 200, readFileSync(file), { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" });
+  }
+  if (p === "/health/app-test-lab/run" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const asked = requestAppTestLabRun(process.env);
+    writeAudit({ actor: "michael", action: "APP_TEST_LAB_RUN_REQUEST", detail: asked.ok ? "requested" : asked.reason, ip: clientIp(req) });
+    return facHealthPage(req, res, asked.ok ? "Run requested. Rick runs the flows on the virtual phone and the result shows here." : asked.reason);
+  }
   if (p === "/api/fac" && method === "GET") {
     send(res, 200, loadFacSnapshot());
     return;
