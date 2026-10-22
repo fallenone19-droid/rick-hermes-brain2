@@ -50,7 +50,7 @@ has_real_results: no
 | Build | Cursor | Existing | $0 | Log provider |
 | Backend | none in v1 | — | $0 | |
 | Store | Apple/Google | Paid | Gate | Amounts unverified this run |
-| Test bench | Rick App Test Lab: Android emulator + Maestro (Apache-2.0) | Free | $0 | Plan in §12; needs nested virtualization on this PC (option A, approved 2026-10-21) |
+| Test bench | Rick App Test Lab: Android emulator + Maestro (Apache-2.0) | Free | $0 | Plan in §12; the virtual phone runs on Windows with hardware acceleration (option B, Michael 2026-10-22); first flows live in `android/rick/testlab/` |
 | iPhone build | Codemagic Mac minutes | Free tier, then paid | 500 free minutes a month, then per minute | See the Apple table below |
 | iPhone build | Own Mac mini | Paid | about $599 once (unverified) | See the Apple table below |
 | Store (Apple) | Apple Developer Program | Paid | $99 a year (verified 2026-10-22) | Only when an iPhone app ships |
@@ -156,9 +156,19 @@ Test data only; the virtual phone has no Google account and no payment method; n
 #### Build order (small pull requests, after your OK)
 1. The runner script, the Maestro install and the first flows for the Rick app, run once by hand. 2. The results file and the Health page panel (the mockup). 3. The doctor starts a run after an app change lands and files the quiet Alerts row on a failure. 4. The `app-build` pack's proof lines use the lab's results.
 
+#### Status (2026-10-22)
+- Option A (nested virtualization for WSL) was tried twice and never reached Rick's Linux on this PC; Michael chose **option B**: the
+  emulator runs on Windows (Windows Hypervisor Platform, "WHPX is installed and usable") and Rick drives it from WSL. VBS stays as it is.
+- Step 1 is built: `scripts/rick-app-test-lab.mts` (runner, WSL), `scripts/rick-app-test-lab.ps1` (Windows: boot or reuse the phone,
+  install, Maestro, crash log), `android/rick/testlab/` (five flows, the stand-in Command Center `fake-pc.mjs`, README). Results go to
+  `%LOCALAPPDATA%\hermes\rick-app-test-lab\RESULTS.json` with a dated run folder holding the pictures. Maestro 2.11.0 (Apache-2.0)
+  is installed at `%LOCALAPPDATA%\Android\maestro` and recorded in the ledger of `References/apps.md`.
+- Next: step 2 (the Health page panel from the approved mockup), then steps 3 and 4.
+
 ## Update log
 
 | Date | Who | What changed | Why |
 |---|---|---|---|
 | 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Created playbook; defer to game slice; no publish | Remaining stub list |
 | 2026-10-21 | Claude Code (`skills-packs-program`) | Added the App Test Lab plan (§12) and the Apple/Mac options and costs (§3); recorded Michael's choice of option A | Rick Skills Program |
+| 2026-10-22 | Claude Code (`loop-app-test-lab`) | Option B recorded (emulator on Windows); Test Lab step 1 built: runner, Windows script, five Maestro flows, stand-in PC | Rick App Test Lab PR 1 |

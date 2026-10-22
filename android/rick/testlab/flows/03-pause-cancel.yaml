@@ -1,0 +1,19 @@
+# Flow 3: Pause opens its sheet; Cancel closes it. The runner checks the stand-in PC got no pause request.
+appId: com.michaelhall.rick
+name: 03 pause then cancel
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Password"
+    file: shared/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Doing now"
+    timeout: 30000
+- tapOn: ".*Pause Rick.*"
+- assertVisible: "Pause Rick?"
+- takeScreenshot: 03-pause-sheet
+- tapOn: "Cancel"
+- assertNotVisible: "Pause Rick?"
+- assertVisible: "Doing now"
+- takeScreenshot: 03-after-cancel

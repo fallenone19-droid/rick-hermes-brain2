@@ -53,7 +53,7 @@ The proven sources Rick reads before building in this area. **Links and Rick's o
 | Item | Link | What | License | May be copied or used by Rick |
 |---|---|---|---|---|
 | Flutter samples | https://github.com/flutter/samples | code to read | BSD-3-Clause | read here; copy only with the license recorded |
-| Maestro | https://maestro.mobile.dev/ | tool | Apache-2.0 | yes, record it first |
+| Maestro | https://maestro.mobile.dev/ | tool | Apache-2.0 | yes; recorded: 2.11.0 installed 2026-10-22 at `%LOCALAPPDATA%\Android\maestro` for the Rick App Test Lab (development tool only, nothing from it ships) |
 | Appium | https://appium.io/docs/en/latest/ | tool | Apache-2.0 | yes, record it first |
 | Robolectric | https://robolectric.org/ | tool | Apache-2.0 | yes, record it first |
 | Paparazzi | https://github.com/cashapp/paparazzi | tool | Apache-2.0 | yes, record it first |
