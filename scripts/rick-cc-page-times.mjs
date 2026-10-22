@@ -10,8 +10,11 @@
  * Like the live server, the home snapshot runs in the background (pages do not wait for it); --no-snapshot makes every page
  * read its sources itself, which shows the shell's own cost.
  *
- * Prints one line per page (two passes: first and second click) and the slowest reads; exits 1 when a page's second pass is
- * over --max-ms (the nightly check), 2 when the server did not start.
+ * Prints one line per page (three clicks: the first one cold, then two more) and the slowest reads. A page fails when it does
+ * not answer 200, when the slower of clicks two and three is over --max-ms, or when the first click is over three times that
+ * (the first click of a page after a quiet spell reads that page's own folders once; through WSL that costs real time, the live
+ * server on Windows stats its files in milliseconds). Every page is requested once untimed and the tool then waits out the
+ * folder cache's window, so the server's start-up is not counted, and the "first click" is a cold-cache click on a warm server. Exit 1 on any failing page (the nightly check), 2 when the server did not start.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -86,9 +89,13 @@ try {
   const cookie = (login.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).join("; ");
   if (!cookie) throw new Error("sign-in failed");
   const readTrace = () => (fs.existsSync(trace) ? fs.readFileSync(trace, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  // Every page once, untimed, then a pause longer than the folder cache's window: the server's start-up (modules loaded on first
+  // use, the database, the first look at each folder) is not a page's fault, but a page's first click after a quiet spell is.
+  for (const p of pages) await (await fetch(`${base}${p}`, { headers: { cookie }, redirect: "manual" })).text();
+  await sleep(Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 10_000) + 1000);
   for (const p of pages) {
     const passes = [];
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       const before = readTrace().length;
       const t0 = Date.now();
       const r = await fetch(`${base}${p}`, { headers: { cookie }, redirect: "manual" });
@@ -114,7 +121,12 @@ try {
       const dirs = [...byDir.values()].sort((a, b) => b.ms - a.ms).slice(0, 6);
       passes.push({ ms, status: r.status, bytes: Buffer.byteLength(body), reads: reads.length, readMs: Number(reads.reduce((a, e) => a + e.ms, 0).toFixed(0)), readBytes: reads.reduce((a, e) => a + Math.max(0, e.bytes), 0), top, dirs });
     }
-    results.push({ page: p, first: passes[0], second: passes[1] });
+    const warm = passes[1].ms >= passes[2].ms ? passes[1] : passes[2];
+    const problems = [];
+    for (const [i, x] of passes.entries()) if (x.status !== 200) problems.push(`click ${i + 1} answered ${x.status}`);
+    if (warm.ms > MAX_MS) problems.push(`a warm click took ${warm.ms} ms (limit ${MAX_MS})`);
+    if (passes[0].ms > 3 * MAX_MS) problems.push(`the first click took ${passes[0].ms} ms (limit ${3 * MAX_MS})`);
+    results.push({ page: p, first: passes[0], second: warm, third: passes[2], ok: problems.length === 0, problems });
   }
 } catch (e) {
   console.error(`PAGE_TIMES_ERROR ${e.message} ${errTail.slice(-400)}`);
@@ -127,12 +139,12 @@ const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 let slow = 0;
 for (const r of results) {
   const s = r.second;
-  if (s.ms > MAX_MS) slow += 1;
-  console.log(`${s.ms > MAX_MS ? "SLOW" : "ok  "} ${r.page.padEnd(20)} first ${String(r.first.ms).padStart(5)} ms, second ${String(s.ms).padStart(5)} ms, status ${s.status}, page ${mb(s.bytes)}, ${s.reads} file reads (${s.readMs} ms, ${mb(s.readBytes)})`);
+  if (!r.ok) slow += 1;
+  console.log(`${r.ok ? "ok  " : "FAIL"} ${r.page.padEnd(20)} first ${String(r.first.ms).padStart(5)} ms, warm ${String(s.ms).padStart(5)} ms, status ${r.first.status}/${s.status}, page ${mb(s.bytes)}, ${s.reads} file reads (${s.readMs} ms, ${mb(s.readBytes)})${r.problems.length ? `  <- ${r.problems.join("; ")}` : ""}`);
   for (const t of s.top.filter((t) => t.ms >= 20 || t.bytes >= 262144)) console.log(`       ${t.ms.toFixed(0).padStart(5)} ms  ${mb(t.bytes).padStart(8)}  ${t.n}x  ${t.path.replace(/^\/mnt\/c\/Users\/falle\//, "~/")}`);
   for (const d of s.dirs.filter((d) => d.n >= 20 || d.ms >= 100)) console.log(`       folder ${d.n}x ${d.ms.toFixed(0)} ms ${mb(d.bytes)}  ${d.dir.replace(/^\/mnt\/c\/Users\/falle\//, "~/")}`);
 }
 const worst = results.reduce((a, r) => (r.second.ms > a.second.ms ? r : a), results[0]);
-console.log(`PAGE_TIMES=${slow ? "SLOW" : "OK"} ${results.length} pages, slowest ${worst.page} ${worst.second.ms} ms (limit ${MAX_MS} ms), ${slow} over the limit`);
+console.log(`PAGE_TIMES=${slow ? "SLOW" : "OK"} ${results.length} pages, slowest warm click ${worst.page} ${worst.second.ms} ms (limit ${MAX_MS} ms), ${slow} failing${slow ? `: ${results.filter((r) => !r.ok).map((r) => `${r.page} (${r.problems.join("; ")})`).join(", ")}` : ""}`);
 if (arg("json")) fs.writeFileSync(arg("json"), JSON.stringify({ at: new Date().toISOString(), maxMs: MAX_MS, results }, null, 1));
 process.exit(slow ? 1 : 0);

@@ -9,7 +9,8 @@
  * read again; so a file rewritten in place by another process shows within 10 s (a created, removed or renamed file at once). A writer in this process calls
  * invalidateFolderCache(dir) after writing. Nothing here changes what a page shows, only how often the same files are read.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// The default export (fs.readFileSync) rather than named imports, so a test can swap the read and count it.
+import fs from "node:fs";
 import path from "node:path";
 
 export const FOLDER_CACHE_MS = Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 10_000);
@@ -19,7 +20,7 @@ const folders = new Map();
 
 function dirMtime(dir) {
   try {
-    return statSync(dir).mtimeMs;
+    return fs.statSync(dir).mtimeMs;
   } catch {
     return null;
   }
@@ -39,7 +40,7 @@ export function readJsonFolderCached(dir, opts = {}) {
   }
   let names = [];
   try {
-    names = readdirSync(dir).filter((n) => n.endsWith(".json"));
+    names = fs.readdirSync(dir).filter((n) => n.endsWith(".json"));
   } catch {
     folders.delete(key);
     return [];
@@ -52,7 +53,7 @@ export function readJsonFolderCached(dir, opts = {}) {
     const file = path.join(dir, name);
     let stamp = "";
     try {
-      const st = statSync(file);
+      const st = fs.statSync(file);
       if (!st.isFile()) continue;
       stamp = `${st.mtimeMs}:${st.size}`;
     } catch {
@@ -63,7 +64,7 @@ export function readJsonFolderCached(dir, opts = {}) {
     if (old && old.stamp === stamp) json = old.json;
     else {
       try {
-        json = JSON.parse(readFileSync(file, "utf8").replace(/^﻿/, ""));
+        json = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
       } catch {
         json = null;
       }
@@ -89,10 +90,10 @@ export function folderSizeCached(dir, ttlMs = 60_000) {
   let count = 0;
   let bytes = 0;
   try {
-    for (const n of readdirSync(dir)) {
+    for (const n of fs.readdirSync(dir)) {
       if (!n.endsWith(".json")) continue;
       try {
-        bytes += statSync(path.join(dir, n)).size;
+        bytes += fs.statSync(path.join(dir, n)).size;
         count += 1;
       } catch {
         /* skip */
@@ -112,7 +113,7 @@ export function readFileParsedCached(file, parse) {
   const key = path.resolve(file);
   let stamp = "";
   try {
-    const st = statSync(file);
+    const st = fs.statSync(file);
     stamp = `${st.mtimeMs}:${st.size}`;
   } catch {
     bigFiles.delete(key);
@@ -122,7 +123,7 @@ export function readFileParsedCached(file, parse) {
   if (hit && hit.stamp === stamp) return hit.value;
   let text = null;
   try {
-    text = readFileSync(file, "utf8");
+    text = fs.readFileSync(file, "utf8");
   } catch {
     text = null;
   }
