@@ -18,8 +18,8 @@ picture of every screen, reads the crash log and writes one results file. Plan a
 ```bash
 npx tsx scripts/rick-app-test-lab.mts            # build, boot (or reuse) the phone, run every flow, write RESULTS.json
 npx tsx scripts/rick-app-test-lab.mts --skip-build --apk android/rick/app/build/outputs/apk/debug/app-debug.apk
-```
-npx tsx scripts/rick-app-test-lab.mts --dry-run          # no phone: a stand-in APK and a stand-in Windows half that talks to the real stand-in PC
+npx tsx scripts/rick-app-test-lab.mts --keep-phone         # leave the virtual phone open after the run (it is closed otherwise)
+npx tsx scripts/rick-app-test-lab.mts --dry-run            # no phone: a stand-in APK and a stand-in Windows half that talks to the real stand-in PC
 ```
 (`npm run test:app-lab`, `npm run test:app-lab:dry`.) It prints `APP_TEST_LAB=PASS` or `APP_TEST_LAB=FAIL` with one line per flow,
 the request checks and any crash or unexpected error line. Exit 0 PASS, 1 FAIL, 2 the run could not finish. A failing flow is not a

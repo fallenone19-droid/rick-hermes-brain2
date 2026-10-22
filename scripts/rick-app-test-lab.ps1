@@ -7,7 +7,8 @@ param(
   [Parameter(Mandatory = $true)][string]$RunDir,
   [string]$Avd = "rick-phone",
   [int]$BootTimeoutSec = 300,
-  [int]$Port = 8799
+  [int]$Port = 8799,
+  [switch]$KeepPhone
 )
 $ErrorActionPreference = "Continue"
 $base = if ($env:RICK_ANDROID_WIN_ROOT) { $env:RICK_ANDROID_WIN_ROOT } else { "$env:LOCALAPPDATA\Android" }
@@ -30,6 +31,33 @@ if (-not (Test-Path $maestro)) { $state.error = "Maestro is not installed at $ma
 
 # The adb server is started detached (adb's own start-server would inherit this script's pipes and keep the WSL caller waiting); -a also lets WSL use it later.
 if (-not (Get-Process adb -ErrorAction SilentlyContinue)) { Start-Process -WindowStyle Hidden -FilePath $adb -ArgumentList "-a", "nodaemon", "server"; Start-Sleep 3 }
+# The virtual phone is closed on EVERY way out of this script once it is online (Michael, 2026-10-22): it uses about 2 GB
+# of memory while idle, and the next run boots it from its snapshot in a few seconds. -KeepPhone leaves it up.
+function Phones-Left {
+  # Every emulator adb knows in ANY state (device, offline, booting), plus any emulator process still alive.
+  $entries = @(& $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s" })
+  $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "^qemu-system|^emulator$" })
+  return ($entries.Count + $procs.Count)
+}
+function Close-Phone {
+  $state.phoneClosed = $false
+  if ($KeepPhone) { $state.phoneKept = $true; return }
+  foreach ($line in @(& $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s" })) {
+    $s = ($line -split "\s+")[0]
+    & $adb -s $s emu kill 2>&1 | Out-Null
+  }
+  $t1 = Get-Date
+  while (((Get-Date) - $t1).TotalSeconds -lt 60) {
+    if ((Phones-Left) -eq 0) { $state.phoneClosed = $true; return }
+    Start-Sleep 2
+  }
+  # A phone that did not answer the close command (stuck offline or still booting) is ended by process; recorded only when nothing is left.
+  Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "^qemu-system|^emulator$" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 3
+  $state.phoneClosed = ((Phones-Left) -eq 0)
+}
+function Leave([int]$code) { Close-Phone; $state.finishedAt = (Get-Date).ToUniversalTime().ToString("o"); Save-State; exit $code }
+
 function Online-Emulator {
   $lines = & $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s+device" }
   if ($lines) { return (($lines | Select-Object -First 1) -split "\s+")[0] }
@@ -55,7 +83,7 @@ if (-not $serial) {
     }
   }
   $state.bootSeconds = [int](((Get-Date) - $t0).TotalSeconds)
-  if (-not $serial) { $state.error = "the virtual phone did not boot within $BootTimeoutSec s"; Save-State; exit 3 }
+  if (-not $serial) { $state.error = "the virtual phone did not boot within $BootTimeoutSec s"; Leave 3 }
 }
 $state.serial = $serial
 $state.android = (& $adb -s $serial shell getprop ro.build.version.release 2>&1 | Out-String).Trim()
@@ -68,9 +96,9 @@ Save-State
 & $adb -s $serial shell settings put global animator_duration_scale 0 2>&1 | Out-Null
 $install = (& $adb -s $serial install -r -t (Join-Path $RunDir "app.apk") 2>&1 | Out-String)
 $state.installOk = $install -match "Success"
-if (-not $state.installOk) { $state.error = "install failed: " + $install.Trim(); Save-State; exit 4 }
+if (-not $state.installOk) { $state.error = "install failed: " + $install.Trim(); Leave 4 }
 & $adb -s $serial logcat -c 2>&1 | Out-Null
-if (-not (Lab-Mode 0)) { $state.error = "the stand-in PC did not answer at localhost:$Port before the flows"; Save-State; exit 5 }
+if (-not (Lab-Mode 0)) { $state.error = "the stand-in PC did not answer at localhost:$Port before the flows"; Leave 5 }
 
 $debugOut = Join-Path $RunDir "maestro-debug"
 & $maestro --device $serial test --format junit --output (Join-Path $RunDir "report.xml") --debug-output $debugOut --flatten-debug-output (Join-Path $RunDir "flows") 2>&1 | Tee-Object -FilePath (Join-Path $RunDir "maestro.log") | Out-Null
@@ -88,6 +116,4 @@ if (Test-Path (Join-Path $RunDir "flows-pc-down")) {
 & $adb -s $serial logcat -d -b main,system -v time "*:E" 2>&1 | Set-Content -Encoding UTF8 (Join-Path $RunDir "logcat-errors.txt")
 & $adb -s $serial shell am force-stop com.michaelhall.rick 2>&1 | Out-Null
 & $adb -s $serial reverse --remove "tcp:$Port" 2>&1 | Out-Null
-$state.finishedAt = (Get-Date).ToUniversalTime().ToString("o")
-Save-State
-exit 0
+Leave 0

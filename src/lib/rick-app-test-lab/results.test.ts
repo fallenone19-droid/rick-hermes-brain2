@@ -7,7 +7,7 @@ const JUNIT = `<?xml version="1.0"?><testsuites><testsuite name="Test Suite" tes
 <testcase id="04-stop" name="04 stop opens confirm only" classname="04-stop" time="3.0" status="ERROR"><failure message="Assertion is false: &quot;Stop everything now?&quot; is visible">at step 7</failure></testcase>
 </testsuite></testsuites>`;
 
-const PHONE = { serial: "emulator-5554", android: "14", accel: "WHPX is installed and usable", bootedByLab: true, bootSeconds: 64 };
+const PHONE = { serial: "emulator-5554", android: "14", accel: "WHPX is installed and usable", bootedByLab: true, bootSeconds: 64, closed: "yes" as const };
 const APK = { file: "app.apk", versionName: "4", sha256: "abc", sizeBytes: 5_000_000 };
 const TWO = ["01 sign in", "04 stop opens confirm only"];
 const GOOD_LOG = [
@@ -72,6 +72,10 @@ test("buildResults: ok only when every flow passed, no crash and every request c
   assert.equal(renderLines(passing)[0], "APP_TEST_LAB=PASS 2 of 2 flows passed, 0 crash(es), 0 unexpected error line(s), 0 request check(s) failed");
   const errored = buildResults({ ...base, junitXml: JUNIT.replace(/<failure[\s\S]*?<\/failure>/, ""), errorLog: `${ERRORS}10-22 E/AndroidRuntime(1): boom in com.michaelhall.rick\n` });
   assert.equal(errored.ok, false, "an unexpected error line fails the run");
+  const stillUp = buildResults({ ...base, junitXml: JUNIT.replace(/<failure[\s\S]*?<\/failure>/, ""), phone: { ...PHONE, closed: "no" as const } });
+  assert.equal(stillUp.ok, false, "every flow passed but the phone was left running: FAIL");
+  assert.match(stillUp.summary, /the virtual phone is STILL OPEN$/);
+  assert.match(renderLines(stillUp)[1]!, /FAIL: still open at the end$/);
   const broken = buildResults({ ...base, junitXml: "", error: "the virtual phone did not boot" });
   assert.equal(broken.ok, false);
   assert.match(broken.summary, /did not finish: the virtual phone did not boot/);
