@@ -9,7 +9,7 @@ export const RESULTS_SCHEMA = 1;
 export type FlowResult = { name: string; passed: boolean; seconds: number; failure: string; screenshots: string[] };
 export type PcRequest = { at?: string; method: string; path: string; body?: Record<string, unknown>; authed?: boolean; status?: number; dropped?: boolean; lab?: boolean };
 export type RequestCheck = { name: string; ok: boolean; detail: string };
-/** closed: the Windows half shut the phone down at the end (or it was asked to keep it: kept). "unknown" when the run never reached that point. */
+/** closed: the Windows half closed the phone at the end (or it was asked to keep it: kept). "unknown" when the run never reached that point. */
 export type PhoneInfo = { serial: string; android: string; accel: string; bootedByLab: boolean; bootSeconds: number; closed: "yes" | "no" | "kept" | "unknown" };
 export type LabResults = {
   schema: number;
