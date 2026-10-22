@@ -28,6 +28,35 @@ async function start(logFile: string) {
   return { call, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
 
+test("fake-pc: only this PC's addresses are allowed", async () => {
+  const mod = await import(serverModule);
+  for (const ok of ["127.0.0.1", "::1", "::ffff:127.0.0.1", "172.17.48.1", "::ffff:172.31.0.9"]) assert.equal(mod.allowedRemote(ok), true, ok);
+  for (const no of ["203.0.113.5", "10.0.0.2", "192.168.1.20", "172.15.0.1", "172.32.0.1", "", undefined]) assert.equal(mod.allowedRemote(no), false, String(no));
+});
+
+test("fake-pc: a request from another address is refused with 403 and logged, never answered with data", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-pc-far-"));
+  const logFile = path.join(dir, "requests.jsonl");
+  process.env.RICK_FAKE_PC_LOG = logFile;
+  const mod = await import(serverModule);
+  const server = http.createServer((req, res) => {
+    Object.defineProperty(req.socket, "remoteAddress", { value: "203.0.113.5" });
+    mod.handle(req, res).catch(() => { res.statusCode = 500; res.end("{}"); });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const r = await fetch(`http://127.0.0.1:${port}/api/app/v1/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "test-lab" }) });
+    assert.equal(r.status, 403);
+    assert.equal((await r.json() as { token?: string }).token, undefined);
+    const log = fs.readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(log[0].refusedFrom, "203.0.113.5");
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("fake-pc: sign-in, auth, Home and Budget, a saved reading, and the request log", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-pc-"));
   const logFile = path.join(dir, "requests.jsonl");

@@ -15,9 +15,12 @@ export type LabResults = {
   ranAt: string;
   ok: boolean;
   summary: string;
-  apk: { file: string; versionName: string; sha256: string };
+  apk: { file: string; versionName: string; sha256: string; sizeBytes: number };
   phone: PhoneInfo;
+  /** Seconds of the first flow: a cleared install opened, signed in and Home shown (the cold-start figure the Health page shows). */
+  coldStartSeconds: number;
   flows: FlowResult[];
+  missingFlows: string[];
   crashes: string[];
   errors: string[];
   requestChecks: RequestCheck[];
@@ -111,6 +114,8 @@ export function buildResults(input: {
   runDir: string;
   apk: LabResults["apk"];
   phone: PhoneInfo;
+  /** Every flow the run was supposed to execute (the names in the flow files); one missing from the reports fails the run. */
+  expectedFlows: string[];
   junitXml: string;
   screenshots: string[];
   crashLog: string;
@@ -127,17 +132,23 @@ export function buildResults(input: {
   const errors = unexpectedErrors(input.errorLog);
   const checks = requestChecks(parseRequestLog(input.requestLog));
   const error = input.error ?? "";
-  const ok = !error && flows.length > 0 && flows.every((f) => f.passed) && crashes.length === 0 && errors.length === 0 && checks.every((c) => c.ok);
+  const missingFlows = input.expectedFlows.filter((name) => !flows.some((f) => f.name === name));
+  const ok = !error && input.expectedFlows.length > 0 && missingFlows.length === 0 && flows.every((f) => f.passed) && crashes.length === 0 && errors.length === 0 && checks.every((c) => c.ok);
   const passed = flows.filter((f) => f.passed).length;
   const summary = error
     ? `The run did not finish: ${error}`
-    : `${passed} of ${flows.length} flows passed, ${crashes.length} crash(es), ${errors.length} unexpected error line(s), ${checks.filter((c) => !c.ok).length} request check(s) failed`;
-  return { schema: RESULTS_SCHEMA, ranAt: input.ranAt, ok, summary, apk: input.apk, phone: input.phone, flows, crashes, errors, requestChecks: checks, runDir: input.runDir, error };
+    : `${passed} of ${input.expectedFlows.length} flows passed${missingFlows.length ? ` (${missingFlows.length} never reported: ${missingFlows.join(", ")})` : ""}, ${crashes.length} crash(es), ${errors.length} unexpected error line(s), ${checks.filter((c) => !c.ok).length} request check(s) failed`;
+  const coldStartSeconds = flows.find((f) => f.name.startsWith("01"))?.seconds ?? 0;
+  return { schema: RESULTS_SCHEMA, ranAt: input.ranAt, ok, summary, apk: input.apk, phone: input.phone, coldStartSeconds, flows, missingFlows, crashes, errors, requestChecks: checks, runDir: input.runDir, error };
 }
 
 /** The lines the runner prints and the report quotes. */
 export function renderLines(r: LabResults): string[] {
-  const lines = [`APP_TEST_LAB=${r.ok ? "PASS" : "FAIL"} ${r.summary}`, `phone ${r.phone.serial || "(none)"} Android ${r.phone.android || "?"} ${r.phone.bootedByLab ? `booted by the lab in ${r.phone.bootSeconds} s` : "already running"}${r.phone.accel ? `; ${r.phone.accel}` : ""}`];
+  const lines = [
+    `APP_TEST_LAB=${r.ok ? "PASS" : "FAIL"} ${r.summary}`,
+    `phone ${r.phone.serial || "(none)"} Android ${r.phone.android || "?"} ${r.phone.bootedByLab ? `booted by the lab in ${r.phone.bootSeconds} s` : "already running"}${r.phone.accel ? `; ${r.phone.accel}` : ""}`,
+    `apk ${r.apk.versionName} ${(r.apk.sizeBytes / 1024 / 1024).toFixed(1)} MB; cleared install to Home in ${r.coldStartSeconds.toFixed(1)} s`,
+  ];
   for (const f of r.flows) lines.push(`${f.passed ? "PASS" : "FAIL"} ${f.name} (${f.seconds.toFixed(1)} s)${f.failure ? `: ${f.failure}` : ""}${f.screenshots.length ? ` [${f.screenshots.length} picture(s)]` : ""}`);
   for (const c of r.requestChecks) lines.push(`${c.ok ? "OK  " : "FAIL"} ${c.name}: ${c.detail}`);
   for (const c of r.crashes) lines.push(`CRASH ${c}`);

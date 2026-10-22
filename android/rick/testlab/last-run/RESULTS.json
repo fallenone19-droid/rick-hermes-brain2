@@ -1,12 +1,13 @@
 {
  "schema": 1,
- "ranAt": "2026-10-22T14:43:03.619Z",
+ "ranAt": "2026-10-22T14:53:58.414Z",
  "ok": true,
- "summary": "8 of 8 flows passed, 0 crash(es), 0 unexpected error line(s), 0 request check(s) failed",
+ "summary": "9 of 9 flows passed, 0 crash(es), 0 unexpected error line(s), 0 request check(s) failed",
  "apk": {
   "file": "android/rick/app/build/outputs/apk/debug/app-debug.apk",
   "versionName": "4",
-  "sha256": "5b32d6fb7c3b49a27b1db54885992f3c4dabafd0a6c8327c592a56f2222e59e9"
+  "sha256": "53af8320047cb05437446eae1ed524d46f45c3ede6509a812bda1517e8887d91",
+  "sizeBytes": 25037616
  },
  "phone": {
   "serial": "emulator-5554",
@@ -15,11 +16,12 @@
   "bootedByLab": false,
   "bootSeconds": 0
  },
+ "coldStartSeconds": 15.033,
  "flows": [
   {
    "name": "01 sign in",
    "passed": true,
-   "seconds": 14.135,
+   "seconds": 15.033,
    "failure": "",
    "screenshots": [
     "01-home-after-sign-in.png",
@@ -29,7 +31,7 @@
   {
    "name": "02 home",
    "passed": true,
-   "seconds": 9.163,
+   "seconds": 9.142,
    "failure": "",
    "screenshots": [
     "02-home.png"
@@ -38,7 +40,7 @@
   {
    "name": "03 pause then cancel",
    "passed": true,
-   "seconds": 14.534,
+   "seconds": 14.751,
    "failure": "",
    "screenshots": [
     "03-after-cancel.png",
@@ -48,7 +50,7 @@
   {
    "name": "04 stop opens confirm only",
    "passed": true,
-   "seconds": 15.079,
+   "seconds": 15.048,
    "failure": "",
    "screenshots": [
     "04-after-cancel.png",
@@ -58,7 +60,7 @@
   {
    "name": "05 budget update reading",
    "passed": true,
-   "seconds": 25.549,
+   "seconds": 26.205,
    "failure": "",
    "screenshots": [
     "05-after-save.png",
@@ -69,7 +71,7 @@
   {
    "name": "06 wrong password refused",
    "passed": true,
-   "seconds": 14.377,
+   "seconds": 15.277,
    "failure": "",
    "screenshots": [
     "06-wrong-password.png"
@@ -78,16 +80,25 @@
   {
    "name": "07 empty approvals",
    "passed": true,
-   "seconds": 15.851,
+   "seconds": 16.691,
    "failure": "",
    "screenshots": [
     "07-empty-approvals.png"
    ]
   },
   {
+   "name": "09 restart keeps sign-in",
+   "passed": true,
+   "seconds": 13.301,
+   "failure": "",
+   "screenshots": [
+    "09-after-restart.png"
+   ]
+  },
+  {
    "name": "08 pc down",
    "passed": true,
-   "seconds": 8.381,
+   "seconds": 8.843,
    "failure": "",
    "screenshots": [
     "08-pc-down-after-refresh.png",
@@ -95,6 +106,7 @@
    ]
   }
  ],
+ "missingFlows": [],
  "crashes": [],
  "errors": [],
  "requestChecks": [
@@ -129,6 +141,6 @@
    "detail": "3 request(s) dropped while the stand-in PC was down"
   }
  ],
- "runDir": "/mnt/c/Users/falle/AppData/Local/hermes/rick-app-test-lab/runs/2026-10-22T14-43-03",
+ "runDir": "/mnt/c/Users/falle/AppData/Local/hermes/rick-app-test-lab/runs/2026-10-22T14-53-58",
  "error": ""
 }

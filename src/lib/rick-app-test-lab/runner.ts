@@ -21,6 +21,12 @@ export type LabDeps = {
 };
 export type LabOptions = { repoRoot: string; labDir: string; flowsDir: string; flowsPcDownDir: string; apkVersionName: string };
 
+/** The flow names in a folder of Maestro files (the `name:` line of each), in file order: what a run is expected to report. */
+export function flowNames(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort().map((f) => /^name:\s*(.+)$/m.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1]?.trim() ?? f);
+}
+
 /** Maestro writes each flow's pictures under maestro-debug/<flow>/takeScreenshot (and a picture of a failed step under screenshots/). */
 export function collectPictures(runDir: string): string[] {
   const debugDir = path.join(runDir, "maestro-debug");
@@ -55,12 +61,13 @@ export async function runLab(deps: LabDeps, opts: LabOptions): Promise<{ results
   fs.mkdirSync(runDir, { recursive: true });
   let error = "";
   let phone: PhoneInfo = { serial: "", android: "", accel: "", bootedByLab: false, bootSeconds: 0 };
-  let apk = { file: "", versionName: opts.apkVersionName, sha256: "" };
+  let apk = { file: "", versionName: opts.apkVersionName, sha256: "", sizeBytes: 0 };
+  const expectedFlows = [...flowNames(opts.flowsDir), ...flowNames(opts.flowsPcDownDir)];
   try {
     const apkFile = deps.buildApk(runDir);
     if (!fs.existsSync(apkFile)) throw new Error(`no APK at ${apkFile}`);
     fs.copyFileSync(apkFile, path.join(runDir, "app.apk"));
-    apk = { file: path.relative(opts.repoRoot, apkFile), versionName: opts.apkVersionName, sha256: createHash("sha256").update(fs.readFileSync(apkFile)).digest("hex") };
+    apk = { file: path.relative(opts.repoRoot, apkFile), versionName: opts.apkVersionName, sha256: createHash("sha256").update(fs.readFileSync(apkFile)).digest("hex"), sizeBytes: fs.statSync(apkFile).size };
     fs.cpSync(opts.flowsDir, path.join(runDir, "flows"), { recursive: true });
     if (fs.existsSync(opts.flowsPcDownDir)) fs.cpSync(opts.flowsPcDownDir, path.join(runDir, "flows-pc-down"), { recursive: true });
     deps.log(`run folder ${runDir}`);
@@ -83,6 +90,7 @@ export async function runLab(deps: LabDeps, opts: LabOptions): Promise<{ results
     runDir,
     apk,
     phone,
+    expectedFlows,
     junitXml: `${readIf(path.join(runDir, "report.xml"))}\n${readIf(path.join(runDir, "report-pc-down.xml"))}`,
     screenshots: collectPictures(runDir),
     crashLog: readIf(path.join(runDir, "logcat-crash.txt")),
@@ -102,16 +110,15 @@ export function sampleJunit(flows: { name: string; passed: boolean }[]): string 
   return `<?xml version="1.0"?><testsuites><testsuite name="Test Suite" tests="${flows.length}">${cases.join("")}</testsuite></testsuites>`;
 }
 
-export const FLOW_NAMES = ["01 sign in", "02 home", "03 pause then cancel", "04 stop opens confirm only", "05 budget update reading", "06 wrong password refused", "07 empty approvals"];
-export const PC_DOWN_FLOW_NAMES = ["08 pc down"];
-
 /**
  * What the phone would do, done with plain requests: the stand-in Windows half for the dry run. It talks to the real stand-in PC
  * the way the flows make the app talk to it (one refused sign-in, one accepted, the Budget reading, a dropped request while the PC
  * is down), writes Maestro-shaped reports and one picture per flow, and the phone facts of a reused phone.
  */
-export function dryRunWindows(port: number, flows = FLOW_NAMES, pcDownFlows = PC_DOWN_FLOW_NAMES, failing: string[] = []): (runDir: string) => Promise<WindowsRun> {
+export function dryRunWindows(port: number, failing: string[] = []): (runDir: string) => Promise<WindowsRun> {
   return async (runDir) => {
+    const flows = flowNames(path.join(runDir, "flows"));
+    const pcDownFlows = flowNames(path.join(runDir, "flows-pc-down"));
     const base = `http://127.0.0.1:${port}`;
     const call = async (method: string, p: string, body?: unknown, token?: string) => {
       const r = await fetch(`${base}${p}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });

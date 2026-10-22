@@ -4,7 +4,7 @@
  *   npx tsx scripts/rick-app-test-lab.mts [--skip-build] [--apk <file>] [--out <dir>]
  *   npx tsx scripts/rick-app-test-lab.mts --dry-run [--out <dir>]      (no phone: stand-in APK and stand-in Windows half)
  *
- * 1. Builds the debug APK (gradle, offline; the build log is saved in the run folder) unless --skip-build.  2. Makes a run folder
+ * 1. Builds the debug APK from a clean state (gradle --offline clean assembleDebug; the log is saved in the run folder) unless --skip-build.  2. Makes a run folder
  * under the Hermes folder (Windows can see it) with the APK and the flows.  3. Starts the stand-in PC (android/rick/testlab/fake-pc.mjs)
  * on port 8799.  4. Calls scripts/rick-app-test-lab.ps1 on Windows: boot or reuse the phone, adb reverse, install, the flows with the
  * PC up, then with the PC dropping connections, crash and error logs.  5. Writes RESULTS.json (the run folder and the latest copy at
@@ -37,8 +37,8 @@ const winPath = (p: string) => execFileSync("wslpath", ["-w", p], { encoding: "u
 function buildApk(runDir: string): string {
   const out = path.join(appDir, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
   if (flag("skip-build")) return val("apk", out);
-  log("building the debug APK (gradle --offline assembleDebug)");
-  const r = spawnSync(GRADLE, ["--offline", "assembleDebug"], { cwd: appDir, encoding: "utf8", env: { ...process.env, JAVA_HOME: JDK, ANDROID_HOME: SDK, ANDROID_SDK_ROOT: SDK }, timeout: 900_000 });
+  log("building the debug APK from a clean state (gradle --offline clean assembleDebug)");
+  const r = spawnSync(GRADLE, ["--offline", "clean", "assembleDebug"], { cwd: appDir, encoding: "utf8", env: { ...process.env, JAVA_HOME: JDK, ANDROID_HOME: SDK, ANDROID_SDK_ROOT: SDK }, timeout: 900_000 });
   fs.writeFileSync(path.join(runDir, "gradle-build.log"), `${r.stdout || ""}${r.stderr || ""}`);
   if (r.status !== 0) throw new Error(`gradle failed: ${(r.stderr || r.stdout || "").trim().split("\n").slice(-6).join(" | ")}`);
   return out;

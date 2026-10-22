@@ -160,7 +160,7 @@ Test data only; the virtual phone has no Google account and no payment method; n
 - Option A (nested virtualization for WSL) was tried twice and never reached Rick's Linux on this PC; Michael chose **option B**: the
   emulator runs on Windows (Windows Hypervisor Platform, "WHPX is installed and usable") and Rick drives it from WSL. VBS stays as it is.
 - Step 1 is built: `scripts/rick-app-test-lab.mts` (runner, WSL), `scripts/rick-app-test-lab.ps1` (Windows: boot or reuse the phone,
-  install, Maestro, crash log), `android/rick/testlab/` (eight flows: the five journeys plus wrong password, empty Approvals and the PC-off state; the stand-in Command Center `fake-pc.mjs`; README; the last hand run's pictures). Results go to
+  install, Maestro, crash log), `android/rick/testlab/` (nine flows: the five journeys plus wrong password, empty Approvals, the PC-off state and a restart; the stand-in Command Center `fake-pc.mjs`; README; the last hand run's pictures). Results go to
   `%LOCALAPPDATA%\hermes\rick-app-test-lab\RESULTS.json` with a dated run folder holding the pictures. Maestro 2.11.0 (Apache-2.0)
   is installed at `%LOCALAPPDATA%\Android\maestro` and recorded in the ledger of `References/apps.md`.
 - Next: step 2 (the Health page panel from the approved mockup), then steps 3 and 4.
@@ -171,4 +171,4 @@ Test data only; the virtual phone has no Google account and no payment method; n
 |---|---|---|---|
 | 2026-10-19 | Cursor worker (`skills-remaining-areas`, `rt_86e806e78208`) | Created playbook; defer to game slice; no publish | Remaining stub list |
 | 2026-10-21 | Claude Code (`skills-packs-program`) | Added the App Test Lab plan (§12) and the Apple/Mac options and costs (§3); recorded Michael's choice of option A | Rick Skills Program |
-| 2026-10-22 | Claude Code (`loop-app-test-lab`) | Option B recorded (emulator on Windows); Test Lab step 1 built: runner, Windows script, eight Maestro flows, stand-in PC | Rick App Test Lab PR 1 |
+| 2026-10-22 | Claude Code (`loop-app-test-lab`) | Option B recorded (emulator on Windows); Test Lab step 1 built: runner, Windows script, nine Maestro flows, stand-in PC | Rick App Test Lab PR 1 |

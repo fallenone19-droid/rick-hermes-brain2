@@ -8,7 +8,8 @@ const JUNIT = `<?xml version="1.0"?><testsuites><testsuite name="Test Suite" tes
 </testsuite></testsuites>`;
 
 const PHONE = { serial: "emulator-5554", android: "14", accel: "WHPX is installed and usable", bootedByLab: true, bootSeconds: 64 };
-const APK = { file: "app.apk", versionName: "4", sha256: "abc" };
+const APK = { file: "app.apk", versionName: "4", sha256: "abc", sizeBytes: 5_000_000 };
+const TWO = ["01 sign in", "04 stop opens confirm only"];
 const GOOD_LOG = [
   { method: "POST", path: "/api/app/v1/login", body: { password: "(hidden)" }, status: 401 },
   { method: "POST", path: "/api/app/v1/login", body: { password: "(hidden)" }, status: 200 },
@@ -47,12 +48,20 @@ test("requestChecks: Pause and STOP must send nothing, the reading exactly once"
   assert.ok(good.every((c) => c.ok), JSON.stringify(good));
   const bad = requestChecks(parseRequestLog(`${GOOD_LOG}\n${JSON.stringify({ method: "POST", path: "/api/app/v1/kill-switch", body: { stopped: true }, status: 200 })}\nnot json`));
   assert.deepEqual(bad.filter((c) => !c.ok).map((c) => c.name), ["STOP sent nothing"]);
+  const paused = requestChecks(parseRequestLog(`${GOOD_LOG}\n${JSON.stringify({ method: "POST", path: "/api/app/v1/pause", body: { paused: true }, status: 200 })}`));
+  assert.deepEqual(paused.filter((c) => !c.ok).map((c) => c.name), ["Pause sent nothing"], "a pause request reaching the PC fails the Pause rule");
+  const twice = requestChecks(parseRequestLog(`${GOOD_LOG}\n${JSON.stringify({ method: "POST", path: "/api/app/v1/budget/reading", body: { service: "cursor", values: { cursor_models_pct: "42" } }, status: 200 })}`));
+  assert.deepEqual(twice.filter((c) => !c.ok).map((c) => c.name), ["Budget reading saved once"], "a second reading fails the reading rule");
+  const wrongValue = requestChecks(parseRequestLog(GOOD_LOG.replace('"cursor_models_pct":"42"', '"cursor_models_pct":"142"')));
+  assert.deepEqual(wrongValue.filter((c) => !c.ok).map((c) => c.name), ["Budget reading saved once"]);
+  const twoRefused = requestChecks(parseRequestLog(`${GOOD_LOG}\n${JSON.stringify({ method: "POST", path: "/api/app/v1/login", body: { password: "(hidden)" }, status: 401 })}`));
+  assert.deepEqual(twoRefused.filter((c) => !c.ok).map((c) => c.name), ["wrong password refused"], "two refusals is not the one the flow causes");
   const none = requestChecks([]);
   assert.deepEqual(none.filter((c) => !c.ok).map((c) => c.name), ["signed in", "wrong password refused", "Budget reading saved once", "PC-down phase was real"]);
 });
 
 test("buildResults: ok only when every flow passed, no crash and every request check holds; pictures go to their flow", () => {
-  const base = { ranAt: "2026-10-22T14:00:00.000Z", runDir: "/r", apk: APK, phone: PHONE, screenshots: ["01-sign-in-screen.png", "04-stop-sheet.png", "stray.png"], crashLog: "", errorLog: ERRORS, requestLog: GOOD_LOG };
+  const base = { ranAt: "2026-10-22T14:00:00.000Z", runDir: "/r", apk: APK, phone: PHONE, expectedFlows: TWO, screenshots: ["01-sign-in-screen.png", "04-stop-sheet.png", "stray.png"], crashLog: "", errorLog: ERRORS, requestLog: GOOD_LOG };
   const failed = buildResults({ ...base, junitXml: JUNIT });
   assert.equal(failed.ok, false);
   assert.equal(failed.summary, "1 of 2 flows passed, 0 crash(es), 0 unexpected error line(s), 0 request check(s) failed");
@@ -67,4 +76,10 @@ test("buildResults: ok only when every flow passed, no crash and every request c
   assert.equal(broken.ok, false);
   assert.match(broken.summary, /did not finish: the virtual phone did not boot/);
   assert.equal(buildResults({ ...base, junitXml: "" }).ok, false, "no flows is not a pass");
+  const missing = buildResults({ ...base, junitXml: JUNIT.replace(/<failure[\s\S]*?<\/failure>/, ""), expectedFlows: [...TWO, "08 pc down"] });
+  assert.equal(missing.ok, false, "a flow that never reported fails the run");
+  assert.deepEqual(missing.missingFlows, ["08 pc down"]);
+  assert.match(missing.summary, /2 of 3 flows passed \(1 never reported: 08 pc down\)/);
+  assert.equal(passing.coldStartSeconds, 12.5);
+  assert.match(renderLines(passing)[2]!, /^apk 4 4\.8 MB; cleared install to Home in 12\.5 s$/);
 });

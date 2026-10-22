@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { dryRunWindows, exitCodeFor, runLab, type LabDeps, type LabOptions } from "./runner";
+import { dryRunWindows, exitCodeFor, flowNames, runLab, type LabDeps, type LabOptions } from "./runner";
 
 const REPO = path.resolve(__dirname, "..", "..", "..");
 const FAKE_PC = path.join(REPO, "android", "rick", "testlab", "fake-pc.mjs");
@@ -27,13 +27,14 @@ function world() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "app-lab-"));
   const apk = path.join(root, "app-debug.apk");
   fs.writeFileSync(apk, "not a real apk, the dry run never installs it");
-  const flows = path.join(root, "flows"); fs.mkdirSync(flows); fs.writeFileSync(path.join(flows, "01-sign-in.yaml"), "appId: x\n---\n- launchApp\n");
-  const down = path.join(root, "flows-pc-down"); fs.mkdirSync(down); fs.writeFileSync(path.join(down, "08-pc-down.yaml"), "appId: x\n---\n- launchApp\n");
+  // The real flow files: the expected-flow list comes from them, as in a real run.
+  const flows = path.join(REPO, "android", "rick", "testlab", "flows");
+  const down = path.join(REPO, "android", "rick", "testlab", "flows-pc-down");
   const opts: LabOptions = { repoRoot: root, labDir: path.join(root, "lab"), flowsDir: flows, flowsPcDownDir: down, apkVersionName: "4" };
   return { root, apk, opts };
 }
 
-async function withLab(failing: string[], windowsError?: string) {
+async function withLab(failing: string[], windowsError?: string, after?: (runDir: string) => void) {
   const w = world();
   let port = 0;
   let child: ChildProcess | null = null;
@@ -42,7 +43,9 @@ async function withLab(failing: string[], windowsError?: string) {
     startFakePc: async (logFile) => { const s = await startFakePc(logFile); port = s.port; child = s.child; return () => s.child.kill(); },
     runWindows: async (runDir) => {
       if (windowsError) { fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify({ error: windowsError })); return { state: { error: windowsError }, exit: 3, tail: "" }; }
-      return dryRunWindows(port, undefined, undefined, failing)(runDir);
+      const r = await dryRunWindows(port, failing)(runDir);
+      if (after) after(runDir);
+      return r;
     },
     log: () => {},
     now: () => new Date("2026-10-22T15:00:00.000Z"),
@@ -57,7 +60,10 @@ test("runLab: a clean dry run is PASS, writes RESULTS.json twice, collects a pic
   try {
     assert.equal(r.results.ok, true, r.lines.join("\n"));
     assert.equal(exitCodeFor(r.results), 0);
-    assert.equal(r.results.flows.length, 8);
+    assert.equal(r.results.flows.length, 9);
+    assert.deepEqual(r.results.missingFlows, []);
+    assert.equal(r.results.apk.sizeBytes, fs.statSync(path.join(r.runDir, "app.apk")).size);
+    assert.ok(r.results.coldStartSeconds > 0);
     assert.ok(r.results.flows.every((f) => f.screenshots.length === 1), JSON.stringify(r.results.flows.map((f) => f.screenshots)));
     assert.ok(r.results.requestChecks.every((c) => c.ok), JSON.stringify(r.results.requestChecks));
     assert.deepEqual(r.results.errors, [], "the FrameTracker line is on the harmless list");
@@ -67,7 +73,7 @@ test("runLab: a clean dry run is PASS, writes RESULTS.json twice, collects a pic
     assert.ok(fs.existsSync(path.join(r.runDir, "RESULTS.json")));
     assert.ok(fs.existsSync(path.join(r.runDir, "pictures", "08-pc-down.png")));
     assert.equal(r.results.apk.sha256.length, 64);
-    assert.match(r.lines[0]!, /^APP_TEST_LAB=PASS 8 of 8 flows passed/);
+    assert.match(r.lines[0]!, /^APP_TEST_LAB=PASS 9 of 9 flows passed/);
   } finally { fs.rmSync(r.root, { recursive: true, force: true }); }
 });
 
@@ -78,6 +84,24 @@ test("runLab: one failed flow is FAIL with exit 1 and names the flow", async () 
     assert.equal(exitCodeFor(r.results), 1);
     assert.ok(r.lines.some((l) => l.startsWith("FAIL 04 stop opens confirm only")), r.lines.join("\n"));
   } finally { fs.rmSync(r.root, { recursive: true, force: true }); }
+});
+
+test("runLab: a flow report that never arrived is FAIL and named, even though every reported flow passed", async () => {
+  const r = await withLab([], undefined, (runDir) => fs.rmSync(path.join(runDir, "report-pc-down.xml")));
+  try {
+    assert.equal(r.results.ok, false);
+    assert.equal(exitCodeFor(r.results), 1);
+    assert.deepEqual(r.results.missingFlows, ["08 pc down"]);
+    assert.match(r.lines[0]!, /8 of 9 flows passed \(1 never reported: 08 pc down\)/);
+  } finally { fs.rmSync(r.root, { recursive: true, force: true }); }
+});
+
+test("flowNames: the name line of each flow file, in file order", () => {
+  const names = flowNames(path.join(REPO, "android", "rick", "testlab", "flows"));
+  assert.equal(names[0], "01 sign in");
+  assert.equal(names.length, 8);
+  assert.deepEqual(flowNames(path.join(REPO, "android", "rick", "testlab", "flows-pc-down")), ["08 pc down"]);
+  assert.deepEqual(flowNames("/nowhere/at/all"), []);
 });
 
 test("runLab: when the Windows half cannot finish the run is exit 2 and says why", async () => {

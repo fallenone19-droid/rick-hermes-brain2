@@ -9,6 +9,9 @@
  * The password is test data ("test-lab"), not a secret: the app signs in with it, and the server answers with a fixed token.
  * Lab control (no token, test data only): GET /lab/mode?down=1 makes every later app request drop the connection (the "PC is
  * off" state the app must show), ?down=0 brings it back; GET /lab/reset puts the Budget fixture back.
+ * Reach: it listens on every interface (Windows' localhost forwarding into WSL does not reach a loopback-only listener), but it
+ * answers only this PC: loopback and the private 172.16/12 range WSL's virtual network uses (the forwarded phone connections arrive
+ * from there). Any other address gets 403 and a log line. It runs only while a lab run runs; the runner starts and kills it.
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,7 +20,6 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.RICK_FAKE_PC_PORT ?? 8799);
-const LOG = process.env.RICK_FAKE_PC_LOG || "";
 const PASSWORD = process.env.RICK_FAKE_PC_PASSWORD || "test-lab";
 const TOKEN = "lab-token-not-a-secret";
 const VERSION = "lab-1";
@@ -45,8 +47,10 @@ export const home = () => ({
 });
 
 function record(entry) {
-  if (!LOG) return;
-  appendFileSync(LOG, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
+  // Read at call time (not at load) so one loaded module can serve several log files, as the tests do.
+  const log = process.env.RICK_FAKE_PC_LOG || "";
+  if (!log) return;
+  appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
 
 function readBody(req) {
@@ -101,12 +105,21 @@ export function route(method, p, query, body, authed) {
   return [404, { ok: false, reason: "Unknown app route." }];
 }
 
+/** Only this PC may talk to the stand-in PC: loopback, or the private 172.16.0.0/12 range WSL's virtual network uses. */
+export function allowedRemote(address) {
+  const a = String(address || "").replace(/^::ffff:/, "");
+  if (a === "::1" || a.startsWith("127.")) return true;
+  const m = /^172\.(\d+)\./.exec(a);
+  return Boolean(m && Number(m[1]) >= 16 && Number(m[1]) <= 31);
+}
+
 export async function handle(req, res) {
   const url = new URL(req.url || "/", "http://local");
   const p = url.pathname;
   const method = req.method || "GET";
   const query = Object.fromEntries(url.searchParams);
   const send = (status, payload) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(payload)); };
+  if (!allowedRemote(req.socket?.remoteAddress)) { record({ method, path: p, status: 403, refusedFrom: String(req.socket?.remoteAddress || "") }); return send(403, { ok: false, reason: "Only this PC may use the test lab's stand-in PC." }); }
   if (p === "/lab/mode") { down = query.down === "1"; record({ method, path: p, query, status: 200, lab: true }); return send(200, { ok: true, down }); }
   if (p === "/lab/reset") { budget = budgetFixture(); down = false; record({ method, path: p, query, status: 200, lab: true }); return send(200, { ok: true }); }
   if (down) {
@@ -123,8 +136,8 @@ export async function handle(req, res) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  // 0.0.0.0 so Windows' localhost forwarding into WSL reaches it (it does not reach a loopback-only listener); WSL's own address
-  // is behind NAT and not routable from outside this PC. Every app route but sign-in needs the token; the data is test data.
+  // 0.0.0.0 so Windows' localhost forwarding into WSL reaches it (it does not reach a loopback-only listener); allowedRemote above
+  // refuses every address that is not this PC's. Every app route but sign-in needs the token; the data is test data.
   const server = createServer((req, res) => { handle(req, res).catch((e) => { res.writeHead(500, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: false, reason: String(e?.message || e) })); }); });
   server.listen(PORT, "0.0.0.0", () => { console.log(`FAKE_PC_READY port=${server.address().port}`); });
 }
