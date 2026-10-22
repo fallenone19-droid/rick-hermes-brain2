@@ -209,11 +209,24 @@ internal fun BudgetContent(
     }
 }
 
-/** "Type what the Claude app shows now." One box per number; saved with today's date as "last reading". Nothing else changes. */
+/** The numbers the boxes start with: the service's current reading, in field order ("53%" gives "53", "$20.40" gives "20.40", "no reading" gives nothing), as in approved screen 5. */
+internal fun currentValues(service: JSONObject): Map<String, String> {
+    val fields = service.optJSONArray("fields").objects()
+    val rows = service.optJSONArray("rows").objects()
+    val out = mutableMapOf<String, String>()
+    fields.forEachIndexed { i, f ->
+        val text = rows.getOrNull(i)?.optString("text").orEmpty()
+        val number = Regex("[0-9]+(\\.[0-9]+)?").find(text)?.value
+        if (number != null) out[f.optString("key")] = number
+    }
+    return out
+}
+
+/** "Type what the Claude app shows now." One box per number, starting with the current reading; saved with today's date as "last reading". Nothing else changes. */
 @Composable
 internal fun UpdateReadingSheet(service: JSONObject, busy: Boolean, onCancel: () -> Unit, onSave: (Map<String, String>) -> Unit, error: String = "") {
     val fields = service.optJSONArray("fields").objects()
-    val typed = remember { mutableStateMapOf<String, String>() }
+    val typed = remember { mutableStateMapOf<String, String>().apply { putAll(currentValues(service)) } }
     val where = when (service.optString("id")) {
         "claude" -> "the Claude app"
         "cursor", "cursor_ondemand" -> "the Cursor dashboard"

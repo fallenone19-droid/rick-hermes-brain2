@@ -175,7 +175,7 @@ class HomeScreenshots {
         val pc = realHome("running", fingerprint = null)
         tapStopAndConfirm()
         assertEquals(emptyList<Boolean>(), pc.stops)
-        compose.onNodeWithText("so Stop cannot be confirmed here", substring = true)
+        compose.onNodeWithText("so Stop cannot be confirmed here", substring = true).assertExists()
     }
 
     @Test fun stopFlipsTheStopSwitchOnceAfterTheFingerprintPassed() {

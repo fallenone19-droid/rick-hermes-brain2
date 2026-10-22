@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -107,10 +108,11 @@ class BudgetScreenshots {
         showScreen(pc)
         compose.onAllNodesWithTextExact("Update reading")[1].performClick()
         compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextClearance()
         compose.onNodeWithText("This week (%)", substring = true).performTextInput("58")
         compose.onNodeWithTextExact("Save reading").performClick()
         compose.waitUntil(5_000) { pc.saves.isNotEmpty() }
-        assertEquals(listOf("claude" to mapOf("week_pct" to "58")), pc.saves)
+        assertEquals("the typed box and the box left at its current number are both sent", listOf("claude" to mapOf("week_pct" to "58", "fable_pct" to "18")), pc.saves)
     }
 
     @Test fun aRefusedSaveIsExplainedInsideTheSheetAndTheSheetStaysOpen() {
@@ -118,6 +120,7 @@ class BudgetScreenshots {
         showScreen(pc)
         compose.onAllNodesWithTextExact("Update reading")[1].performClick()
         compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextClearance()
         compose.onNodeWithText("This week (%)", substring = true).performTextInput("500")
         compose.onNodeWithTextExact("Save reading").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTextExact(BUDGET_SAVE_FAILED).fetchSemanticsNodes().isNotEmpty() }
@@ -148,6 +151,18 @@ class BudgetScreenshots {
         assertEquals(6, compose.onAllNodesWithTextExact("no reading yet").fetchSemanticsNodes().size)
         assertTrue(compose.onAllNodesWithTextExact("1 service out").fetchSemanticsNodes().isEmpty())
         shoot("4d-budget-empty")
+    }
+
+    @Test fun theSheetStartsWithTheCurrentNumbersAndTheyParseFromEveryKindOfRow() {
+        val byId = services().associateBy { it.optString("id") }
+        assertEquals(mapOf("week_pct" to "53", "fable_pct" to "18"), currentValues(byId.getValue("claude")))
+        assertEquals(mapOf("cursor_models_pct" to "1", "other_models_pct" to "100"), currentValues(byId.getValue("cursor")))
+        assertEquals(mapOf("balance_usd" to "20.40"), currentValues(byId.getValue("openai")))
+        assertEquals(mapOf("used_usd" to "0.07"), currentValues(byId.getValue("cursor_ondemand")))
+        assertEquals("no reading: the box starts empty", emptyMap<String, String>(), currentValues(JSONObject(byId.getValue("ollama").toString()).put("rows", org.json.JSONArray(listOf(JSONObject().put("label", "x").put("text", "no reading"))))))
+        show(sheet = "claude")
+        compose.onNodeWithText("53", substring = false).assertExists("This week starts at the current 53")
+        compose.onNodeWithText("18", substring = false).assertExists("Fable starts at the current 18")
     }
 
     @Test fun updateSheet() {
@@ -186,13 +201,14 @@ class BudgetScreenshots {
         compose.waitForIdle()
         compose.onNodeWithTextExact("Update Cursor Pro+")
         assertEquals("nothing is saved by opening the sheet", 0, calls)
-        compose.onNodeWithTextExact("Save reading").assertIsNotEnabled()
+        compose.onNodeWithTextExact("Save reading").assertIsEnabled() // the boxes start with the current numbers, as in screen 5
+        compose.onNodeWithText("Other Models (%)", substring = true).performTextClearance()
         compose.onNodeWithText("Other Models (%)", substring = true).performTextInput("5")
-        compose.onNodeWithTextExact("Save reading").assertIsEnabled().performClick()
+        compose.onNodeWithTextExact("Save reading").performClick()
         compose.waitForIdle()
         assertEquals(1, calls)
         assertEquals("cursor", service)
-        assertEquals("only the box that was typed in is sent", mapOf("other_models_pct" to "5"), values)
+        assertEquals("every box as shown is sent: the typed one and the one kept at its current number", mapOf("cursor_models_pct" to "1", "other_models_pct" to "5"), values)
     }
 
     @Test fun savingFromTheSecondPlanNamesThatPlan() {
@@ -201,7 +217,9 @@ class BudgetScreenshots {
         show(onSave = { s, v, done -> service = s; values = v; done(true) })
         compose.onAllNodesWithTextExact("Update reading")[1].performClick()
         compose.waitForIdle()
+        compose.onNodeWithText("This week (%)", substring = true).performTextClearance()
         compose.onNodeWithText("This week (%)", substring = true).performTextInput("58")
+        compose.onNodeWithText("Fable (%)", substring = true).performTextClearance()
         compose.onNodeWithText("Fable (%)", substring = true).performTextInput("21")
         compose.onNodeWithTextExact("Save reading").performClick()
         compose.waitForIdle()
