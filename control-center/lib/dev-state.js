@@ -298,8 +298,9 @@ export function appendAuditAsk({ stageId, question, actor = "michael" }) {
 }
 
 // Several panels of one page ask for this snapshot (up to 13 times on Analytics), and each ask read about a dozen files: it is
-// kept for two seconds per process. Off in test mode (RICK_CC_TEST_MODE=1): the tests rewrite these files and read at once.
-const SNAPSHOT_MEMO_MS = process.env.RICK_CC_TEST_MODE === "1" ? 0 : Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
+// kept for two seconds per process, keyed on its folders' modified times (so a file created meanwhile is seen at once).
+// RICK_CC_FOLDER_CACHE_MS=0 switches it off.
+const SNAPSHOT_MEMO_MS = Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
 let snapshotMemo = null;
 
 /** The folders whose contents the snapshot lists: a file created or removed in one of them changes its modified time. */

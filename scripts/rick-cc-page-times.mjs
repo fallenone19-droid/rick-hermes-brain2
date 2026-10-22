@@ -31,7 +31,8 @@ const MAX_MS = Number(arg("max-ms", 2000));
 /** The pages in the sidebar (control-center/lib/nav.js), the ones Michael clicks between. */
 export const MAIN_PAGES = ["/", "/system", "/multi-ai", "/controller", "/roadmap", "/workers", "/permanent-ai-team", "/tasks/command", "/tasks", "/projects", "/chat", "/studio", "/approvals", "/human-gate-policy", "/event-stream", "/activity", "/reports", "/income", "/health", "/runtime-sync", "/settings", "/night-shift", "/system/sync", "/logs", "/evidence", "/budget"];
 const pages = arg("pages") ? arg("pages").split(",") : MAIN_PAGES;
-const LIVE_ROOT = "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain";
+// The checkout the live server reads (RICK_ROOT on Windows); RICK_LIVE_CHECKOUT overrides this PC's default (as RICK_CORE_HEALTH_REAL_HERMES does elsewhere).
+const LIVE_ROOT = process.env.RICK_LIVE_CHECKOUT || "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain";
 const rickRootArg = arg("rick-root", fs.existsSync(LIVE_ROOT) ? LIVE_ROOT : "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

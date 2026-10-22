@@ -18,12 +18,12 @@ function dir() {
   fs.writeFileSync(path.join(d, "bad.json"), "{ not json");
   return d;
 }
-/** Count the reads the cache makes by wrapping fs.readFileSync for one call. */
+/** Count every file operation the cache makes during one call (reads, stats and listings), by wrapping fs for that call. */
 function countReads(fn) {
-  const real = fs.readFileSync;
-  let n = 0;
-  fs.readFileSync = function counted(...a) { n += 1; return real.apply(this, a); };
-  try { return { value: fn(), reads: n }; } finally { fs.readFileSync = real; }
+  const real = { readFileSync: fs.readFileSync, statSync: fs.statSync, readdirSync: fs.readdirSync };
+  const n = { readFileSync: 0, statSync: 0, readdirSync: 0 };
+  for (const k of Object.keys(real)) fs[k] = function counted(...a) { n[k] += 1; return real[k].apply(this, a); };
+  try { return { value: fn(), reads: n.readFileSync, stats: n.statSync, listings: n.readdirSync }; } finally { Object.assign(fs, real); }
 }
 
 test("a folder is read once, then served from memory within the window; unreadable files are skipped", () => {
@@ -32,6 +32,8 @@ test("a folder is read once, then served from memory within the window; unreadab
   assert.deepEqual(first.map((r) => r.json.id).sort(), ["a", "b"]);
   const again = countReads(() => readJsonFolderCached(d));
   assert.equal(again.reads, 0, "no file read the second time");
+  assert.equal(again.stats, 1, "only the folder itself is looked at inside the window, not every file");
+  assert.equal(again.listings, 1);
   assert.deepEqual(again.value.map((r) => r.name).sort(), ["a.json", "b.json"]);
   assert.deepEqual(readJsonFolderCached(d, { filter: (n) => n.startsWith("b") }).map((r) => r.name), ["b.json"]);
 });
@@ -61,6 +63,7 @@ test("folder size and a parsed big file are kept until they change", () => {
   assert.equal(size.count, 3, "three json files (the bad one counts for size)");
   const counted = countReads(() => folderSizeCached(d));
   assert.equal(counted.reads, 0);
+  assert.equal(counted.stats, 1, "the folder's time only; no per-file stat inside the window");
   const log = path.join(d, "usage.jsonl");
   fs.writeFileSync(log, '{"n":1}\n{"n":2}\n');
   let parses = 0;
