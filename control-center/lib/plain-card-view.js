@@ -29,16 +29,30 @@ export function riskMeaning(risk) {
 
 const CARD_TZ = "America/New_York";
 
+// Date formatters are costly to make (about a millisecond each) and every gate card needs three: they are made once per
+// time zone and reused. Before this, a page listing 300 gates spent seconds here.
+const formatters = new Map();
+function formatter(tz, kind) {
+  const key = `${tz}|${kind}`;
+  let f = formatters.get(key);
+  if (!f) {
+    const opts = kind === "day" ? { year: "numeric", month: "2-digit", day: "2-digit" } : kind === "time" ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" };
+    f = new Intl.DateTimeFormat(kind === "day" ? "en-CA" : "en-US", { timeZone: tz, ...opts });
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 /** "today 7:21 AM", "yesterday 9:05 PM" or "Oct 12 · 4:40 PM", in Michael's local time. */
 export function localWhen(iso, now = new Date(), tz = process.env.RICK_DISPLAY_TZ || CARD_TZ) {
   const t = Date.parse(String(iso || ""));
   if (!Number.isFinite(t)) return "time unknown";
-  const day = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(t));
+  const day = (ms) => formatter(tz, "day").format(new Date(ms));
+  const time = formatter(tz, "time").format(new Date(t));
   const d = day(t);
   if (d === day(now.getTime())) return `today ${time}`;
   if (d === day(now.getTime() - 86400000)) return `yesterday ${time}`;
-  const date = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(t));
+  const date = formatter(tz, "date").format(new Date(t));
   return `${date} · ${time}`;
 }
 

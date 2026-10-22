@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { escapeHtml } from "./html.js";
+import { readJsonFolderCached } from "./folder-cache.js";
 
 const MIRROR =
   process.env.RICK_LINUX_MIRROR ||
@@ -50,10 +51,9 @@ function lastLand() {
 
 function waitingGates() {
   try {
-    return fs
-      .readdirSync(GATES)
-      .filter((name) => name.endsWith(".json"))
-      .map((name) => readJson(path.join(GATES, name)))
+    // The whole gate folder, from the shared cache (every page used to re-read all ~300 files here).
+    return readJsonFolderCached(GATES)
+      .map((row) => row.json)
       .filter((gate) => gate && gate.status === "PENDING")
       .map((gate) => ({
         status: String(gate.status),

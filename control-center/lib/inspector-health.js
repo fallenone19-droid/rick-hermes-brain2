@@ -2,9 +2,10 @@
  * The Inspector on the Health page (read-only): is it on, is anything waiting (and why), the latest verdicts, and what the
  * inspections cost in Claude usage. Files are written by src/lib/rick-inspector in the Hermes folder (rick-inspections/).
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hermesHome } from "./poll-status.js";
+import { readFileParsedCached, readJsonFolderCached } from "./folder-cache.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const readJson = (file) => {
@@ -29,9 +30,8 @@ export function readInspectorHealth(env = process.env) {
   const queue = (readJson(path.join(dir, "queue.json"))?.queue || []).map((q) => ({ pr: q.pr, roadmapItem: q.roadmapItem, reason: q.reason, since: q.since, tries: q.tries }));
   let latest = [];
   try {
-    latest = readdirSync(dir)
-      .filter((n) => /^pr-\d+\.json$/.test(n))
-      .map((n) => readJson(path.join(dir, n))?.latest)
+    latest = readJsonFolderCached(dir, { filter: (n) => /^pr-\d+\.json$/.test(n) })
+      .map((row) => row.json?.latest)
       .filter(Boolean)
       .sort((a, b) => String(b.inspectedAt).localeCompare(String(a.inspectedAt)))
       .slice(0, 5)
@@ -39,18 +39,17 @@ export function readInspectorHealth(env = process.env) {
   } catch {
     latest = [];
   }
-  let usage = [];
-  try {
-    usage = readFileSync(path.join(dir, "usage.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  } catch {
-    usage = [];
-  }
-  const tokens = usage.reduce((n, u) => n + (u.tokensIn || 0) + (u.tokensOut || 0), 0);
-  const cost = usage.reduce((n, u) => n + (typeof u.costUsd === "number" ? u.costUsd : 0), 0);
+  // The usage log grows for ever (megabytes): its totals are worked out once per change of the file, not on every page.
+  const usage = readFileParsedCached(path.join(dir, "usage.jsonl"), (text) => {
+    const rows = (text || "").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    return { count: rows.length, tokens: rows.reduce((n, u) => n + (u.tokensIn || 0) + (u.tokensOut || 0), 0), cost: rows.reduce((n, u) => n + (typeof u.costUsd === "number" ? u.costUsd : 0), 0) };
+  });
+  const tokens = usage.tokens;
+  const cost = usage.cost;
   const readiness = readJson(path.join(dir, "readiness.json"));
   const freshness = readJson(path.join(home, "rick-loop-doctor", "code-freshness.json"));
   const waiting = queue[0] ? WAITING[queue[0].reason] || WAITING.ERROR : null;
-  return { enabled, queue, latest, inspections: usage.length, tokens, costUsd: Math.round(cost * 100) / 100, waiting, readiness: readiness ? { ready: readiness.ready === true, line: String(readiness.line || ""), checkedAt: readiness.checkedAt } : null, freshness: freshness ? { repo: freshness.repo_checkout_behind_main, tree: freshness.doctor_tree_behind_main, commit: freshness.doctor_tree_commit, checkedAt: freshness.checked_at } : null };
+  return { enabled, queue, latest, inspections: usage.count, tokens, costUsd: Math.round(cost * 100) / 100, waiting, readiness: readiness ? { ready: readiness.ready === true, line: String(readiness.line || ""), checkedAt: readiness.checkedAt } : null, freshness: freshness ? { repo: freshness.repo_checkout_behind_main, tree: freshness.doctor_tree_behind_main, commit: freshness.doctor_tree_commit, checkedAt: freshness.checked_at } : null };
 }
 
 export function renderInspectorHealthHtml(i) {

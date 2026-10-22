@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { redactValue, jsonHasRawSecret } from "./gates.js";
@@ -297,7 +297,27 @@ export function appendAuditAsk({ stageId, question, actor = "michael" }) {
   return item;
 }
 
+// Several panels of one page ask for this snapshot (up to 13 times on Analytics), and each ask read about a dozen files: it is
+// kept for two seconds per process, keyed on its folders' modified times (so a file created meanwhile is seen at once).
+// RICK_CC_FOLDER_CACHE_MS=0 switches it off.
+const SNAPSHOT_MEMO_MS = Math.min(2000, Number(process.env.RICK_CC_FOLDER_CACHE_MS ?? 2000));
+let snapshotMemo = null;
+
+/** The folders whose contents the snapshot lists: a file created or removed in one of them changes its modified time. */
+function snapshotFolderStamp(root) {
+  return ["", "audits", "supervisor/reviews"].map((d) => { try { return String(statSync(path.join(root, ".hermes/development", d)).mtimeMs); } catch { return "-"; } }).join("|");
+}
+
 export function loadDevelopmentSnapshot() {
+  const root = rickRoot();
+  const stamp = SNAPSHOT_MEMO_MS > 0 ? snapshotFolderStamp(root) : "";
+  if (snapshotMemo && snapshotMemo.root === root && snapshotMemo.stamp === stamp && Date.now() - snapshotMemo.at < SNAPSHOT_MEMO_MS) return snapshotMemo.value;
+  const value = loadDevelopmentSnapshotNow();
+  snapshotMemo = { root, stamp, at: Date.now(), value };
+  return value;
+}
+
+function loadDevelopmentSnapshotNow() {
   const checkpoint = readJson(".hermes/development/CURRENT_CHECKPOINT.json");
   const supervisor = readJson(".hermes/development/supervisor/STATE.json");
   const pendingApproval = readJson(".hermes/development/PENDING_APPROVAL.json");

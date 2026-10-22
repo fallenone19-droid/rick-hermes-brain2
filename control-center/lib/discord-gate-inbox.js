@@ -10,8 +10,9 @@ import {
 } from "./approval-security-integrity.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { invalidateFolderCache, readJsonFolderCached, unreadableJsonFiles } from "./folder-cache.js";
 
 export const VERIFIED_APPROVALS_CHANNEL_ID = "1555002829209600060";
 export const PRODUCTION_MERGE_SCOPE = "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD";
@@ -47,44 +48,15 @@ export function discordGateDirs(env = process.env) {
   return dirs.filter((d) => d && existsSync(d));
 }
 
-function readGateFile(file) {
-  try {
-    const raw = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
-    const gate = JSON.parse(raw);
-    if (!gate || typeof gate !== "object") return null;
-    if (!/^dhg_[a-f0-9]+$/.test(String(gate.gate_id || ""))) return null;
-    return { gate, file };
-  } catch {
-    return null;
-  }
-}
-
 // The gate folder sits on the Windows drive (slow from WSL): reading all ~300 files took ~0.8 s of blocked server per call,
-// and a page asks several times. That froze the whole server (health probe timed out, the window got no answer).
-// So: remember the whole list for a few seconds, and re-read only files whose size or modified time changed.
+// and a page asks several times. The files come from the shared folder cache (folder-cache.js); the sorted list is kept for
+// a few seconds on top of that.
 const GATE_LIST_TTL_MS = 3000;
-const fileCache = new Map();
 let listCache = null;
 
 export function clearGateRecordCache() {
-  fileCache.clear();
   listCache = null;
-}
-
-function readGateFileCached(file) {
-  let stamp = "";
-  try {
-    const st = statSync(file);
-    stamp = `${st.mtimeMs}:${st.size}`;
-  } catch {
-    fileCache.delete(file);
-    return null;
-  }
-  const hit = fileCache.get(file);
-  if (hit && hit.stamp === stamp) return hit.row;
-  const row = readGateFile(file);
-  fileCache.set(file, { stamp, row });
-  return row;
+  invalidateFolderCache();
 }
 
 export function listDiscordGateRecords(env = process.env) {
@@ -94,16 +66,12 @@ export function listDiscordGateRecords(env = process.env) {
   if (listCache && listCache.key === key && now - listCache.at < GATE_LIST_TTL_MS) return listCache.records.slice();
   const records = [];
   for (const dir of dirs) {
-    let names = [];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (!name.endsWith(".json")) continue;
-      const row = readGateFileCached(path.join(dir, name));
-      if (row) records.push(row);
+    // The same shared folder cache the loop summary and the worker status use: one read of the folder serves them all.
+    for (const row of readJsonFolderCached(dir)) {
+      const gate = row.json;
+      if (!gate || typeof gate !== "object") continue;
+      if (!/^dhg_[a-f0-9]+$/.test(String(gate.gate_id || ""))) continue;
+      records.push({ gate, file: row.file });
     }
   }
   records.sort((a, b) =>
@@ -176,11 +144,17 @@ export function listDiscordGateAttentionItems(env = process.env) {
   return listDiscordGateRecords(env).map((row) => discordGateToAttentionItem(row.gate));
 }
 
-/** Sidebar: only PENDING gates Michael can still Approve. */
+/** Gate files that could not be read as JSON, by name: the Approvals page says so instead of hiding them. */
+export function listUnreadableGateFiles(env = process.env) {
+  return discordGateDirs(env).flatMap((dir) => unreadableJsonFiles(dir));
+}
+
+/** Sidebar: only PENDING gates Michael can still Approve. Only the pending records become cards (a card costs time; most gates are history). */
 export function listPendingMichaelGates(env = process.env) {
-  return listDiscordGateAttentionItems(env).filter(
-    (item) => item.status === "PENDING" && item.actionable === true,
-  );
+  return listDiscordGateRecords(env)
+    .filter((row) => String(row.gate.status || "").toUpperCase() === "PENDING")
+    .map((row) => discordGateToAttentionItem(row.gate))
+    .filter((item) => item.status === "PENDING" && item.actionable === true);
 }
 
 function writeGate(file, gate) {

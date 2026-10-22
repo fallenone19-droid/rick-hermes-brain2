@@ -3,10 +3,11 @@
  * src/lib/rick-human-gate-policy). Presentation + queue visibility only —
  * does not approve, merge, or open BOG.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { escapeHtml } from "./html.js";
+import { readJsonFolderCached } from "./folder-cache.js";
 
 export const HUMAN_GATE_POLICY_VERSION = "1.0.0";
 export const QUIET_HOURS_TIMEZONE = "America/Indianapolis";
@@ -51,16 +52,8 @@ function policyStoreDirs() {
 
 function readJsonFiles(dir, prefix) {
   if (!existsSync(dir)) return [];
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    if (!name.startsWith(prefix) || !name.endsWith(".json")) continue;
-    try {
-      out.push(JSON.parse(readFileSync(path.join(dir, name), "utf8")));
-    } catch {
-      /* ignore */
-    }
-  }
-  return out;
+  // The shared folder cache: these folders are read once per few seconds, not on every page.
+  return readJsonFolderCached(dir, { filter: (name) => name.startsWith(prefix) && name.endsWith(".json") }).map((row) => row.json);
 }
 
 export function loadHumanGatePolicyView() {

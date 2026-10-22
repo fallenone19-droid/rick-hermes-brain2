@@ -4,7 +4,7 @@
  * One rotating safe drill, the full test suite with a fresh Core Health measurement, a secret scan of what changed since the last night, a license check of the locked packages,
  * and on Sundays the abuse tests. The result is written to <hermes>/rick-health/nightly-last.json (the doctor reports it once and, only when it is worse than the night before,
  * writes one silent Alerts row). Nothing here pushes, merges, spends or touches the live loop: the drill runs in a sandbox, the rest only reads.
- * RICK_NIGHTLY_CORE_HEALTH_CMD / RICK_NIGHTLY_ABUSE_CMD (a JSON array) replace the two slow commands in tests, the same way RICK_HEALTH_SUITE_CMD does; RICK_NIGHTLY_DRILL_INDEX pins the drill.
+ * RICK_NIGHTLY_CORE_HEALTH_CMD / RICK_NIGHTLY_ABUSE_CMD / RICK_NIGHTLY_PAGE_TIMES_CMD (a JSON array) replace the slow commands in tests, the same way RICK_HEALTH_SUITE_CMD does; RICK_NIGHTLY_DRILL_INDEX pins the drill.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -115,7 +115,18 @@ try {
   step("license check", false, `package-lock.json could not be read (${(error instanceof Error ? error.message : String(error)).slice(0, 100)})`);
 }
 
-// 5. Sundays: the abuse tests (prompt injection, fake approvals, secret theft)
+// 5. Every night: how long each main Command Center page takes (a real server on a temp folder, the real Hermes folder);
+//    a page over 2 seconds fails the step (Michael, 2026-10-22: the Command Center felt slow switching pages).
+{
+  const r = sh(cmdFrom(process.env.RICK_NIGHTLY_PAGE_TIMES_CMD, ["node", "scripts/rick-cc-page-times.mjs", "--max-ms", "2000", "--json", path.join(dir, "page-times.json")]), 10 * 60_000);
+  const line = `${r.stdout || ""}`.split("\n").find((l) => l.startsWith("PAGE_TIMES=")) || "";
+  const ok = !r.error && r.status === 0;
+  // The tool's own last line, in words: "PAGE_TIMES=OK 26 pages, slowest warm click /health 900 ms (limit 2000 ms), 0 failing"
+  // or "PAGE_TIMES=SLOW ... N failing: /health (a warm click took 5581 ms (limit 2000))".
+  step("page times", ok, ok ? line.replace(/^PAGE_TIMES=OK /, "every main page answered and under 2 s: ") : line ? line.replace(/^PAGE_TIMES=SLOW /, "a main page failed: ") : `the page timing did not run (${r.error ? r.error.message.slice(0, 80) : `exit ${r.status}`})`);
+}
+
+// 6. Sundays: the abuse tests (prompt injection, fake approvals, secret theft)
 if (etWeekday(date) === 0) {
   const r = sh(cmdFrom(process.env.RICK_NIGHTLY_ABUSE_CMD, ["npm", "run", "security:regression"]), 15 * 60_000);
   step("abuse tests", !r.error && r.status === 0, !r.error && r.status === 0 ? "the security regression gate passed" : `failed (${r.error ? r.error.message.slice(0, 80) : `exit ${r.status}`})`);

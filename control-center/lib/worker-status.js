@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { durableRoots } from "./hermes-durable-state.js";
 import { escapeHtml } from "./html.js";
+import { readJsonFolderCached } from "./folder-cache.js";
 
 const ACTIVE_JOB = new Set(["RUNNING", "LAUNCHING", "QUEUED"]);
 const FAILED_JOB = new Set([
@@ -79,16 +80,8 @@ function loadJobs(dir) {
 
 function loadGates(dir) {
   if (!dir || !existsSync(dir)) return [];
-  const gates = [];
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".json")) continue;
-    try {
-      gates.push(readJson(path.join(dir, name)));
-    } catch {
-      /* skip */
-    }
-  }
-  return gates;
+  // The shared folder cache: the gate folder is read once per few seconds, not once per page.
+  return readJsonFolderCached(dir).map((row) => row.json);
 }
 
 export function extractPrNumber(job, gate) {

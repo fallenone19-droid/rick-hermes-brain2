@@ -56,7 +56,7 @@ import {
   EMPTY_PENDING_APPROVALS_LABEL,
   BATCH_APPROVALS_APPROVE_ALL_ENABLED,
 } from "./approvals-inbox.js";
-import { listPendingMichaelGates } from "./discord-gate-inbox.js";
+import { listPendingMichaelGates, listUnreadableGateFiles } from "./discord-gate-inbox.js";
 import { approvalSecurityAuditSectionHtml } from "./approval-security-view.js";
 import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
@@ -1304,6 +1304,11 @@ export function approvalsInboxPageHtml(opts = {}) {
   if (isPendingView && !history) {
     // Default: only what is waiting for Michael, plain cards first. Everything else is under History.
     const pendingCards = (view.pendingApprovals || []).map(renderApprovalCard).join("");
+    // A gate file that cannot be read is said here in plain words, never skipped in silence (a broken file could hide a real approval).
+    const unreadable = listUnreadableGateFiles();
+    const unreadableHtml = unreadable.length
+      ? `<p class="note warn" data-unreadable-gates="${unreadable.length}">${unreadable.length === 1 ? "One approval file" : `${unreadable.length} approval files`} on this PC could not be read (${escapeHtml(unreadable.join(", "))}). ${unreadable.length === 1 ? "It is" : "They are"} not shown above. Rick's doctor rewrites a gate it owns on its next pass; if this line stays, a person should look at the file.</p>`
+      : "";
     cardsHtml = `
   <section class="dash-card" data-pending-approvals-section="1">
     <h2>Waiting for you</h2>
@@ -1312,6 +1317,7 @@ export function approvalsInboxPageHtml(opts = {}) {
         ? `<div class="dash-grid dash-grid-1">${pendingCards}</div>`
         : emptyState("Nothing is waiting for you right now.")
     }
+    ${unreadableHtml}
   </section>
   ${olderItems.length ? `<p class="note" data-history-hint="1">${olderItems.length} older or finished item${olderItems.length === 1 ? " is" : "s are"} hidden. <a href="/approvals?view=history">Open History</a>.</p>` : ""}`;
   } else if (isPendingView && history) {
