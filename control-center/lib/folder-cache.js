@@ -76,6 +76,15 @@ export function readJsonFolderCached(dir, opts = {}) {
   return rows.filter((r) => filter(r.name));
 }
 
+/** The names of a folder's *.json files that could not be read as JSON (so a page can say so instead of hiding them). */
+export function unreadableJsonFiles(dir, opts = {}) {
+  readJsonFolderCached(dir, opts);
+  const hit = folders.get(path.resolve(dir));
+  if (!hit || !hit.files) return [];
+  const filter = opts.filter || ((name) => name.endsWith(".json"));
+  return [...hit.files.entries()].filter(([name, f]) => filter(name) && (f.json === null || f.json === undefined)).map(([name]) => name).sort();
+}
+
 /** Count and total size of a folder's *.json files, kept for ttlMs (default 60 s): the training set has hundreds of files. */
 export function folderSizeCached(dir, ttlMs = 60_000) {
   const key = `size:${path.resolve(dir)}`;

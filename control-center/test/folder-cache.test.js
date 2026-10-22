@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { folderSizeCached, invalidateFolderCache, readFileParsedCached, readJsonFolderCached } from "../lib/folder-cache.js";
+import { folderSizeCached, invalidateFolderCache, readFileParsedCached, readJsonFolderCached, unreadableJsonFiles } from "../lib/folder-cache.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function dir() {
@@ -36,6 +36,8 @@ test("a folder is read once, then served from memory within the window; unreadab
   assert.equal(again.listings, 1);
   assert.deepEqual(again.value.map((r) => r.name).sort(), ["a.json", "b.json"]);
   assert.deepEqual(readJsonFolderCached(d, { filter: (n) => n.startsWith("b") }).map((r) => r.name), ["b.json"]);
+  assert.deepEqual(unreadableJsonFiles(d), ["bad.json"], "the file that is not JSON is named, not hidden");
+  assert.deepEqual(unreadableJsonFiles(path.join(d, "missing")), []);
 });
 
 test("a new file, a removed file and a rewrite are seen: at once when the folder changed, otherwise after the window", async () => {

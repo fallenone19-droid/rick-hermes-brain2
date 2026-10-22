@@ -30,6 +30,6 @@ export function approvalSecurityAuditSectionHtml(env = process.env) {
     <thead><tr><th>#</th><th>When</th><th>Event</th><th>Decision</th><th>Outcome</th><th>Reason</th></tr></thead>
     <tbody>${list}</tbody>
   </table>
-  <p class="note mono">${escapeHtml(summary.path)}</p>
+  <p class="note">The log is kept on this PC, in Rick's memory folder.</p>
 </section>`;
 }

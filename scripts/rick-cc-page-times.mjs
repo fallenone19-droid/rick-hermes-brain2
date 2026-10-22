@@ -142,8 +142,8 @@ for (const r of results) {
   const s = r.second;
   if (!r.ok) slow += 1;
   console.log(`${r.ok ? "ok  " : "FAIL"} ${r.page.padEnd(20)} first ${String(r.first.ms).padStart(5)} ms, warm ${String(s.ms).padStart(5)} ms, status ${r.first.status}/${s.status}, page ${mb(s.bytes)}, ${s.reads} file reads (${s.readMs} ms, ${mb(s.readBytes)})${r.problems.length ? `  <- ${r.problems.join("; ")}` : ""}`);
-  for (const t of s.top.filter((t) => t.ms >= 20 || t.bytes >= 262144)) console.log(`       ${t.ms.toFixed(0).padStart(5)} ms  ${mb(t.bytes).padStart(8)}  ${t.n}x  ${t.path.replace(/^\/mnt\/c\/Users\/falle\//, "~/")}`);
-  for (const d of s.dirs.filter((d) => d.n >= 20 || d.ms >= 100)) console.log(`       folder ${d.n}x ${d.ms.toFixed(0)} ms ${mb(d.bytes)}  ${d.dir.replace(/^\/mnt\/c\/Users\/falle\//, "~/")}`);
+  for (const t of s.top.filter((t) => t.ms >= 20 || t.bytes >= 262144)) console.log(`       ${t.ms.toFixed(0).padStart(5)} ms  ${mb(t.bytes).padStart(8)}  ${t.n}x  ${t.path.replace(/^\/mnt\/c\/Users\/[^/]+\//, "~/")}`);
+  for (const d of s.dirs.filter((d) => d.n >= 20 || d.ms >= 100)) console.log(`       folder ${d.n}x ${d.ms.toFixed(0)} ms ${mb(d.bytes)}  ${d.dir.replace(/^\/mnt\/c\/Users\/[^/]+\//, "~/")}`);
 }
 const worst = results.reduce((a, r) => (r.second.ms > a.second.ms ? r : a), results[0]);
 console.log(`PAGE_TIMES=${slow ? "SLOW" : "OK"} ${results.length} pages, slowest warm click ${worst.page} ${worst.second.ms} ms (limit ${MAX_MS} ms), ${slow} failing${slow ? `: ${results.filter((r) => !r.ok).map((r) => `${r.page} (${r.problems.join("; ")})`).join(", ")}` : ""}`);

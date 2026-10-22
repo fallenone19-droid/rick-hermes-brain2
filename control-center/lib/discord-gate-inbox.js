@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { invalidateFolderCache, readJsonFolderCached } from "./folder-cache.js";
+import { invalidateFolderCache, readJsonFolderCached, unreadableJsonFiles } from "./folder-cache.js";
 
 export const VERIFIED_APPROVALS_CHANNEL_ID = "1555002829209600060";
 export const PRODUCTION_MERGE_SCOPE = "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD";
@@ -142,6 +142,11 @@ export function discordGateToAttentionItem(gate) {
 
 export function listDiscordGateAttentionItems(env = process.env) {
   return listDiscordGateRecords(env).map((row) => discordGateToAttentionItem(row.gate));
+}
+
+/** Gate files that could not be read as JSON, by name: the Approvals page says so instead of hiding them. */
+export function listUnreadableGateFiles(env = process.env) {
+  return discordGateDirs(env).flatMap((dir) => unreadableJsonFiles(dir));
 }
 
 /** Sidebar: only PENDING gates Michael can still Approve. Only the pending records become cards (a card costs time; most gates are history). */
