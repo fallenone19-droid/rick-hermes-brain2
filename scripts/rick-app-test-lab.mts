@@ -1,7 +1,7 @@
 /**
  * Rick App Test Lab runner (option B: the virtual phone runs on Windows, Rick drives it from WSL).
  *
- *   npx tsx scripts/rick-app-test-lab.mts [--skip-build] [--apk <file>] [--out <dir>]
+ *   npx tsx scripts/rick-app-test-lab.mts [--skip-build] [--apk <file>] [--out <dir>] [--keep-phone]
  *   npx tsx scripts/rick-app-test-lab.mts --dry-run [--out <dir>]      (no phone: stand-in APK and stand-in Windows half)
  *
  * 1. Builds the debug APK from a clean state (gradle --offline clean assembleDebug; the log is saved in the run folder) unless --skip-build.  2. Makes a run folder
@@ -58,7 +58,7 @@ async function startFakePc(logFile: string): Promise<() => void> {
 
 function runWindows(runDir: string): WindowsRun {
   const ps1 = winPath(path.join(root, "scripts", "rick-app-test-lab.ps1"));
-  const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, "-RunDir", winPath(runDir), "-Port", String(fakePcPort)], { encoding: "utf8", timeout: 1_800_000 });
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, "-RunDir", winPath(runDir), "-Port", String(fakePcPort), ...(flag("keep-phone") ? ["-KeepPhone"] : [])], { encoding: "utf8", timeout: 1_800_000 });
   const tail = `${r.stdout || ""}${r.stderr || ""}`.replace(/\0/g, "").trim().split("\n").slice(-8).join(" | ");
   let state: Record<string, unknown> = {};
   try { state = JSON.parse(fs.readFileSync(path.join(runDir, "windows-run.json"), "utf8").replace(/^﻿/, "")); } catch { /* the script did not get that far */ }
