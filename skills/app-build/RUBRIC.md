@@ -1,0 +1,13 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. It builds from a clean checkout with the one command in the PR and the build output is shown.
+- MUST 2. It was installed and opened on an emulator (or rendered in the repo's Robolectric harness when no emulator exists) and screenshots of every screen it adds are in the PR, next to the design.
+- MUST 3. A Maestro or Appium flow (or an equivalent UI test) drives the main journey with real input and takes screenshots; it ran and the result is shown. A test that only checks that a screen is not null does not count.
+- MUST 4. The filtered crash log of that run shows no crash, no ANR and no unexpected error.
+- MUST 5. Empty, error and no-network states exist, are shown in screenshots and are tested.
+- MUST 6. Permissions are the minimum, each is explained in the PR, and the privacy and data-safety text matches what the code does.
+- MUST 7. No secret in the app or repo; every dependency is MIT, Apache, BSD or ISC (recorded); nothing is published, charged or signed with a real key.
+- MUST 8. Everything in `code-feature` MUST lines 2 to 8 also holds (real-path tests, break test, wired in, files table).
+- A 9. Accessibility: every control has a label for TalkBack, touch targets are 48 dp or more, contrast meets the Material guidance; a check or a recorded manual pass shows it.
+- A 10. Performance: cold start time and the size of the install package are measured and stated; no screen drops frames in the recorded run.
+- A 11. The store checklist is complete (icon, texts, screenshots, rating, data safety, target audience) and each item points at where it was done.
+- A 12. A rotation, a process kill and restore, and a small and a large font setting were each tried and the results are shown.

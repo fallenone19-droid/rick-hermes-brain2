@@ -1,0 +1,12 @@
+Scored line by line by the Inspector: **pass with evidence** or the **exact miss**. **B** = every MUST. **A** = every line and it matches the gold example. An automatic FAIL from `inspection-rubric.md` (placeholder content, a test that cannot fail, a bar below the buyer's, unrelated files) caps at D.
+- MUST 1. The reader, promise, price and profit per sale are stated and the profit is positive at a normal price.
+- MUST 2. Every page has real content (no placeholder or filler); AI-made parts are listed and the disclosure answer is written.
+- MUST 3. A preflight script ran on the final PDF and printed trim size, page count, embedded fonts, image resolution and margins, each within KDP's rules; its output is in the PR.
+- MUST 4. The cover matches the cover calculator's size for this page count and paper; the file and the numbers are in the PR.
+- MUST 5. At least four real pages of the PDF (first, middle, last, an image page) were opened and read, with what was checked written down; the content comes from the artifact.
+- MUST 6. Every font and image has a recorded allowed license; nothing is copied from another book.
+- MUST 7. Metadata is written from the book itself and every claim can be backed; nothing is published, bought or logged in.
+- MUST 8. Everything in `code-feature` MUST lines 2 to 8 also holds for any tool or script the job adds.
+- A 9. A comparison with three top books in the niche shows where this book matches and where it is better.
+- A 10. The cover reads at thumbnail size and the interior looks consistent at 100% zoom; a person-style review of both is recorded.
+- A 11. The build is repeatable: one command makes the PDF from plain files and gives the same result twice.

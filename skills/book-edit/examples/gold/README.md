@@ -1,0 +1,2 @@
+# Gold example: book-edit
+**No Rick example yet; the bar is set by the sources named here, and the first work that passes every MUST line becomes the gold example.** What an A looks like is set by the editorial levels page and Purdue OWL and Plain Language guidance (in the books reference library): a clear report, tracked changes with reasons, a style sheet, and a manuscript that reads like the author on a good day. The first edit done through this pack that passes every MUST line becomes the gold example, with its change report.

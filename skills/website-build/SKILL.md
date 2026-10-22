@@ -10,6 +10,14 @@ Item type `website-build` (Michael's main goal: websites and web apps; the SaaS 
 6. **Test the real thing:** load the page in a browser at both widths and look at screenshots; drive the form and the main flow with a test; run a link and console-error check.
 7. **Profit thinking:** what the site or product sells for, what it costs to host and support, the margin; a Starter, Plus or Redesign package price from the vault (`websites.md` 2B) or marked provisional.
 
+## What separates an A from a B (Rick Skills Program, 2026-10-21)
+8. **Start from a design system, not from blank CSS:** a small set of tokens (colour, type scale, spacing, radius) in one file, a handful of reusable components (header, hero, section, card, form, footer) and a template per page type. Every page uses the tokens; no one-off colours or sizes. Start from the references in `RickVault/07 Knowledge/References/websites.md` (Material 3, Open Props, web.dev) and record each license.
+9. **Measure, do not guess:** run Lighthouse (mobile and desktop) on every page type; the target is 90 or more in performance, accessibility, best practices and SEO, with the report saved in the PR. Fix the cause (image size, render-blocking script, missing label), do not tune around the score.
+10. **Accessibility is checked by a tool and by hand:** axe-core finds no serious or critical issue; every control works with the keyboard alone; focus is visible; contrast meets WCAG 2.2 AA; every image has useful alt text or is marked decorative; headings are in order.
+11. **Look at it against the design:** screenshots at 390, 768 and 1366 px next to the approved design or mockup (Playwright); differences are listed and either fixed or explained. A page that is right in the code and wrong on the screen is wrong.
+12. **Search and sharing basics:** one h1, a real title and description, canonical link, structured data (schema.org) where it fits (local business, product, FAQ), Open Graph image, sitemap and robots.
+13. **Speed budget:** total page weight under 1.5 MB for a normal page, images sized and in a modern format, fonts self-hosted and subset, no unused JavaScript; state the numbers.
+
 ## Always (every pack)
 - **No pack, no job**: this pack exists, so the job may run; the worker never invents its own bar.
 - **Buyer and profit thinking:** would a stranger pay this price for this, and does Michael make money on a sale (price, platform fee, cost to make, profit per sale)? A product that loses money at a sensible price is a miss.
@@ -18,4 +26,4 @@ Item type `website-build` (Michael's main goal: websites and web apps; the SaaS 
 - **Nothing publishes, uploads, sends, spends or logs in** (draft only; RED gate for anything else). Real people's data stays in a gitignored private folder with codenames in git.
 - **PR text says only what the diff shows**, with a files table under its own `##` heading; known limits stated.
 
-Rubric: `RUBRIC.md`. Examples: `examples/gold/`, `examples/bad/`.
+Reference library: `RickVault/07 Knowledge/References/websites.md`. Rubric: `RUBRIC.md`. Examples: `examples/gold/`, `examples/bad/`.

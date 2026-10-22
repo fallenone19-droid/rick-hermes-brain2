@@ -368,6 +368,9 @@
       "examples": [
         "skills/code-feature/examples/gold/README.md",
         "skills/code-feature/examples/bad/README.md"
+      ],
+      "relatedNotes": [
+        "RickVault/07 Knowledge/References/coding.md"
       ]
     },
     "website-build": {
@@ -393,6 +396,9 @@
       "examples": [
         "skills/website-build/examples/gold/README.md",
         "skills/website-build/examples/bad/README.md"
+      ],
+      "relatedNotes": [
+        "RickVault/07 Knowledge/References/websites.md"
       ]
     },
     "business-plan": {
@@ -533,6 +539,165 @@
       "examples": [
         "skills/batch-gate/examples/gold/README.md",
         "skills/batch-gate/examples/bad/README.md"
+      ]
+    },
+    "app-build": {
+      "recognise": [
+        "android app",
+        "mobile app",
+        "app test lab",
+        "emulator",
+        "phone app build",
+        "flutter",
+        "jetpack compose"
+      ],
+      "roadmapItems": [
+        "skills-app-*"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "App creation and testing (Android first)",
+      "status": "draft",
+      "relatedNotes": [
+        "RickVault/07 Knowledge/Skills/mobile-apps.md",
+        "RickVault/07 Knowledge/References/apps.md"
+      ],
+      "requires": [
+        "code-feature"
+      ],
+      "files": [
+        "skills/app-build/SKILL.md",
+        "skills/app-build/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/app-build/examples/gold/README.md",
+        "skills/app-build/examples/bad/README.md"
+      ]
+    },
+    "book-create": {
+      "recognise": [
+        "book interior",
+        "kdp interior",
+        "print pdf",
+        "cover calculator",
+        "manuscript layout",
+        "typst",
+        "book cover"
+      ],
+      "roadmapItems": [
+        "skills-book-create-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Book creation (interior, cover, KDP rules)",
+      "status": "draft",
+      "relatedNotes": [
+        "RickVault/07 Knowledge/Skills/amazon-kdp.md",
+        "RickVault/07 Knowledge/References/books.md"
+      ],
+      "requires": [
+        "activity-book"
+      ],
+      "files": [
+        "skills/book-create/SKILL.md",
+        "skills/book-create/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/book-create/examples/gold/README.md",
+        "skills/book-create/examples/bad/README.md"
+      ]
+    },
+    "book-edit": {
+      "recognise": [
+        "copyedit",
+        "proofread",
+        "line edit",
+        "developmental edit",
+        "edit the manuscript",
+        "style sheet"
+      ],
+      "roadmapItems": [
+        "skills-book-edit-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Book editing (developmental, line, copy, proofread)",
+      "status": "draft",
+      "relatedNotes": [
+        "RickVault/07 Knowledge/References/books.md"
+      ],
+      "requires": [
+        "book-create"
+      ],
+      "files": [
+        "skills/book-edit/SKILL.md",
+        "skills/book-edit/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/book-edit/examples/gold/README.md",
+        "skills/book-edit/examples/bad/README.md"
+      ]
+    },
+    "video-edit": {
+      "recognise": [
+        "video edit",
+        "edit the video",
+        "captions",
+        "youtube short",
+        "tiktok video",
+        "thumbnail",
+        "rick studio"
+      ],
+      "roadmapItems": [
+        "skills-video-edit-*"
+      ],
+      "route": "cursor",
+      "jobType": "research_writing",
+      "title": "Video creation: editing, captions, audio, export",
+      "status": "draft",
+      "relatedNotes": [
+        "RickVault/07 Knowledge/Skills/video-editing.md",
+        "RickVault/07 Knowledge/References/video.md"
+      ],
+      "files": [
+        "skills/video-edit/SKILL.md",
+        "skills/video-edit/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/video-edit/examples/gold/README.md",
+        "skills/video-edit/examples/bad/README.md"
+      ]
+    },
+    "game-godot": {
+      "recognise": [
+        "godot",
+        "gdscript",
+        "arcade game",
+        "platformer",
+        "top-down adventure",
+        "play-test bot"
+      ],
+      "roadmapItems": [
+        "skills-game-godot-*"
+      ],
+      "route": "cursor",
+      "jobType": "code_build",
+      "title": "Games with Godot, small to big",
+      "status": "draft",
+      "relatedNotes": [
+        "RickVault/07 Knowledge/Skills/mobile-games.md",
+        "RickVault/07 Knowledge/References/games.md"
+      ],
+      "requires": [
+        "code-feature"
+      ],
+      "files": [
+        "skills/game-godot/SKILL.md",
+        "skills/game-godot/RUBRIC.md"
+      ],
+      "examples": [
+        "skills/game-godot/examples/gold/README.md",
+        "skills/game-godot/examples/bad/README.md"
       ]
     }
   }
