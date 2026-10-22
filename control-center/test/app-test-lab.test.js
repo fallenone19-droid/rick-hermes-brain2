@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, exis
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { picturePath, plainDetail, readAppTestLab, renderAppTestLabHtml, renderAppTestLabRunHtml, requestRun, tookLabel } from "../lib/app-test-lab.js";
+import { picturePath, pictureWords, plainDetail, readAppTestLab, renderAppTestLabHtml, renderAppTestLabRunHtml, requestRun, tookLabel } from "../lib/app-test-lab.js";
 import { extractCsrf, httpRequest, login, withTestServer } from "./helpers.js";
 
 const REAL = JSON.parse(readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "android", "rick", "testlab", "last-run", "RESULTS.json"), "utf8"));
@@ -56,6 +56,11 @@ test("a passing run reads into plain words: headline, flows, phone, the three ke
   assert.equal(v.pendingRun, "");
   assert.equal(v.dir, dir);
   assert.equal(tookLabel(160), "2 min 40 s");
+  assert.equal(pictureWords("01-home-after-sign-in.png"), "Open the app and sign in: home after sign in");
+  assert.equal(pictureWords("04-stop-sheet.png"), "STOP EVERYTHING: only opens the confirm sheet: stop sheet");
+  assert.equal(pictureWords("05-failed-step-step-017-assertCondition-Just_now.png"), "Open Budget, type a reading, Save: FAILED here: assertCondition Just now");
+  assert.equal(pictureWords("stray.png"), "stray");
+  assert.ok(v.allPictures.every((p) => !/^\d\d-/.test(p.caption)), "no raw file name as a caption");
   assert.equal(tookLabel(9.4), "9 s");
 });
 
@@ -103,6 +108,8 @@ test("the panel and the run page carry the approved mockup's words and nothing t
   assert.match(run, /no crash, no ANR, no unexpected error line/);
   assert.match(run, /What the stand-in PC received/);
   assert.doesNotMatch(run, /cursor_models_pct|\{"service"/, "no JSON on the run page");
+  assert.doesNotMatch(run, /<figcaption>\d\d-|step 3/, "no file names as captions, no step numbers on the run page");
+  assert.doesNotMatch(html, /step 3/);
   assert.ok(run.includes("1 reading reached the PC (Cursor: Cursor Models 42%, Other Models 100%)"));
   const failedRun = renderAppTestLabRunHtml(readAppTestLab(lab((r) => { r.ok = false; r.flows[4].passed = false; r.flows[4].failure = "the sheet stayed open"; return r; }).env));
   assert.match(failedRun, /<h1>1 of 9 flows failed: "Open Budget, type a reading, Save"<\/h1>/);

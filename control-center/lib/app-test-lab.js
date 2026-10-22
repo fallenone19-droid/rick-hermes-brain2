@@ -28,6 +28,14 @@ const FLOW_WORDS = {
   "08": "PC off: the app says it cannot reach Rick and stays alive",
   "09": "Kill the app and open it again: still signed in",
 };
+/** A picture's file name in words: "02-home" -> "Home shows Working, Needs you and Budget: home"; a failed step says so. */
+export function pictureWords(name) {
+  const stem = String(name).replace(/\.png$/i, "");
+  const flow = FLOW_WORDS[stem.slice(0, 2)];
+  const rest = stem.replace(/^\d\d-?/, "").replace(/failed-step-step-\d+-?/, "FAILED here: ").replace(/-/g, " ").replace(/_/g, " ").trim();
+  return flow ? `${flow}${rest ? `: ${rest}` : ""}` : rest || stem;
+}
+
 /** The three pictures the panel shows (the mockup: Home, Stop confirm, Budget), by file name. */
 const KEY_PICTURES = [["02-home.png", "Home"], ["04-stop-sheet.png", "Stop confirm"], ["05-budget.png", "Budget"]];
 
@@ -93,7 +101,7 @@ export function readAppTestLab(env = process.env) {
   const run = path.basename(s(r.runDir, 400)).replace(/[^A-Za-z0-9._-]/g, "");
   const all = flows.flatMap((f) => f.screenshots);
   const key = KEY_PICTURES.filter(([name]) => all.includes(name)).map(([name, caption]) => ({ name, caption }));
-  const pictures = (key.length ? key : all.slice(0, 3).map((name) => ({ name, caption: name.replace(/\.png$/, "") }))).map((p) => ({ ...p, url: pictureUrl(run, p.name) }));
+  const pictures = (key.length ? key : all.slice(0, 3).map((name) => ({ name, caption: pictureWords(name) }))).map((p) => ({ ...p, url: pictureUrl(run, p.name) }));
   const passed = flows.filter((f) => f.passed).length;
   const expected = flows.length + missing.length;
   const failed = flows.filter((f) => !f.passed);
@@ -146,7 +154,7 @@ export function readAppTestLab(env = process.env) {
     phone: { serial: s(phone.serial, 40), android: s(phone.android, 20), bootedByLab: phone.bootedByLab === true, bootSeconds: n(phone.bootSeconds), accel },
     run,
     pictures,
-    allPictures: flows.flatMap((f) => f.screenshots.map((name) => ({ name, caption: name.replace(/\.png$/, ""), url: pictureUrl(run, name), failed: !f.passed && /failed-step/.test(name) }))),
+    allPictures: flows.flatMap((f) => f.screenshots.map((name) => ({ name, caption: pictureWords(name), url: pictureUrl(run, name), failed: !f.passed && /failed-step/.test(name) }))),
   };
 }
 
@@ -189,7 +197,7 @@ export function renderAppTestLabHtml(v, csrf = "") {
   if (!v.reported) {
     const line = v.unreadable
       ? "The last run's results file could not be read (it is there but it is not what the lab writes). The next run replaces it."
-      : "No run yet on this PC. The first run is started by hand from Rick's Linux; after that Rick runs the lab when an app change lands (step 3).";
+      : "No run yet on this PC. The first run is started by hand from Rick's Linux; after that Rick runs the lab on his own when an app change lands.";
     return `<section class="panel lab" aria-labelledby="lab-h"><h2 id="lab-h">App Test Lab <small>display and one safe button</small></h2>
       <p class="spend-note">${escapeHtml(lede)}</p><p class="${v.unreadable ? "lab-bad" : "empty"}">${escapeHtml(line)}</p></section>`;
   }
@@ -221,7 +229,7 @@ export function renderAppTestLabHtml(v, csrf = "") {
       <article class="lab-card"><h3>What the last run saw</h3><div class="lab-shots">${shots || `<p class="empty">No pictures in this run.</p>`}</div>
         <p class="lab-dim">Click a picture to open it full size. Crash log: <a href="/health/app-test-lab#crash">open</a> (${v.crashes.length || v.errors.length ? `${v.crashes.length + v.errors.length} line${v.crashes.length + v.errors.length > 1 ? "s" : ""}` : "empty"}).</p></article>
     </div>
-    <p class="spend-note">Rick stops nothing and spends nothing because of these results. A failed run adds one quiet row to Alerts, once (step 3).</p>
+    <p class="spend-note">Rick stops nothing and spends nothing because of these results. Once Rick runs the lab on his own, a failed run adds one quiet row to Alerts, once.</p>
   </section>`;
 }
 
