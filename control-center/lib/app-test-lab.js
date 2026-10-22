@@ -3,7 +3,7 @@
  * <hermes>/rick-app-test-lab/RESULTS.json and a dated run folder with the pictures). Display, plus one safe button that only asks
  * for a run (a request file the doctor picks up in step 3). Nothing here stops Rick or spends anything; no secrets are read.
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { escapeHtml } from "./html.js";
 import { hermesHome } from "./poll-status.js";
@@ -31,12 +31,29 @@ const FLOW_WORDS = {
 /** The three pictures the panel shows (the mockup: Home, Stop confirm, Budget), by file name. */
 const KEY_PICTURES = [["02-home.png", "Home"], ["04-stop-sheet.png", "Stop confirm"], ["05-budget.png", "Budget"]];
 
+/** null when the file is not there; { unreadable: true } when it is there but not JSON (said on the page, never hidden). */
 function readJson(file) {
+  if (!existsSync(file)) return null;
   try {
-    if (!existsSync(file)) return null;
     return JSON.parse(readFileSync(file, "utf8").replace(/^﻿/, ""));
   } catch {
-    return null;
+    return { unreadable: true };
+  }
+}
+
+/** A field key from the lab's request log in words: cursor_models_pct -> "Cursor Models". */
+const fieldWords = (key) => String(key).replace(/_pct$/, "").replace(/_usd$/, "").split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
+
+/** The request rules' details in plain words; the reading rule's detail carries JSON from the runner, which is turned into a sentence. */
+export function plainDetail(name, detail) {
+  const m = /^(\d+) reading\(s\): (\[.*\])$/.exec(String(detail || ""));
+  if (!m) return String(detail || "");
+  try {
+    const readings = JSON.parse(m[2]);
+    const words = readings.map((r) => `${String(r.service || "?")[0].toUpperCase()}${String(r.service || "?").slice(1)}: ${Object.entries(r.values || {}).map(([k, v]) => `${fieldWords(k)} ${v}${/_pct$/.test(k) ? "%" : /_usd$/.test(k) ? " dollars" : ""}`).join(", ")}`);
+    return `${m[1]} reading${m[1] === "1" ? "" : "s"} reached the PC (${words.join("; ")})`;
+  } catch {
+    return `${m[1]} reading(s) reached the PC`;
   }
 }
 
@@ -61,17 +78,18 @@ export function readAppTestLab(env = process.env) {
   const dir = appTestLabDir(env);
   const r = readJson(path.join(dir, "RESULTS.json"));
   const pending = readJson(path.join(dir, RUN_REQUEST));
-  const base = { reported: false, pendingRun: pending ? s(pending.requestedAt, 40) : "", dir };
+  const base = { reported: false, unreadable: false, pendingRun: pending && !pending.unreadable ? s(pending.requestedAt, 40) : "", pendingFlow: pending && !pending.unreadable ? s(pending.flow, 80) : "", dir };
+  if (r && r.unreadable) return { ...base, unreadable: true };
   if (!r || typeof r !== "object" || !Array.isArray(r.flows)) return base;
   const flows = r.flows.map((f) => {
     const name = s(f.name, 80);
     const words = FLOW_WORDS[name.slice(0, 2)] || name;
     return { name, label: words, passed: f.passed === true, seconds: n(f.seconds), failure: s(f.failure, 400), screenshots: (Array.isArray(f.screenshots) ? f.screenshots : []).map((x) => s(x, 120)).filter((x) => SAFE_NAME.test(x)) };
   });
-  const missing = (Array.isArray(r.missingFlows) ? r.missingFlows : []).map((x) => s(x, 80));
+  const missing = (Array.isArray(r.missingFlows) ? r.missingFlows : []).map((x) => s(x, 80)).map((x) => FLOW_WORDS[x.slice(0, 2)] || x);
   const crashes = (Array.isArray(r.crashes) ? r.crashes : []).map((x) => s(x, 300));
   const errors = (Array.isArray(r.errors) ? r.errors : []).map((x) => s(x, 300));
-  const checks = (Array.isArray(r.requestChecks) ? r.requestChecks : []).map((c) => ({ name: s(c.name, 80), ok: c.ok === true, detail: s(c.detail, 300) }));
+  const checks = (Array.isArray(r.requestChecks) ? r.requestChecks : []).map((c) => ({ name: s(c.name, 80), ok: c.ok === true, detail: plainDetail(s(c.name, 80), s(c.detail, 400)) }));
   const run = path.basename(s(r.runDir, 400)).replace(/[^A-Za-z0-9._-]/g, "");
   const all = flows.flatMap((f) => f.screenshots);
   const key = KEY_PICTURES.filter(([name]) => all.includes(name)).map(([name, caption]) => ({ name, caption }));
@@ -103,7 +121,9 @@ export function readAppTestLab(env = process.env) {
               ? `A request rule was broken: ${checks.filter((c) => !c.ok).map((c) => `${c.name} (${c.detail})`).join("; ")}`
               : "";
   const phone = r.phone && typeof r.phone === "object" ? r.phone : {};
-  const accelOn = /usable/i.test(s(phone.accel, 200)) || (!phone.bootedByLab && !s(phone.accel, 200));
+  // Said only from the acceleration check the Windows half records; "unknown" when the run has none, never a guess.
+  const accelText = s(phone.accel, 200);
+  const accel = /usable/i.test(accelText) ? "on" : accelText ? "off" : "unknown";
   return {
     ...base,
     reported: true,
@@ -123,7 +143,7 @@ export function readAppTestLab(env = process.env) {
     checks,
     flows,
     missing,
-    phone: { serial: s(phone.serial, 40), android: s(phone.android, 20), bootedByLab: phone.bootedByLab === true, bootSeconds: n(phone.bootSeconds), accelOn },
+    phone: { serial: s(phone.serial, 40), android: s(phone.android, 20), bootedByLab: phone.bootedByLab === true, bootSeconds: n(phone.bootSeconds), accel },
     run,
     pictures,
     allPictures: flows.flatMap((f) => f.screenshots.map((name) => ({ name, caption: name.replace(/\.png$/, ""), url: pictureUrl(run, name), failed: !f.passed && /failed-step/.test(name) }))),
@@ -136,9 +156,11 @@ export const pictureUrl = (run, name) => `/health/app-test-lab/picture?run=${enc
 export function picturePath(run, name, env = process.env) {
   if (!SAFE_NAME.test(String(run || "")) || !SAFE_NAME.test(String(name || "")) || !/\.png$/i.test(String(name))) return null;
   const root = path.join(appTestLabDir(env), "runs");
-  const file = path.resolve(root, run, "pictures", name);
-  if (!file.startsWith(`${path.resolve(root)}${path.sep}`)) return null;
   try {
+    // The REAL path (links followed) must stay inside that run's pictures folder: a planted link cannot point anywhere else.
+    const pictures = realpathSync(path.resolve(root, run, "pictures"));
+    const file = realpathSync(path.join(pictures, name));
+    if (!file.startsWith(`${pictures}${path.sep}`)) return null;
     return statSync(file).isFile() ? file : null;
   } catch {
     return null;
@@ -146,11 +168,17 @@ export function picturePath(run, name, env = process.env) {
 }
 
 /** Michael asked for a run: a request file the doctor reads (step 3). Nothing runs from here. */
-export function requestRun(env = process.env, now = new Date()) {
+export function requestRun(env = process.env, now = new Date(), flow = "") {
   const dir = appTestLabDir(env);
   if (!existsSync(dir)) return { ok: false, reason: "The test lab has not run on this PC yet, so there is nothing to ask." };
-  writeFileSync(path.join(dir, RUN_REQUEST), JSON.stringify({ requestedAt: now.toISOString(), by: "michael", flows: "all" }, null, 1));
-  return { ok: true };
+  let which = "all";
+  if (flow) {
+    const known = readAppTestLab(env).flows.find((f) => f.name === String(flow));
+    if (!known) return { ok: false, reason: "That flow is not one the lab knows." };
+    which = known.name;
+  }
+  writeFileSync(path.join(dir, RUN_REQUEST), JSON.stringify({ requestedAt: now.toISOString(), by: "michael", flows: which === "all" ? "all" : [which], flow: which === "all" ? "" : which }, null, 1));
+  return { ok: true, flow: which };
 }
 
 const pill = (kind, text) => `<span class="lab-pill lab-${kind}">${escapeHtml(text)}</span>`;
@@ -159,8 +187,11 @@ const hidden = (csrf) => `<input type="hidden" name="csrf" value="${escapeHtml(c
 export function renderAppTestLabHtml(v, csrf = "") {
   const lede = `Rick installs an app on a virtual phone, taps through it like a person, takes pictures of every screen and reads the crash log. Nothing here touches your real phone, accounts or money.`;
   if (!v.reported) {
+    const line = v.unreadable
+      ? "The last run's results file could not be read (it is there but it is not what the lab writes). The next run replaces it."
+      : "No run yet on this PC. The first run is started by hand from Rick's Linux; after that Rick runs the lab when an app change lands (step 3).";
     return `<section class="panel lab" aria-labelledby="lab-h"><h2 id="lab-h">App Test Lab <small>display and one safe button</small></h2>
-      <p class="spend-note">${escapeHtml(lede)}</p><p class="empty">No run yet on this PC. The first run is started by hand: <code>npx tsx scripts/rick-app-test-lab.mts</code>.</p></section>`;
+      <p class="spend-note">${escapeHtml(lede)}</p><p class="${v.unreadable ? "lab-bad" : "empty"}">${escapeHtml(line)}</p></section>`;
   }
   const crashPill = v.crashes.length ? pill("r", `${v.crashes.length} crash line${v.crashes.length > 1 ? "s" : ""}`) : pill("g", "crash log clean");
   const frozenPill = v.anr ? pill("r", `${v.anr} frozen screen${v.anr > 1 ? "s" : ""}`) : pill("g", "no frozen screens");
@@ -169,9 +200,10 @@ export function renderAppTestLabHtml(v, csrf = "") {
     .concat(v.missing.map((m) => `<tr><td>${escapeHtml(m)}</td><td class="lab-bad">never reported</td><td class="lab-dim">—</td></tr>`))
     .join("");
   const shots = v.pictures.map((p) => `<figure><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.caption)}"/></a><figcaption>${escapeHtml(p.caption)}</figcaption></figure>`).join("");
+  const one = v.flows.map((f) => `<form method="post" action="/health/app-test-lab/run" class="lab-run" onsubmit="return confirm('Run this one flow on the virtual phone now? It touches nothing real.')">${hidden(csrf)}<input type="hidden" name="flow" value="${escapeHtml(f.name)}"/><button type="submit" class="lab-link">${escapeHtml(f.label)}</button></form>`).join("");
   const button = v.pendingRun
-    ? `<span class="lab-tag">Run requested ${escapeHtml(whenLabel(v.pendingRun))} · waiting for Rick</span>`
-    : `<form method="post" action="/health/app-test-lab/run" class="lab-run" onsubmit="return confirm('Run all flows on the virtual phone now? It takes about 3 minutes and touches nothing real.')">${hidden(csrf)}<button type="submit" class="lab-btn">Run all flows now</button></form>`;
+    ? `<span class="lab-tag">${v.pendingFlow ? `One flow requested (${escapeHtml(FLOW_WORDS[v.pendingFlow.slice(0, 2)] || v.pendingFlow)})` : "Run requested"} ${escapeHtml(whenLabel(v.pendingRun))} · waiting for Rick</span>`
+    : `<form method="post" action="/health/app-test-lab/run" class="lab-run" onsubmit="return confirm('Run all flows on the virtual phone now? It takes about 3 minutes and touches nothing real.')">${hidden(csrf)}<button type="submit" class="lab-btn">Run all flows now</button></form><details class="lab-one"><summary class="lab-btn lab-btn-plain">Run one flow ▾</summary><div class="lab-one-list">${one}</div></details>`;
   const phoneBig = v.phone.serial ? "Ready" : "Not seen";
   const phoneLine = `Rick phone · Android ${escapeHtml(v.phone.android || "?")}${v.phone.bootedByLab ? ` · started in ${v.phone.bootSeconds} s` : " · was already running"}`;
   return `<section class="panel lab" aria-labelledby="lab-h">
@@ -179,7 +211,7 @@ export function renderAppTestLabHtml(v, csrf = "") {
     <p class="spend-note">${escapeHtml(lede)}</p>
     <div class="lab-grid lab-top">
       <article class="lab-card"><h3>Last run</h3><div class="lab-big ${v.ok ? "lab-ok" : "lab-bad"}">${escapeHtml(v.headline)}</div><div class="lab-dim">${escapeHtml(v.when)} · Rick app build ${escapeHtml(v.build)} · took ${escapeHtml(v.took)}</div><p>${crashPill} ${frozenPill} ${pill("c", `${v.pictureCount} pictures`)}</p>${v.why ? `<p class="lab-why">${escapeHtml(v.why)}</p>` : ""}<p class="lab-dim"><a href="/health/app-test-lab">Open this run</a></p></article>
-      <article class="lab-card"><h3>Virtual phone</h3><div class="lab-big">${phoneBig}</div><div class="lab-dim">${phoneLine}</div><p>${v.phone.accelOn ? pill("g", "fast mode on") : pill("a", "slow: no hardware acceleration")} <span class="lab-dim">on Windows</span></p></article>
+      <article class="lab-card"><h3>Virtual phone</h3><div class="lab-big">${phoneBig}</div><div class="lab-dim">${phoneLine}</div><p>${v.phone.accel === "on" ? pill("g", "fast mode on") : v.phone.accel === "off" ? pill("a", "slow: no hardware acceleration") : pill("c", "fast mode not checked in this run")} <span class="lab-dim">on Windows</span></p></article>
       <article class="lab-card"><h3>Apps in the lab</h3><div class="lab-big">1</div><div class="lab-dim">Rick app (phone, ${escapeHtml(v.apkMb || "?")} MB, opens in ${escapeHtml(v.coldStart || "?")}). Next: Runelock app when it exists.</div><p>${pill("a", "iPhone: needs a Mac (not set up)")}</p></article>
     </div>
     <div class="lab-grid lab-bottom">
@@ -195,7 +227,7 @@ export function renderAppTestLabHtml(v, csrf = "") {
 
 /** The run page (the mockup's "run detail"): headline, what went wrong in plain words, every picture, the filtered log. */
 export function renderAppTestLabRunHtml(v) {
-  if (!v.reported) return `<h1>App Test Lab</h1><p class="lede">No run yet on this PC.</p><p><a href="/health">Back to Health</a></p>`;
+  if (!v.reported) return `<h1>App Test Lab</h1><p class="lede">${v.unreadable ? "The last run's results file could not be read. The next run replaces it." : "No run yet on this PC."}</p><p><a href="/health">Back to Health</a></p>`;
   const steps = v.allPictures.map((p) => `<figure class="${p.failed ? "lab-failed" : ""}"><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.caption)}"/></a><figcaption>${escapeHtml(p.caption)}${p.failed ? ": FAILED here" : ""}</figcaption></figure>`).join("");
   const log = [...v.crashes, ...v.errors];
   const checks = v.checks.map((c) => `<tr><td>${escapeHtml(c.name)}</td><td class="${c.ok ? "lab-ok" : "lab-bad"}">${c.ok ? "ok" : "broken"}</td><td class="lab-dim">${escapeHtml(c.detail)}</td></tr>`).join("");

@@ -3017,8 +3017,8 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health/app-test-lab/run" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const asked = requestAppTestLabRun(process.env);
-    writeAudit({ actor: "michael", action: "APP_TEST_LAB_RUN_REQUEST", detail: asked.ok ? "requested" : asked.reason, ip: clientIp(req) });
+    const asked = requestAppTestLabRun(process.env, new Date(), String(body.flow || "").slice(0, 80));
+    writeAudit({ actor: "michael", action: "APP_TEST_LAB_RUN_REQUEST", detail: asked.ok ? `requested ${asked.flow}` : asked.reason, ip: clientIp(req) });
     return facHealthPage(req, res, asked.ok ? "Run requested. Rick runs the flows on the virtual phone and the result shows here." : asked.reason);
   }
   if (p === "/api/fac" && method === "GET") {
