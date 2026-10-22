@@ -77,8 +77,10 @@ export async function runLab(deps: LabDeps, opts: LabOptions): Promise<{ results
       const w = await deps.runWindows(runDir);
       const s = w.state;
       phone = { serial: String(s.serial ?? ""), android: String(s.android ?? ""), accel: String(s.accel ?? ""), bootedByLab: s.bootedByLab === true, bootSeconds: Number(s.bootSeconds ?? 0), shutDown: s.phoneKept === true ? "kept" : s.phoneShutDown === true ? "yes" : s.phoneShutDown === false ? "no" : "unknown" };
-      // The Windows script writes finishedAt last; a run that got there is complete even if the PowerShell host died afterwards.
-      if (w.exit !== 0 && !s.finishedAt) error = String(s.error || `the Windows script exited with ${w.exit}: ${w.tail}`);
+      // The Windows half's own reason (a boot timeout, a failed install, a stand-in PC that does not answer) always ends the run
+      // as "did not finish". finishedAt without a reason only excuses a PowerShell host that died after the script was done.
+      if (s.error) error = String(s.error);
+      else if (w.exit !== 0 && !s.finishedAt) error = `the Windows script exited with ${w.exit}: ${w.tail}`;
     } finally {
       stop();
     }

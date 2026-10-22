@@ -4,7 +4,7 @@
  * PC logged. A removed buildResults call, a wrong exit code or a lost picture fails here.
  */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,7 +42,9 @@ async function withLab(failing: string[], windowsError?: string, after?: (runDir
     buildApk: (runDir) => { fs.writeFileSync(path.join(runDir, "gradle-build.log"), "BUILD SUCCESSFUL in 1s (dry run)\n"); return w.apk; },
     startFakePc: async (logFile) => { const s = await startFakePc(logFile); port = s.port; child = s.child; return () => s.child.kill(); },
     runWindows: async (runDir) => {
-      if (windowsError) { fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify({ error: windowsError })); return { state: { error: windowsError }, exit: 3, tail: "" }; }
+      if (windowsError === "host died") { fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify({ serial: "emulator-5554" })); return { state: { serial: "emulator-5554" }, exit: -1, tail: "powershell host gone" }; }
+      // What the shipped Windows half writes on a boot timeout, a failed install or a silent stand-in PC: the reason, finishedAt and the shutdown.
+      if (windowsError) { const st = { error: windowsError, finishedAt: new Date().toISOString(), phoneShutDown: true, serial: "" }; fs.writeFileSync(path.join(runDir, "windows-run.json"), JSON.stringify(st)); return { state: st, exit: 3, tail: "" }; }
       const r = await dryRunWindows(port, failing, phone)(runDir);
       if (after) after(runDir);
       return r;
@@ -115,10 +117,17 @@ test("runLab: the virtual phone's shutdown is part of the result: shut down pass
     assert.match(stillUp.results.summary, /the virtual phone is STILL RUNNING/);
     assert.match(stillUp.lines[1]!, /FAIL: still running at the end$/);
   } finally { fs.rmSync(stillUp.root, { recursive: true, force: true }); }
-  const broke = await withLab([], "the virtual phone did not boot within 300 s");
+  const broke = await withLab([], "install failed: INSTALL_FAILED_TEST_ONLY");
   try {
-    assert.equal(broke.results.phone.shutDown, "unknown", "a run that never reached the end says so");
+    assert.equal(exitCodeFor(broke.results), 2, "the Windows half's own reason still ends the run as did-not-finish");
+    assert.match(broke.results.summary, /^The run did not finish: install failed: INSTALL_FAILED_TEST_ONLY/);
+    assert.equal(broke.results.phone.shutDown, "yes", "and the phone was shut down on that exit too");
   } finally { fs.rmSync(broke.root, { recursive: true, force: true }); }
+  const dead = await withLab([], "host died");
+  try {
+    assert.equal(exitCodeFor(dead.results), 2);
+    assert.equal(dead.results.phone.shutDown, "unknown", "a host that died before the end says so");
+  } finally { fs.rmSync(dead.root, { recursive: true, force: true }); }
 });
 
 test("flowNames: the name line of each flow file, in file order", () => {
@@ -127,6 +136,14 @@ test("flowNames: the name line of each flow file, in file order", () => {
   assert.equal(names.length, 8);
   assert.deepEqual(flowNames(path.join(REPO, "android", "rick", "testlab", "flows-pc-down")), ["08 pc down"]);
   assert.deepEqual(flowNames("/nowhere/at/all"), []);
+});
+
+test("the runner script itself passes --keep-phone through (dry run): the phone line says kept", () => {
+  const r = spawnSync(process.execPath, [path.join(REPO, "node_modules", ".bin", "tsx"), path.join(REPO, "scripts", "rick-app-test-lab.mts"), "--dry-run", "--keep-phone"], { cwd: REPO, encoding: "utf8", timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr.slice(-400));
+  assert.match(r.stdout, /^phone .*; kept running \(asked\)$/m);
+  const plain = spawnSync(process.execPath, [path.join(REPO, "node_modules", ".bin", "tsx"), path.join(REPO, "scripts", "rick-app-test-lab.mts"), "--dry-run"], { cwd: REPO, encoding: "utf8", timeout: 120_000 });
+  assert.match(plain.stdout, /^phone .*; shut down at the end$/m);
 });
 
 test("runLab: when the Windows half cannot finish the run is exit 2 and says why", async () => {

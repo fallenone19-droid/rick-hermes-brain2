@@ -33,17 +33,28 @@ if (-not (Test-Path $maestro)) { $state.error = "Maestro is not installed at $ma
 if (-not (Get-Process adb -ErrorAction SilentlyContinue)) { Start-Process -WindowStyle Hidden -FilePath $adb -ArgumentList "-a", "nodaemon", "server"; Start-Sleep 3 }
 # The virtual phone is shut down on EVERY way out of this script once it is online (Michael, 2026-10-22): it uses about 2 GB
 # of memory while idle, and the next run boots it from its snapshot in a few seconds. -KeepPhone leaves it up.
+function Phones-Left {
+  # Every emulator adb knows in ANY state (device, offline, booting), plus any emulator process still alive.
+  $entries = @(& $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s" })
+  $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "^qemu-system|^emulator$" })
+  return ($entries.Count + $procs.Count)
+}
 function Stop-Phone {
   $state.phoneShutDown = $false
   if ($KeepPhone) { $state.phoneKept = $true; return }
-  $serialNow = Online-Emulator
-  if (-not $serialNow) { $state.phoneShutDown = $true; return }
-  & $adb -s $serialNow emu kill 2>&1 | Out-Null
+  foreach ($line in @(& $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s" })) {
+    $s = ($line -split "\s+")[0]
+    & $adb -s $s emu kill 2>&1 | Out-Null
+  }
   $t1 = Get-Date
   while (((Get-Date) - $t1).TotalSeconds -lt 60) {
+    if ((Phones-Left) -eq 0) { $state.phoneShutDown = $true; return }
     Start-Sleep 2
-    if (-not (Online-Emulator)) { $state.phoneShutDown = $true; break }
   }
+  # A phone that did not answer emu kill (stuck offline or still booting) is ended by process; recorded only when nothing is left.
+  Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "^qemu-system|^emulator$" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 3
+  $state.phoneShutDown = ((Phones-Left) -eq 0)
 }
 function Leave([int]$code) { Stop-Phone; $state.finishedAt = (Get-Date).ToUniversalTime().ToString("o"); Save-State; exit $code }
 
