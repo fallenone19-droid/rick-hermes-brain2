@@ -4,7 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
 import { classifyLicense } from "../rick-asset-library/license-policy";
+import { buildScan, classifyPackage, readVenvPackages, type VenvPackage } from "./code-mini-licenses";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
@@ -37,4 +39,23 @@ test("every package the policy does not list by name, and every MPL-2.0 one, is 
   const named = scan.packages.filter((p) => p.policy === "unknown" || p.policy === "allowed_unmodified");
   assert.ok(named.length > 0);
   for (const p of named) assert.ok(record.notes.includes(p.name), `${p.name} (${p.declared}) is not named in the ast_tk_mini_swe_agent notes`);
+});
+
+const pkg = (name: string, o: Partial<VenvPackage> = {}): VenvPackage => ({ name, version: "1.0", licenseExpression: "", classifiers: [], license: "", ...o });
+
+test("a package is classified by the best wording it declares, and one with no license is unknown, never allowed", () => {
+  assert.equal(classifyPackage(pkg("a", { licenseExpression: "MIT" })).policy, "allowed");
+  assert.equal(classifyPackage(pkg("b", { classifiers: ["MIT License"] })).policy, "allowed");
+  assert.equal(classifyPackage(pkg("c", { licenseExpression: "GPL-3.0-only" })).policy, "disallowed");
+  assert.equal(classifyPackage(pkg("d", { license: "GNU Lesser General Public License v3" })).policy, "disallowed");
+  assert.equal(classifyPackage(pkg("e", { licenseExpression: "MPL-2.0" })).policy, "allowed_unmodified");
+  assert.deepEqual(classifyPackage(pkg("f")), { name: "f", version: "1.0", declared: "(none declared)", policy: "unknown" });
+  const scan = buildScan([pkg("a", { licenseExpression: "MIT" }), pkg("c", { licenseExpression: "GPL-3.0-only" })], { engine: "x==1", venv: "v", generated: "2026-10-26" });
+  assert.deepEqual(scan.counts, { allowed: 1, disallowed: 1 });
+});
+
+const venv = path.join(os.homedir(), ".rick-toolkit", "venvs", "code-mini");
+test("the committed scan matches the packages installed in the code-mini venv right now (skipped where the venv is not installed)", { skip: !fs.existsSync(path.join(venv, "bin", "python")) }, () => {
+  const live = readVenvPackages(venv).map(classifyPackage);
+  assert.deepEqual(live, scan.packages, "the venv changed: run `npx tsx scripts/rick-toolkit-export-licenses.mts`, read the unknown rows, and update the asset record");
 });

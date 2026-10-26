@@ -75,6 +75,7 @@ uv venv --python 3.12 ~/.rick-toolkit/venvs/code && uv pip install --python ~/.r
 ```bash
 ~/.local/bin/python3.12 -m venv ~/.rick-toolkit/venvs/code-mini && ~/.rick-toolkit/venvs/code-mini/bin/pip install -r rick/toolkit/code-mini/requirements.txt
 ~/.rick-toolkit/venvs/code-mini/bin/python -I rick/toolkit/license_scan.py   # must print []
+npx tsx scripts/rick-toolkit-export-licenses.mts   # rewrites rick/toolkit/code-mini/dependency-licenses.json from the venv; read the unknown rows and update ASSETS.json
 ```
 
 ## rick-games (group 6a)
