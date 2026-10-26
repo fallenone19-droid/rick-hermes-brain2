@@ -8,10 +8,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const PY = process.env.RICK_TRAIN_PYTHON || path.join(os.homedir(), "rick-train-venv", "bin", "python");
 const hasTorch = fs.existsSync(PY) && spawnSync(PY, ["-c", "import torch, transformers, peft"], { encoding: "utf8" }).status === 0;
-const KIT = path.join(process.cwd(), "rick", "training");
+const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../rick/training"); // found from this file, not the current folder, so a run from elsewhere cannot read a different checkout
 const py = (args: string[], timeout = 240_000) => spawnSync(fs.existsSync(PY) ? PY : "python3", args, { encoding: "utf8", timeout });
 
 // built at run time so no key-shaped text sits in the file (the gate's secret scan would refuse it)
