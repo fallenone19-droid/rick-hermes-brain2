@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { firstTryReport, laneOf, readPrRounds, renderFirstTryReport, type PrRounds } from "./first-try";
+import { execFileSync, spawnSync } from "node:child_process";
+import { firstTryReport, laneOf, readPrRounds, readUsageLog, renderFirstTryReport, type PrRounds } from "./first-try";
 
 const made: string[] = [];
 after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
@@ -101,5 +102,48 @@ describe("reading the Inspector's own files", () => {
     usage(h, [{ pr: 1, verdict: "PASS" }, { inspectedAt: "2026-10-20T00:00:00.000Z", verdict: "PASS" }, { pr: 2, inspectedAt: "2026-10-20T00:00:00.000Z", verdict: "MAYBE" }, line(3, "PASS", "2026-10-20T00:00:00.000Z")]);
     assert.deepEqual(readPrRounds(h).map((p) => p.pr), [3]);
     assert.deepEqual(readPrRounds(fs.mkdtempSync(path.join(os.tmpdir(), "first-try-empty-"))), []);
+  });
+});
+
+describe("a broken or missing log", () => {
+  it("one half-written line is skipped and counted, and the good line before it still counts", () => {
+    const h = home();
+    fs.writeFileSync(path.join(h, "rick-inspections", "usage.jsonl"), `${JSON.stringify(line(5, "PASS", "2026-10-20T00:00:00.000Z"))}\n{"pr":5,\n`, "utf8");
+    verdictFile(h, 5, "claude/five");
+    const log = readUsageLog(h);
+    assert.equal(log.exists, true);
+    assert.equal(log.skipped, 1);
+    const prs = readPrRounds(h, log);
+    assert.equal(prs.length, 1);
+    const text = renderFirstTryReport(firstTryReport(prs, { skippedLines: log.skipped }));
+    assert.match(text, /1 unreadable line in usage\.jsonl skipped/);
+    assert.match(text, /Claude Code: 100% first-try \(1 of 1\)/);
+  });
+  it("a JSON line that is not an object (a number, an array) is skipped too", () => {
+    const h = home();
+    fs.writeFileSync(path.join(h, "rick-inspections", "usage.jsonl"), `5\n[1,2]\n${JSON.stringify(line(6, "FAIL", "2026-10-20T00:00:00.000Z"))}\n`, "utf8");
+    const log = readUsageLog(h);
+    assert.equal(log.skipped, 2);
+    assert.equal(log.rows.length, 1);
+  });
+  it("no usage.jsonl at all is told apart from an empty one", () => {
+    const missing = fs.mkdtempSync(path.join(os.tmpdir(), "first-try-none-"));
+    made.push(missing);
+    assert.equal(readUsageLog(missing).exists, false);
+    const h = home();
+    fs.writeFileSync(path.join(h, "rick-inspections", "usage.jsonl"), "", "utf8");
+    assert.equal(readUsageLog(h).exists, true);
+  });
+  it("the command says FAIL and exits 1 for a folder with no usage.jsonl, and works for a real one", () => {
+    const script = path.join(process.cwd(), "scripts", "rick-first-try-report.mts");
+    const bad = spawnSync("npx", ["tsx", script, "--hermes", path.join(os.tmpdir(), "first-try-does-not-exist")], { encoding: "utf8" });
+    assert.equal(bad.status, 1);
+    assert.match(bad.stdout, /FIRST_TRY_REPORT=FAIL no usage\.jsonl at /);
+    const h = home();
+    usage(h, [line(1, "PASS", "2026-10-20T00:00:00.000Z")]);
+    verdictFile(h, 1, "claude/one");
+    const ok = execFileSync("npx", ["tsx", script, "--hermes", h], { encoding: "utf8" });
+    assert.match(ok, /Claude Code: 100% first-try \(1 of 1\)/);
+    assert.match(ok, /Counted per pull request/);
   });
 });
