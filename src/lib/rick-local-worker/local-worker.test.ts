@@ -9,7 +9,8 @@ import net from "node:net";
 import http from "node:http";
 import { hostTestRunner } from "../rick-precheck/run";
 import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./agent";
-import { BOX_SOCKET, IN_BOX_RELAY, startModelRelay } from "./relay";
+import { originPublisher } from "./publish";
+import { BOX_SOCKET, IN_BOX_RELAY, relayAllows, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
 import { appendJobLog, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
@@ -512,9 +513,40 @@ test("the box hides the private world", async () => {
   });
 });
 
+describe("the publisher", () => {
+  function setup(cliBody: string) {
+    const bare = tmp("lw-pub-bare-");
+    git(bare, "init", "-q", "--bare", "-b", "main");
+    const wt = tmp("lw-pub-wt-");
+    git(wt, "init", "-q", "-b", "main"); git(wt, "config", "user.email", "t@e.com"); git(wt, "config", "user.name", "t");
+    fs.writeFileSync(path.join(wt, "a.txt"), "a\n"); git(wt, "add", "-A"); git(wt, "commit", "-q", "-m", "base");
+    git(wt, "remote", "add", "origin", bare);
+    git(wt, "checkout", "-q", "-b", "local/x-1");
+    const hookMarker = path.join(wt, "hook-ran");
+    fs.writeFileSync(path.join(wt, ".git", "hooks", "pre-push"), `#!/bin/sh\ntouch ${hookMarker}\n`, { mode: 0o755 });
+    const cli = path.join(tmp("lw-pub-cli-"), "fake-origin");
+    fs.writeFileSync(cli, `#!/bin/sh\n${cliBody}\n`, { mode: 0o755 });
+    return { bare, wt, cli, hookMarker };
+  }
+  const remoteBranches = (bare: string) => git(bare, "branch", "--list").trim();
+  it("pushes without running hooks and reads the pull request number", async () => {
+    const s = setup('echo "Created https://origin.example/o/r/pull/777"');
+    const r = await originPublisher({ originCli: s.cli })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" });
+    assert.equal(r.prNumber, 777);
+    assert.match(remoteBranches(s.bare), /local\/x-1/);
+    assert.equal(fs.existsSync(s.hookMarker), false, "a pre-push hook in the work folder must not run");
+  });
+  it("a failed pull request creation takes the pushed branch back off the remote", async () => {
+    const s = setup('echo "no luck" >&2; exit 1');
+    await assert.rejects(originPublisher({ originCli: s.cli })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" }), /pull request was not opened/);
+    assert.doesNotMatch(remoteBranches(s.bare), /local\/x-1/);
+  });
+});
+
 describe("the model relay is the only way out", () => {
   it("inside a box with no network, the agent's model address reaches the model server through the relay, and nothing else on this PC", { skip: !bwrapAvailable() }, async () => {
-    const model = http.createServer((_q, res) => res.end("model says hi"));
+    const seen: string[] = [];
+    const model = http.createServer((q, res) => { seen.push(`${q.method} ${q.url}`); res.end("model says hi"); });
     const other = http.createServer((_q, res) => res.end("a service on this PC"));
     await Promise.all([new Promise<void>((r) => model.listen(0, "127.0.0.1", () => r())), new Promise<void>((r) => other.listen(0, "127.0.0.1", () => r()))]);
     const modelPort = (model.address() as net.AddressInfo).port;
@@ -522,18 +554,25 @@ describe("the model relay is the only way out", () => {
     const relay = await startModelRelay(`http://127.0.0.1:${modelPort}`);
     try {
       const work = tmp("lw-relay-work-");
-      const client = `import urllib.request\nfor name, port in (("relay", ${relay.port}), ("other", ${otherPort})):\n    try:\n        print(name, urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=3).read().decode())\n    except Exception as e:\n        print(name, "BLOCKED")\n`;
+      const client = `import urllib.request, urllib.error\ndef call(name, port, method, path):\n    try:\n        rq = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=b"{}" if method == "POST" else None, method=method)\n        print(name, method, path, urllib.request.urlopen(rq, timeout=3).read().decode())\n    except urllib.error.HTTPError as e:\n        print(name, method, path, "REFUSED", e.code)\n    except Exception as e:\n        print(name, method, path, "BLOCKED")\ncall("relay", ${relay.port}, "POST", "/api/chat")\ncall("relay", ${relay.port}, "POST", "/api/pull")\ncall("relay", ${relay.port}, "DELETE", "/api/delete")\ncall("other", ${otherPort}, "POST", "/api/chat")\n`;
       const r = await runInSandbox({
         workdir: work, workdirMode: "rw", unshareNet: true, binds: [[relay.socketPath, BOX_SOCKET]],
         env: { PATH: "/usr/bin:/bin", HOME: "/tmp", MODEL_RELAY_PORT: String(relay.port), MODEL_RELAY_SRC: IN_BOX_RELAY },
         argv: ["/bin/sh", "-c", `/usr/bin/python3 -c "$MODEL_RELAY_SRC" & sleep 0.6; /usr/bin/python3 -c '${client}'`], timeoutMs: 30_000,
       });
-      assert.match(r.out, /relay model says hi/, r.out);
-      assert.match(r.out, /other BLOCKED/, r.out);
+      assert.match(r.out, /relay POST \/api\/chat model says hi/, r.out);
+      assert.match(r.out, /relay POST \/api\/pull REFUSED 403/, r.out);
+      assert.match(r.out, /relay DELETE \/api\/delete REFUSED 403/, r.out);
+      assert.deepEqual(seen, ["POST /api/chat"], "pull and delete never reached the model server");
+      assert.match(r.out, /other POST \/api\/chat BLOCKED/, r.out);
       assert.ok(!r.out.includes("a service on this PC"), "the other local service must not be reachable");
     } finally {
       relay.close(); model.close(); other.close();
     }
+  });
+  it("lists exactly the calls a thinking agent needs", () => {
+    for (const [m, u] of [["POST", "/api/chat"], ["post", "/api/generate?x=1"], ["POST", "/v1/chat/completions"], ["GET", "/api/tags"], ["POST", "/api/show"]]) assert.equal(relayAllows(m, u), true, `${m} ${u}`);
+    for (const [m, u] of [["POST", "/api/pull"], ["DELETE", "/api/delete"], ["POST", "/api/copy"], ["POST", "/api/create"], ["POST", "/api/push"], ["GET", "/api/chat"], ["POST", "/api/chat/../pull"], ["POST", "/"]]) assert.equal(relayAllows(m, u), false, `${m} ${u}`);
   });
   it("refuses a model address that is not plain http", async () => {
     await assert.rejects(startModelRelay("https://example.com"), /http/);
