@@ -6,6 +6,8 @@
  */
 import path from "node:path";
 import { firstTryReport, readPrRounds, readUsageLog, renderFirstTryReport } from "../src/lib/rick-inspector/first-try";
+import { readEscalations } from "../src/lib/rick-local-worker/joblog";
+import { renderEscalations } from "../src/lib/rick-local-worker/report";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -24,4 +26,5 @@ if (!log.exists) {
   process.exit(1);
 }
 const report = firstTryReport(readPrRounds(hermes, log), { since, skippedLines: log.skipped });
-console.log(argv.includes("--json") ? JSON.stringify(report, null, 1) : renderFirstTryReport(report));
+const escalations = readEscalations(hermes);
+console.log(argv.includes("--json") ? JSON.stringify({ ...report, localEscalations: escalations }, null, 1) : `${renderFirstTryReport(report)}\n\n${renderEscalations(escalations)}`);

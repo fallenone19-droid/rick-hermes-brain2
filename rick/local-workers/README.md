@@ -1,0 +1,20 @@
+# Local workers (pilot step 3a: the runner, ships OFF)
+
+A coding agent (mini-swe-agent) on this PC, thinking with GPT-OSS-20B on rick-3090, does one small task and hands the Inspector a pull request. Michael approved the pilot on 2026-10-26. **Nothing here runs unless `RICK_LOCAL_WORKERS.json` in the Hermes folder says `"enabled": true`.** Nothing launches it yet: the worker adapter that lets the doctor start it is step 3b (core, Inspector and RED gate).
+
+```bash
+npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>"
+```
+Exit 0 = pull request opened, 1 = failed or handed to Claude Code, 3 = refused or paused.
+
+## What one job does
+1. Checks the walls: switched on, no Stop or Pause, inside the day window (07:15 to 21:45; the data factory has the 3090 from 22:00 and a running job is stopped at 22:15 and not counted as a failure), under 6 launches today, one job at a time, the task is tagged `demo-site` or `test-first`, fewer than 2 failures in a row.
+2. Copies the repo into a folder of its own (its own tiny git repo, no remote) and starts the agent **in a box** (bubblewrap): `/home`, `/mnt` (the Windows drives and the Hermes folder), `/root`, `/tmp` and `/run` are empty inside, only its work folder and its own home are writable, the environment is built from scratch (no key, token or login), and it reaches the network only to talk to the model server.
+3. Takes the agent's changes back as a patch. Refuses protected files (loop, Inspector, Supervisor, gates, installers, instructions), more than 400 added lines, and for a `test-first` task a change without a test or without a code change.
+4. Applies the patch to a new `local/...` branch in a real worktree, runs the pre-check (`npm run precheck`'s checks, lane `local`), and gives the agent the failures to fix, at most 2 rounds.
+5. Only then does this code (never the agent) commit, push and open the pull request. The pull request text is made from the real difference; the agent's own account is not used (in the first live trial it wrote that it had changed a file it had not).
+
+Two failures in a row on one task: the task is handed to Claude Code, no more local tries, and the hand-off shows in `npx tsx scripts/rick-first-try-report.mts`.
+
+## Files (in the Hermes folder, outside the repo)
+`RICK_LOCAL_WORKERS.json` (settings, see `RICK_LOCAL_WORKERS.example.json`), `rick-local-workers/jobs.jsonl`, `escalations.jsonl`, `results/<job>.json`, `running.lock.json`.
