@@ -58,9 +58,20 @@ export function runningNow(hermesHome: string): number {
     return 0;
   }
 }
-export function takeLock(hermesHome: string, jobId: string): void {
+/** Takes the lock by creating the file exclusively, so two runs starting at once cannot both get it. False = another live run holds it. */
+export function takeLock(hermesHome: string, jobId: string): boolean {
   fs.mkdirSync(path.dirname(lockFile(hermesHome)), { recursive: true });
-  fs.writeFileSync(lockFile(hermesHome), JSON.stringify({ pid: process.pid, jobId, since: new Date().toISOString() }), "utf8");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(lockFile(hermesHome), JSON.stringify({ pid: process.pid, jobId, since: new Date().toISOString() }), { encoding: "utf8", flag: "wx" });
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (runningNow(hermesHome)) return false;
+      fs.rmSync(lockFile(hermesHome), { force: true }); // its process is gone: stale
+    }
+  }
+  return false;
 }
 export function releaseLock(hermesHome: string): void {
   fs.rmSync(lockFile(hermesHome), { force: true });

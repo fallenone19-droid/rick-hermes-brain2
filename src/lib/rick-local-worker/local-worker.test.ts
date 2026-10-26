@@ -12,7 +12,7 @@ import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./a
 import { BOX_SOCKET, IN_BOX_RELAY, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
-import { appendJobLog, readEscalations, readJobLog, runningNow } from "./joblog";
+import { appendJobLog, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
 import { buildAgentTask, buildFixTask, forbiddenForAgent } from "./prompt";
 import { renderEscalations } from "./report";
 import { runLocalJob, type JobTask, type Publisher } from "./runner";
@@ -174,6 +174,15 @@ describe("the agent's box", () => {
     const work = tmp("lw-srv-work-");
     const r = await runInSandbox({ workdir: work, venvDir: venv, env: { PATH: "/usr/bin:/bin" }, timeoutMs: 20_000, argv: ["/bin/sh", "-c", "echo srv=$(ls -A /srv | wc -l) opt=$(ls -A /opt | wc -l) var=$(ls -A /var | wc -l)"] });
     assert.match(r.out, /srv=0 opt=0 var=0/, r.out);
+  });
+  it("the lock is taken once: a live holder refuses the second taker, a dead holder's lock is replaced", () => {
+    const h = tmp("lw-lock-");
+    assert.equal(takeLock(h, "job-a"), true);
+    assert.equal(takeLock(h, "job-b"), false, "this process is alive, so it still holds the lock");
+    fs.writeFileSync(lockFile(h), JSON.stringify({ pid: 2147483646, jobId: "dead" }));
+    assert.equal(takeLock(h, "job-c"), true, "a lock whose process is gone is stale");
+    releaseLock(h);
+    assert.equal(takeLock(h, "job-d"), true);
   });
   it("kills a runaway agent at the time limit", { skip: !real_bwrap }, async () => {
     const work = tmp("lw-kill-work-");

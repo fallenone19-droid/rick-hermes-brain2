@@ -148,7 +148,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
     return r;
   };
 
-  takeLock(deps.hermesHome, jobId);
+  if (!takeLock(deps.hermesHome, jobId)) return result("REFUSED", "ALREADY_RUNNING");
   appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), status: "RUNNING" });
   try {
     fs.mkdirSync(homeDir, { recursive: true });
