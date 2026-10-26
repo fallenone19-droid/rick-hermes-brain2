@@ -23,6 +23,8 @@ if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) {
 const log = readUsageLog(hermes);
 if (!log.exists) {
   console.log(`FIRST_TRY_REPORT=FAIL no usage.jsonl at ${path.join(hermes, "rick-inspections", "usage.jsonl")} (wrong --hermes folder, or the Inspector has not run here)`);
+  // a hand-off to Claude Code must not stay hidden because the Inspector log is missing
+  console.log(`\n${renderEscalations(readEscalations(hermes))}`);
   process.exit(1);
 }
 const report = firstTryReport(readPrRounds(hermes, log), { since, skippedLines: log.skipped });

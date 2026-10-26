@@ -384,10 +384,19 @@ describe("two failures in a row hand the task to Claude Code", () => {
     assert.match(renderEscalations(readEscalations(env.hermes)), /handed 2 tasks? to Claude Code|handed 2 task/);
     const script = path.resolve(HERE, "../../../scripts/rick-first-try-report.mts");
     const tsx = path.resolve(HERE, "../../../node_modules/tsx/dist/cli.mjs");
+    const envv = { ...process.env }; delete envv.NODE_TEST_CONTEXT;
+    // no Inspector log at all: the report says FAIL (exit 1) and the hand-off to Claude Code is still shown
+    const noLog = spawnSync(process.execPath, [tsx, script, "--hermes", env.hermes], { encoding: "utf8", env: envv });
+    assert.equal(noLog.status, 1);
+    assert.match(noLog.stdout, /FIRST_TRY_REPORT=FAIL no usage\.jsonl/);
+    assert.match(noLog.stdout, /Local workers handed \d+ tasks? to Claude Code/);
+    assert.match(noLog.stdout, /test-first-fix-add/);
+    // with the Inspector log present the normal report and the hand-offs are both printed
     fs.mkdirSync(path.join(env.hermes, "rick-inspections"), { recursive: true });
     fs.writeFileSync(path.join(env.hermes, "rick-inspections", "usage.jsonl"), "");
-    const envv = { ...process.env }; delete envv.NODE_TEST_CONTEXT;
     const out = spawnSync(process.execPath, [tsx, script, "--hermes", env.hermes], { encoding: "utf8", env: envv });
+    assert.equal(out.status, 0);
+    assert.match(out.stdout, /No inspected pull requests yet/);
     assert.match(out.stdout, /Local workers handed \d+ tasks? to Claude Code/);
     assert.match(out.stdout, /test-first-fix-add/);
   });
