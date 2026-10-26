@@ -1,0 +1,499 @@
+{
+ "generated": "2026-10-26",
+ "engine": "mini-swe-agent==2.4.6",
+ "venv": "~/.rick-toolkit/venvs/code-mini",
+ "method": "installed package metadata, classified by src/lib/rick-asset-library/license-policy.ts; rows with policy 'unknown' are named in rick/toolkit/ASSETS.json (ast_tk_mini_swe_agent) and were read by hand",
+ "counts": {
+  "unknown": 5,
+  "allowed": 74,
+  "allowed_unmodified": 2
+ },
+ "packages": [
+  {
+   "name": "aiohappyeyeballs",
+   "version": "2.7.1",
+   "declared": "Python Software Foundation License",
+   "policy": "unknown"
+  },
+  {
+   "name": "aiohttp",
+   "version": "3.14.5",
+   "declared": "Apache-2.0 AND MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "aiosignal",
+   "version": "1.4.0",
+   "declared": "Apache 2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "annotated-doc",
+   "version": "0.0.5",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "annotated-types",
+   "version": "0.8.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "anyio",
+   "version": "4.15.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "attrs",
+   "version": "26.1.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "boto3",
+   "version": "1.43.119",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "botocore",
+   "version": "1.43.119",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "certifi",
+   "version": "2026.10.23",
+   "declared": "MPL-2.0",
+   "policy": "allowed_unmodified"
+  },
+  {
+   "name": "charset-normalizer",
+   "version": "3.5.2",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "click",
+   "version": "8.5.0",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "datasets",
+   "version": "5.1.0",
+   "declared": "Apache 2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "dill",
+   "version": "0.4.1",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "distro",
+   "version": "1.9.0",
+   "declared": "Apache License, Version 2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "fastuuid",
+   "version": "0.14.0",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "filelock",
+   "version": "3.32.7",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "frozenlist",
+   "version": "1.8.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "fsspec",
+   "version": "2026.7.0",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "h11",
+   "version": "0.16.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "h2",
+   "version": "4.4.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "hf-xet",
+   "version": "1.7.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "hpack",
+   "version": "4.2.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "httpcore",
+   "version": "1.0.9",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "httpx",
+   "version": "0.28.1",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "huggingface_hub",
+   "version": "1.33.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "hyperframe",
+   "version": "6.1.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "idna",
+   "version": "3.20",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "importlib_metadata",
+   "version": "8.9.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "Jinja2",
+   "version": "3.1.6",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "jiter",
+   "version": "0.18.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "jmespath",
+   "version": "1.1.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "jsonschema",
+   "version": "4.26.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "jsonschema-specifications",
+   "version": "2025.9.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "linkify-it-py",
+   "version": "2.2.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "litellm",
+   "version": "1.106.4",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "markdown-it-py",
+   "version": "4.2.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "MarkupSafe",
+   "version": "3.0.4",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "mdit-py-plugins",
+   "version": "0.6.1",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "mdurl",
+   "version": "0.1.2",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "mini-swe-agent",
+   "version": "2.4.6",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "multidict",
+   "version": "7.2.1",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "multiprocess",
+   "version": "0.70.19",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "numpy",
+   "version": "2.5.4",
+   "declared": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "openai",
+   "version": "2.54.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "packaging",
+   "version": "26.3",
+   "declared": "Apache-2.0 OR BSD-2-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "pandas",
+   "version": "3.1.0",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "pip",
+   "version": "26.2.2",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "platformdirs",
+   "version": "4.13.5",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "prompt_toolkit",
+   "version": "3.0.53",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "propcache",
+   "version": "0.5.4",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "pyarrow",
+   "version": "26.0.0",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "pydantic",
+   "version": "2.14.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "pydantic-settings",
+   "version": "2.16.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "pydantic_core",
+   "version": "2.50.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "Pygments",
+   "version": "2.21.0",
+   "declared": "BSD-2-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "python-dateutil",
+   "version": "2.9.0.post0",
+   "declared": "BSD License",
+   "policy": "allowed"
+  },
+  {
+   "name": "python-dotenv",
+   "version": "1.2.4",
+   "declared": "BSD-3-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "PyYAML",
+   "version": "6.0.3",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "referencing",
+   "version": "0.37.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "regex",
+   "version": "2026.9.29",
+   "declared": "Apache-2.0 AND CNRI-Python",
+   "policy": "unknown"
+  },
+  {
+   "name": "requests",
+   "version": "2.34.2",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "rich",
+   "version": "15.0.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "rpds-py",
+   "version": "2026.9.1",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "s3transfer",
+   "version": "0.19.3",
+   "declared": "Apache License 2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "shellingham",
+   "version": "1.5.4",
+   "declared": "ISC License",
+   "policy": "allowed"
+  },
+  {
+   "name": "six",
+   "version": "1.17.0",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "sniffio",
+   "version": "1.3.1",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "tenacity",
+   "version": "9.2.1",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "textual",
+   "version": "8.2.8",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "tiktoken",
+   "version": "0.14.0",
+   "declared": "(none declared)",
+   "policy": "unknown"
+  },
+  {
+   "name": "tokenizers",
+   "version": "0.23.3",
+   "declared": "Apache Software License",
+   "policy": "unknown"
+  },
+  {
+   "name": "tqdm",
+   "version": "4.70.1",
+   "declared": "MPL-2.0 AND MIT",
+   "policy": "allowed_unmodified"
+  },
+  {
+   "name": "typer",
+   "version": "0.27.3",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "typing-inspection",
+   "version": "0.4.4",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "typing_extensions",
+   "version": "4.16.0",
+   "declared": "PSF-2.0",
+   "policy": "unknown"
+  },
+  {
+   "name": "urllib3",
+   "version": "2.8.0",
+   "declared": "MIT",
+   "policy": "allowed"
+  },
+  {
+   "name": "wcwidth",
+   "version": "0.9.4",
+   "declared": "MIT License",
+   "policy": "allowed"
+  },
+  {
+   "name": "xxhash",
+   "version": "4.0.2",
+   "declared": "BSD-2-Clause",
+   "policy": "allowed"
+  },
+  {
+   "name": "yarl",
+   "version": "1.25.1",
+   "declared": "Apache-2.0",
+   "policy": "allowed"
+  },
+  {
+   "name": "zipp",
+   "version": "4.1.2",
+   "declared": "MIT",
+   "policy": "allowed"
+  }
+ ]
+}

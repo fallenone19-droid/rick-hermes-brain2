@@ -159,6 +159,12 @@
           "needsGpu": false,
           "installedAt": "~/.rick-toolkit/venvs/code/bin/aider"
         },
+        "mini-swe-agent": {
+          "pinned": "2.4.6",
+          "license": "MIT",
+          "needsGpu": false,
+          "installedAt": "~/.rick-toolkit/venvs/code-mini/bin/mini"
+        },
         "openhands": {
           "pinned": "openhands-ai 1.11.0",
           "license": "MIT",

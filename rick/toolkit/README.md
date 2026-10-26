@@ -61,6 +61,7 @@ PLAYWRIGHT_BROWSERS_PATH=~/.rick-toolkit/browsers ~/.rick-toolkit/venvs/research
 ## rick-code (group 5)
 
 - **Aider 0.86.2** (Apache-2.0) is installed. `buildAiderArgs` is the only way Rick builds an Aider command: analytics off, no update checks, no auto-commits, no `.gitignore` edits, `--dry-run` on unless a task turns it off, files can never be flags. `repoMap(dir)` runs Aider's repo map (tree-sitter, **no model call**, nothing written, no commit) and is proven on a sandbox git repo.
+- **mini-swe-agent 2.4.6** (MIT) is installed in its own venv `~/.rick-toolkit/venvs/code-mini` (81 packages, whole tree scanned 2026-10-26, no copyleft; see ASSETS.json). It is the first agent of the local workers pilot (Michael, 2026-10-26) and is **not wired**: nothing launches it yet.
 - A dry run that calls a model waits for a model WSL can reach: this PC's Ollama runs on the Windows side and WSL cannot connect to it, and there are no cloud keys (no accounts, no spending). It runs on the 3090 PC.
 - **Not wired**: nothing here launches a coding worker. Wiring Aider / OpenHands / Cline into worker launching is the core loop (RED gate, Michael approves separately).
 - The OpenHands **app** (`openhands-ai`) is license-**blocked** (its dependencies include GPL and LGPL libraries); the **OpenHands SDK** (`openhands-sdk`, MIT) is a framework-only row for the 3090 PC; Cline is a VS Code extension, also framework only. Qwen3-Coder is a model for the 3090 PC.
@@ -69,6 +70,12 @@ PLAYWRIGHT_BROWSERS_PATH=~/.rick-toolkit/browsers ~/.rick-toolkit/venvs/research
 ```bash
 uv venv --python 3.12 ~/.rick-toolkit/venvs/code && uv pip install --python ~/.rick-toolkit/venvs/code/bin/python -r rick/toolkit/code/requirements.txt
 ~/.rick-toolkit/venvs/code/bin/python -I rick/toolkit/license_scan.py   # must print []
+```
+
+```bash
+~/.local/bin/python3.12 -m venv ~/.rick-toolkit/venvs/code-mini && ~/.rick-toolkit/venvs/code-mini/bin/pip install -r rick/toolkit/code-mini/requirements.txt
+~/.rick-toolkit/venvs/code-mini/bin/python -I rick/toolkit/license_scan.py   # must print []
+npx tsx scripts/rick-toolkit-export-licenses.mts   # rewrites rick/toolkit/code-mini/dependency-licenses.json from the venv; read the unknown rows and update ASSETS.json
 ```
 
 ## rick-games (group 6a)

@@ -1,0 +1,3 @@
+mini-swe-agent==2.4.6
+# MIT. Needs Python 3.12. Own venv: ~/.rick-toolkit/venvs/code-mini (the Aider venv in ../code pins other versions).
+# Run rick/toolkit/license_scan.py in the venv: it must print [].
