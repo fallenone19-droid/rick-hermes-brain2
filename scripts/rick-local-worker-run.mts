@@ -1,0 +1,43 @@
+#!/usr/bin/env -S npx tsx
+/**
+ * Runs ONE local worker job (pilot step 3a). Ships OFF: RICK_LOCAL_WORKERS.json in the Hermes folder must say "enabled": true.
+ *   npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>" [--repo .] [--hermes <dir>] [--base origin/main]
+ * Exit 0 = pull request opened, 1 = the job failed or the task was handed to Claude Code, 3 = refused or paused (nothing was tried).
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { miniAgentRunner } from "../src/lib/rick-local-worker/agent";
+import { readLocalWorkerConfig } from "../src/lib/rick-local-worker/config";
+import { originPublisher } from "../src/lib/rick-local-worker/publish";
+import { runLocalJob } from "../src/lib/rick-local-worker/runner";
+
+const argv = process.argv.slice(2);
+const arg = (name: string): string | null => {
+  const i = argv.indexOf(name);
+  return i >= 0 && argv[i + 1] ? argv[i + 1]! : null;
+};
+const hermesDir = arg("--hermes") || process.env.HERMES_HOME || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "hermes") : "");
+if (!hermesDir) {
+  console.log("LOCAL_WORKER=ERROR give --hermes <folder> or set HERMES_HOME (no guess is made about whose folder it is)");
+  process.exit(2);
+}
+const hermes = path.resolve(hermesDir);
+const repo = path.resolve(arg("--repo") ?? ".");
+const taskId = arg("--task-id");
+const item = arg("--item");
+const title = arg("--title");
+if (!taskId || !item || !title) {
+  console.log("LOCAL_WORKER=ERROR give --task-id, --item and --title");
+  process.exit(2);
+}
+const cfg = readLocalWorkerConfig(hermes);
+const venvDir = path.join(os.homedir(), ".rick-toolkit", "venvs", "code-mini");
+const result = await runLocalJob({ task_id: taskId, roadmap_item: item, title }, {
+  repo, hermesHome: hermes, config: cfg, baseRef: arg("--base") ?? "origin/main", venvDir,
+  agent: miniAgentRunner(cfg, { venvDir, roBinds: fs.existsSync(path.join(repo, "node_modules")) ? [fs.realpathSync(path.join(repo, "node_modules"))] : [] }),
+  publish: originPublisher(),
+});
+console.log(`LOCAL_WORKER=${result.status} ${result.reason}${result.prNumber ? ` pr=${result.prNumber}` : ""}${result.escalated ? " (handed to Claude Code)" : ""}`);
+console.log(JSON.stringify(result));
+process.exit(result.status === "PR_OPENED" ? 0 : result.status === "REFUSED" || result.status === "PAUSED" ? 3 : 1);

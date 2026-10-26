@@ -1,0 +1,16 @@
+{
+  "enabled": false,
+  "dailyCap": 6,
+  "concurrency": 1,
+  "allowTags": ["demo-site", "test-first"],
+  "model": "ollama_chat/gpt-oss-20b-q",
+  "apiBase": "http://100.66.64.8:11434",
+  "stepLimit": 30,
+  "reasoningEffort": "low",
+  "maxTokens": 4096,
+  "maxMinutes": 45,
+  "maxAddedLines": 400,
+  "fixRounds": 2,
+  "escalateAfter": 2,
+  "timezone": "America/New_York"
+}

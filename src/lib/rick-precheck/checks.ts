@@ -17,6 +17,8 @@ const isTestFile = (p: string) => /\.test\.(ts|tsx|mts|js|mjs|cjs)$/.test(p);
 /** Paths a LOCAL worker may never touch: the loop files the Supervisor already refuses for ordinary tasks, plus the Inspector, gates, installers, security and instructions. */
 export const LOCAL_LANE_EXTRA_FORBIDDEN: readonly string[] = [
   "src/lib/rick-inspector/", "src/lib/rick-development-supervisor/", "src/lib/rick-precheck/", "control-center/lib/kill-switch.js", "lessons/", ".cursor/", "AGENTS.md", "CLAUDE.md", "rick/LOCKED-PLAN.md",
+  // things that run code when git or npm touches them
+  ".husky/", ".github/", ".gitattributes", ".gitignore", "package.json", "package-lock.json",
   "scripts/rick-android-release", "scripts/rick-license-check-package.mts", "src/lib/rick-asset-library/license-policy.ts",
 ];
 export const LOCAL_LANE_MAX_ADDED_LINES = 400;
