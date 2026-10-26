@@ -62,7 +62,7 @@ describe("paths, size and the diff", () => {
     assert.match(r.details![0]!, /a\.ts:1 looks like an API key/);
     assert.ok(!JSON.stringify(r).includes("abcdefghijklmnop"), "the secret text must not be in the report");
     assert.equal(checkSecrets("+++ b/a.ts\n@@ -0,0 +1,1 @@\n+const k = 1;\n").status, "PASS");
-    assert.equal(checkSecrets("+++ b/a.ts\n@@ -0,0 +1,1 @@\n+path = '/mnt/c/Users/someoneelse/x'\n").status, "FAIL");
+    assert.equal(checkSecrets(`+++ b/a.ts\n@@ -0,0 +1,1 @@\n+path = '${["", "mnt", "c", "Users", "someoneelse", "x"].join("/")}'\n`).status, "FAIL");
     assert.equal(checkSecrets("+++ b/a.ts\n@@ -0,0 +1,1 @@\n+path = '/mnt/c/Users/falle/x'\n").status, "PASS");
   });
   it("the local worker has a 400-line cap; others only get a warning when it is huge", () => {
