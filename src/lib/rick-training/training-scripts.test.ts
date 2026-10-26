@@ -81,6 +81,16 @@ test("BASE-MODELS.json: every listed base model has an allowed license and a rev
   assert.ok(rows.some((r) => r.id.startsWith("deepseek-ai/")));
 });
 
+test("BASE-MODELS.json: the four 3090 bake-off models are listed as Apache-2.0, the slow one is marked not recommended, and the license gate accepts them", () => {
+  const rows = JSON.parse(fs.readFileSync(path.join(KIT, "BASE-MODELS.json"), "utf8")).models as Array<{ id: string; license: string; note: string }>;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const id of ["openai/gpt-oss-20b", "Qwen/Qwen3.6-35B-A3B", "google/gemma-4-26B-A4B-it", "Qwen/Qwen3.8-27B"]) assert.equal(byId.get(id)?.license, "Apache-2.0", id);
+  assert.match(byId.get("Qwen/Qwen3.8-27B")!.note, /not recommended/);
+  assert.match(byId.get("openai/gpt-oss-20b")!.note, /rick-brain-v1/);
+  const gate = py(["-c", "import sys; sys.path.insert(0, sys.argv[1]); import train_lora as t; print([t.check_base_model(m)[0] for m in ['openai/gpt-oss-20b','Qwen/Qwen3.6-35B-A3B','google/gemma-4-26B-A4B-it','Qwen/Qwen3.8-27B','meta-llama/Llama-3.1-8B']])", KIT]);
+  assert.equal(gate.stdout.trim(), "[True, True, True, True, False]", gate.stdout + gate.stderr.slice(-400));
+});
+
 test("the whole pipeline on a tiny random model (CPU, no download): data -> LoRA adapter -> saved -> loaded again into a fresh base and the answers change", { skip: !hasTorch }, () => {
   const home = fixture();
   const out = path.join(home, "out");
