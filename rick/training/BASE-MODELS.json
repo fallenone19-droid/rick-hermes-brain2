@@ -1,6 +1,8 @@
 {
   "_note": "Base models Rick may fine-tune (Michael's license rule, 2026-10-15): code AND weights must be MIT, Apache-2.0, BSD or ISC. Each row was read from the Hugging Face model page API on the date shown; re-check before downloading. train_lora.py refuses a base model that is not listed here with an allowed license.",
   "verifiedOn": "2026-10-19",
+  "bakeOffSource": "Measured on rick-3090 (RTX 3090) on 2026-10-26: Rick's frozen 19-case test set (real-jobs-v1, sha256 e2cbc9a4f6333ee5), 3 runs per model at temperature 0.2 with the repo's scoreCandidate scorer; speeds from Ollama's own token counters, memory from nvidia-smi. Full table: '3090 SETUP REPORT.md' in the vault's Claude Handoff folder, raw files in /srv/rick-ai/outputs/bakeoff/ on rick-3090. Not re-measured by this PR.",
+  "bakeOffModelsVerifiedOn": "2026-10-26 (GPT-OSS-20B, Qwen3.6-35B-A3B, Gemma 4 26B-A4B, Qwen3.8-27B: license read from each model card and LICENSE file)",
   "source": "https://huggingface.co/api/models/<model id> (cardData.license and the license: tag)",
   "models": [
     {
@@ -74,6 +76,38 @@
       "params": "7B",
       "fits": "one 3090 with QLoRA",
       "note": "general"
+    },
+    {
+      "id": "openai/gpt-oss-20b",
+      "license": "Apache-2.0",
+      "revision": "6cee5e81",
+      "params": "21B (MoE, about 3.6B active)",
+      "fits": "inference 11.7 GB on one 3090 (MXFP4, about 186 tokens/s); training fit on one 3090 to be confirmed by a short run",
+      "note": "rick-brain-v1 base for now (Michael, 2026-10-26); the data factory's model. Bake-off 2026-10-26: mean 69.5 on the frozen 19-case set (tie within noise). Source: bakeOffSource above."
+    },
+    {
+      "id": "Qwen/Qwen3.6-35B-A3B",
+      "license": "Apache-2.0",
+      "revision": "995ad96e",
+      "params": "35B (MoE, 3B active)",
+      "fits": "inference 19.7 GB on one 3090 (4-bit, about 156 tokens/s); training on one 3090 not proven",
+      "note": "planned upgrade when a second 3090 arrives (Michael, 2026-10-26). Bake-off 2026-10-26: mean 69.7, the highest, a tie within noise. Source: bakeOffSource above."
+    },
+    {
+      "id": "google/gemma-4-26B-A4B-it",
+      "license": "Apache-2.0",
+      "revision": "4d7ae498",
+      "params": "26B (MoE, 4B active)",
+      "fits": "inference 17.4 GB on one 3090 (4-bit, about 124 tokens/s)",
+      "note": "allowed. Gemma 4 is Apache-2.0 (model card and https://ai.google.dev/gemma/docs/gemma_4_license, read 2026-10-26); older Gemma versions had a custom license and are NOT allowed. Bake-off mean 69.0. Source: bakeOffSource above."
+    },
+    {
+      "id": "Qwen/Qwen3.8-27B",
+      "license": "Apache-2.0",
+      "revision": "1d4bf0f2",
+      "params": "27B (dense)",
+      "fits": "inference 15.6 GB on one 3090 (4-bit, only about 43.5 tokens/s)",
+      "note": "allowed, not recommended (slow: about 4 times slower than the others; weakest on research). Bake-off mean 68.0. Source: bakeOffSource above."
     }
   ],
   "dryRun": {
