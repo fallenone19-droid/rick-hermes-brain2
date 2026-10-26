@@ -134,7 +134,7 @@ describe("the agent's box", () => {
     const home = tmp("lw-home-");
     const a = sandboxArgs({ workdir: work, homeDir: home, venvDir: venv, unshareNet: true, env: agentEnv({ venvDir: venv, homeDir: home, relayPort: 11434, relaySource: "x" }) });
     const s = a.join(" ");
-    for (const hidden of ["--tmpfs /home", "--tmpfs /mnt", "--tmpfs /root", "--tmpfs /tmp", "--tmpfs /run", "--unshare-net"]) assert.ok(s.includes(hidden), hidden);
+    for (const hidden of ["--tmpfs /home", "--tmpfs /mnt", "--tmpfs /root", "--tmpfs /tmp", "--tmpfs /run", "--tmpfs /srv", "--tmpfs /opt", "--tmpfs /var", "--tmpfs /media", "--unshare-net"]) assert.ok(s.includes(hidden), hidden);
     assert.ok(a.includes("--clearenv") && a.includes("--die-with-parent") && a.includes("--unshare-pid"));
     const binds = a.reduce<string[]>((acc, x, i) => (x === "--bind" ? [...acc, a[i + 1]!] : acc), []);
     assert.deepEqual(binds.sort(), [work, home].sort(), "only the work folder and the agent's own home are writable");
@@ -169,6 +169,11 @@ describe("the agent's box", () => {
       fs.rmSync(marker, { force: true });
       delete process.env.LW_BOX_TEST_TOKEN;
     }
+  });
+  it("in a real box /srv, /opt and /var are empty too", { skip: !real_bwrap }, async () => {
+    const work = tmp("lw-srv-work-");
+    const r = await runInSandbox({ workdir: work, venvDir: venv, env: { PATH: "/usr/bin:/bin" }, timeoutMs: 20_000, argv: ["/bin/sh", "-c", "echo srv=$(ls -A /srv | wc -l) opt=$(ls -A /opt | wc -l) var=$(ls -A /var | wc -l)"] });
+    assert.match(r.out, /srv=0 opt=0 var=0/, r.out);
   });
   it("kills a runaway agent at the time limit", { skip: !real_bwrap }, async () => {
     const work = tmp("lw-kill-work-");
@@ -380,8 +385,11 @@ describe("two failures in a row hand the task to Claude Code", () => {
     assert.equal(readEscalations(env.hermes).length, 1);
     const third = await job(env, goodAgent(env));
     assert.equal(third.status, "ESCALATED");
+    await job(env, goodAgent(env));
+    await job(env, goodAgent(env));
+    assert.equal(readEscalations(env.hermes).length, 1, "asking again does not add copies of the hand-off");
     assert.equal(env.agentCalls.length, 0, "no third try");
-    assert.match(renderEscalations(readEscalations(env.hermes)), /handed 2 tasks? to Claude Code|handed 2 task/);
+    assert.match(renderEscalations(readEscalations(env.hermes)), /handed 1 task to Claude Code/);
     const script = path.resolve(HERE, "../../../scripts/rick-first-try-report.mts");
     const tsx = path.resolve(HERE, "../../../node_modules/tsx/dist/cli.mjs");
     const envv = { ...process.env }; delete envv.NODE_TEST_CONTEXT;

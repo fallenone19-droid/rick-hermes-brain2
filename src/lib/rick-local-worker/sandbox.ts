@@ -1,6 +1,6 @@
 /**
  * The box (bubblewrap). Everything that runs code the agent wrote runs in it: the agent itself, and the tests the pre-check runs on the agent's work.
- * Inside, /home, /mnt (the Windows drives and the Hermes folder), /root, /tmp and /run are empty; only the folders handed in are visible (the work folder
+ * Inside, /home, /mnt (the Windows drives and the Hermes folder), /root, /tmp, /run, /srv, /opt, /var and /media are empty; only the folders handed in are visible (the work folder
  * read-write for the agent, read-only for the tests); the environment is built from scratch, so no inherited variable and no token. There is NO network:
  * the agent reaches the model server only through a relay on a socket handed in (see relay.ts), so it cannot call a service on this PC (localhost) or
  * anything else on the network.
@@ -65,7 +65,8 @@ export function pythonChain(venvDir: string): { roBinds: string[]; symlinks: Arr
 export function sandboxArgs(o: SandboxOptions): string[] {
   const args = [
     "--ro-bind", "/", "/",
-    "--tmpfs", "/home", "--tmpfs", "/mnt", "--tmpfs", "/root", "--tmpfs", "/tmp", "--tmpfs", "/run",
+    // the whole root is bound read-only, then everything that can hold private files or other people's work is covered by an empty folder
+    "--tmpfs", "/home", "--tmpfs", "/mnt", "--tmpfs", "/root", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", "/srv", "--tmpfs", "/opt", "--tmpfs", "/var", "--tmpfs", "/media",
     "--dev", "/dev", "--proc", "/proc",
     "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net", "--die-with-parent", "--new-session",
   ];

@@ -11,7 +11,7 @@ import { runPrecheck, type PrecheckReport, type TestRunner } from "../rick-prech
 import type { AgentRunner } from "./agent";
 import { readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { canStart, consecutiveFailures, msUntilPause, windowState } from "./guards";
-import { appendEscalation, appendJobLog, readJobLog, releaseLock, runningNow, takeLock, writeResult } from "./joblog";
+import { appendEscalation, appendJobLog, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeResult } from "./joblog";
 import { buildAgentTask, buildFixTask } from "./prompt";
 import { boxedTestRunner, bwrapAvailable } from "./sandbox";
 import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWorktree, resetWorktree } from "./workspace";
@@ -107,7 +107,8 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   if (!d.ok) {
     if (d.reason === "ESCALATE") {
       const n = consecutiveFailures(rows, task.task_id);
-      appendEscalation(deps.hermesHome, { taskId: task.task_id, roadmapItem: task.roadmap_item, title: task.title.slice(0, 200), at: now().toISOString(), failures: n, lastReason: `${n} local failures in a row`, handedTo: "claude-code" });
+      // one hand-off per task: asking again must not fill the list with copies
+      if (!readEscalations(deps.hermesHome).some((e) => e.taskId === task.task_id)) appendEscalation(deps.hermesHome, { taskId: task.task_id, roadmapItem: task.roadmap_item, title: task.title.slice(0, 200), at: now().toISOString(), failures: n, lastReason: `${n} local failures in a row`, handedTo: "claude-code" });
       return result("ESCALATED", `${n} local failures in a row: handed to Claude Code, no more local tries`, { escalated: true });
     }
     return result("REFUSED", d.reason);
@@ -137,7 +138,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       const n = consecutiveFailures(readJobLog(deps.hermesHome), task.task_id);
       if (n >= cfg.escalateAfter) {
         escalated = true;
-        appendEscalation(deps.hermesHome, { taskId: task.task_id, roadmapItem: task.roadmap_item, title: task.title.slice(0, 200), at: now().toISOString(), failures: n, lastReason: reason.slice(0, 200), handedTo: "claude-code" });
+        if (!readEscalations(deps.hermesHome).some((e) => e.taskId === task.task_id)) appendEscalation(deps.hermesHome, { taskId: task.task_id, roadmapItem: task.roadmap_item, title: task.title.slice(0, 200), at: now().toISOString(), failures: n, lastReason: reason.slice(0, 200), handedTo: "claude-code" });
       }
     } else {
       appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), at: now().toISOString(), status });

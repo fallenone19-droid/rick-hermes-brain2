@@ -17,7 +17,12 @@ const arg = (name: string): string | null => {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] ? argv[i + 1]! : null;
 };
-const hermes = path.resolve(arg("--hermes") || process.env.HERMES_HOME || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "hermes") : "/mnt/c/Users/falle/AppData/Local/hermes"));
+const hermesDir = arg("--hermes") || process.env.HERMES_HOME || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "hermes") : "");
+if (!hermesDir) {
+  console.log("LOCAL_WORKER=ERROR give --hermes <folder> or set HERMES_HOME (no guess is made about whose folder it is)");
+  process.exit(2);
+}
+const hermes = path.resolve(hermesDir);
 const repo = path.resolve(arg("--repo") ?? ".");
 const taskId = arg("--task-id");
 const item = arg("--item");
