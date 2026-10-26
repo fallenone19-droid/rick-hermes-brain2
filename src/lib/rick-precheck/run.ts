@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   checkAsciiPs1, checkBody, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseTap, sourceKind,
   type CheckResult, type Lane, type TapSummary,
@@ -119,7 +120,7 @@ function parseScripts(repo: string, changed: Changed[]): CheckResult {
 /** tsx runs the tests: the one given, else the checked-out repo's own, else the one next to this tool (the repo being checked may have no node_modules). */
 function findTsx(opts: PrecheckOptions): string {
   const rel = ["node_modules", "tsx", "dist", "cli.mjs"];
-  const toolRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
+  const toolRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."); // fileURLToPath, not URL.pathname: that gives "/C:/..." on Windows
   for (const c of [opts.tsx, path.join(opts.repo, ...rel), path.join(toolRoot, ...rel)]) if (c && fs.existsSync(c)) return c;
   return opts.tsx ?? path.join(opts.repo, ...rel);
 }

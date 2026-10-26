@@ -6,6 +6,8 @@ Mechanical checks, no model. Run it in the checkout whose HEAD is your pull requ
 npm run precheck -- --pr-body /path/to/pr-body.md --item <roadmap item> [--lane claude-code|cursor|local] [--base origin/main]
 ```
 
+**Nothing calls it for you yet.** Until the local worker runner (pilot step 3) exists, every worker, including Claude Code, runs it by hand before sending a pull request to the Inspector. Step 3 is meant to call `runPrecheck` itself before dispatching to the Inspector and to refuse the dispatch when the status is FAIL.
+
 Exit 0 = PASS (read any WARN), 1 = FAIL (fix it first), 2 = it could not run. The cursor and local lanes must give `--pr-body`; without one the Files table, scope and claims checks print WARN (they did not run).
 
 | Check | What it catches |
