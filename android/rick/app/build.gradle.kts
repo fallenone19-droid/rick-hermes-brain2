@@ -20,8 +20,8 @@ android {
         applicationId = "com.michaelhall.rick"
         minSdk = 31
         targetSdk = 34
-        versionCode = 4
-        versionName = "4"
+        versionCode = 5
+        versionName = "5"
         buildConfigField("String", "BASE_URL", "\"http://100.107.13.126:8788\"")
     }
 
