@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { classifyLicense } from "../rick-asset-library/license-policy";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
@@ -18,6 +19,17 @@ test("the recorded scan lists the pinned engine and no package the license rule 
   assert.equal(engine?.version, pin);
   assert.deepEqual(scan.packages.filter((p) => p.policy === "disallowed"), []);
   assert.equal(Object.values(scan.counts).reduce((a, b) => a + b, 0), scan.packages.length);
+});
+
+test("the stored verdict of every package is what the license rule itself says about its declared license", () => {
+  for (const p of scan.packages) {
+    const verdict = classifyLicense(p.declared);
+    assert.notEqual(verdict, "disallowed", `${p.name} ${p.version} declares ${p.declared}, which the license rule refuses`);
+    assert.equal(verdict, p.policy, `${p.name} ${p.version}: declared "${p.declared}" is ${verdict} under the license rule but the file says ${p.policy}`);
+  }
+  const worked: Record<string, number> = {};
+  for (const p of scan.packages) worked[classifyLicense(p.declared)] = (worked[classifyLicense(p.declared)] ?? 0) + 1;
+  assert.deepEqual(scan.counts, worked, "the counts in the file match the counts the license rule gives");
 });
 
 test("every package the policy does not list by name, and every MPL-2.0 one, is named in the asset record", () => {
