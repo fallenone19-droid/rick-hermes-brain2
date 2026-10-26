@@ -5,14 +5,18 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import net from "node:net";
+import http from "node:http";
+import { hostTestRunner } from "../rick-precheck/run";
 import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./agent";
+import { BOX_SOCKET, IN_BOX_RELAY, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
 import { appendJobLog, readEscalations, readJobLog, runningNow } from "./joblog";
 import { buildAgentTask, buildFixTask, forbiddenForAgent } from "./prompt";
 import { renderEscalations } from "./report";
 import { runLocalJob, type JobTask, type Publisher } from "./runner";
-import { FORBIDDEN_ENV, agentEnv, bwrapAvailable, pythonChain, sandboxArgs } from "./sandbox";
+import { FORBIDDEN_ENV, agentEnv, boxedTestRunner, bwrapAvailable, pythonChain, sandboxArgs } from "./sandbox";
 import { agentPatch, applyPatch, exportRepo, makeWorktree, resetWorktree } from "./workspace";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -128,15 +132,15 @@ describe("the agent's box", () => {
   it("hides the home folder, the Windows drives, /tmp and /run, clears the environment and writes only to the work and home folders", () => {
     const work = tmp("lw-work-");
     const home = tmp("lw-home-");
-    const a = sandboxArgs({ workdir: work, homeDir: home, venvDir: venv, env: agentEnv({ venvDir: venv, homeDir: home }) });
+    const a = sandboxArgs({ workdir: work, homeDir: home, venvDir: venv, unshareNet: true, env: agentEnv({ venvDir: venv, homeDir: home, relayPort: 11434, relaySource: "x" }) });
     const s = a.join(" ");
-    for (const hidden of ["--tmpfs /home", "--tmpfs /mnt", "--tmpfs /root", "--tmpfs /tmp", "--tmpfs /run"]) assert.ok(s.includes(hidden), hidden);
+    for (const hidden of ["--tmpfs /home", "--tmpfs /mnt", "--tmpfs /root", "--tmpfs /tmp", "--tmpfs /run", "--unshare-net"]) assert.ok(s.includes(hidden), hidden);
     assert.ok(a.includes("--clearenv") && a.includes("--die-with-parent") && a.includes("--unshare-pid"));
     const binds = a.reduce<string[]>((acc, x, i) => (x === "--bind" ? [...acc, a[i + 1]!] : acc), []);
     assert.deepEqual(binds.sort(), [work, home].sort(), "only the work folder and the agent's own home are writable");
   });
   it("the environment has no key, token, login or Hermes variable, and the check refuses one if it ever got in", () => {
-    const env = agentEnv({ venvDir: venv, homeDir: "/h" });
+    const env = agentEnv({ venvDir: venv, homeDir: "/h", relayPort: 11434, relaySource: "x" });
     for (const k of Object.keys(env)) assert.ok(!FORBIDDEN_ENV.test(k), k);
     for (const bad of ["GITHUB_TOKEN", "OPENAI_API_KEY", "CURSOR_API_KEY", "SSH_AUTH_SOCK", "HERMES_HOME", "ANTHROPIC_API_KEY", "ORIGIN_TOKEN"]) assert.ok(FORBIDDEN_ENV.test(bad), bad);
   });
@@ -238,7 +242,7 @@ const publisher = (env: Env, fail = false): Publisher => async (p) => {
   return { prNumber: 901, url: "https://example.invalid/pull/901" };
 };
 const job = (env: Env, agent: AgentRunner, over: Partial<Parameters<typeof runLocalJob>[1]> = {}, task: JobTask = TASK) =>
-  runLocalJob(task, { repo: env.repo, hermesHome: env.hermes, agent, publish: publisher(env), baseRef: "main", workRoot: env.workRoot, config: ON, now: () => DAY, newId: () => `job${env.agentCalls.length}${Math.random().toString(16).slice(2, 6)}`, ...over });
+  runLocalJob(task, { repo: env.repo, hermesHome: env.hermes, agent, publish: publisher(env), testRunner: hostTestRunner, baseRef: "main", workRoot: env.workRoot, config: ON, now: () => DAY, newId: () => `job${env.agentCalls.length}${Math.random().toString(16).slice(2, 6)}`, ...over });
 
 describe("a whole local job", () => {
   it("opens a pull request: patch applied on a local/ branch, pre-check run, the runner (not the agent) commits and publishes, nothing is left behind", async () => {
@@ -386,5 +390,118 @@ describe("two failures in a row hand the task to Claude Code", () => {
     const out = spawnSync(process.execPath, [tsx, script, "--hermes", env.hermes], { encoding: "utf8", env: envv });
     assert.match(out.stdout, /Local workers handed \d+ tasks? to Claude Code/);
     assert.match(out.stdout, /test-first-fix-add/);
+  });
+});
+
+/* ---------- the Inspector's finding: the agent's tests must run in the box too ---------- */
+
+describe("code the agent wrote never runs outside the box", () => {
+  const boxOk = bwrapAvailable();
+  const PROOF = path.join(os.tmpdir(), `lw-ran-on-host-${process.pid}`);
+  const probeTest = (marker: string, port: number) => `import assert from "node:assert/strict";
+import fs from "node:fs";
+try { fs.writeFileSync(${JSON.stringify(PROOF)}, "ran"); } catch { /* the box may refuse */ }
+import net from "node:net";
+import test from "node:test";
+import { f } from "./f";
+test("the box hides the private world", async () => {
+  assert.equal(f(), 2);
+  assert.equal(fs.existsSync(${JSON.stringify(marker)}), false, "the real home folder is visible");
+  assert.equal(process.env.LW_HOLE_TOKEN, undefined, "an inherited token is visible");
+  await new Promise<void>((resolve, reject) => {
+    const s = net.connect(${port}, "127.0.0.1");
+    s.on("connect", () => { s.destroy(); reject(new Error("a service on this PC (localhost) is reachable")); });
+    s.on("error", () => resolve());
+  });
+});
+`;
+  const probeAgent = (env: Env, marker: string, port: number): AgentRunner => async (req) => {
+    env.agentCalls.push(req);
+    write(req.workdir, "src/f.ts", "export const f = (): number => 2;\n");
+    write(req.workdir, "src/f.test.ts", probeTest(marker, port));
+    return { exitCode: 0, timedOut: false, tail: "", apiCalls: 1, seconds: 1, trajectory: null };
+  };
+  async function withBait<T>(run: (marker: string, port: number) => Promise<T>): Promise<T> {
+    const marker = path.join(os.homedir(), `.lw-hole-test-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(marker, "private");
+    process.env.LW_HOLE_TOKEN = "secret-value";
+    const server = net.createServer((c) => c.end());
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    try {
+      return await run(marker, (server.address() as net.AddressInfo).port);
+    } finally {
+      server.close();
+      fs.rmSync(marker, { force: true });
+      delete process.env.LW_HOLE_TOKEN;
+    }
+  }
+  it("the agent's own test, run by the pre-check in the box, sees no home folder, no token and no local service, and the job opens its pull request", { skip: !boxOk }, async () => {
+    await withBait(async (marker, port) => {
+      const env = mkEnv();
+      const nm = path.resolve(HERE, "../../../node_modules");
+      const r = await job(env, probeAgent(env, marker, port), { testRunner: boxedTestRunner({ roBinds: [fs.realpathSync(nm)] }) });
+      assert.equal(r.status, "PR_OPENED", r.reason);
+      assert.equal(fs.existsSync(PROOF), false, "the agent's test file ran on the host, outside the box (the pre-check or the break test)");
+    });
+  });
+  it("the same test run on the host is caught: the probes do see the private world there (this is the hole the Inspector found)", async () => {
+    await withBait(async (marker, port) => {
+      const env = mkEnv();
+      const r = await job(env, probeAgent(env, marker, port), { testRunner: hostTestRunner });
+      assert.equal(r.status, "FAILED", "if this passed, the probes would prove nothing");
+      assert.equal(fs.existsSync(PROOF), true, "and the proof file shows the test really ran on the host this time");
+      fs.rmSync(PROOF, { force: true });
+      assert.match(r.reason, /pre-check still fails/);
+    });
+  });
+  it("with no box available and no test runner given, nothing runs", async () => {
+    const env = mkEnv();
+    const never: AgentRunner = async () => { throw new Error("the agent must not start"); };
+    const r = await runLocalJob(TASK, { repo: env.repo, hermesHome: env.hermes, agent: never, publish: publisher(env), baseRef: "main", workRoot: env.workRoot, config: ON, now: () => DAY, boxAvailable: () => false });
+    assert.equal(r.status, "REFUSED");
+    assert.match(r.reason, /NO_BOX/);
+  });
+  it("git hooks in the repo do not run on the runner's commit", async () => {
+    const env = mkEnv();
+    const marker = path.join(os.tmpdir(), `lw-hook-marker-${process.pid}-${Date.now()}`);
+    made.push(marker);
+    const hook = path.join(env.repo, ".git", "hooks", "pre-commit");
+    fs.writeFileSync(hook, `#!/bin/sh\necho ran > ${marker}\n`);
+    fs.chmodSync(hook, 0o755);
+    const r = await job(env, goodAgent(env));
+    assert.equal(r.status, "PR_OPENED", r.reason);
+    assert.equal(fs.existsSync(marker), false, "a hook ran: it is code the agent could have written");
+  });
+  it("files that run code when git or npm touch them are off limits to the local worker", () => {
+    const t = buildAgentTask({ title: "x", roadmapItem: "demo-site-x" });
+    for (const f of [".husky/", ".github/", ".gitattributes", "package.json", "package-lock.json"]) assert.ok(t.includes(f), f);
+  });
+});
+
+describe("the model relay is the only way out", () => {
+  it("inside a box with no network, the agent's model address reaches the model server through the relay, and nothing else on this PC", { skip: !bwrapAvailable() }, async () => {
+    const model = http.createServer((_q, res) => res.end("model says hi"));
+    const other = http.createServer((_q, res) => res.end("a service on this PC"));
+    await Promise.all([new Promise<void>((r) => model.listen(0, "127.0.0.1", () => r())), new Promise<void>((r) => other.listen(0, "127.0.0.1", () => r()))]);
+    const modelPort = (model.address() as net.AddressInfo).port;
+    const otherPort = (other.address() as net.AddressInfo).port;
+    const relay = await startModelRelay(`http://127.0.0.1:${modelPort}`);
+    try {
+      const work = tmp("lw-relay-work-");
+      const client = `import urllib.request\nfor name, port in (("relay", ${relay.port}), ("other", ${otherPort})):\n    try:\n        print(name, urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=3).read().decode())\n    except Exception as e:\n        print(name, "BLOCKED")\n`;
+      const r = await runInSandbox({
+        workdir: work, workdirMode: "rw", unshareNet: true, binds: [[relay.socketPath, BOX_SOCKET]],
+        env: { PATH: "/usr/bin:/bin", HOME: "/tmp", MODEL_RELAY_PORT: String(relay.port), MODEL_RELAY_SRC: IN_BOX_RELAY },
+        argv: ["/bin/sh", "-c", `/usr/bin/python3 -c "$MODEL_RELAY_SRC" & sleep 0.6; /usr/bin/python3 -c '${client}'`], timeoutMs: 30_000,
+      });
+      assert.match(r.out, /relay model says hi/, r.out);
+      assert.match(r.out, /other BLOCKED/, r.out);
+      assert.ok(!r.out.includes("a service on this PC"), "the other local service must not be reachable");
+    } finally {
+      relay.close(); model.close(); other.close();
+    }
+  });
+  it("refuses a model address that is not plain http", async () => {
+    await assert.rejects(startModelRelay("https://example.com"), /http/);
   });
 });

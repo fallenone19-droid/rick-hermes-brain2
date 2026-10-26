@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const run = (cwd: string, args: string[], input?: string | Buffer) => spawnSync("git", args, { cwd, encoding: "utf8", input, maxBuffer: 256 * 1024 * 1024 });
+/** Every git call here runs with hooks switched off: a hook in the tree is code the agent could have written. */
+const run = (cwd: string, args: string[], input?: string | Buffer) => spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", input, maxBuffer: 256 * 1024 * 1024 });
 
 /** `git archive` of the ref into dest, then a fresh repo with one base commit. node_modules is a link to the real one and is kept out of the patch. */
 export function exportRepo(repo: string, ref: string, dest: string): { baseSha: string } {
@@ -45,7 +46,7 @@ export function makeWorktree(repo: string, branch: string, dest: string, ref: st
   const r = run(repo, ["worktree", "add", "-q", "-b", branch, dest, ref]);
   if (r.status !== 0) throw new Error(`git worktree add failed: ${(r.stderr || "").slice(0, 200)}`);
   const nm = path.join(repo, "node_modules");
-  if (fs.existsSync(nm) && !fs.existsSync(path.join(dest, "node_modules"))) fs.symlinkSync(nm, path.join(dest, "node_modules"), "dir");
+  if (fs.existsSync(nm) && !fs.existsSync(path.join(dest, "node_modules"))) fs.symlinkSync(fs.realpathSync(nm), path.join(dest, "node_modules"), "dir");
 }
 
 export function applyPatch(worktree: string, patch: string): { ok: boolean; error: string } {

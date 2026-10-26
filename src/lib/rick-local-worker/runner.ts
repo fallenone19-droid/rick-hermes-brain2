@@ -5,13 +5,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkForbidden, type CheckResult } from "../rick-precheck/checks";
-import { runPrecheck, type PrecheckReport } from "../rick-precheck/run";
+import { runPrecheck, type PrecheckReport, type TestRunner } from "../rick-precheck/run";
 import type { AgentRunner } from "./agent";
 import { readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { canStart, consecutiveFailures, msUntilPause, windowState } from "./guards";
 import { appendEscalation, appendJobLog, readJobLog, releaseLock, runningNow, takeLock, writeResult } from "./joblog";
 import { buildAgentTask, buildFixTask } from "./prompt";
+import { boxedTestRunner, bwrapAvailable } from "./sandbox";
 import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWorktree, resetWorktree } from "./workspace";
 
 export type JobTask = { task_id: string; roadmap_item: string; title: string };
@@ -48,6 +50,10 @@ export type RunDeps = {
   config?: LocalWorkerConfig;
   now?: () => Date;
   precheck?: (o: Parameters<typeof runPrecheck>[0]) => PrecheckReport;
+  /** How the pre-check runs the agent's tests. Default: inside a box. Only tests pass anything else. */
+  testRunner?: TestRunner;
+  /** Whether a box can be made. Default: is bubblewrap installed. */
+  boxAvailable?: () => boolean;
   newId?: () => string;
 };
 
@@ -107,6 +113,13 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
     return result("REFUSED", d.reason);
   }
 
+  // the agent's tests are code the agent wrote: with no box to run them in, nothing runs
+  if (!deps.testRunner && !(deps.boxAvailable ?? bwrapAvailable)()) return result("REFUSED", "NO_BOX: bubblewrap is not installed, so the agent's code could not be run safely");
+  const toolRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  const nmDir = [path.join(deps.repo, "node_modules"), path.join(toolRoot, "node_modules")].find((p) => fs.existsSync(p));
+  const realNm = nmDir ? fs.realpathSync(nmDir) : null;
+  const tsx = realNm ? path.join(realNm, "tsx", "dist", "cli.mjs") : path.join(deps.repo, "node_modules", "tsx", "dist", "cli.mjs");
+  const testRunner = deps.testRunner ?? boxedTestRunner({ roBinds: realNm ? [realNm] : [] });
   const jobId = (deps.newId ?? (() => Math.random().toString(16).slice(2, 10)))();
   const workRoot = deps.workRoot ?? path.join(os.homedir(), ".rick-local-work");
   const jobDir = path.join(workRoot, jobId);
@@ -182,7 +195,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       commitAll(worktree, `${task.roadmap_item}: ${task.title.replace(/\s+/g, " ").slice(0, 70)}`);
       const checks = deps.precheck ? deps.precheck : runPrecheck;
       const body = buildPrBody({ task, files: changed, stats: p.stats, agentLabel: `${cfg.agent}, ${cfg.model}`, checks: "Local pre-check pending." });
-      report = checks({ repo: worktree, base, lane: "local", item: task.roadmap_item, body, tsx: path.join(deps.repo, "node_modules", "tsx", "dist", "cli.mjs") });
+      report = checks({ repo: worktree, base, lane: "local", item: task.roadmap_item, body, tsx, testRunner });
       const finalBody = buildPrBody({ task, files: changed, stats: p.stats, agentLabel: `${cfg.agent}, ${cfg.model}`, checks: checksSummary(report) });
       if (report.status === "PASS") {
         const pub = await deps.publish({ worktree, branch, title: `${task.roadmap_item}: ${task.title.replace(/\s+/g, " ").slice(0, 90)}`, body: finalBody });

@@ -9,6 +9,9 @@ import {
   type CheckResult, type Lane, type TapSummary,
 } from "./checks";
 
+/** Runs `tsx --test files` in a folder. The default runs it on this machine; the local workers pass one that runs it inside a box, because the tests were written by the agent. */
+export type TestRunner = (dir: string, files: string[], tsx: string) => { stdout: string; stderr: string; status: number | null };
+
 export type PrecheckOptions = {
   repo: string;
   base: string;
@@ -21,6 +24,8 @@ export type PrecheckOptions = {
   skipBreak?: boolean;
   /** Where tsx lives; default: node_modules in the repo itself. */
   tsx?: string;
+  /** How tests are run (default: on this machine). */
+  testRunner?: TestRunner;
 };
 export type PrecheckReport = { status: "PASS" | "FAIL"; counts: Record<string, number>; checks: CheckResult[]; notCovered: string[] };
 
@@ -60,11 +65,16 @@ export function selectTests(repo: string, changed: Changed[]): string[] {
   return [...out].sort();
 }
 
-function runTests(dir: string, files: string[], tsx: string) {
+export const hostTestRunner: TestRunner = (dir, files, tsx) => {
   // Inside `node --test` the child would think it is a nested test run and stop printing the summary: give it a clean environment.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(process.execPath, [tsx, "--test", ...files], { cwd: dir, encoding: "utf8", maxBuffer: 128 * 1024 * 1024, timeout: 15 * 60_000, env });
+  return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", status: r.status };
+};
+
+function runTests(dir: string, files: string[], tsx: string, runner: TestRunner = hostTestRunner) {
+  const r = runner(dir, files, tsx);
   return { tap: parseTap(r.stdout ?? ""), exit: r.status, out: (r.stdout ?? "") + (r.stderr ?? "") };
 }
 
@@ -72,7 +82,7 @@ function runTests(dir: string, files: string[], tsx: string) {
  * The break test: put the pull request's old code back (modified source files from the base; new source files removed), keep its tests, run them.
  * At least one test must fail, or the tests do not depend on the change. Needs a source file; a docs-or-data-only change has nothing to break.
  */
-export function breakTest(repo: string, base: string, changed: Changed[], testFiles: string[], tsx: string): CheckResult {
+export function breakTest(repo: string, base: string, changed: Changed[], testFiles: string[], tsx: string, runner: TestRunner = hostTestRunner): CheckResult {
   const sources = changed.filter((c) => sourceKind(c.path) === "source" && c.status !== "D");
   if (!sources.length) return { name: "break-test", status: "SKIP", reason: "no source file changed, so there is no code to put back (for a data or config change, break one value by hand and confirm a test fails)" };
   if (!testFiles.length) return { name: "break-test", status: "FAIL", reason: "source files changed but there are no tests to break" };
@@ -82,12 +92,12 @@ export function breakTest(repo: string, base: string, changed: Changed[], testFi
     const add = git(repo, ["worktree", "add", "--detach", wt, "HEAD"]);
     if (add.status !== 0) return { name: "break-test", status: "FAIL", reason: `could not make a scratch copy: ${(add.stderr || "").slice(0, 160)}` };
     const nm = path.join(repo, "node_modules");
-    if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, "node_modules"))) fs.symlinkSync(nm, path.join(wt, "node_modules"), "dir");
+    if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, "node_modules"))) fs.symlinkSync(fs.realpathSync(nm), path.join(wt, "node_modules"), "dir");
     const modified = sources.filter((s) => s.status === "M").map((s) => s.path);
     const added = sources.filter((s) => s.status === "A").map((s) => s.path);
     for (const f of modified) git(wt, ["checkout", base, "--", f]);
     for (const f of added) fs.rmSync(path.join(wt, f), { force: true });
-    const r = runTests(wt, testFiles, tsx);
+    const r = runTests(wt, testFiles, tsx, runner);
     const failed = (r.tap?.fail ?? 0) > 0 || r.exit !== 0;
     const what = `${modified.length ? `put back the old version of ${modified.length} changed source file${modified.length === 1 ? "" : "s"}` : ""}${modified.length && added.length ? " and " : ""}${added.length ? `removed ${added.length} new source file${added.length === 1 ? "" : "s"}` : ""}`;
     if (!failed) return { name: "break-test", status: "FAIL", reason: `with the change undone (${what}) every test still passes: the tests do not prove the change`, details: testFiles };
@@ -145,10 +155,10 @@ export function runPrecheck(opts: PrecheckOptions): PrecheckReport {
     else if (hasCode && !testFiles.length) checks.push(checkTests([], null, null)); // never start node --test with no files: it would search the whole repo
     else if (opts.skipTests) checks.push({ name: "tests", status: "SKIP", reason: "skipped by --skip-tests" });
     else {
-      const r = runTests(opts.repo, testFiles, tsx);
+      const r = runTests(opts.repo, testFiles, tsx, opts.testRunner);
       checks.push(hasCode || testFiles.length ? checkTests(testFiles, r.tap, r.exit) : { name: "tests", status: "SKIP", reason: "nothing to run" });
     }
-    checks.push(opts.skipBreak || opts.skipTests ? { name: "break-test", status: "SKIP", reason: "skipped by option" } : breakTest(opts.repo, opts.base, changed, testFiles, tsx));
+    checks.push(opts.skipBreak || opts.skipTests ? { name: "break-test", status: "SKIP", reason: "skipped by option" } : breakTest(opts.repo, opts.base, changed, testFiles, tsx, opts.testRunner));
   }
   const counts: Record<string, number> = { PASS: 0, FAIL: 0, WARN: 0, SKIP: 0 };
   for (const c of checks) counts[c.status] = (counts[c.status] ?? 0) + 1;

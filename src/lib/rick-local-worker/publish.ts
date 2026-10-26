@@ -8,7 +8,7 @@ import type { Publisher } from "./runner";
 export function originPublisher(opts: { originCli?: string } = {}): Publisher {
   const cli = opts.originCli ?? process.env.RICK_ORIGIN_CLI ?? "origin";
   return async ({ worktree, branch, title, body }) => {
-    const push = spawnSync("git", ["push", "-u", "origin", branch], { cwd: worktree, encoding: "utf8" });
+    const push = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "push", "-u", "origin", branch], { cwd: worktree, encoding: "utf8" });
     if (push.status !== 0) throw new Error(`git push failed: ${(push.stderr || "").slice(0, 200)}`);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "local-pr-"));
     const bodyFile = path.join(dir, "body.md");
