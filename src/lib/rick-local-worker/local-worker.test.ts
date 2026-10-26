@@ -470,6 +470,14 @@ test("the box hides the private world", async () => {
       assert.equal(fs.existsSync(PROOF), false, "the agent's test file ran on the host, outside the box (the pre-check or the break test)");
     });
   });
+  it("by default (no test runner given) the job runs the agent's tests in the box too", { skip: !boxOk }, async () => {
+    await withBait(async (marker, port) => {
+      const env = mkEnv();
+      const r = await job(env, probeAgent(env, marker, port), { testRunner: undefined, boxAvailable: () => true });
+      assert.equal(r.status, "PR_OPENED", r.reason);
+      assert.equal(fs.existsSync(PROOF), false, "the default path ran the agent's test file on the host");
+    });
+  });
   it("the same test run on the host is caught: the probes do see the private world there (this is the hole the Inspector found)", async () => {
     await withBait(async (marker, port) => {
       const env = mkEnv();
