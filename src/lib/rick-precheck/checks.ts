@@ -46,7 +46,7 @@ const BODY_SOFT_MAX = 2500;
 const BODY_HARD_MAX = 4000;
 
 export function checkBody(body: string | null): CheckResult {
-  if (body == null) return res("pr-text", "SKIP", "no PR text given (pass --pr-body <file>)");
+  if (body == null) return res("pr-text", "WARN", "no PR text given: the Files table, scope and claims checks did NOT run (pass --pr-body <file>)");
   const problems: string[] = [];
   const t = parseFilesTable(body);
   if (!t.found) problems.push('there is no "## Files in this PR" table');
@@ -66,7 +66,7 @@ export function checkBody(body: string | null): CheckResult {
 
 /** Every changed file is in the Files table and every table row is a changed file. A row ending in "/" covers that folder. */
 export function checkScope(changed: string[], body: string | null): CheckResult {
-  if (body == null) return res("scope", "SKIP", "no PR text given, so the Files table cannot be compared");
+  if (body == null) return res("scope", "WARN", "no PR text given, so the Files table was NOT compared with the diff");
   const t = parseFilesTable(body);
   if (!t.found) return res("scope", "FAIL", 'no "## Files in this PR" table to compare with');
   const ch = changed.map(norm);
@@ -165,7 +165,7 @@ export function checkHeadings(diff: string): CheckResult {
 
 /** L-025: PR text that says it changes the stop switch, spending, publishing and so on must have that change in the diff. */
 export function checkClaims(body: string | null, diff: string): CheckResult {
-  if (body == null) return res("claims-backed", "SKIP", "no PR text given");
+  if (body == null) return res("claims-backed", "WARN", "no PR text given, so claims in it were NOT compared with the diff");
   const unbacked = findUnbackedClaims({ body }, diff);
   if (unbacked.length) return res("claims-backed", "FAIL", `${unbacked.length} claim${unbacked.length === 1 ? "" : "s"} in the PR text with no matching change in the diff`, unbacked.map((u) => `${u.label}: "${u.said.slice(0, 140)}"`));
   return res("claims-backed", "PASS", "every safety claim in the PR text has a matching change in the diff");

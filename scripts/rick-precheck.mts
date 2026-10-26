@@ -19,6 +19,10 @@ if (!["claude-code", "cursor", "local"].includes(lane)) {
   process.exit(2);
 }
 const bodyFile = arg("--pr-body");
+if (!bodyFile && lane !== "claude-code") {
+  console.log("PRECHECK=ERROR --pr-body <file> is required for the cursor and local lanes (the Files table check must run)");
+  process.exit(2);
+}
 if (bodyFile && !fs.existsSync(bodyFile)) {
   console.log(`PRECHECK=ERROR PR text file not found: ${bodyFile}`);
   process.exit(2);

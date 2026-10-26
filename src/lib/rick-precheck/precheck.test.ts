@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { addedLines, checkAsciiPs1, checkBody, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseFilesTable, parseTap } from "./checks";
+import { fileURLToPath } from "node:url";
 import { renderPrecheck, runPrecheck } from "./run";
 
 const made: string[] = [];
@@ -29,7 +30,9 @@ describe("the PR text", () => {
     assert.equal(checkBody(BODY(["a.ts"], "x".repeat(4100))).status, "FAIL");
     assert.equal(checkBody(BODY(["a.ts"], "x".repeat(2600))).status, "WARN");
     assert.equal(checkBody(BODY(["a.ts"])).status, "PASS");
-    assert.equal(checkBody(null).status, "SKIP");
+    assert.equal(checkBody(null).status, "WARN", "no PR text is a visible warning, never a silent skip");
+    assert.equal(checkScope(["a.ts"], null).status, "WARN");
+    assert.equal(checkClaims(null, "").status, "WARN");
   });
   it("scope: every changed file in the table and every row a changed file; a folder row covers the folder", () => {
     assert.equal(checkScope(["a.ts", "b.ts"], BODY(["a.ts", "b.ts"])).status, "PASS");
@@ -121,7 +124,8 @@ function repoWith(base: Record<string, string>, feature: Record<string, string>)
   sh(d, "add", "-A"); sh(d, "commit", "-q", "-m", "feature");
   return d;
 }
-const TSX = path.join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TSX = path.resolve(HERE, "../../../node_modules/tsx/dist/cli.mjs");
 const run = (repo: string, over: Partial<Parameters<typeof runPrecheck>[0]> = {}) => runPrecheck({ repo, base: "main", lane: "claude-code", item: "income-x", body: null, tsx: TSX, ...over });
 const byName = (r: ReturnType<typeof run>, n: string) => r.checks.find((c) => c.name === n)!;
 const SRC_V1 = "export const f = (): number => 1;\n";
@@ -170,6 +174,16 @@ describe("the whole pre-check on a throwaway repo", () => {
     assert.equal(r.status, "FAIL");
     assert.equal(byName(run(repo, { item: "loop-fix", lane: "claude-code" }), "forbidden-paths").status, "SKIP");
   });
+  it("code with no test file fails fast WITHOUT starting a whole-repo test run (an unrelated test in the repo must not run)", () => {
+    const marker = path.join(os.tmpdir(), `precheck-marker-${process.pid}-${Date.now()}`);
+    made.push(marker);
+    const other = `import fs from "node:fs";\nimport test from "node:test";\ntest("unrelated test that leaves a marker", () => { fs.writeFileSync(${JSON.stringify(marker)}, "ran"); });\n`;
+    const repo = repoWith({ "src/f.ts": SRC_V1, "src/other.test.ts": other }, { "src/f.ts": SRC_V2 });
+    const r = run(repo, { body: BODY(["src/f.ts"]) });
+    assert.equal(byName(r, "tests").status, "FAIL");
+    assert.match(byName(r, "tests").reason, /no test file was found/);
+    assert.equal(fs.existsSync(marker), false, "node --test must not have been started with no files (it would run every test in the repo)");
+  });
   it("a docs-only change has nothing to break and no tests to run, and the report names what it does not cover", () => {
     const repo = repoWith({}, { "docs/new.md": "# New\ntext\n" });
     const r = run(repo, { body: BODY(["docs/new.md"]) });
@@ -188,7 +202,7 @@ describe("the whole pre-check on a throwaway repo", () => {
 });
 
 describe("the command", () => {
-  const script = path.join(process.cwd(), "scripts", "rick-precheck.mts");
+  const script = path.resolve(HERE, "../../../scripts/rick-precheck.mts");
   const cli = (args: string[]) => {
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
@@ -202,8 +216,17 @@ describe("the command", () => {
     const ok = cli(["--repo", good, "--base", "main", "--pr-body", bodyFile]);
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);
     assert.match(ok.stdout, /PRECHECK=PASS/);
-    const bad = cli(["--repo", good, "--base", "main", "--pr-body", bodyFile, "--lane", "local", "--item", "income-x", "--skip-tests"]);
-    assert.match(bad.stdout, /PRECHECK=(PASS|FAIL)/);
+    const touchesInspector = repoWith({ "src/f.ts": SRC_V1 }, { "src/f.ts": SRC_V2, "src/f.test.ts": GOOD_TEST, "src/lib/rick-inspector/x.ts": "export const x = 1;\n" });
+    const localBody = path.join(touchesInspector, "..", `body-${path.basename(touchesInspector)}.md`);
+    fs.writeFileSync(localBody, BODY(["src/f.ts", "src/f.test.ts", "src/lib/rick-inspector/x.ts"]), "utf8");
+    made.push(localBody);
+    const bad = cli(["--repo", touchesInspector, "--base", "main", "--pr-body", localBody, "--lane", "local", "--item", "income-x", "--skip-tests"]);
+    assert.equal(bad.status, 1, bad.stdout);
+    assert.match(bad.stdout, /PRECHECK forbidden-paths FAIL/);
+    assert.equal(cli(["--repo", good, "--lane", "local"]).status, 2, "the local lane needs --pr-body");
+    const noBody = cli(["--repo", good, "--base", "main"]);
+    assert.match(noBody.stdout, /PRECHECK pr-text WARN/);
+    assert.match(noBody.stdout, /PRECHECK scope WARN/);
     const weak = repoWith({ "src/f.ts": SRC_V1 }, { "src/f.ts": SRC_V2, "src/f.test.ts": WEAK_TEST });
     const fail = cli(["--repo", weak, "--base", "main"]);
     assert.equal(fail.status, 1);

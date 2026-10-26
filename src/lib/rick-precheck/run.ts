@@ -26,7 +26,7 @@ export type PrecheckReport = { status: "PASS" | "FAIL"; counts: Record<string, n
 const NOT_COVERED = [
   "install lists (a new script that a loop file imports must be on the install list)",
   "tests that only run on Windows, and the skipped ones: run them where they can run",
-  "type checking of the whole project (use --typecheck)",
+  "type checking of the whole project (run `npx tsc --noEmit` yourself)",
   "whether the change is the RIGHT change: the Inspector still judges that",
 ];
 
@@ -141,6 +141,7 @@ export function runPrecheck(opts: PrecheckOptions): PrecheckReport {
     const hasCode = changed.some((c) => sourceKind(c.path) === "source" && c.status !== "D");
     const testFiles = selectTests(opts.repo, changed);
     if (!hasCode && !testFiles.length) checks.push({ name: "tests", status: "SKIP", reason: "no code or test file changed" });
+    else if (hasCode && !testFiles.length) checks.push(checkTests([], null, null)); // never start node --test with no files: it would search the whole repo
     else if (opts.skipTests) checks.push({ name: "tests", status: "SKIP", reason: "skipped by --skip-tests" });
     else {
       const r = runTests(opts.repo, testFiles, tsx);
