@@ -14,7 +14,8 @@ export function exportRepo(repo: string, ref: string, dest: string): { baseSha: 
   const x = spawnSync("tar", ["-x", "-C", dest], { input: tar.stdout, maxBuffer: 1024 * 1024 * 1024 });
   if (x.status !== 0) throw new Error(`tar failed: ${String(x.stderr).slice(0, 200)}`);
   for (const a of [["init", "-q", "-b", "agent"], ["config", "user.email", "agent@local"], ["config", "user.name", "local agent"], ["config", "commit.gpgsign", "false"]]) run(dest, a);
-  fs.appendFileSync(path.join(dest, ".git", "info", "exclude"), "node_modules\n");
+  // node_modules is a link to the real one; .aider* is Aider's own chat history and tag cache. None of it belongs in the patch.
+  fs.appendFileSync(path.join(dest, ".git", "info", "exclude"), "node_modules\n.aider*\n");
   const nm = path.join(repo, "node_modules");
   // linked to the REAL folder: the box hides /tmp and /home, so a link that goes through the repo's own path would point at nothing
   if (fs.existsSync(nm) && !fs.existsSync(path.join(dest, "node_modules"))) fs.symlinkSync(fs.realpathSync(nm), path.join(dest, "node_modules"), "dir");

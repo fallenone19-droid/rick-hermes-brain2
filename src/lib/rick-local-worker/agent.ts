@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { LocalWorkerConfig } from "./config";
 import { BOX_SOCKET, IN_BOX_RELAY, startModelRelay } from "./relay";
-import { agentEnv, sandboxArgs, type SandboxOptions } from "./sandbox";
+import { agentEnv, checkEnv, sandboxArgs, type SandboxOptions } from "./sandbox";
 
 export type AgentRequest = { workdir: string; homeDir: string; task: string; timeoutMs: number };
 export type AgentRun = { exitCode: number | null; timedOut: boolean; tail: string; apiCalls: number | null; seconds: number; trajectory: string | null };
@@ -49,9 +49,27 @@ export function runInSandbox(o: SandboxOptions & { argv: string[]; timeoutMs: nu
 }
 
 /**
- * The real agent: mini-swe-agent from its own venv, inside the box. The box has no network; the agent's model address is 127.0.0.1:<port> inside the box,
- * which a relay turns into the socket that leads to the model server and nowhere else.
+ * Runs an agent in the box. The box has no network; the model address inside is 127.0.0.1:<port>, which a relay turns into the socket that leads to the model
+ * server and nowhere else. `build` gets the in-box model address and returns the command and any extra environment (never a key).
  */
+export async function runAgentWithRelay(cfg: LocalWorkerConfig, o: { venvDir: string; roBinds?: string[]; req: AgentRequest; build: (boxApiBase: string) => { argv: string[]; env?: Record<string, string> } }): Promise<RunInBoxResult> {
+  const relay = await startModelRelay(cfg.apiBase);
+  try {
+    const built = o.build(`http://127.0.0.1:${relay.port}`);
+    // start the in-box relay, give it a moment, then become the agent
+    const argv = ["/bin/sh", "-c", `${o.venvDir}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...built.argv];
+    return await runInSandbox({
+      workdir: o.req.workdir, homeDir: o.req.homeDir, venvDir: o.venvDir, roBinds: o.roBinds, unshareNet: true,
+      binds: [[relay.socketPath, BOX_SOCKET]],
+      env: { ...agentEnv({ venvDir: o.venvDir, homeDir: o.req.homeDir, relayPort: relay.port, relaySource: IN_BOX_RELAY }), ...checkEnv(built.env ?? {}) },
+      argv, timeoutMs: o.req.timeoutMs,
+    });
+  } finally {
+    relay.close();
+  }
+}
+
+/** The real agent: mini-swe-agent from its own venv, inside the box. */
 export function miniAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; roBinds?: string[] }): AgentRunner {
   return async (req) => {
     const t0 = Date.now();
@@ -59,25 +77,11 @@ export function miniAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; ro
     fs.mkdirSync(path.join(req.homeDir, "cfg"), { recursive: true });
     // without this file mini starts an interactive setup wizard
     fs.writeFileSync(path.join(req.homeDir, "cfg", ".env"), `MSWEA_CONFIGURED='true'\nMSWEA_MODEL_NAME='${cfg.model}'\n`, "utf8");
-    const relay = await startModelRelay(cfg.apiBase);
+    const r = await runAgentWithRelay(cfg, { venvDir: o.venvDir, roBinds: o.roBinds, req, build: (base) => ({ argv: miniArgs({ ...cfg, apiBase: base }, o.venvDir, req.task, trajectory) }) });
+    let apiCalls: number | null = null;
     try {
-      const boxCfg = { ...cfg, apiBase: `http://127.0.0.1:${relay.port}` };
-      const mini = miniArgs(boxCfg, o.venvDir, req.task, trajectory);
-      // start the in-box relay, give it a moment, then become the agent
-      const argv = ["/bin/sh", "-c", `${o.venvDir}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...mini];
-      const r = await runInSandbox({
-        workdir: req.workdir, homeDir: req.homeDir, venvDir: o.venvDir, roBinds: o.roBinds, unshareNet: true,
-        binds: [[relay.socketPath, BOX_SOCKET]],
-        env: agentEnv({ venvDir: o.venvDir, homeDir: req.homeDir, relayPort: relay.port, relaySource: IN_BOX_RELAY }),
-        argv, timeoutMs: req.timeoutMs,
-      });
-      let apiCalls: number | null = null;
-      try {
-        apiCalls = (JSON.parse(fs.readFileSync(trajectory, "utf8")) as { info?: { model_stats?: { api_calls?: number } } }).info?.model_stats?.api_calls ?? null;
-      } catch { /* no trajectory */ }
-      return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), apiCalls, seconds: Math.round((Date.now() - t0) / 1000), trajectory: fs.existsSync(trajectory) ? trajectory : null };
-    } finally {
-      relay.close();
-    }
+      apiCalls = (JSON.parse(fs.readFileSync(trajectory, "utf8")) as { info?: { model_stats?: { api_calls?: number } } }).info?.model_stats?.api_calls ?? null;
+    } catch { /* no trajectory */ }
+    return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), apiCalls, seconds: Math.round((Date.now() - t0) / 1000), trajectory: fs.existsSync(trajectory) ? trajectory : null };
   };
 }

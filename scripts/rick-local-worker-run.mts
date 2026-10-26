@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { aiderAgentRunner } from "../src/lib/rick-local-worker/aider";
 import { miniAgentRunner } from "../src/lib/rick-local-worker/agent";
 import { readLocalWorkerConfig } from "../src/lib/rick-local-worker/config";
 import { originPublisher } from "../src/lib/rick-local-worker/publish";
@@ -32,10 +33,12 @@ if (!taskId || !item || !title) {
   process.exit(2);
 }
 const cfg = readLocalWorkerConfig(hermes);
-const venvDir = path.join(os.homedir(), ".rick-toolkit", "venvs", "code-mini");
+const cfgAgent = arg("--agent") === "mini-swe-agent" || arg("--agent") === "aider" ? (arg("--agent") as "aider" | "mini-swe-agent") : cfg.agent;
+const venvDir = path.join(os.homedir(), ".rick-toolkit", "venvs", cfgAgent === "aider" ? "code" : "code-mini");
+const roBinds = fs.existsSync(path.join(repo, "node_modules")) ? [fs.realpathSync(path.join(repo, "node_modules"))] : [];
 const result = await runLocalJob({ task_id: taskId, roadmap_item: item, title }, {
-  repo, hermesHome: hermes, config: cfg, baseRef: arg("--base") ?? "origin/main", venvDir,
-  agent: miniAgentRunner(cfg, { venvDir, roBinds: fs.existsSync(path.join(repo, "node_modules")) ? [fs.realpathSync(path.join(repo, "node_modules"))] : [] }),
+  repo, hermesHome: hermes, config: { ...cfg, agent: cfgAgent }, baseRef: arg("--base") ?? "origin/main", venvDir,
+  agent: cfgAgent === "aider" ? aiderAgentRunner(cfg, { venvDir, roBinds }) : miniAgentRunner(cfg, { venvDir, roBinds }),
   publish: originPublisher(),
 });
 console.log(`LOCAL_WORKER=${result.status} ${result.reason}${result.prNumber ? ` pr=${result.prNumber}` : ""}${result.escalated ? " (handed to Claude Code)" : ""}`);

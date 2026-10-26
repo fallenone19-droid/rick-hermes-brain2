@@ -196,7 +196,7 @@ describe("the agent's box", () => {
 });
 
 describe("the agent's copy and its patch", () => {
-  it("exports the repo as its own small repo, and the patch carries new, edited, deleted and binary files but not node_modules", () => {
+  it("exports the repo as its own small repo, and the patch carries new, edited, deleted and binary files but not node_modules or Aider's own history files", () => {
     const repo = tmp("lw-repo-");
     git(repo, "init", "-q", "-b", "main"); git(repo, "config", "user.email", "t@e.com"); git(repo, "config", "user.name", "t");
     fs.writeFileSync(path.join(repo, "a.txt"), "one\n"); fs.writeFileSync(path.join(repo, "gone.txt"), "bye\n"); fs.writeFileSync(path.join(repo, "bin.dat"), Buffer.from([0, 1, 2, 3]));
@@ -208,6 +208,7 @@ describe("the agent's copy and its patch", () => {
     assert.ok(fs.existsSync(path.join(dest, ".git")) && !fs.readFileSync(path.join(dest, ".git", "config"), "utf8").includes("remote"), "no remote to push to");
     fs.writeFileSync(path.join(dest, "a.txt"), "two\n"); fs.rmSync(path.join(dest, "gone.txt")); fs.writeFileSync(path.join(dest, "new.txt"), "new\n"); fs.writeFileSync(path.join(dest, "bin.dat"), Buffer.from([9, 9, 9, 0]));
     fs.writeFileSync(path.join(dest, "node_modules", "y.js"), "y");
+    fs.writeFileSync(path.join(dest, ".aider.chat.history.md"), "chat"); fs.mkdirSync(path.join(dest, ".aider.tags.cache.v4")); fs.writeFileSync(path.join(dest, ".aider.tags.cache.v4", "c"), "c");
     const p = agentPatch(dest, baseSha);
     assert.deepEqual(p.files.map((f) => `${f.status} ${f.path}`).sort(), ["A new.txt", "D gone.txt", "M a.txt", "M bin.dat"]);
     const wt = path.join(tmp("lw-wt-"), "wt");
