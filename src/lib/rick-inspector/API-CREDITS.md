@@ -22,3 +22,8 @@ Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudge
 - `api-key-state.json`: written when the key is rejected or the credits run out. Missing = the key is fine. Unreadable = the key stays off until you delete the file.
 - `signins.jsonl` and `signins.seen`: one row per grading (which sign-in, why); the doctor prints each row once. Missing is harmless: the next grading creates them.
 - `api-credits.log`: one line each time the login is used because of a problem with the key, the slot or the spend file.
+
+## Switching off, and the 70% and 100% points
+- Off: set `"enabled": false` in `RICK_INSPECTOR_API.json` (or delete the key line in the slot file). The Inspector signs in with the Max plan login again at the next grading.
+- `warnAtPercent` (70): when this share of the credit cycle's budget is used, the status script says so (`npx tsx scripts/rick-inspector-credits.mts`).
+- `switchBackAtPercent` (100): at this share the Inspector uses the login until the credits renew. `monthlyBudgetUsd` (100) is the budget these percentages are of.

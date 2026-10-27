@@ -156,10 +156,17 @@ export function signInLine(r: SignIn): string {
 /** The sign-in rows the doctor has not said yet, as log lines; marks them as said. */
 export function takeUnseenSignInLines(home: string): string[] {
   let rows: SignIn[] = [];
+  let unreadable = 0;
   try {
-    rows = fs.readFileSync(path.join(home, SIGNINS_FILE), "utf8").split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as SignIn]; } catch { return []; } });
-  } catch {
-    return [];
+    for (const l of fs.readFileSync(path.join(home, SIGNINS_FILE), "utf8").split("\n").filter(Boolean)) {
+      try {
+        rows.push(JSON.parse(l) as SignIn);
+      } catch {
+        unreadable += 1;
+      }
+    }
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : ["Inspector: the sign-in log (rick-inspections/signins.jsonl) cannot be read, so gradings are not listed here."];
   }
   let seen = 0;
   try {
@@ -177,7 +184,11 @@ export function takeUnseenSignInLines(home: string): string[] {
     }
   }
   const lines = fresh.slice(-20).map(signInLine);
-  return fresh.length > 20 ? [`Inspector: ${fresh.length - 20} earlier gradings are not listed here (see rick-inspections/signins.jsonl).`, ...lines] : lines;
+  const head = [
+    ...(unreadable ? [`Inspector: ${unreadable} row${unreadable === 1 ? "" : "s"} of the sign-in log could not be read.`] : []),
+    ...(fresh.length > 20 ? [`Inspector: ${fresh.length - 20} earlier gradings are not listed here (see rick-inspections/signins.jsonl).`] : []),
+  ];
+  return [...head, ...lines];
 }
 
 export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null; /** Short words for the doctor log: why the login is used. */ reason?: string };

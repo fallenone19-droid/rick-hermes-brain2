@@ -386,3 +386,19 @@ test("a burst of more than 20 new sign-in rows says how many earlier ones are no
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a damaged sign-in log is said, not skipped in silence", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    fs.writeFileSync(path.join(home, SIGNINS_FILE), `${JSON.stringify({ at: "x", label: "pull request 1", with: "login", reason: "API credits off" })}\n{half a line\n`);
+    const lines = takeUnseenSignInLines(home);
+    assert.match(lines[0]!, /1 row of the sign-in log could not be read/);
+    assert.match(lines[1]!, /grading of pull request 1 used the Max plan login/);
+    fs.rmSync(path.join(home, SIGNINS_FILE));
+    fs.mkdirSync(path.join(home, SIGNINS_FILE));
+    assert.match(takeUnseenSignInLines(home)[0]!, /cannot be read/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
