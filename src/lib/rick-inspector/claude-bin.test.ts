@@ -77,7 +77,7 @@ describe("finding Claude Code when the scheduled doctor has a bare PATH", () => 
       process.env.PATH = "/usr/bin:/bin";
       delete process.env.RICK_CLAUDE_BIN;
       delete process.env.CLAUDE_CONFIG_DIR;
-      const r = await claudeHeadlessRunner().run({ prompt: "x", cwd: home, scratchDir: undefined as never, timeoutMs: 20_000 } as never);
+      const r = await claudeHeadlessRunner({ home }).run({ prompt: "x", cwd: home, scratchDir: undefined as never, timeoutMs: 20_000 } as never);
       assert.equal(r.kind, "ok", JSON.stringify(r));
     } finally {
       for (const [k, v] of Object.entries(saved)) (v === undefined ? delete process.env[k] : (process.env[k] = v));

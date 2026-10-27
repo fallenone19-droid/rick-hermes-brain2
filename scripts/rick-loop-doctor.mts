@@ -4,6 +4,7 @@
  */
 import "./rick-repo-root-env.mjs";
 import { passLogLine } from "../src/lib/rick-inspector/gate";
+import { takeUnseenSignInLines } from "../src/lib/rick-inspector/api-credits";
 import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -1287,7 +1288,17 @@ async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[
   );
 }
 
+/** One line for each grading since the last pass: which sign-in it used (the API key or the Max plan login) and why. */
+function saySignIns(): void {
+  for (const line of takeUnseenSignInLines(hermes)) say(line);
+}
+
 async function main() {
+  // Prints the lines the next pass would say and exits: no ledger, no launches, nothing else touched.
+  if (process.argv.includes("--signin-lines")) {
+    saySignIns();
+    process.exit(0);
+  }
   // One live ledger only. A run with no ledger env uses the live one; a run pointed at an old copy refuses.
   if (process.argv.includes("--ledger-check")) {
     const plan = resolveLedgerEnv(process.env);
@@ -1716,6 +1727,7 @@ async function doctorPass() {
   // Every pass: when the Inspector is on, say plainly whether it can start Claude Code from THIS (scheduled) environment.
   if (readInspectorConfig(hermes).enabled) {
     try {
+      saySignIns();
       const readiness = inspectorReadiness();
       if (readiness.ready) {
         // "Ready" needs one real authenticated Claude call within the last 5 minutes, not a login file that may be long expired.
