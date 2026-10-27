@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
 import { resolveClaudeBin, scheduledPath } from "./claude-bin";
-import { estimateUnfinishedCost, inspectorAuthFromHome, readSpend, recordSpend, scrubKeys } from "./api-credits";
+import { estimateUnfinishedCost, inspectorAuthFromHome, noteAuthLine, readSpend, recordSpend, scrubKeys } from "./api-credits";
 import { resolveHermesHome } from "../rick-worker-orchestrator/hermes-fac-paths";
 import type { InspectorRunner, RunnerResult } from "./types";
 
@@ -185,6 +185,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Us
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
         const home = opts.home || resolveHermesHome() || "";
         const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+        if (home && !opts.loginOnly && auth.line) noteAuthLine(home, auth.line);
         const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";

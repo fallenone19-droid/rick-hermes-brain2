@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, API_SPEND_FILE, estimateUnfinishedCost, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { API_SETTINGS_FILE, API_SPEND_FILE, estimateUnfinishedCost, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { claudeHeadlessRunner, inspectorEnv, loginCheckRunner } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
@@ -163,6 +163,27 @@ test("a Hermes folder where the spend file cannot be written means the login", (
     const a = inspectorAuthFromHome(home, now);
     assert.equal(a.use, "login");
     assert.match(a.line ?? "", /cannot be written/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a switch to the login leaves one line in api-credits.log, not one per call", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), "# nothing pasted yet\n");
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    const stub = path.join(home, "c.sh");
+    fs.writeFileSync(stub, `#!/bin/sh\necho '{"result":"fine"}'\n`, { mode: 0o755 });
+    const runner = claudeHeadlessRunner({ bin: stub, home });
+    await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    const log = fs.readFileSync(path.join(home, "rick-inspections", "api-credits.log"), "utf8").trim().split("\n");
+    assert.equal(log.length, 1);
+    assert.match(log[0]!, /key slot is empty: using the login/);
+    noteAuthLine(home, null);
+    assert.equal(fs.readFileSync(path.join(home, "rick-inspections", "api-credits.log"), "utf8").trim().split("\n").length, 1);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

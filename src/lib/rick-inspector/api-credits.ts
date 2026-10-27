@@ -128,3 +128,16 @@ export function inspectorAuthFromHome(home: string, now: Date = new Date()): Aut
   const spend = readSpend(home);
   return chooseInspectorAuth({ settings, slotText, spend: spend.rows, spendDamaged: spend.damaged, now });
 }
+
+/** Writes the chooser's line to `rick-inspections/api-credits.log` when it differs from the last one, so a switch to the login or a warning leaves a trace. */
+export function noteAuthLine(home: string, line: string | null, now: Date = new Date()): void {
+  if (!line) return;
+  try {
+    const file = path.join(home, "rick-inspections", "api-credits.log");
+    const last = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trimEnd().split("\n").pop() ?? "" : "";
+    if (last.slice(25) === line) return;
+    fs.appendFileSync(file, `${now.toISOString()} ${line}\n`);
+  } catch {
+    /* a missing trace must never stop an inspection */
+  }
+}
