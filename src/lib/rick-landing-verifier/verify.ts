@@ -12,7 +12,7 @@ import path from "node:path";
 
 export const LANDING_POLICY_VERSION = "landing-v1";
 
-export type Gate = { gate_id?: string; status?: string; approved_by?: string; approved_at?: string; consumed_at?: string; execution_receipt_id?: string; pr_number?: number | string; bound_head?: string; changed_files?: string[] };
+export type Gate = { approval_carried_from?: string; bound_base_sha?: string; gate_id?: string; status?: string; approved_by?: string; approved_at?: string; consumed_at?: string; execution_receipt_id?: string; pr_number?: number | string; bound_head?: string; changed_files?: string[] };
 export type Receipt = { kind?: string; gate_id?: string; pr_number?: number | string; approved_head?: string; bound_head?: string; merge_commit?: string; pr_merged?: boolean | string; post_merge_result?: string; post_merge_tests?: string };
 export type Check = { name: string; ok: boolean; detail: string };
 export type LandingVerdict = { verdict: "VERIFIED" | "MISMATCH" | "NOT_CONSUMED" | "NOT_FOUND"; checks: Check[]; fingerprint: string; policyVersion: string };
@@ -23,7 +23,10 @@ export interface GitReader {
   onMain(sha: string): boolean;
   /** null when git could not list the files (a missing commit, a failed call): never an empty list in its place. */
   filesChanged(sha: string): string[] | null;
-  blob(sha: string, file: string): string | null;
+  /** ok=false when git did not answer; id=null when the file is absent at that commit (a deletion). */
+  blob(sha: string, file: string): { ok: boolean; id: string | null };
+  /** Files that differ between two commits (the approved change), null when git did not answer. */
+  filesBetween(base: string, head: string): string[] | null;
 }
 
 /** A git call that hangs must not hang the pass that runs this verifier. */
@@ -51,7 +54,15 @@ export function realGit(repo: string, mainRef = "origin/main", timeoutMs = GIT_T
       const out = git(["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--first-parent", sha]);
       return out === null ? null : out.split("\n").filter(Boolean).sort();
     },
-    blob: (sha, file) => git(["rev-parse", `${sha}:${file}`]),
+    blob: (sha, file) => {
+      const out = git(["ls-tree", sha, "--", file]);
+      if (out === null) return { ok: false, id: null };
+      return { ok: true, id: out ? (out.split(/\s+/)[2] ?? null) : null };
+    },
+    filesBetween: (base, head) => {
+      const out = git(["diff", "--name-only", `${base}...${head}`]);
+      return out === null ? null : out.split("\n").filter(Boolean).sort();
+    },
   };
 }
 
@@ -63,13 +74,20 @@ export function verifyLanding(input: { gate: Gate | null; receipt: Receipt | nul
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   const fingerprint = createHash("sha256").update(JSON.stringify([gate?.gate_id, gate?.bound_head, receipt?.merge_commit])).digest("hex").slice(0, 16);
   const out = (verdict: LandingVerdict["verdict"]): LandingVerdict => ({ verdict, checks, fingerprint, policyVersion: LANDING_POLICY_VERSION });
-  if (!gate) return out("NOT_FOUND");
+  if (!gate) {
+    add("gate found", false, "no gate file for this pull request");
+    return out("NOT_FOUND");
+  }
   if (gate.status !== "CONSUMED") {
     add("gate consumed", false, `the gate is ${gate.status ?? "unknown"}, not CONSUMED`);
     return out("NOT_CONSUMED");
   }
   add("approved by Michael", gate.approved_by === "michael", `approved_by=${gate.approved_by ?? "none"}`);
   add("approval came before consumption", Boolean(gate.approved_at && gate.consumed_at && gate.approved_at < gate.consumed_at), `approved ${gate.approved_at ?? "?"}, consumed ${gate.consumed_at ?? "?"}`);
+  if (gate.approval_carried_from) {
+    const original = (input.allGates ?? []).find((g) => g.gate_id === gate.approval_carried_from);
+    add("a carried approval traces to Michael's approval", Boolean(original && original.approved_by === "michael" && original.approved_at), original ? `original ${original.gate_id}: approved_by=${original.approved_by ?? "none"}` : `the original gate ${gate.approval_carried_from} was not found`);
+  }
   add("gate names its receipt", Boolean(gate.execution_receipt_id), gate.execution_receipt_id ?? "no execution_receipt_id");
   if (!receipt) {
     add("receipt found", false, "no merge receipt file for this gate");
@@ -83,14 +101,24 @@ export function verifyLanding(input: { gate: Gate | null; receipt: Receipt | nul
   const merge = receipt.merge_commit ?? "";
   add("merge commit exists and is on main", Boolean(merge) && git.commitExists(merge) && git.onMain(merge), merge ? merge.slice(0, 8) : "no merge commit");
   if (merge && git.commitExists(merge)) {
-    const want = [...(gate.changed_files ?? [])].sort();
+    const listedByGate = [...(gate.changed_files ?? [])].sort();
+    // A carried gate (an approval moved to a rebased head) lists no files: the approved change is then what git says between its base and its head.
+    const derived = listedByGate.length === 0 && gate.bound_base_sha && gate.bound_head ? git.filesBetween(gate.bound_base_sha, gate.bound_head) : null;
+    const want = listedByGate.length ? listedByGate : derived ?? [];
     const got = git.filesChanged(merge);
-    add("the gate lists the approved files", want.length > 0, want.length ? `${want.length} files` : "the gate lists no changed files");
+    add("the approved files are known", want.length > 0, listedByGate.length ? `${want.length} files listed by the gate` : derived ? `${want.length} files from git (the gate lists none)` : "the gate lists no files and git could not give them");
     add("git could list the landed files", got !== null && got.length > 0, got === null ? "git could not list the files of the merge commit" : got.length ? `${got.length} files` : "the merge commit changed no file");
     const listed = got ?? [];
     add("the landed files are the approved files", want.length > 0 && same(want, listed), same(want, listed) ? `${listed.length} files` : `approved ${want.length}, landed ${listed.length}${want.filter((f) => !listed.includes(f)).slice(0, 2).map((f) => `; missing ${f}`).join("")}${listed.filter((f) => !want.includes(f)).slice(0, 2).map((f) => `; extra ${f}`).join("")}`);
-    const differing = want.filter((f) => git.blob(merge, f) !== git.blob(gate.bound_head ?? "", f));
-    add("each landed file equals the approved file", differing.length === 0, differing.length ? `differs: ${differing.slice(0, 3).join(", ")}` : "all identical");
+    const differing: string[] = [];
+    let unanswered = 0;
+    for (const f of want) {
+      const a = git.blob(merge, f);
+      const b = git.blob(gate.bound_head ?? "", f);
+      if (!a.ok || !b.ok) unanswered += 1;
+      else if (a.id !== b.id) differing.push(f);
+    }
+    add("each landed file equals the approved file", differing.length === 0 && unanswered === 0 && want.length > 0, unanswered ? `git did not answer for ${unanswered} file(s)` : differing.length ? `differs: ${differing.slice(0, 3).join(", ")}` : "all identical");
   }
   add("the doctor log says it landed", new RegExp(`Landed pull request ${gate.pr_number} from gate ${gate.gate_id}`).test(logText), `looked for "Landed pull request ${gate.pr_number} from gate ${gate.gate_id}"`);
   const others = (input.allGates ?? []).filter((g) => String(g.pr_number) === String(gate.pr_number) && g.status === "CONSUMED" && g.gate_id !== gate.gate_id);

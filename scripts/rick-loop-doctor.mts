@@ -4,6 +4,8 @@
  */
 import "./rick-repo-root-env.mjs";
 import { passLogLine } from "../src/lib/rick-inspector/gate";
+import { landingVerifyStep } from "../src/lib/rick-landing-verifier/step";
+import { realGit } from "../src/lib/rick-landing-verifier/verify";
 import { takeUnseenSignInLines } from "../src/lib/rick-inspector/api-credits";
 import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -1289,12 +1291,21 @@ async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[
 }
 
 /** One line for each grading since the last pass: which sign-in it used (the API key or the Max plan login) and why. */
+/** One line for each recently landed gate that has not been checked yet: does what landed match what Michael approved (read only, no model). */
+function sayLandingChecks(): void {
+  for (const line of landingVerifyStep({ hermesHome: hermes, git: realGit(repo), now: new Date() })) say(line);
+}
+
 function saySignIns(): void {
   for (const line of takeUnseenSignInLines(hermes)) say(line);
 }
 
 async function main() {
   // Prints the lines the next pass would say and exits: no ledger, no launches, nothing else touched.
+  if (process.argv.includes("--landing-verify")) {
+    sayLandingChecks();
+    process.exit(0);
+  }
   if (process.argv.includes("--signin-lines")) {
     saySignIns();
     process.exit(0);
@@ -2098,6 +2109,12 @@ async function doctorPass() {
     if (health === "started") say("Core Health is being measured again after a landing (CORE HEALTH.md).");
   } catch (error) {
     say(`Core Health step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+  }
+  // Landing check: after a gate is consumed, an independent read-only check that what landed is what Michael approved. Its own try block; the lines go to the doctor log only.
+  try {
+    sayLandingChecks();
+  } catch (error) {
+    say(`Landing check step skipped: ${scrubText(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
   }
   // The daily hardening test (Michael, 2026-10-19): once a night after 3 AM New York time a detached run does one drill, the full tests with Core Health, a secret scan, a license check
   // (Sundays: the abuse tests). The pass only starts it and reports a finished one once; a WORSE result is one silent row in the Alerts list (never a phone push).
