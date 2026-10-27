@@ -1,4 +1,4 @@
-/** Is the model server that a local job thinks on (Ollama on rick-3090) answering, with the model on it? A stopped or busy 3090 means "wait", never "failed". */
+/** Is the model server that a local job thinks on (Ollama on rick-3090) answering, with the model on it? A busy or unreachable 3090 means "wait", never "failed". */
 import type { LocalWorkerConfig } from "./config";
 
 export type Ready = { ok: true } | { ok: false; reason: string };
@@ -14,6 +14,6 @@ export async function modelServerReady(cfg: Pick<LocalWorkerConfig, "model" | "a
     if (!(body.models ?? []).some((m) => same(String(m.name ?? "")))) return { ok: false, reason: `the model ${wanted} is not on the model server` };
     return { ok: true };
   } catch {
-    return { ok: false, reason: "the model server on rick-3090 does not answer (stopped for training or a server test, or down)" };
+    return { ok: false, reason: "the model server on rick-3090 does not answer (in use by training or a server test, or down)" };
   }
 }

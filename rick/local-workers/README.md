@@ -21,5 +21,5 @@ Two failures in a row on one task: the task is handed to Claude Code, no more lo
 ## Files (in the Hermes folder, outside the repo)
 `RICK_LOCAL_WORKERS.json` (settings, see `RICK_LOCAL_WORKERS.example.json`), `rick-local-workers/jobs.jsonl`, `escalations.jsonl`, `results/<job>.json`, `running.lock.json`.
 
-## When the 3090 is busy or stopped
-Training, evals and server tests may stop the model server on rick-3090. Before a job starts, the scheduler asks the local lane whether the model server answers and lists the model (`readiness`). If not, it **waits**: no job is made, nothing counts as a failed try, and Cursor or Claude Code are not tried instead. If the server goes away in the middle of a job, a run that got nothing done ends as `WAITING` (the job is cancelled and the task goes back to READY), not `FAILED`; it does not count toward the two-failures-in-a-row rule or the daily launch cap.
+## When the 3090 is busy or unreachable
+Training, evals and server tests may take the model server on rick-3090 away. Before a job starts, the scheduler asks the local lane whether the model server answers and lists the model (`readiness`). If not, it **waits**: no job is made, nothing counts as a failed try, and Cursor or Claude Code are not tried instead. If the server goes away in the middle of a job, a run that got nothing done ends as `WAITING` (the job is cancelled and the task goes back to READY), not `FAILED`; it does not count toward the two-failures-in-a-row rule or the daily launch cap.

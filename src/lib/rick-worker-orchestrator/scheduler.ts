@@ -336,7 +336,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const routingHome = resolveHermesHome() || process.env.HERMES_HOME || "";
   const routingOn = routingHome ? readRoutingConfig(routingHome).enabled : false;
   const jobsForGrok = routingOn ? await listWorkerJobs() : [];
-  // A local-lane task waits while the 3090's model server is not ready (stopped for training or a server test); other tasks behind it keep going.
+  // A local-lane task waits while the 3090's model server is not ready (taken by training or a server test); other tasks behind it keep going.
   const localLane = getWorkerAdapter("local-agent");
   const localNotReady = localLane?.readiness && routingHome && readLocalWorkerConfig(routingHome).enabled ? await localLane.readiness({} as LaunchRequest) : ({ ok: true } as const);
   let skippedForLocal = 0;

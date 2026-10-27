@@ -180,7 +180,7 @@ test("a local task that has to wait does not hold up the tasks behind it", async
   assert.deepEqual([s.local.launches, s.cursor.launches], [0, 1], "the task behind it went to its own lane");
 });
 
-test("the auto chain stops at once when the model server is not ready", async () => {
+test("the auto chain ends its pass at once when the model server is not ready", async () => {
   const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
   (s.local as WorkerAdapter).readiness = async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" });
   const { runAutoChain } = await import("./scheduler");

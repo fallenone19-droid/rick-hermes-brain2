@@ -176,7 +176,11 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       if (msLeft <= 0) return finish("FAILED", "over the time limit");
       const run = await deps.agent({ workdir: agentDir, homeDir, task: prompt, timeoutMs: msLeft });
       calls += run.apiCalls ?? 0;
-      if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure") : await failOrWait(`the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
+      if (run.timedOut && msUntilPause(now(), cfg.timezone) > 0) {
+        const r = await modelCheck();
+        if (!r.ok) return finish("WAITING", `${r.reason}; not counted as a failure (the agent ran out of time)`);
+      }
+      if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure") : finish("FAILED", `the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
       const p = agentPatch(agentDir, baseSha);
       const changed = p.files;
       if (!changed.length) {

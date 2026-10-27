@@ -151,7 +151,7 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
     canHandle(req: LaunchRequest) {
       return allowed(req.task).ok;
     },
-    /** The 3090 may be stopped for training or a server test: then the scheduler waits (no job, no failure, no fallback to Cursor or Claude). */
+    /** The 3090 may be taken by training or a server test: then the scheduler waits (no job, no failure, no fallback to Cursor or Claude). */
     async readiness() {
       const home = hermesHome(env);
       return home ? modelServerReady(readLocalWorkerConfig(home), opts?.fetchImpl) : { ok: true as const };

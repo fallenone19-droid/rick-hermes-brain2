@@ -18,7 +18,7 @@ describe("is the model server ready", () => {
     assert.deepEqual(await modelServerReady(cfg, f), { ok: true });
     assert.deepEqual(asked, ["http://100.66.64.8:11434/api/tags"]);
   });
-  it("not ready when the model is missing, the server errors, or nothing answers (stopped for training)", async () => {
+  it("not ready when the model is missing, the server errors, or nothing answers (taken by training)", async () => {
     assert.match(((await modelServerReady(cfg, answer(200, ["qwen3.6-35b-q:latest"]))) as { reason: string }).reason, /not on the model server/);
     assert.match(((await modelServerReady(cfg, answer(503, []))) as { reason: string }).reason, /HTTP 503/);
     const refused = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;

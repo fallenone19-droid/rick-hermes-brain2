@@ -519,7 +519,7 @@ test("the box hides the private world", async () => {
       assert.match(r.reason, /pre-check still fails/);
     });
   });
-  it("a stopped or busy 3090 before the start is a wait: no agent, no lock, no job row, not a launch, not a failure", async () => {
+  it("a busy or unreachable 3090 before the start is a wait: no agent, no lock, no job row, not a launch, not a failure", async () => {
     const env = mkEnv();
     const never: AgentRunner = async () => { throw new Error("the agent must not start"); };
     const r = await job(env, never, { modelCheck: async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" }) });
