@@ -363,3 +363,27 @@ test("the login retry is bounded by the time limit", async () => {
   }
 });
 
+
+test("the plain login path writes a row too: key switched on but not set up, and a login that fails is marked not finished", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  try {
+    process.env.HERMES_HOME = home;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), "# nothing pasted yet\n");
+    const good = path.join(home, "good.sh");
+    fs.writeFileSync(good, `#!/bin/sh\necho '{"result":"fine"}'\n`, { mode: 0o755 });
+    const bad = path.join(home, "bad.sh");
+    fs.writeFileSync(bad, `#!/bin/sh\necho '{"is_error":true,"result":"overloaded"}'; exit 1\n`, { mode: 0o755 });
+    await claudeHeadlessRunner({ bin: good, label: "pull request 1" }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    await claudeHeadlessRunner({ bin: bad, label: "pull request 2" }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    const rows = fs.readFileSync(path.join(home, SIGNINS_FILE), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(rows.length, 2);
+    assert.deepEqual([rows[0].with, rows[0].reason, rows[0].ok], ["login", "API key not set up", true]);
+    assert.deepEqual([rows[1].with, rows[1].ok], ["login", false]);
+  } finally {
+    if (oldHome === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = oldHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
