@@ -34,6 +34,7 @@ import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapt
 import { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
 import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-adapter";
 import { createClaudeCodeWorkerAdapter } from "./adapters/claude-code-worker-adapter";
+import { createLocalAgentWorkerAdapter, localRouting } from "./adapters/local-agent-worker-adapter";
 import { createOllamaCloudWorkerAdapter } from "./adapters/ollama-cloud-worker-adapter";
 import { resolveWorkerResultsDir } from "./hermes-fac-paths";
 import {
@@ -143,6 +144,10 @@ export function ensureDefaultAdapters(opts?: {
   }
   if (!getWorkerAdapter("ollama-cloud")) {
     registerWorkerAdapter(createOllamaCloudWorkerAdapter());
+  }
+  // The local lane is chosen by the task (see localRouting), never by fallback; it also does nothing until RICK_LOCAL_WORKERS.json says enabled.
+  if (!getWorkerAdapter("local-agent")) {
+    registerWorkerAdapter(createLocalAgentWorkerAdapter());
   }
   // local-process is opt-in stub (RICK_LOCAL_PROCESS_WORKER_ENABLED=1) or tests.
   if (allowLocalProcess && !getWorkerAdapter("local-process")) {
@@ -414,7 +419,12 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     ? ["local-mock"]
     : opts?.preferLocalProcess
       ? ["local-process"]
-      : resolveCodingProviderOrder();
+      : (() => {
+          const order = resolveCodingProviderOrder();
+          // A task Michael tagged for the local lane tries it first; one the local lane already gave up on goes to Claude Code, not Cursor.
+          const lane = localRouting(selected, resolveHermesHome() || process.env.HERMES_HOME || "");
+          return lane === "local" ? ["local-agent", ...order] : lane === "claude" ? ["claude-code", ...order.filter((id) => id !== "claude-code")] : order;
+        })();
   // Skip providers already tried for this task with infra/launch fallback.
   // Only recent failures count: after the cooldown the provider gets one more try (credits may be back).
   const nowMs = Date.now();

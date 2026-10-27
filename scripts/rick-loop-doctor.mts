@@ -14,7 +14,9 @@ import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent }
 import { packageJsonChangedOutsideScripts, workerSharedFileRefusal } from "../src/lib/rick-worker-orchestrator/shared-files-rule";
 import { rebaseBranchOntoMain } from "../src/lib/rick-loop-doctor/rebase-onto-main";
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
+import { getWorkerAdapter } from "../src/lib/rick-worker-orchestrator/worker-adapter";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
+import { isLocalAgentId, jobRunView, localJobPatch, runStatusAfterStop, stopRun } from "../src/lib/rick-loop-doctor/local-jobs";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
@@ -524,28 +526,32 @@ function clearStaleLock(): { key: string; line: string } | null {
 }
 
 async function stopAgent(agentId: string, runId: string | null): Promise<boolean> {
-  const transport = createCursorApiTransport();
-  const paths = [
-    runId ? `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}/cancel` : "",
-    `/agents/${encodeURIComponent(agentId)}/stop`,
-  ].filter(Boolean);
-  for (const p of paths) {
-    const res = await transport.request({ method: "POST", path: p });
-    if (res.status >= 200 && res.status < 300) return true;
-  }
-  return false;
+  return stopRun(agentId, runId, async () => {
+    const transport = createCursorApiTransport();
+    const paths = [
+      runId ? `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}/cancel` : "",
+      `/agents/${encodeURIComponent(agentId)}/stop`,
+    ].filter(Boolean);
+    for (const p of paths) {
+      const res = await transport.request({ method: "POST", path: p });
+      if (res.status >= 200 && res.status < 300) return true;
+    }
+    return false;
+  });
 }
 
 /** The run's status as Cursor reports it right now, or null when it cannot be read. */
 async function fetchRunStatus(agentId: string, runId: string | null): Promise<string | null> {
   if (!runId) return null;
-  try {
-    const res = await createCursorApiTransport().request({ method: "GET", path: `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}` });
-    if (res.status === 200 && res.json && typeof res.json === "object") return String((res.json as Record<string, unknown>).status || "") || null;
-  } catch {
-    /* unreadable: treated as not confirmed */
-  }
-  return null;
+  return runStatusAfterStop(agentId, runId, async () => {
+    try {
+      const res = await createCursorApiTransport().request({ method: "GET", path: `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}` });
+      if (res.status === 200 && res.json && typeof res.json === "object") return String((res.json as Record<string, unknown>).status || "") || null;
+    } catch {
+      /* unreadable: treated as not confirmed */
+    }
+    return null;
+  });
 }
 
 function runJsonPr(json: Record<string, unknown>): { status: string; prNumber: number | null; branch: string } {
@@ -1853,7 +1859,20 @@ async function doctorPass() {
     let status = "UNKNOWN";
     let prNumber: number | null = null;
     let branch = "";
-    if (job.worker_agent_id && job.provider_run_id && env.CURSOR_API_KEY) {
+    if (isLocalAgentId(job.worker_agent_id)) {
+      // A local worker has no Cursor run: its runner leaves a result file; the pull request it opened is read from there.
+      const run = await jobRunView(job, getWorkerAdapter("local-agent"), async () => null);
+      if (run) {
+        status = run.status;
+        prNumber = run.prNumber;
+        branch = run.branch;
+        const patch = localJobPatch(run, job.last_progress_at, new Date().toISOString());
+        if (patch) {
+          await updateWorkerJob(job.worker_job_id, patch);
+          if (!job.last_progress_at) job.last_progress_at = patch.last_progress_at ?? null;
+        }
+      }
+    } else if (job.worker_agent_id && job.provider_run_id && env.CURSOR_API_KEY) {
       const res = await transport.request({
         method: "GET",
         path: `/agents/${encodeURIComponent(job.worker_agent_id)}/runs/${encodeURIComponent(job.provider_run_id)}`,

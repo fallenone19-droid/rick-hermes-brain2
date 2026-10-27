@@ -102,6 +102,19 @@ echo "SETTINGS=$(grep -c num_ctx "$HOME/model-settings.yml")"
       fs.rmSync(h, { recursive: true, force: true });
     }
   });
+  it("the command line refuses a job id with odd characters (it names files and branches)", () => {
+    const script = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../scripts/rick-local-worker-run.mts");
+    const tsx = path.resolve(path.dirname(script), "../node_modules/tsx/dist/cli.mjs");
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), "lw-cli-id-"));
+    const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;
+    try {
+      const r = spawnSync(process.execPath, [tsx, script, "--task-id", "a", "--item", "b", "--title", "c", "--hermes", h, "--job-id", "../x; rm"], { encoding: "utf8", env });
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stdout, /--job-id may only hold/);
+    } finally {
+      fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
   it("Aider's own Python starts inside the box (the venv's link chain through the hidden home folder works)", { skip: !bwrapAvailable() || !haveAider }, async () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "lw-aider-work-"));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "lw-aider-home-"));

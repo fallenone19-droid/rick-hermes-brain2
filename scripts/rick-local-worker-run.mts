@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 /**
  * Runs ONE local worker job (pilot step 3a). Ships OFF: RICK_LOCAL_WORKERS.json in the Hermes folder must say "enabled": true.
- *   npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>" [--repo .] [--hermes <dir>] [--base origin/main] [--agent aider|mini-swe-agent]
+ *   npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>" [--repo .] [--hermes <dir>] [--base origin/main] [--agent aider|mini-swe-agent] [--job-id <id>]
  * Exit 0 = pull request opened, 1 = the job failed or the task was handed to Claude Code, 3 = refused or paused (nothing was tried).
  */
 import fs from "node:fs";
@@ -32,6 +32,11 @@ if (!taskId || !item || !title) {
   console.log("LOCAL_WORKER=ERROR give --task-id, --item and --title");
   process.exit(2);
 }
+const jobIdArg = arg("--job-id");
+if (jobIdArg !== null && !/^[\w.-]{1,80}$/.test(jobIdArg)) {
+  console.log("LOCAL_WORKER=ERROR --job-id may only hold letters, digits, dot, dash and underscore (80 at most)");
+  process.exit(2);
+}
 const cfg = readLocalWorkerConfig(hermes);
 const agentArg = arg("--agent");
 if (agentArg !== null && agentArg !== "aider" && agentArg !== "mini-swe-agent") {
@@ -45,6 +50,7 @@ const result = await runLocalJob({ task_id: taskId, roadmap_item: item, title },
   repo, hermesHome: hermes, config: { ...cfg, agent: cfgAgent }, baseRef: arg("--base") ?? "origin/main", venvDir,
   agent: cfgAgent === "aider" ? aiderAgentRunner(cfg, { venvDir, roBinds }) : miniAgentRunner(cfg, { venvDir, roBinds }),
   publish: originPublisher(),
+  ...(jobIdArg ? { newId: () => jobIdArg } : {}),
 });
 console.log(`LOCAL_WORKER=${result.status} ${result.reason}${result.prNumber ? ` pr=${result.prNumber}` : ""}${result.escalated ? " (handed to Claude Code)" : ""}`);
 console.log(JSON.stringify(result));
