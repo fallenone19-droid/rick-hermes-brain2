@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -384,6 +385,21 @@ test("the plain login path writes a row too: key switched on but not set up, and
   } finally {
     if (oldHome === undefined) delete process.env.HERMES_HOME;
     else process.env.HERMES_HOME = oldHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the status script lists the last gradings and which sign-in each used", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    fs.writeFileSync(path.join(home, SIGNINS_FILE), `${JSON.stringify({ at: "x", label: "pull request 3", with: "login", reason: "key rejected" })}\n${JSON.stringify({ at: "y", label: "pull request 4", with: "api-key", reason: "key", costUsd: 0.71 })}\n`);
+    const r = spawnSync(path.join(__dirname, "../../../node_modules/.bin/tsx"), [path.join(__dirname, "../../../scripts/rick-inspector-credits.mts"), home], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /last 2 gradings/);
+    assert.match(r.stdout, /grading of pull request 3 used the Max plan login \(key rejected\)/);
+    assert.match(r.stdout, /grading of pull request 4 used the API key \(\$0\.71\)/);
+  } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
