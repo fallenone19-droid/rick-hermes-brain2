@@ -180,7 +180,7 @@ export function takeUnseenSignInLines(home: string): string[] {
   return fresh.length > 20 ? [`Inspector: ${fresh.length - 20} earlier gradings are not listed here (see rick-inspections/signins.jsonl).`, ...lines] : lines;
 }
 
-export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null };
+export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null; /** Short words for the doctor log: why the login is used. */ reason?: string };
 
 /** Pure: which way the next inspection signs in. Never throws; any doubt means the login, as before this feature existed. */
 export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: string | null; spend: SpendRow[]; spendDamaged?: boolean; keyState?: KeyState | null; slotMtimeMs?: number | null; now: Date }): AuthChoice {
@@ -188,19 +188,19 @@ export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: str
   if (!settings.enabled) return { use: "login", line: null };
   const slot = parseKeySlot(opts.slotText ?? "");
   if (slot.state !== "set" || !slot.key) {
-    return { use: "login", line: `Inspector API credits are switched on but the key slot is ${slot.state === "malformed" ? "not a key" : "empty"}: using the login.` };
+    return { use: "login", line: `Inspector API credits are switched on but the key slot is ${slot.state === "malformed" ? "not a key" : "empty"}: using the login.`, reason: "API key not set up" };
   }
   // A spend record that cannot be read means the total is unknown: never spend on a total of zero.
-  if (opts.spendDamaged) return { use: "login", line: "Inspector API credits: the spend file is damaged, so the total is unknown: using the login." };
+  if (opts.spendDamaged) return { use: "login", line: "Inspector API credits: the spend file is damaged, so the total is unknown: using the login.", reason: "spend file problem" };
   // A key that failed stays off: a rejected one until the slot file is replaced, one with no credits left until the next renewal.
   const ks = opts.keyState;
-  if (ks?.state === "damaged") return { use: "login", line: "Inspector API credits: the key state file (rick-inspections/api-key-state.json) cannot be read: using the login. Delete it to try the key again." };
-  if (ks?.state === "rejected" && (opts.slotMtimeMs ?? 0) <= (ks.slotMtimeMs ?? 0)) return { use: "login", line: `Inspector API credits: the key was rejected on ${ks.at.slice(0, 16)}Z; replace the slot file to try again: using the login.` };
-  if (ks?.state === "credits" && ks.at >= cycleStart(opts.now, settings.cycleStartsOn).toISOString()) return { use: "login", line: `Inspector API credits: the credits ran out on ${ks.at.slice(0, 16)}Z; the API key is tried again after the next renewal: using the login.` };
+  if (ks?.state === "damaged") return { use: "login", line: "Inspector API credits: the key state file (rick-inspections/api-key-state.json) cannot be read: using the login. Delete it to try the key again.", reason: "key state file unreadable" };
+  if (ks?.state === "rejected" && (opts.slotMtimeMs ?? 0) <= (ks.slotMtimeMs ?? 0)) return { use: "login", line: `Inspector API credits: the key was rejected on ${ks.at.slice(0, 16)}Z; replace the slot file to try again: using the login.`, reason: "key rejected" };
+  if (ks?.state === "credits" && ks.at >= cycleStart(opts.now, settings.cycleStartsOn).toISOString()) return { use: "login", line: `Inspector API credits: the credits ran out on ${ks.at.slice(0, 16)}Z; the API key is tried again after the next renewal: using the login.`, reason: "credits used up" };
   const { usd, calls } = cycleSpend(opts.spend, opts.now, settings.cycleStartsOn);
   const pct = (usd / settings.monthlyBudgetUsd) * 100;
   const text = `Inspector on API credits: $${usd.toFixed(2)} of $${settings.monthlyBudgetUsd} this cycle (${calls} calls)`;
-  if (pct >= settings.switchBackAtPercent) return { use: "login", line: `${text}. Switch-back point (${settings.switchBackAtPercent}%) reached: using the login until the credits renew.` };
+  if (pct >= settings.switchBackAtPercent) return { use: "login", line: `${text}. Switch-back point (${settings.switchBackAtPercent}%) reached: using the login until the credits renew.`, reason: "credits used up" };
   const warn = pct >= settings.warnAtPercent;
   return { use: "api", key: slot.key, line: warn ? `${text}. ${settings.warnAtPercent}% of the budget is used; at ${settings.switchBackAtPercent}% the login takes over.` : text, warn };
 }
@@ -220,7 +220,7 @@ export function inspectorAuthFromHome(home: string, now: Date = new Date()): Aut
     fs.mkdirSync(path.join(home, path.dirname(API_SPEND_FILE)), { recursive: true });
     fs.accessSync(path.join(home, path.dirname(API_SPEND_FILE)), fs.constants.W_OK);
   } catch {
-    return { use: "login", line: "Inspector API credits: the spend file cannot be written, so calls would not be counted: using the login." };
+    return { use: "login", line: "Inspector API credits: the spend file cannot be written, so calls would not be counted: using the login.", reason: "spend file problem" };
   }
   const spend = readSpend(home);
   let slotMtimeMs: number | null = null;

@@ -228,7 +228,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Le
     id: "claude-code-headless",
     run: async (a) => {
       const home = opts.home || resolveHermesHome() || "";
-      const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+      const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null, reason: undefined } as const);
       if (home && !opts.loginOnly && auth.use === "login" && auth.line) noteAuthLine(home, auth.line);
       const startedAt = Date.now();
       const base = { bin: opts.bin, home, spendRows: true, ...a };
@@ -237,7 +237,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Le
       };
       if (auth.use === "login") {
         const r = (await runClaudeOnce({ ...base, key: null })).result;
-        note({ ok: r.kind === "ok", with: "login", reason: auth.line ? (/not a key|empty/.test(auth.line) ? "API key not set up" : /rejected/.test(auth.line) ? "key rejected" : /credits ran out|Switch-back/.test(auth.line) ? "credits used up" : /spend file/.test(auth.line) ? "spend file problem" : "API credits off") : "API credits off" });
+        note({ ok: r.kind === "ok", with: "login", reason: auth.reason ?? "API credits off" });
         return r;
       }
       const first = await runClaudeOnce({ ...base, key: auth.key });

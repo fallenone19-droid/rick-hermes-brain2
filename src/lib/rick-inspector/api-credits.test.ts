@@ -297,6 +297,7 @@ test("a damaged key-state file keeps the key off, and a grading the login could 
     fs.writeFileSync(path.join(home, KEY_STATE_FILE), "{not json");
     const a = inspectorAuthFromHome(home);
     assert.equal(a.use === "login" && /cannot be read/.test(a.line ?? ""), true);
+    assert.equal(a.use === "login" && a.reason, "key state file unreadable");
     assert.match(signInLine({ at: "x", label: "pull request 9", with: "login", reason: "key rejected", ok: false }), /did not finish/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
