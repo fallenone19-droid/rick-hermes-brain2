@@ -31,6 +31,7 @@ const src = (over = {}) => ({
     { jobId: "wj_b", taskId: "rt_1", startedAt: "2026-10-27T15:10:00Z", status: "FAILED" },
     { jobId: "wj_c", taskId: "rt_1", startedAt: "2026-10-27T15:20:00Z", status: "WAITING" },
     { jobId: "wj_d", taskId: "rt_1", startedAt: "2026-10-26T15:20:00Z", status: "FAILED" },
+    { jobId: "wj_e", taskId: "rt_1", startedAt: "2026-10-27T17:30:00Z", status: "RUNNING" },
   ],
   localResult: (id) => (id === "wj_a" ? { prNumber: 900 } : null),
   firstVerdictOf: (pr) => (pr === 900 ? "FAIL" : null),
@@ -81,13 +82,13 @@ test("when rick-3090 does not answer the panel says so and everything else still
 
 test("pilot: today's local jobs only, waiting jobs are not launches, first-try counts the Inspector's first answer", () => {
   const m = buildRightNow(src(), { data: S3090, ageSec: 1, error: null });
-  assert.equal(m.pilot.launchesToday, 2);
+  assert.equal(m.pilot.launchesToday, 3, "the running job counts, the waiting one and yesterday's do not");
   assert.equal(m.pilot.dailyCap, 6);
   assert.equal(m.pilot.opened, 1);
   assert.equal(m.pilot.failedOwnChecks, 1);
   assert.equal(m.pilot.firstTryChecked, 1);
   assert.equal(m.pilot.firstTryPassed, 0);
-  assert.equal(m.pilot.jobs.length, 2);
+  assert.equal(m.pilot.jobs.length, 3);
 });
 
 test("waiting on Michael comes from the gate list it is given", () => {
@@ -164,7 +165,7 @@ test("the real readers, on fixture files: ledger, local jobs, results, Inspector
     assert.equal(m.tasks[0].model, "gpt-oss-20b-q");
     assert.deepEqual(m.tasks[0].log.map((l) => l.at), ["2026-10-27T17:20:00.000Z"], "only lines about this task");
     assert.equal(m.claudeCodeWaiting, 2);
-    assert.equal(m.pilot.dailyCap, 6);
+    assert.equal(m.pilot.dailyCap, 6, "no dailyCap in the file: the local-worker default");
     assert.equal(m.pilot.opened, 1);
     assert.equal(m.pilot.firstTryChecked, 1);
     assert.equal(m.pilot.firstTryPassed, 0, "the Inspector's FIRST answer was FAIL, the later PASS does not count");

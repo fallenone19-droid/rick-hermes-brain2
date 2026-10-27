@@ -93,7 +93,7 @@ export function readRightNowSources(env = process.env, now = new Date()) {
     localJobs: foldLocalJobs(readText(path.join(local, "jobs.jsonl"))),
     localResult: (jobId) => readJson(path.join(local, "results", `${jobId}.json`)),
     firstVerdictOf: (pr) => firstVerdict(path.join(home, "rick-inspections", `pr-${pr}.json`)),
-    dailyCap: Number(cfg.dailyCap) || 1,
+    dailyCap: Number(cfg.dailyCap) || 6, // the local-worker default when the file has none
     timeZone: cfg.timezone || "America/New_York",
     claudeWaiting: Array.isArray(claude?.tasks) ? claude.tasks.length : 0,
     gates,
@@ -139,7 +139,8 @@ export function buildRightNow(src, s3090 = { data: null, ageSec: null, error: "n
   }
 
   const today = dayIn(now.toISOString(), src.timeZone);
-  const todays = src.localJobs.filter((j) => j.status !== "RUNNING" && j.status !== "WAITING" && dayIn(j.startedAt, src.timeZone) === today);
+  // A job counts as a launch from the moment it starts (a running one too), but not one that only waited for the model server.
+  const todays = src.localJobs.filter((j) => j.status !== "WAITING" && dayIn(j.startedAt, src.timeZone) === today);
   const opened = todays.filter((j) => j.status === "PR_OPENED");
   let checked = 0;
   let passed = 0;
