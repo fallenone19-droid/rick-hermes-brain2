@@ -159,7 +159,7 @@ try {
     const shotUrl = w < 500 ? `http://127.0.0.1:${proxyPort}/__frame?w=${w}&h=${winH}&path=${encodeURIComponent(pagePath)}` : url;
     const winW = Math.max(w, 500);
     for (let attempt = 0; attempt < 3 && !fs.existsSync(file); attempt++) {
-      log = await runChrome(["--headless=new", "--disable-gpu", "--hide-scrollbars", `--window-size=${winW},${winH}`, `--screenshot=${wsl(file)}`, shotUrl]);
+      log = await runChrome(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=6000", `--window-size=${winW},${winH}`, `--screenshot=${wsl(file)}`, shotUrl]); // --virtual-time-budget: a page that fills itself from a fetch (the Right Now panel) is finished before the picture;
       if (!fs.existsSync(file)) await sleep(1500);
     }
     if (!fs.existsSync(file)) throw new Error(`no screenshot for ${name}: ${log}`.slice(0, 600));
