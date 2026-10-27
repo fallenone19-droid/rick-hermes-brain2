@@ -27,6 +27,7 @@ import { resolveActiveUserThread } from "./chat-threads.js";
 import { gateIdInAlert, readAppAlertRows, readPushState, shapeAppAlert, writePushState } from "./app-alerts.js";
 import { applyPushPolicy } from "./phone-push.js";
 import { queueTestAlert, recordPhoneSeen, saveAppReport } from "./app-reports.js";
+import { rightNowPayload } from "./right-now.js";
 
 export const APP_API_VERSION = 1;
 
@@ -297,6 +298,10 @@ export async function handleAppApi(req, res, ctx) {
     return true;
   }
 
+  if (p === "/api/app/v1/right-now" && method === "GET") {
+    json(res, 200, { ok: true, ...rightNowPayload(env) });
+    return true;
+  }
   if (p === "/api/app/v1/home" && method === "GET") {
     json(res, 200, homePayload(env));
     return true;
