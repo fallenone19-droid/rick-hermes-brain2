@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { planDoctorPass, type DoctorJob } from "./decide";
-import { LOCAL_PRACTICE_REDO_LIMIT, redoLimitFor } from "../rick-inspector/send-back";
+import { LOCAL_PRACTICE_REDO_LIMIT, redoLimitFor, sendBackWithLimit } from "../rick-inspector/send-back";
+import { createRoadmapTask, getTask } from "../rick-worker-orchestrator/task-state";
 
 const now = new Date("2026-10-27T20:00:00.000Z");
 const iso = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
@@ -33,4 +34,34 @@ test("the doctor marks local-agent jobs as practice and sends local-routed tasks
   const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
   assert.match(src, /localPractice: job\.worker_adapter === "local-agent",/);
   assert.match(src, /sendBackWithLimit\(inspectedTask\.task_id, notes, hermes, \{ localPractice: localRouting\(inspectedTask, hermes\) === "local" \}\)/);
+});
+
+test("sendBackWithLimit passes the local practice option through: such a task is sent back every time, another task escalates at its limit", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "practice-ledger-"));
+  const saved = process.env.RICK_ROADMAP_TASKS_PATH;
+  try {
+    process.env.RICK_ROADMAP_TASKS_PATH = path.join(root, "ROADMAP_TASKS.json");
+    const home = path.join(root, "hermes");
+    fs.mkdirSync(home);
+    const practice = await createRoadmapTask({ roadmap_item: "pilot-demo-site-x", title: "demo-site: x", priority: 10, state: "READY", idempotency_key: "p" });
+    const normal = await createRoadmapTask({ roadmap_item: "income-websites", title: "Build the shop page", priority: 20, state: "READY", idempotency_key: "n" });
+    for (let i = 0; i < 6; i++) {
+      assert.equal((await sendBackWithLimit(practice.task_id, "fix the contrast", home, { localPractice: true })).escalated, false, `send-back ${i + 1}`);
+    }
+    assert.equal((await getTask(practice.task_id))?.state, "READY");
+    let escalatedAt = 0;
+    for (let i = 1; i <= 6 && !escalatedAt; i++) if ((await sendBackWithLimit(normal.task_id, "fix it", home)).escalated) escalatedAt = i;
+    assert.ok(escalatedAt >= 2 && escalatedAt <= 3, `an ordinary task escalates after its 1 or 2 send-backs (got ${escalatedAt})`);
+    assert.equal((await getTask(normal.task_id))?.state, "ESCALATED");
+  } finally {
+    if (saved === undefined) delete process.env.RICK_ROADMAP_TASKS_PATH;
+    else process.env.RICK_ROADMAP_TASKS_PATH = saved;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the doctor never asks Cursor to stop a local job and gives stale local practice tasks to the planner as practice", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  assert.match(src, /const isLocalJob = job\?\.worker_adapter === "local-agent";\n\s+if \(!isLocalJob && !action\.runEnded/);
+  assert.match(src, /state: t\.state, localPractice: localRouting\(t, hermes\) === "local" \}\)\)/);
 });

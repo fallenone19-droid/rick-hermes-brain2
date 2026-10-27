@@ -11,7 +11,7 @@ const job = (id: string, task: string, item: string, hoursAgo: number, state = "
   created_at: new Date(now.getTime() - (hoursAgo + 0.5) * 3600000).toISOString(),
   updated_at: new Date(now.getTime() - hoursAgo * 3600000).toISOString(),
 });
-const plan = (jobs: ReturnType<typeof job>[], tasks: Array<{ task_id: string; roadmap_item: string; state: string }>, landed: string[] = []) =>
+const plan = (jobs: ReturnType<typeof job>[], tasks: Array<{ task_id: string; roadmap_item: string; state: string; localPractice?: boolean }>, landed: string[] = []) =>
   planStaleFailedJobs({ jobs, tasks, landedItems: new Set(landed), now });
 
 test("recent failures are left to the scheduler", () => {
@@ -51,4 +51,13 @@ test("one pass does at most five things", () => {
   const jobs = Array.from({ length: 9 }, (_, i) => job(`wj_${i}`, `rt_${i}`, `i${i}`, 20));
   const tasks = jobs.map((j) => ({ task_id: j.task_id, roadmap_item: j.roadmap_item, state: "DONE" }));
   assert.equal(plan(jobs, tasks).length, 5);
+});
+
+test("a task failed three times is escalated to a person, but a local practice task is relaunched however often it failed", () => {
+  const three = [job("wj_1", "rt_1", "a", 30), job("wj_2", "rt_1", "a", 20), job("wj_3", "rt_1", "a", 14)];
+  const other = plan(three, [{ task_id: "rt_1", roadmap_item: "a", state: "FAILED_RETRYABLE" }]);
+  assert.ok(other.some((x) => x.kind === "escalate_task"), "control: any other task is escalated");
+  const practice = plan(three, [{ task_id: "rt_1", roadmap_item: "a", state: "FAILED_RETRYABLE", localPractice: true }]);
+  assert.ok(!practice.some((x) => x.kind === "escalate_task"));
+  assert.ok(practice.some((x) => x.kind === "relaunch_task"));
 });

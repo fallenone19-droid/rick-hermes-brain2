@@ -991,7 +991,7 @@ async function relaunchOrCloseStaleFailedJobs(rows: GateRow[], now: Date) {
     const landedItems = new Set(rows.filter((g) => g.status === "CONSUMED").map((g) => String(g.roadmap_item || "")).filter(Boolean));
     const actions = planStaleFailedJobs({
       jobs: (await listWorkerJobs()).map((j) => ({ worker_job_id: j.worker_job_id, task_id: j.task_id, roadmap_item: j.roadmap_item, state: j.state, created_at: j.created_at, updated_at: j.updated_at })),
-      tasks: ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state })),
+      tasks: ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state, localPractice: localRouting(t, hermes) === "local" })),
       landedItems,
       now,
     });
@@ -2591,7 +2591,9 @@ async function doctorPass() {
       // never start a second agent while the first still runs and spends.
       let stopped = false;
       let confirm = stopDecision({ runEnded: true, statusAfter: null, attempts: 0 });
-      if (!action.runEnded && job?.worker_agent_id) {
+      // A local job is no Cursor agent: there is nothing to stop through Cursor and nothing to confirm, so it never reaches the "could not confirm stopped" alert.
+      const isLocalJob = job?.worker_adapter === "local-agent";
+      if (!isLocalJob && !action.runEnded && job?.worker_agent_id) {
         stopped = await stopAgent(job.worker_agent_id, job.provider_run_id);
         const after = await fetchRunStatus(job.worker_agent_id, job.provider_run_id);
         state.stopAttempts[action.jobId] = (state.stopAttempts[action.jobId] || 0) + 1;

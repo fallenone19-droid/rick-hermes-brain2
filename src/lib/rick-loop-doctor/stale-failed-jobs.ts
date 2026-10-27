@@ -9,7 +9,8 @@ export const MAX_ATTEMPTS_PER_TASK = 3;
 export const MAX_ACTIONS_PER_PASS = 5;
 
 export type StaleJob = { worker_job_id: string; task_id: string; roadmap_item: string; state: string; created_at?: string | null; updated_at?: string | null };
-export type StaleTask = { task_id: string; roadmap_item: string; state: string };
+/** `localPractice`: a local-lane task; it is relaunched however often it failed, never escalated to a person. */
+export type StaleTask = { task_id: string; roadmap_item: string; state: string; localPractice?: boolean };
 
 export type StaleJobAction =
   | { kind: "close_job"; jobId: string; roadmapItem: string; closeAs: "CANCELLED" | "FAILED_TERMINAL"; reason: string }
@@ -66,7 +67,7 @@ export function planStaleFailedJobs(opts: {
       continue;
     }
     if (task.state === "FAILED_RETRYABLE") {
-      if (attempts.length >= maxAttempts) {
+      if (attempts.length >= maxAttempts && !task.localPractice) {
         actions.push({ kind: "escalate_task", taskId: task.task_id, roadmapItem: task.roadmap_item, reason: `failed ${attempts.length} times; a person looks at why` });
         close(`gave up after ${attempts.length} attempts`, "FAILED_TERMINAL");
       } else {
