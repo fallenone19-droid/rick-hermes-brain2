@@ -30,19 +30,21 @@ export const isLocalAgentId = (agentId: string | null | undefined): boolean => S
 const GRACE_MS = 10 * 60_000;
 
 const repoRoot = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const launchRecordPath = (runId: string) => path.join(resolveWorkerLaunchRecordsDir(), `${runId}.json`);
-const hermesHome = (env: NodeJS.ProcessEnv) => resolveHermesHome() || env.HERMES_HOME || "";
+const recordsDir = (env: NodeJS.ProcessEnv) => (env.RICK_WORKER_LAUNCH_RECORDS_DIR ? path.resolve(env.RICK_WORKER_LAUNCH_RECORDS_DIR) : resolveWorkerLaunchRecordsDir());
+const launchRecordPath = (runId: string, env: NodeJS.ProcessEnv) => path.join(recordsDir(env), `${runId}.json`);
+/** The folder the caller gave in env first; the process's own Hermes folder only when env has none (so a test or caller env is never overridden). */
+const hermesHome = (env: NodeJS.ProcessEnv) => (env.HERMES_HOME ? path.resolve(env.HERMES_HOME) : resolveHermesHome()) || "";
 
-async function loadRecord(runId: string): Promise<WorkerLaunchRecord | null> {
+async function loadRecord(runId: string, env: NodeJS.ProcessEnv = process.env): Promise<WorkerLaunchRecord | null> {
   try {
-    return JSON.parse(await fsPromises.readFile(launchRecordPath(runId), "utf8")) as WorkerLaunchRecord;
+    return JSON.parse(await fsPromises.readFile(launchRecordPath(runId, env), "utf8")) as WorkerLaunchRecord;
   } catch {
     return null;
   }
 }
-const saveRecord = async (rec: WorkerLaunchRecord) => {
-  await fsPromises.mkdir(resolveWorkerLaunchRecordsDir(), { recursive: true });
-  await writeAtomicJson(launchRecordPath(rec.provider_run_id), rec);
+const saveRecord = async (rec: WorkerLaunchRecord, env: NodeJS.ProcessEnv) => {
+  await fsPromises.mkdir(recordsDir(env), { recursive: true });
+  await writeAtomicJson(launchRecordPath(rec.provider_run_id, env), rec);
 };
 const pidAlive = (pid: number) => {
   try {
@@ -155,14 +157,14 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
         BASE: req.starting_ref || null, RESULT_LOCATION: resultLocation, TIMEOUT: req.timeout_ms ?? a.cfg.maxMinutes * 60_000 + GRACE_MS, PROVIDER: LOCAL_AGENT_ID,
         EXECUTABLE: process.execPath, PROCESS_ID: child.pid ?? null, STARTED_AT: now().toISOString(), FINISHED_AT: null, EXIT_CODE: null, RESULT_STATUS: "RUNNING",
         provider_run_id: runId, argv: [process.execPath, ...argv], prompt_file: null, workdir, node_runtime: { out_log: outLog, err_log: errLog },
-      });
+      }, env);
       return { ok: true, worker_agent_id: `${LOCAL_AGENT_PREFIX}${req.task.task_id.slice(0, 24)}`, provider_run_id: runId, state: "RUNNING", error_type: null, error_message: null, raw_status: "RUNNING" };
     },
     async observe(job: WorkerJob): Promise<ObserveResult> {
       const base = { worker_agent_id: job.worker_agent_id, provider_run_id: job.provider_run_id };
       const unknown = (msg: string): ObserveResult => ({ ok: false, ...base, provider_status: "UNKNOWN", terminal: false, succeeded: null, error_type: "UNKNOWN_RECONCILE_REQUIRED", error_message: msg, metadata: {} });
       if (!job.provider_run_id) return unknown("missing provider_run_id");
-      const rec = await loadRecord(job.provider_run_id);
+      const rec = await loadRecord(job.provider_run_id, env);
       if (!rec) return unknown("launch record missing");
       const logs = (rec.node_runtime ?? {}) as { out_log?: string };
       const done = (status: string, succeeded: boolean, errType: string | null, msg: string | null, extra: Record<string, unknown> = {}): ObserveResult => ({
@@ -193,7 +195,7 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
     },
     async cancel(job: WorkerJob) {
       if (!job.provider_run_id) return { ok: true, detail: "no local runner on record" };
-      return (await stopLocalRun(job.provider_run_id)) ? { ok: true, detail: "the local runner was ended; its box ends with it" } : { ok: false, detail: "the local runner is still alive" };
+      return (await stopLocalRun(job.provider_run_id, env)) ? { ok: true, detail: "the local runner was ended; its box ends with it" } : { ok: false, detail: "the local runner is still alive" };
     },
     normalizeResult(job: WorkerJob, observe: ObserveResult): NormalizedWorkerResult {
       return {
@@ -219,8 +221,8 @@ export async function localRunForDoctor(job: WorkerJob, adapter: WorkerAdapter):
 }
 
 /** Ends a local job's runner by its run id (its box ends with it). True only when the process is really gone. For the doctor's Stop handling. */
-export async function stopLocalRun(runId: string): Promise<boolean> {
-  const rec = await loadRecord(runId);
+export async function stopLocalRun(runId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const rec = await loadRecord(runId, env);
   if (!rec?.PROCESS_ID) return true;
   if (pidAlive(rec.PROCESS_ID)) killGroup(rec.PROCESS_ID);
   await new Promise((r) => setTimeout(r, 100));
@@ -228,8 +230,8 @@ export async function stopLocalRun(runId: string): Promise<boolean> {
 }
 
 /** The run as the doctor's Stop handling reads it back: CANCELLED once the runner process is gone, RUNNING while it lives, null when unknown. */
-export async function localRunStatus(runId: string): Promise<string | null> {
-  const rec = await loadRecord(runId);
+export async function localRunStatus(runId: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const rec = await loadRecord(runId, env);
   if (!rec) return null;
   return rec.PROCESS_ID != null && pidAlive(rec.PROCESS_ID) ? "RUNNING" : "CANCELLED";
 }

@@ -95,11 +95,10 @@ test("the local lane is not a fallback: when Cursor and Claude cannot run an unt
   assert.ok(home);
 });
 
-// The doctor is a script, not a module, so its three local-job hooks are pinned by reading it: if one is removed, a Stop press or a finished local job is
-// handled as a Cursor run (the Cursor stop call does nothing for a local runner, and its status would stay UNKNOWN until the job times out).
-test("the doctor reads local jobs from the runner's result and ends them with the runner, not the Cursor API", () => {
+// The doctor script only calls the helpers in src/lib/rick-loop-doctor/local-jobs.ts (tested there); this pins that it still does.
+test("the doctor calls the local-job helpers for reading, stopping and re-reading a run", () => {
   const src = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../scripts/rick-loop-doctor.mts"), "utf8");
-  assert.match(src, /async function stopAgent\([^)]*\)[^{]*\{\s*if \(isLocalAgentId\(agentId\)\) return runId \? stopLocalRun\(runId\) : false;/);
-  assert.match(src, /async function fetchRunStatus[\s\S]{0,200}if \(isLocalAgentId\(agentId\)\) return localRunStatus\(runId\);/);
-  assert.match(src, /if \(isLocalAgentId\(job\.worker_agent_id\)\) \{[\s\S]{0,400}localRunForDoctor\(job, adapter\)/);
+  assert.match(src, /return stopRun\(agentId, runId,/);
+  assert.match(src, /return runStatusAfterStop\(agentId, runId,/);
+  assert.match(src, /await jobRunView\(job, getWorkerAdapter\("local-agent"\)/);
 });
