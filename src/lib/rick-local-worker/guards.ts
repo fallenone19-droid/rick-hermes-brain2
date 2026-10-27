@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { LocalWorkerConfig } from "./config";
 
-/** The data factory owns the 3090 from 22:00 to 07:00 (Michael, 2026-10-26). */
-export const NO_NEW_START_FROM = "21:45";
-export const MUST_PAUSE_FROM = "22:15";
+/** The data factory owns the 3090 from 22:00 to 07:00 and no local job may run in that window (Michael, 2026-10-26). A job is limited to 45 minutes, so none starts after 21:10. */
+export const NO_NEW_START_FROM = "21:10";
+export const MUST_PAUSE_FROM = "22:00";
 export const RESUME_AT = "07:15";
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -19,7 +19,7 @@ export function localClock(now: Date, timezone: string): { minutes: number; day:
 }
 
 export type WindowState = "open" | "no_new_starts" | "closed";
-/** open 07:15 to 21:45; no new starts 21:45 to 22:15 (a running job may finish); closed 22:15 to 07:15 (a running job is paused). */
+/** open 07:15 to 21:10; no new starts 21:10 to 22:00 (a running job may finish); closed 22:00 to 07:15 (a running job is paused). */
 export function windowState(now: Date, timezone: string): WindowState {
   const m = localClock(now, timezone).minutes;
   if (m >= minutes(RESUME_AT) && m < minutes(NO_NEW_START_FROM)) return "open";
@@ -56,7 +56,7 @@ export function consecutiveFailures(rows: JobLogRow[], taskId: string): number {
   return n;
 }
 
-/** Milliseconds from now until the factory takes the GPU (22:15 local), or 0 when that moment has passed (closed). */
+/** Milliseconds from now until the factory takes the GPU (22:00 local), or 0 when that moment has passed (closed). */
 export function msUntilPause(now: Date, timezone: string): number {
   const m = localClock(now, timezone).minutes;
   const target = minutes(MUST_PAUSE_FROM);
@@ -82,6 +82,12 @@ export function stopState(hermesHome: string): { stopped: boolean; paused: boole
   return { stopped: readJson(path.join(hermesHome, "RICK_KILL_SWITCH.json"))?.enabled === true, paused: readJson(path.join(hermesHome, "RICK_PAUSE.json"))?.paused === true };
 }
 
+/** The Pause names lanes that may still start ("allow": ["local-agent"]). Only an exact "local-agent" in a list counts; anything else means the Pause holds. */
+export function pauseAllowsLocal(hermesHome: string): boolean {
+  const allow = readJson(path.join(hermesHome, "RICK_PAUSE.json"))?.allow;
+  return Array.isArray(allow) && allow.includes("local-agent");
+}
+
 export type StartDecision = { ok: true } | { ok: false; reason: "DISABLED" | "STOPPED" | "PAUSED" | "NIGHT_WINDOW" | "DAILY_CAP" | "NOT_LOCAL_TASK" | "ALREADY_RUNNING" | "ESCALATE" };
 
 export function canStart(opts: { cfg: LocalWorkerConfig; hermesHome: string; now: Date; rows: JobLogRow[]; task: { task_id: string; roadmap_item?: string; title?: string }; runningNow: number }): StartDecision {
@@ -89,7 +95,7 @@ export function canStart(opts: { cfg: LocalWorkerConfig; hermesHome: string; now
   if (!cfg.enabled) return { ok: false, reason: "DISABLED" };
   const s = stopState(opts.hermesHome);
   if (s.stopped) return { ok: false, reason: "STOPPED" };
-  if (s.paused) return { ok: false, reason: "PAUSED" };
+  if (s.paused && !pauseAllowsLocal(opts.hermesHome)) return { ok: false, reason: "PAUSED" };
   if (windowState(now, cfg.timezone) !== "open") return { ok: false, reason: "NIGHT_WINDOW" };
   if (!taskIsLocal(opts.task, cfg)) return { ok: false, reason: "NOT_LOCAL_TASK" };
   if (opts.runningNow >= cfg.concurrency) return { ok: false, reason: "ALREADY_RUNNING" };

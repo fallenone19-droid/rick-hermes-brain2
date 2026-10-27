@@ -12,7 +12,7 @@ import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./a
 import { originPublisher } from "./publish";
 import { BOX_SOCKET, IN_BOX_RELAY, relayAllows, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
-import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
+import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, pauseAllowsLocal, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
 import { appendJobLog, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
 import { buildAgentTask, buildFixTask, forbiddenForAgent } from "./prompt";
 import { renderEscalations } from "./report";
@@ -56,18 +56,23 @@ describe("config", () => {
 describe("guards: window, cap, failures, switches", () => {
   const tz = "America/New_York";
   const at = (hhmm: string) => new Date(`2026-10-27T${hhmm}:00-04:00`);
-  it("open 07:15 to 21:45, no new starts to 22:15, closed to 07:15", () => {
+  it("open 07:15 to 21:10, no new starts to 22:00, closed 22:00 to 07:15: never running inside the factory's 22:00 to 07:00", () => {
     assert.equal(windowState(at("07:14"), tz), "closed");
     assert.equal(windowState(at("07:15"), tz), "open");
-    assert.equal(windowState(at("21:44"), tz), "open");
-    assert.equal(windowState(at("21:45"), tz), "no_new_starts");
-    assert.equal(windowState(at("22:14"), tz), "no_new_starts");
-    assert.equal(windowState(at("22:15"), tz), "closed");
+    assert.equal(windowState(at("21:09"), tz), "open");
+    assert.equal(windowState(at("21:10"), tz), "no_new_starts");
+    assert.equal(windowState(at("21:59"), tz), "no_new_starts");
+    assert.equal(windowState(at("22:00"), tz), "closed");
+    assert.equal(windowState(at("06:59"), tz), "closed");
     assert.equal(windowState(at("03:00"), tz), "closed");
   });
+  it("a job that starts at the last allowed minute (45 minutes at most) is over before 22:00", () => {
+    const lastStart = at("21:09");
+    assert.ok(lastStart.getTime() + LOCAL_WORKER_DEFAULTS.maxMinutes * 60_000 <= at("22:00").getTime());
+  });
   it("counts the minutes left before the factory takes the GPU", () => {
-    assert.equal(msUntilPause(at("22:00"), tz), 15 * 60_000);
-    assert.equal(msUntilPause(at("22:15"), tz), 0);
+    assert.equal(msUntilPause(at("21:30"), tz), 30 * 60_000);
+    assert.equal(msUntilPause(at("22:00"), tz), 0);
     assert.equal(msUntilPause(at("23:00"), tz), 0);
     assert.equal(msUntilPause(at("03:00"), tz), 0);
   });
@@ -97,6 +102,23 @@ describe("guards: window, cap, failures, switches", () => {
     fs.writeFileSync(path.join(h, "RICK_KILL_SWITCH.json"), "{ broken");
     fs.writeFileSync(path.join(h, "RICK_PAUSE.json"), '{"paused": true}');
     assert.deepEqual(stopState(h), { stopped: false, paused: true });
+  });
+  it("a Pause that names the local lane lets it start; the Stop button, a bare Pause and a wrong name still hold it", () => {
+    const h = tmp("lw-allow-");
+    const base = { cfg: ON, hermesHome: h, now: DAY, rows: [] as JobLogRow[], task: TASK, runningNow: 0 };
+    const pause = (o: object) => fs.writeFileSync(path.join(h, "RICK_PAUSE.json"), JSON.stringify(o));
+    pause({ paused: true });
+    assert.deepEqual(canStart(base), { ok: false, reason: "PAUSED" });
+    pause({ paused: true, allow: ["local-agent"] });
+    assert.equal(pauseAllowsLocal(h), true);
+    assert.deepEqual(canStart(base), { ok: true });
+    for (const bad of [["cursor-cloud"], ["claude-code"], "local-agent", [], null, ["Local-Agent"]]) {
+      pause({ paused: true, allow: bad });
+      assert.deepEqual(canStart(base), { ok: false, reason: "PAUSED" }, JSON.stringify(bad));
+    }
+    pause({ paused: true, allow: ["local-agent"] });
+    fs.writeFileSync(path.join(h, "RICK_KILL_SWITCH.json"), '{"enabled": true}');
+    assert.deepEqual(canStart(base), { ok: false, reason: "STOPPED" }, "the Stop button beats the allow-list");
   });
   it("canStart gives one named reason for each wall", () => {
     const h = tmp("lw-can-");
@@ -376,8 +398,8 @@ describe("a whole local job", () => {
     assert.equal(r.status, "REFUSED", "22:10 is already inside no-new-starts, so it never starts");
     clock = new Date("2026-10-27T01:50:00Z"); // 21:50 the evening before: still inside no new starts
     assert.equal((await job(env, slow, { now: () => clock })).reason, "NIGHT_WINDOW");
-    let t = new Date("2026-10-27T01:40:00Z"); // 21:40: open
-    const stopAt22: AgentRunner = async (req) => { write(req.workdir, "src/f.ts", "x\n"); t = new Date("2026-10-27T02:16:00Z"); return { exitCode: null, timedOut: true, tail: "", apiCalls: 0, seconds: 1, trajectory: null }; };
+    let t = new Date("2026-10-27T00:50:00Z"); // 20:50: open
+    const stopAt22: AgentRunner = async (req) => { write(req.workdir, "src/f.ts", "x\n"); t = new Date("2026-10-27T02:01:00Z"); return { exitCode: null, timedOut: true, tail: "", apiCalls: 0, seconds: 1, trajectory: null }; };
     const p = await job(env, stopAt22, { now: () => t });
     assert.equal(p.status, "PAUSED");
     assert.equal(consecutiveFailures(readJobLog(env.hermes), TASK.task_id), 0);

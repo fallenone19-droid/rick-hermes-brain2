@@ -150,7 +150,8 @@ export type DoctorAction =
   | { kind: "fail_job"; jobId: string; taskId: string; roadmapItem: string; reason: string; retry: boolean; runEnded: boolean }
   /** Michael pressed STOP: this running job is ended (its agent confirmed stopped), its task goes back to READY, nothing is counted as a failure. */
   | { kind: "stop_job"; jobId: string; taskId: string; roadmapItem: string; runEnded: boolean }
-  | { kind: "launch_next" }
+  /** `only`: the Pause is on but names these lanes; the launch may use no other. */
+  | { kind: "launch_next"; only?: string[] }
   | { kind: "plan_tasks" }
   | { kind: "alert_idle" }
   | { kind: "no_launch"; reason: string }
@@ -376,6 +377,8 @@ export function planDoctorPass(opts: {
   /** The estimated spend of this credit period has reached the monthly cap: launch nothing. */
   /** Michael's pause switch (RICK_PAUSE.json): no new worker starts, whatever else is true. Reason in plain words. */
   pausedReason?: string | null;
+  /** Lanes the Pause still lets START (RICK_PAUSE.json "allow"). Only meaningful with pausedReason; never with the STOP button. */
+  pauseAllows?: string[];
   /** Michael's STOP button (RICK_KILL_SWITCH.json): every running job is ended and NOTHING new happens: no launch, no gate, no inspection, no plan. Stronger than the pause switch. */
   stopped?: boolean;
   spendCapReached?: boolean;
@@ -474,7 +477,8 @@ export function planDoctorPass(opts: {
     opts.nextRoadmapItem && launchBlockedByArea(opts.runningAreas || [], opts.nextRoadmapItem),
   );
   // Why nothing starts, in the order the rules apply. Empty: a worker may start.
-  const blockedBecause = opts.pausedReason
+  const pausedOnly = Boolean(opts.pausedReason) && !opts.stopped && (opts.pauseAllows?.length ?? 0) > 0;
+  const blockedBecause = opts.pausedReason && !pausedOnly
     ? `Rick is paused (${opts.pausedReason})`
     : opts.spendCapReached
     ? "the monthly Cursor spend cap is reached"
@@ -496,8 +500,8 @@ export function planDoctorPass(opts: {
               ? "the next task is in the same area as a running one"
               : "";
   if (!blockedBecause) {
-    if (opts.runnableTaskCount > 0) actions.push({ kind: "launch_next" });
-    else actions.push({ kind: "plan_tasks" });
+    if (opts.runnableTaskCount > 0) actions.push(pausedOnly ? { kind: "launch_next", only: [...(opts.pauseAllows ?? [])] } : { kind: "launch_next" });
+    else if (!pausedOnly) actions.push({ kind: "plan_tasks" });
   } else if (opts.runnableTaskCount > 0) {
     actions.push({ kind: "no_launch", reason: blockedBecause });
   }
