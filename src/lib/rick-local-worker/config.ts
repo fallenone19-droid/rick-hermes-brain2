@@ -13,7 +13,8 @@ export type LocalWorkerConfig = {
   concurrency: number;
   /** A task is local only when its roadmap item or title contains one of these. Anything touching loop, security, gates or installers is never local, tagged or not. */
   allowTags: string[];
-  agent: "mini-swe-agent";
+  /** Which coding agent. Aider first: on the first toy comparison (2026-10-26) it got 9 of 9 right and mini-swe-agent 5 of 9. */
+  agent: "aider" | "mini-swe-agent";
   model: string;
   apiBase: string;
   stepLimit: number;
@@ -35,7 +36,7 @@ export const LOCAL_WORKER_DEFAULTS: LocalWorkerConfig = {
   dailyCap: 6,
   concurrency: 1,
   allowTags: ["demo-site", "test-first"],
-  agent: "mini-swe-agent",
+  agent: "aider",
   model: "ollama_chat/gpt-oss-20b-q",
   apiBase: "http://100.66.64.8:11434",
   stepLimit: 30,
@@ -66,7 +67,7 @@ export function readLocalWorkerConfig(hermesHome: string): LocalWorkerConfig {
     dailyCap: num(raw.dailyCap, 1, 50, d.dailyCap),
     concurrency: num(raw.concurrency, 1, 1, d.concurrency),
     allowTags: Array.isArray(raw.allowTags) ? raw.allowTags.filter((t): t is string => typeof t === "string" && t.trim().length > 1).map((t) => t.trim().toLowerCase()) : d.allowTags,
-    agent: "mini-swe-agent",
+    agent: raw.agent === "mini-swe-agent" ? "mini-swe-agent" : "aider",
     model: typeof raw.model === "string" && /^[\w./:-]+$/.test(raw.model) ? raw.model : d.model,
     apiBase: typeof raw.apiBase === "string" && /^http:\/\/(100\.\d+\.\d+\.\d+|127\.0\.0\.1|localhost)(:\d+)?$/.test(raw.apiBase) ? raw.apiBase : d.apiBase,
     stepLimit: num(raw.stepLimit, 3, 100, d.stepLimit),

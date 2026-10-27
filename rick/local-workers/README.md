@@ -1,8 +1,8 @@
 # Local workers (pilot step 3a: the runner, ships OFF)
 
-A coding agent (mini-swe-agent) on this PC, thinking with GPT-OSS-20B on rick-3090, does one small task and hands the Inspector a pull request. Michael approved the pilot on 2026-10-26. **Nothing here runs unless `RICK_LOCAL_WORKERS.json` in the Hermes folder says `"enabled": true`.** Nothing launches it yet: the worker adapter that lets the doctor start it is step 3b (core, Inspector and RED gate).
+A coding agent (Aider by default, mini-swe-agent as the second; set `"agent"` in the settings or pass `--agent`) on this PC, thinking with GPT-OSS-20B on rick-3090, does one small task and hands the Inspector a pull request. Michael approved the pilot on 2026-10-26. **Nothing here runs unless `RICK_LOCAL_WORKERS.json` in the Hermes folder says `"enabled": true`.** Nothing launches it yet: the worker adapter that lets the doctor start it is step 3b (core, Inspector and RED gate).
 
-**Needs:** `bwrap` (bubblewrap) on PATH, or the runner refuses every job (`NO_BOX`); and the mini-swe-agent venv at `~/.rick-toolkit/venvs/code-mini` (install command in `rick/toolkit/README.md`: create the venv, then `pip install -r rick/toolkit/code-mini/requirements.txt`).
+**Needs:** `bwrap` (bubblewrap) on PATH, or the runner refuses every job (`NO_BOX`); and the venv of the agent you use: Aider (the default) at `~/.rick-toolkit/venvs/code`, or mini-swe-agent at `~/.rick-toolkit/venvs/code-mini`. Install commands for both are in `rick/toolkit/README.md` (`uv venv` plus `uv pip install -r rick/toolkit/code/requirements.txt` for Aider; `python3.12 -m venv` plus `pip install -r rick/toolkit/code-mini/requirements.txt` for mini-swe-agent).
 
 ```bash
 npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>"

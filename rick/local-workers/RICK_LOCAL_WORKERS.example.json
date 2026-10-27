@@ -3,6 +3,7 @@
   "dailyCap": 6,
   "concurrency": 1,
   "allowTags": ["demo-site", "test-first"],
+  "agent": "aider",
   "model": "ollama_chat/gpt-oss-20b-q",
   "apiBase": "http://100.66.64.8:11434",
   "stepLimit": 30,
