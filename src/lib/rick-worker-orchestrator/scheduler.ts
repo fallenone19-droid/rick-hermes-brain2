@@ -61,7 +61,7 @@ import {
   readLauncherConcurrencyStateSync,
 } from "./income-manager-launcher";
 import { LAUNCHER_CONCURRENCY_ABSOLUTE_MAX } from "@/lib/rick-multi-agent-completion/income-manager-wiring";
-import type { RoadmapTask, WorkerJobState } from "./types";
+import type { LaunchRequest, RoadmapTask, WorkerJobState } from "./types";
 
 export type SchedulerTickOutcome = {
   ok: boolean;
@@ -336,13 +336,36 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const routingHome = resolveHermesHome() || process.env.HERMES_HOME || "";
   const routingOn = routingHome ? readRoutingConfig(routingHome).enabled : false;
   const jobsForGrok = routingOn ? await listWorkerJobs() : [];
+  // A local-lane task waits while the 3090's model server is not ready (stopped for training or a server test); other tasks behind it keep going.
+  const localLane = getWorkerAdapter("local-agent");
+  const localNotReady = localLane?.readiness && routingHome && readLocalWorkerConfig(routingHome).enabled ? await localLane.readiness({} as LaunchRequest) : ({ ok: true } as const);
+  let skippedForLocal = 0;
   const runnable = selectRunnableTasks(ledger.tasks)
     .filter((task) => !taskNeedsRealCoder(task.roadmap_item, task.title))
+    .filter((task) => {
+      if (localNotReady.ok || localRouting(task, routingHome) !== "local") return true;
+      skippedForLocal += 1;
+      return false;
+    })
     // A third try (Grok) after two Inspector fails waits for tomorrow once today's Grok allowance (2) is used (model-routing.ts).
     .filter((task) => grokAllowance({ enabled: routingOn, qualityRedos: task.quality_redos ?? 0, jobs: jobsForGrok, now: new Date() }).allowed)
     // NO PACK, NO JOB (when RICK_SKILL_PACKS.json is on): a task whose item type has no skill pack is never launched; it waits for a rubric.
     .filter((task) => taskHasPackOrPacksOff(task))
     .filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));
+  if (!runnable.length && skippedForLocal > 0 && !localNotReady.ok) {
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: null,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "WAITING_MODEL_SERVER",
+      detail: localNotReady.reason,
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
   if (!runnable.length) {
     const waitingFg = ledger.tasks.some(
       (t) => t.state === "WAITING_HUMAN_FOREGROUND",
@@ -834,6 +857,7 @@ export async function runAutoChain(opts?: {
       o.next_action === "NO_RUNNABLE" ||
       o.next_action === "SAFETY_STOP" ||
       o.next_action === "NO_COMPATIBLE_WORKER" ||
+      o.next_action === "WAITING_MODEL_SERVER" ||
       o.next_action === "WAITING_ACTIVE_WORKER" ||
       o.next_action === "HUMAN_GATED_CONTINUE"
     ) {

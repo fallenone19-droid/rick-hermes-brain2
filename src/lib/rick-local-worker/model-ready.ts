@@ -9,7 +9,9 @@ export async function modelServerReady(cfg: Pick<LocalWorkerConfig, "model" | "a
     const res = await fetchImpl(`${cfg.apiBase.replace(/\/$/, "")}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { ok: false, reason: `the model server answered HTTP ${res.status}` };
     const body = (await res.json()) as { models?: { name?: string }[] };
-    if (!(body.models ?? []).some((m) => String(m.name ?? "").split(":")[0] === wanted)) return { ok: false, reason: `the model ${wanted} is not on the model server` };
+    // a configured name with a tag ("qwen3-coder:30b") must match exactly; one without a tag matches any tag ("gpt-oss-20b-q" matches "gpt-oss-20b-q:latest")
+    const same = (name: string) => (wanted.includes(":") ? name === wanted : name.split(":")[0] === wanted);
+    if (!(body.models ?? []).some((m) => same(String(m.name ?? "")))) return { ok: false, reason: `the model ${wanted} is not on the model server` };
     return { ok: true };
   } catch {
     return { ok: false, reason: "the model server on rick-3090 does not answer (stopped for training or a server test, or down)" };

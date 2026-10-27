@@ -171,3 +171,20 @@ test("an ordinary failed local job still counts a repair cycle", async () => {
   await ingestWorkerObservation({ worker_job_id: j.worker_job_id, observe: { ok: true, worker_agent_id: null, provider_run_id: null, provider_status: "ERROR", terminal: true, succeeded: false, error_type: "LOCAL_AGENT_FAILED", error_message: "FAILED: pre-check", metadata: {} } });
   assert.equal((await getTask(t.task_id))?.repair_cycles, 1);
 });
+
+test("a local task that has to wait does not hold up the tasks behind it", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  await createRoadmapTask({ roadmap_item: "income-websites", title: "Build the shop page", priority: 1, state: "READY", idempotency_key: "behind" });
+  (s.local as WorkerAdapter).readiness = async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" });
+  await tick();
+  assert.deepEqual([s.local.launches, s.cursor.launches], [0, 1], "the task behind it went to its own lane");
+});
+
+test("the auto chain stops at once when the model server is not ready", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  (s.local as WorkerAdapter).readiness = async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" });
+  const { runAutoChain } = await import("./scheduler");
+  const outcomes = await runAutoChain({ allowMockFallback: false, allowLocalProcess: false } as never);
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0]!.next_action, "WAITING_MODEL_SERVER");
+});

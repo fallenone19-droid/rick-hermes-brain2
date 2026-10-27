@@ -221,7 +221,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       // the agent's copy keeps the change it made; the worktree is rebuilt from the full patch next round
     }
   } catch (e) {
-    return failOrWait(`job error: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`);
+    return finish("FAILED", `job error: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`);
   } finally {
     try { removeWorktree(deps.repo, worktree); } catch { /* best effort */ }
     fs.rmSync(agentDir, { recursive: true, force: true });
