@@ -188,3 +188,38 @@ test("the auto chain ends its pass at once when the model server is not ready", 
   assert.equal(outcomes.length, 1);
   assert.equal(outcomes[0]!.next_action, "WAITING_MODEL_SERVER");
 });
+
+test("a local task whose attempts for today are used waits: no job, no fallback to Cursor or Claude Code; tomorrow it starts", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  let blocked: string | null = "TASK_ATTEMPTS_TODAY";
+  (s.local as WorkerAdapter).taskReadiness = () => (blocked ? { ok: false, reason: blocked } : { ok: true });
+  const o = await tick();
+  assert.equal(o.next_action, "WAITING_LOCAL_LIMIT");
+  assert.equal(o.detail, "TASK_ATTEMPTS_TODAY");
+  assert.deepEqual([s.local.launches, s.cursor.launches, s.claude.launches], [0, 0, 0]);
+  const { listWorkerJobs } = await import("./worker-job-store");
+  assert.equal((await listWorkerJobs()).length, 0, "no job record, so nothing counts as a failed try");
+  blocked = null;
+  await tick();
+  assert.equal(s.local.launches, 1);
+});
+
+test("a task blocked for today does not hold up the other local tasks or the tasks behind it", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  await createRoadmapTask({ roadmap_item: "demo-site-florist", title: "demo-site: one page florist", priority: 20, state: "READY", idempotency_key: "second" });
+  (s.local as WorkerAdapter).taskReadiness = (t) => (t.roadmap_item === "demo-site-bakery" ? { ok: false, reason: "TASK_ATTEMPTS_TODAY" } : { ok: true });
+  await tick();
+  assert.equal(s.local.launches, 1, "the florist task started");
+  const { listWorkerJobs } = await import("./worker-job-store");
+  assert.deepEqual((await listWorkerJobs()).map((j) => j.roadmap_item), ["demo-site-florist"]);
+  assert.deepEqual([s.cursor.launches, s.claude.launches], [0, 0]);
+});
+
+test("the auto chain ends its pass at once when every local task is waiting for its limit", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  (s.local as WorkerAdapter).taskReadiness = () => ({ ok: false, reason: "GPU_SHARE" });
+  const { runAutoChain } = await import("./scheduler");
+  const outcomes = await runAutoChain({ allowMockFallback: false, allowLocalProcess: false } as never);
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0]!.next_action, "WAITING_LOCAL_LIMIT");
+});

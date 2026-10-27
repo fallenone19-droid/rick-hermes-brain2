@@ -7,8 +7,11 @@ import path from "node:path";
 
 export type LocalWorkerConfig = {
   enabled: boolean;
-  /** At most this many local launches per calendar day (America/New_York). */
-  dailyCap: number;
+  /** At most this many attempts on ONE task per calendar day (America/New_York); then the lane moves on to other tasks. There is no limit on launches overall (they cost nothing). */
+  maxAttemptsPerTaskPerDay: number;
+  /** Local jobs may keep the 3090 busy at most this share of the time (percent, over the last `shareWindowMinutes`); the data factory gets the rest. */
+  gpuSharePercent: number;
+  shareWindowMinutes: number;
   /** Jobs running at the same time. */
   concurrency: number;
   /** A task is local only when its roadmap item or title contains one of these. Anything touching loop, security, gates or installers is never local, tagged or not. */
@@ -26,14 +29,16 @@ export type LocalWorkerConfig = {
   maxAddedLines: number;
   /** How many times the pre-check's failures are handed back to the agent before the job is given up. */
   fixRounds: number;
-  /** Two local failures in a row on one task hand it to Claude Code. */
+  /** This many local failures in a row on one task hand it to Claude Code; 0 = never (practice tasks just try again tomorrow). */
   escalateAfter: number;
   timezone: string;
 };
 
 export const LOCAL_WORKER_DEFAULTS: LocalWorkerConfig = {
   enabled: false,
-  dailyCap: 6,
+  maxAttemptsPerTaskPerDay: 3,
+  gpuSharePercent: 50,
+  shareWindowMinutes: 120,
   concurrency: 1,
   allowTags: ["demo-site", "test-first"],
   agent: "aider",
@@ -45,7 +50,7 @@ export const LOCAL_WORKER_DEFAULTS: LocalWorkerConfig = {
   maxMinutes: 45,
   maxAddedLines: 400,
   fixRounds: 2,
-  escalateAfter: 2,
+  escalateAfter: 0,
   timezone: "America/New_York",
 };
 
@@ -64,7 +69,10 @@ export function readLocalWorkerConfig(hermesHome: string): LocalWorkerConfig {
   const d = LOCAL_WORKER_DEFAULTS;
   return {
     enabled: raw.enabled === true,
-    dailyCap: num(raw.dailyCap, 1, 50, d.dailyCap),
+    // an old `dailyCap` line in the file is ignored: launches are no longer capped, attempts per task and the GPU share are
+    maxAttemptsPerTaskPerDay: num(raw.maxAttemptsPerTaskPerDay, 1, 10, d.maxAttemptsPerTaskPerDay),
+    gpuSharePercent: num(raw.gpuSharePercent, 10, 100, d.gpuSharePercent),
+    shareWindowMinutes: num(raw.shareWindowMinutes, 30, 720, d.shareWindowMinutes),
     concurrency: num(raw.concurrency, 1, 1, d.concurrency),
     allowTags: Array.isArray(raw.allowTags) ? raw.allowTags.filter((t): t is string => typeof t === "string" && t.trim().length > 1).map((t) => t.trim().toLowerCase()) : d.allowTags,
     agent: raw.agent === "mini-swe-agent" ? "mini-swe-agent" : "aider",
@@ -77,7 +85,7 @@ export function readLocalWorkerConfig(hermesHome: string): LocalWorkerConfig {
     maxMinutes: num(raw.maxMinutes, 2, 45, d.maxMinutes),
     maxAddedLines: num(raw.maxAddedLines, 20, 2000, d.maxAddedLines),
     fixRounds: num(raw.fixRounds, 0, 4, d.fixRounds),
-    escalateAfter: num(raw.escalateAfter, 1, 5, d.escalateAfter),
+    escalateAfter: num(raw.escalateAfter, 0, 5, d.escalateAfter),
     timezone: typeof raw.timezone === "string" && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(raw.timezone) ? raw.timezone : d.timezone,
   };
 }

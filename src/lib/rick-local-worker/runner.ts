@@ -148,7 +148,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
     if (status === "FAILED") {
       appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), at: now().toISOString(), status });
       const n = consecutiveFailures(readJobLog(deps.hermesHome), task.task_id);
-      if (n >= cfg.escalateAfter) {
+      if (cfg.escalateAfter > 0 && n >= cfg.escalateAfter) {
         escalated = true;
         if (!readEscalations(deps.hermesHome).some((e) => e.taskId === task.task_id)) appendEscalation(deps.hermesHome, { taskId: task.task_id, roadmapItem: task.roadmap_item, title: task.title.slice(0, 200), at: now().toISOString(), failures: n, lastReason: reason.slice(0, 200), handedTo: "claude-code" });
       }

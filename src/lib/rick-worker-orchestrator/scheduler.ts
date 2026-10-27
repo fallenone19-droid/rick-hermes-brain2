@@ -81,6 +81,7 @@ export type SchedulerTickOutcome = {
     | "RECONCILED"
     | "SELECTED_ONLY"
     | "WAITING_MODEL_SERVER"
+    | "WAITING_LOCAL_LIMIT"
     | "LAUNCH_FAILED";
   detail: string;
   /** A launch was tried and failed. launched_job_id stays null: nothing is running. */
@@ -341,6 +342,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const wantsLocal = Boolean(localLane?.readiness && routingHome && readLocalWorkerConfig(routingHome).enabled && ledger.tasks.some((t) => t.state === "READY" && localRouting(t, routingHome) === "local"));
   const localNotReady = wantsLocal ? await localLane!.readiness!({} as LaunchRequest) : ({ ok: true } as const);
   let skippedForLocal = 0;
+  let skippedForLimit: string | null = null;
   const runnable = selectRunnableTasks(ledger.tasks)
     .filter((task) => !taskNeedsRealCoder(task.roadmap_item, task.title))
     .filter((task) => {
@@ -348,11 +350,33 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       skippedForLocal += 1;
       return false;
     })
+    // A local-lane task whose attempts for today are used, or while the lane has had its share of the 3090, waits for another day or hour; other tasks behind it keep going.
+    .filter((task) => {
+      if (!localLane?.taskReadiness || !routingHome || localRouting(task, routingHome) !== "local") return true;
+      const t = localLane.taskReadiness(task);
+      if (!t || t.ok) return true;
+      skippedForLimit = t.reason;
+      return false;
+    })
     // A third try (Grok) after two Inspector fails waits for tomorrow once today's Grok allowance (2) is used (model-routing.ts).
     .filter((task) => grokAllowance({ enabled: routingOn, qualityRedos: task.quality_redos ?? 0, jobs: jobsForGrok, now: new Date() }).allowed)
     // NO PACK, NO JOB (when RICK_SKILL_PACKS.json is on): a task whose item type has no skill pack is never launched; it waits for a rubric.
     .filter((task) => taskHasPackOrPacksOff(task))
     .filter((task) => (opts?.taskFilter ? opts.taskFilter(task) : true));
+  if (!runnable.length && skippedForLimit && localNotReady.ok) {
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: null,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "WAITING_LOCAL_LIMIT",
+      detail: skippedForLimit,
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
   if (!runnable.length && skippedForLocal > 0 && !localNotReady.ok) {
     return {
       ok: true,
@@ -840,6 +864,7 @@ export async function runAutoChain(opts?: {
       o.next_action === "SAFETY_STOP" ||
       o.next_action === "NO_COMPATIBLE_WORKER" ||
       o.next_action === "WAITING_MODEL_SERVER" ||
+      o.next_action === "WAITING_LOCAL_LIMIT" ||
       o.next_action === "WAITING_ACTIVE_WORKER" ||
       o.next_action === "HUMAN_GATED_CONTINUE"
     ) {

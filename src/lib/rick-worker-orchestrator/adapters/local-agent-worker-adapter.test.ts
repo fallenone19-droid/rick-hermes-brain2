@@ -41,7 +41,7 @@ describe("who may take a task", () => {
     assert.equal(a.canHandle(req(other({ roadmap_item: "rick-sec-demo-site", title: "demo-site check" }))), false, "security work");
   });
   it("Stop, the night window and a hand-off to Claude Code all close the lane", () => {
-    const { home, e } = env();
+    const { home, e } = env({ enabled: true, escalateAfter: 2 });
     const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON });
     assert.equal(a.canHandle(req()), true);
     assert.equal(createLocalAgentWorkerAdapter({ env: e, now: () => new Date("2026-10-27T03:00:00Z") }).canHandle(req()), false, "11 PM: the data factory has the GPU");
@@ -52,6 +52,17 @@ describe("who may take a task", () => {
     appendJobLog(home, { jobId: "a", taskId: "rt_1", startedAt: NOON.toISOString(), status: "FAILED" } as never);
     appendJobLog(home, { jobId: "b", taskId: "rt_1", startedAt: NOON.toISOString(), status: "FAILED" } as never);
     assert.equal(a.canHandle(req()), false, "two failures in a row");
+  });
+  it("taskReadiness: a task with 3 attempts today waits (others do not), and so does everything while the lane has had half of the GPU", () => {
+    const { home, e } = env({ enabled: true });
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON });
+    const t = (id: string) => ({ task_id: id, roadmap_item: "demo-site-x", title: "demo-site: x" });
+    assert.deepEqual(a.taskReadiness!(t("rt_1")), { ok: true });
+    for (let i = 0; i < 3; i++) appendJobLog(home, { jobId: `a${i}`, taskId: "rt_1", startedAt: `2026-10-27T1${i}:00:00Z`, at: `2026-10-27T1${i}:05:00Z`, status: "FAILED" } as never);
+    assert.deepEqual(a.taskReadiness!(t("rt_1")), { ok: false, reason: "TASK_ATTEMPTS_TODAY" });
+    assert.deepEqual(a.taskReadiness!(t("rt_2")), { ok: true }, "another task is free");
+    appendJobLog(home, { jobId: "long", taskId: "rt_3", startedAt: "2026-10-27T17:00:00Z", at: "2026-10-27T18:30:00Z", status: "PR_OPENED" } as never);
+    assert.deepEqual(a.taskReadiness!(t("rt_2")), { ok: false, reason: "GPU_SHARE" }, "90 of the last 120 minutes");
   });
   it("is chosen by the task, never by fallback", async () => {
     const { e } = env();
@@ -193,7 +204,7 @@ describe("launching and watching", () => {
     assert.equal((await l.a.observe(job(l.runId))).error_type, "LOCAL_AGENT_ESCALATED");
     fs.rmSync(l.resultFile);
     fs.mkdirSync(path.dirname(l.outLog), { recursive: true });
-    fs.writeFileSync(l.outLog, 'LOCAL_WORKER=REFUSED DAILY_CAP\n{"status":"REFUSED","reason":"DAILY_CAP","prNumber":null,"branch":null,"escalated":false}\n');
+    fs.writeFileSync(l.outLog, 'LOCAL_WORKER=REFUSED TASK_ATTEMPTS_TODAY\n{"status":"REFUSED","reason":"DAILY_CAP","prNumber":null,"branch":null,"escalated":false}\n');
     const o = await l.a.observe(job(l.runId));
     assert.equal(o.error_type, "LOCAL_AGENT_NOT_STARTED");
     assert.deepEqual(await localRunForDoctor(job(l.runId), l.a), { status: "ERROR", prNumber: null, branch: "" });

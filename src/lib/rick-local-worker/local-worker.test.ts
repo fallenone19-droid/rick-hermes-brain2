@@ -12,7 +12,7 @@ import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./a
 import { originPublisher } from "./publish";
 import { BOX_SOCKET, IN_BOX_RELAY, relayAllows, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
-import { canStart, consecutiveFailures, foldJobs, launchesToday, msUntilPause, pauseAllowsLocal, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
+import { attemptsToday, canStart, consecutiveFailures, foldJobs, gpuShare, msUntilPause, pauseAllowsLocal, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
 import { appendJobLog, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
 import { buildAgentTask, buildFixTask, forbiddenForAgent } from "./prompt";
 import { renderEscalations } from "./report";
@@ -31,7 +31,7 @@ const tmp = (p: string) => {
 const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" });
 const DAY = new Date("2026-10-27T15:00:00Z"); // 11:00 in New York: the window is open
 const NIGHT = new Date("2026-10-28T03:00:00Z"); // 23:00 in New York: the factory has the GPU
-const ON: LocalWorkerConfig = { ...LOCAL_WORKER_DEFAULTS, enabled: true };
+const ON: LocalWorkerConfig = { ...LOCAL_WORKER_DEFAULTS, enabled: true, escalateAfter: 2 };
 const TASK: JobTask = { task_id: "rt_1", roadmap_item: "test-first-fix-add", title: "test-first: make f() return 2; the test must fail first" };
 /** A local task that is not a test-first fix, so only the pre-check judges its tests. */
 const DEMO: JobTask = { task_id: "rt_demo", roadmap_item: "demo-site-code", title: "demo-site: change src/f.ts" };
@@ -46,9 +46,11 @@ describe("config", () => {
       fs.writeFileSync(path.join(h, "RICK_LOCAL_WORKERS.json"), `{"enabled": ${v}}`);
       assert.equal(readLocalWorkerConfig(h).enabled, false, `enabled: ${v}`);
     }
-    fs.writeFileSync(path.join(h, "RICK_LOCAL_WORKERS.json"), '{"enabled": true, "dailyCap": 3, "allowTags": ["Demo-Site"], "apiBase": "http://evil.example.com:11434", "concurrency": 9}');
+    fs.writeFileSync(path.join(h, "RICK_LOCAL_WORKERS.json"), '{"enabled": true, "dailyCap": 3, "maxAttemptsPerTaskPerDay": 2, "gpuSharePercent": 40, "allowTags": ["Demo-Site"], "apiBase": "http://evil.example.com:11434", "concurrency": 9}');
     const c = readLocalWorkerConfig(h);
-    assert.deepEqual([c.enabled, c.dailyCap, c.allowTags, c.concurrency], [true, 3, ["demo-site"], 1]);
+    assert.deepEqual([c.enabled, c.maxAttemptsPerTaskPerDay, c.gpuSharePercent, c.allowTags, c.concurrency], [true, 2, 40, ["demo-site"], 1]);
+    assert.equal("dailyCap" in c, false, "the old daily cap line is ignored: launches are not capped");
+    assert.deepEqual([LOCAL_WORKER_DEFAULTS.maxAttemptsPerTaskPerDay, LOCAL_WORKER_DEFAULTS.gpuSharePercent, LOCAL_WORKER_DEFAULTS.escalateAfter], [3, 50, 0], "3 tries a task a day, half the GPU, no hand-off for practice tasks");
     assert.equal(c.apiBase, LOCAL_WORKER_DEFAULTS.apiBase, "a model server outside the Tailscale or local range is ignored");
   });
 });
@@ -84,10 +86,22 @@ describe("guards: window, cap, failures, switches", () => {
     assert.equal(msUntilPause(at("03:00"), tz), 0);
   });
   const row = (jobId: string, taskId: string, startedAt: string, status: string): JobLogRow => ({ jobId, taskId, startedAt, status });
-  it("one job is one launch whatever its rows say, and the day is the New York day", () => {
+  it("attempts on a task are counted for the New York day, a job once whatever its rows say, a wait not at all", () => {
     const rows = [row("a", "t", "2026-10-27T14:00:00Z", "RUNNING"), row("a", "t", "2026-10-27T14:00:00Z", "FAILED"), row("b", "t", "2026-10-27T15:00:00Z", "RUNNING"), row("c", "t", "2026-10-26T14:00:00Z", "PR_OPENED")];
     assert.equal(foldJobs(rows).length, 3);
-    assert.equal(launchesToday(rows, DAY, tz), 2);
+    assert.equal(attemptsToday(rows, "t", DAY, tz), 2);
+    assert.equal(attemptsToday([...rows, row("w", "t", "2026-10-27T16:00:00Z", "WAITING")], "t", DAY, tz), 2, "a wait is not an attempt");
+    assert.equal(attemptsToday(rows, "other", DAY, tz), 0);
+  });
+  it("the GPU share is the busy part of the window; a running job counts to now, a wait counts nothing, old jobs fall out", () => {
+    const at = (h: string) => new Date(`2026-10-27T${h}:00Z`);
+    const j = (id: string, a: string, b: string | undefined, st: string): JobLogRow => ({ jobId: id, taskId: id, startedAt: `2026-10-27T${a}:00Z`, ...(b ? { at: `2026-10-27T${b}:00Z` } : {}), status: st });
+    assert.equal(gpuShare([], at("16:00"), 120), 0);
+    assert.equal(gpuShare([j("a", "14:00", "15:00", "PR_OPENED")], at("16:00"), 120), 0.5);
+    assert.equal(gpuShare([j("a", "15:00", undefined, "RUNNING")], at("16:00"), 120), 0.5, "running counts up to now");
+    assert.equal(gpuShare([j("a", "15:00", "15:30", "WAITING")], at("16:00"), 120), 0);
+    assert.equal(gpuShare([j("a", "10:00", "11:00", "FAILED")], at("16:00"), 120), 0, "outside the window");
+    assert.equal(gpuShare([j("a", "13:30", "14:30", "FAILED")], at("16:00"), 120), 0.25, "only the part inside the window");
   });
   it("failures in a row: a pull request ends the run, a pause or a refusal is not a failure", () => {
     const f = (id: string, h: number, s: string) => row(id, "t", `2026-10-27T0${h}:00:00Z`, s);
@@ -135,8 +149,10 @@ describe("guards: window, cap, failures, switches", () => {
     assert.deepEqual(canStart({ ...base, now: NIGHT }), { ok: false, reason: "NIGHT_WINDOW" });
     assert.deepEqual(canStart({ ...base, task: { task_id: "x", roadmap_item: "loop-fix", title: "doctor" } }), { ok: false, reason: "NOT_LOCAL_TASK" });
     assert.deepEqual(canStart({ ...base, runningNow: 1 }), { ok: false, reason: "ALREADY_RUNNING" });
-    const six = Array.from({ length: 6 }, (_, i) => row(`j${i}`, `t${i}`, "2026-10-27T13:00:00Z", "PR_OPENED"));
-    assert.deepEqual(canStart({ ...base, rows: six }), { ok: false, reason: "DAILY_CAP" });
+    const three = Array.from({ length: 3 }, (_, i) => row(`j${i}`, TASK.task_id, `2026-10-27T1${i}:00:00Z`, "PR_OPENED"));
+    assert.deepEqual(canStart({ ...base, rows: three, cfg: { ...ON, gpuSharePercent: 100 } }), { ok: false, reason: "TASK_ATTEMPTS_TODAY" });
+    const many = Array.from({ length: 9 }, (_, i) => row(`m${i}`, `other${i}`, `2026-10-27T1${i}:00:00Z`, "PR_OPENED"));
+    assert.deepEqual(canStart({ ...base, rows: many, cfg: { ...ON, gpuSharePercent: 100 } }), { ok: true }, "no cap on launches: nine jobs on other tasks do not stop this one");
     const two = [row("a", TASK.task_id, "2026-10-26T13:00:00Z", "FAILED"), row("b", TASK.task_id, "2026-10-26T14:00:00Z", "FAILED")];
     assert.deepEqual(canStart({ ...base, rows: two }), { ok: false, reason: "ESCALATE" });
     fs.writeFileSync(path.join(h, "RICK_KILL_SWITCH.json"), '{"enabled": true}');
@@ -413,11 +429,20 @@ describe("a whole local job", () => {
     assert.equal((await job(env, never)).reason, "STOPPED");
     assert.equal(readJobLog(env.hermes).length, 0, "a refusal is not a launch");
   });
-  it("the daily cap of 6 stops the seventh launch of the day", async () => {
+  it("a task gets 3 attempts a day, then the lane refuses it (other tasks are not limited)", async () => {
     const env = mkEnv();
-    for (let i = 0; i < 6; i++) appendJobLog(env.hermes, { jobId: `old${i}`, taskId: `t${i}`, startedAt: "2026-10-27T13:00:00Z", status: "PR_OPENED" });
+    for (let i = 0; i < 3; i++) appendJobLog(env.hermes, { jobId: `old${i}`, taskId: TASK.task_id, startedAt: `2026-10-27T1${i}:00:00Z`, at: `2026-10-27T1${i}:01:00Z`, status: "FAILED" });
+    const r = await job(env, goodAgent(env), { config: { ...ON, gpuSharePercent: 100 } });
+    assert.equal(r.reason, "TASK_ATTEMPTS_TODAY");
+    assert.equal(env.agentCalls.length, 0);
+    assert.equal(readJobLog(env.hermes).length, 3, "a refusal adds no row");
+  });
+  it("the lane refuses to start while local jobs have had half of the last two hours on the 3090", async () => {
+    const env = mkEnv();
+    // 14:00 to 15:10 on a 16:00 clock (DAY is 12:00 New York = 16:00Z): 70 of the last 120 minutes
+    appendJobLog(env.hermes, { jobId: "busy", taskId: "other", startedAt: "2026-10-27T14:00:00Z", at: "2026-10-27T15:10:00Z", status: "PR_OPENED" });
     const r = await job(env, goodAgent(env));
-    assert.equal(r.reason, "DAILY_CAP");
+    assert.equal(r.reason, "GPU_SHARE");
     assert.equal(env.agentCalls.length, 0);
   });
   it("a job running when the factory takes the GPU is stopped and NOT counted as a failure", async () => {
@@ -557,7 +582,7 @@ test("the box hides the private world", async () => {
     const waited = await job(a, lazy(a), { modelCheck: (() => { let n = 0; return async () => (n++ === 0 ? { ok: true } : { ok: false, reason: "the model server on rick-3090 does not answer" }) as never; })() });
     assert.equal(waited.status, "WAITING");
     assert.equal(consecutiveFailures(readJobLog(a.hermes), TASK.task_id), 0, "not a failure in a row");
-    assert.equal(launchesToday(readJobLog(a.hermes), DAY, "America/New_York"), 0, "not a launch against the daily cap");
+    assert.equal(attemptsToday(readJobLog(a.hermes), TASK.task_id, DAY, "America/New_York"), 0, "not an attempt against the daily limit");
     const b = mkEnv();
     const failed = await job(b, lazy(b));
     assert.equal(failed.status, "FAILED");

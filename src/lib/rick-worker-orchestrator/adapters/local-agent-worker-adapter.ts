@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { readLocalWorkerConfig, localWorkersDir, type LocalWorkerConfig } from "@/lib/rick-local-worker/config";
-import { canStart, taskIsLocal } from "@/lib/rick-local-worker/guards";
+import { attemptsToday, canStart, gpuShare, taskIsLocal } from "@/lib/rick-local-worker/guards";
 import { readEscalations, readJobLog, runningNow } from "@/lib/rick-local-worker/joblog";
 import { modelServerReady } from "@/lib/rick-local-worker/model-ready";
 import { taskNeedsRealCoder } from "../cursor-model";
@@ -155,6 +155,15 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
     async readiness() {
       const home = hermesHome(env);
       return home ? modelServerReady(readLocalWorkerConfig(home), opts?.fetchImpl) : { ok: true as const };
+    },
+    taskReadiness(task) {
+      const home = hermesHome(env);
+      if (!home) return { ok: true as const };
+      const cfg = readLocalWorkerConfig(home);
+      const rows = readJobLog(home);
+      if (attemptsToday(rows, task.task_id, now(), cfg.timezone) >= cfg.maxAttemptsPerTaskPerDay) return { ok: false as const, reason: "TASK_ATTEMPTS_TODAY" };
+      if (gpuShare(rows, now(), cfg.shareWindowMinutes) >= cfg.gpuSharePercent / 100) return { ok: false as const, reason: "GPU_SHARE" };
+      return { ok: true as const };
     },
     async launch(req: LaunchRequest): Promise<LaunchResult> {
       const fail = (error_type: string, error_message: string): LaunchResult => ({ ok: false, worker_agent_id: null, provider_run_id: null, state: "FAILED_RETRYABLE", error_type, error_message, raw_status: "FAILED" });
