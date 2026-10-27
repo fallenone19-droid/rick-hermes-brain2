@@ -991,7 +991,7 @@ async function relaunchOrCloseStaleFailedJobs(rows: GateRow[], now: Date) {
     const landedItems = new Set(rows.filter((g) => g.status === "CONSUMED").map((g) => String(g.roadmap_item || "")).filter(Boolean));
     const actions = planStaleFailedJobs({
       jobs: (await listWorkerJobs()).map((j) => ({ worker_job_id: j.worker_job_id, task_id: j.task_id, roadmap_item: j.roadmap_item, state: j.state, created_at: j.created_at, updated_at: j.updated_at })),
-      tasks: ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state })),
+      tasks: ledger.tasks.map((t) => ({ task_id: t.task_id, roadmap_item: t.roadmap_item, state: t.state, localPractice: localRouting(t, hermes) === "local" })),
       landedItems,
       now,
     });
@@ -1936,6 +1936,7 @@ async function doctorPass() {
       deadlineAt: job.deadline_at,
       lastProgressAt: job.last_progress_at ?? null,
       doctorRetries: state.retries[job.task_id] || 0,
+      localPractice: job.worker_adapter === "local-agent",
       runStatus: status,
       prNumber,
       prAlreadyGated: prNumber != null && prGated(prNumber, rows),
@@ -2389,7 +2390,7 @@ async function doctorPass() {
           // A real verdict: the work was inspected and is below a B. Send it back to a worker with the exact fix notes (twice), then Michael.
           const notes = message.replace(/^INSPECTOR_(FAIL|ESCALATE):\s*/, "");
           const inspectedTask = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === action.roadmapItem);
-          const sent = inspectedTask ? await sendBackWithLimit(inspectedTask.task_id, notes, hermes) : { task: null, escalated: true };
+          const sent = inspectedTask ? await sendBackWithLimit(inspectedTask.task_id, notes, hermes, { localPractice: localRouting(inspectedTask, hermes) === "local" }) : { task: null, escalated: true };
           try {
             closePullRequest(action.prNumber, "INSPECTOR_FAIL", `Closed by the Inspector gate (the branch is kept; \`origin pr reopen ${action.prNumber}\` brings it back):\n\n${notes}`.slice(0, 3000));
           } catch {
@@ -2590,6 +2591,8 @@ async function doctorPass() {
       // never start a second agent while the first still runs and spends.
       let stopped = false;
       let confirm = stopDecision({ runEnded: true, statusAfter: null, attempts: 0 });
+      // A local job is stopped and confirmed like any other (stopRun ends the local runner too); only the urgent phone alert is skipped for it.
+      const isLocalJob = job?.worker_adapter === "local-agent";
       if (!action.runEnded && job?.worker_agent_id) {
         stopped = await stopAgent(job.worker_agent_id, job.provider_run_id);
         const after = await fetchRunStatus(job.worker_agent_id, job.provider_run_id);
@@ -2603,7 +2606,7 @@ async function doctorPass() {
       if (confirm.action === "give_up") {
         action.retry = false;
         say(`${action.roadmapItem}: ${confirm.why}. Closed without a retry; it needs Michael.`);
-        await phone(env, "Rick alert", `Rick alert: the Cursor agent for ${action.roadmapItem} could not be confirmed stopped after ${state.stopAttempts[action.jobId]} tries. It was not retried (no double spend). Check it in Cursor.`, "urgent");
+        if (!isLocalJob) await phone(env, "Rick alert", `Rick alert: the Cursor agent for ${action.roadmapItem} could not be confirmed stopped after ${state.stopAttempts[action.jobId]} tries. It was not retried (no double spend). Check it in Cursor.`, "urgent");
       }
       await ingestWorkerObservation({
         worker_job_id: action.jobId,
