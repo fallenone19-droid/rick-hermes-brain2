@@ -236,7 +236,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Sa
       };
       if (auth.use === "login") {
         const r = (await runClaudeOnce({ ...base, key: null })).result;
-        note({ with: "login", reason: auth.line ? (/not a key|empty/.test(auth.line) ? "API key not set up" : /rejected/.test(auth.line) ? "key rejected" : /credits ran out|Switch-back/.test(auth.line) ? "credits used up" : /spend file/.test(auth.line) ? "spend file problem" : "API credits off") : "API credits off" });
+        note({ ok: r.kind === "ok", with: "login", reason: auth.line ? (/not a key|empty/.test(auth.line) ? "API key not set up" : /rejected/.test(auth.line) ? "key rejected" : /credits ran out|Switch-back/.test(auth.line) ? "credits used up" : /spend file/.test(auth.line) ? "spend file problem" : "API credits off") : "API credits off" });
         return r;
       }
       const first = await runClaudeOnce({ ...base, key: auth.key });
@@ -253,7 +253,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Sa
         }
       }
       const second = (await runClaudeOnce({ ...base, key: null })).result;
-      note({ with: "login", reason: why === "rejected" ? "key rejected" : why === "credits" ? "credits used up" : "the API call failed" });
+      note({ with: "login", reason: why === "rejected" ? "key rejected" : why === "credits" ? "credits used up" : "the API call failed", ok: second.kind === "ok" });
       return second;
     },
   };

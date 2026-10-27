@@ -16,3 +16,9 @@ Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudge
 - The key belongs to a workspace without the credits: calls are billed normally. Check the Console balance after the first day.
 - A rejected key or no credits left: that grading is repeated at once on the Max plan login, and the key stays off until you replace the slot file (rejected) or the credits renew (no credits). Every grading puts one line in the doctor log saying which sign-in it used.
 - The spend file cannot be read or written: the login is used, and one line says why in `rick-inspections/api-credits.log`.
+
+## Files it keeps (in `rick-inspections/` of the Hermes folder)
+- `api-spend.jsonl`: one row per call made with the key (time, cost). Missing = nothing spent. A damaged line or an unwritable folder means the login is used.
+- `api-key-state.json`: written when the key is rejected or the credits run out. Missing = the key is fine. Unreadable = the key stays off until you delete the file.
+- `signins.jsonl` and `signins.seen`: one row per grading (which sign-in, why); the doctor prints each row once. Missing is harmless: the next grading creates them.
+- `api-credits.log`: one line each time the login is used because of a problem with the key, the slot or the spend file.

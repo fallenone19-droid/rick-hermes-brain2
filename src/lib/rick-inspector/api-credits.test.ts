@@ -271,3 +271,19 @@ test("the doctor says each grading's sign-in line before its login check", () =>
   const say = doctor.indexOf("for (const line of takeUnseenSignInLines(hermes)) say(line);");
   assert.ok(say > 0 && say < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
 });
+
+test("a damaged key-state file keeps the key off, and a grading the login could not finish is not logged as done", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    assert.equal(inspectorAuthFromHome(home).use, "api");
+    fs.writeFileSync(path.join(home, KEY_STATE_FILE), "{not json");
+    const a = inspectorAuthFromHome(home);
+    assert.equal(a.use === "login" && /cannot be read/.test(a.line ?? ""), true);
+    assert.match(signInLine({ at: "x", label: "pull request 9", with: "login", reason: "key rejected", ok: false }), /did not finish/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

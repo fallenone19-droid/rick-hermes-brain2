@@ -96,7 +96,7 @@ export function estimateUnfinishedCost(rows: SpendRow[], now: Date, day = 1): nu
 
 /* ---------- a key that failed ---------- */
 
-export type KeyState = { state: "rejected" | "credits"; at: string; slotMtimeMs: number | null };
+export type KeyState = { state: "rejected" | "credits" | "damaged"; at: string; slotMtimeMs: number | null };
 export const KEY_STATE_FILE = path.join("rick-inspections", "api-key-state.json");
 
 /** Why a call through the key came back unavailable. "other" (a network error, a plain rate limit) falls back for that call only. */
@@ -106,12 +106,19 @@ export function classifyKeyFailure(detail: string): "rejected" | "credits" | "ot
   return "other";
 }
 
+/** null = no state file. A file that exists but cannot be read counts as "damaged": the key stays off rather than being tried on every grading. */
 export function readKeyState(home: string): KeyState | null {
+  let text: string;
   try {
-    const k = JSON.parse(fs.readFileSync(path.join(home, KEY_STATE_FILE), "utf8")) as KeyState;
-    return k && (k.state === "rejected" || k.state === "credits") && typeof k.at === "string" ? k : null;
+    text = fs.readFileSync(path.join(home, KEY_STATE_FILE), "utf8");
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? null : { state: "damaged", at: new Date().toISOString(), slotMtimeMs: null };
+  }
+  try {
+    const k = JSON.parse(text) as KeyState;
+    return k && (k.state === "rejected" || k.state === "credits") && typeof k.at === "string" ? k : { state: "damaged", at: new Date().toISOString(), slotMtimeMs: null };
   } catch {
-    return null;
+    return { state: "damaged", at: new Date().toISOString(), slotMtimeMs: null };
   }
 }
 
@@ -123,7 +130,7 @@ export function writeKeyState(home: string, s: KeyState): void {
 
 /* ---------- one line per grading ---------- */
 
-export type SignIn = { at: string; label?: string; with: "api-key" | "login"; reason: string; costUsd?: number | null };
+export type SignIn = { at: string; label?: string; with: "api-key" | "login"; reason: string; costUsd?: number | null; /** false: the grading did not finish on this sign-in either. */ ok?: boolean };
 export const SIGNINS_FILE = path.join("rick-inspections", "signins.jsonl");
 export const SIGNINS_SEEN_FILE = path.join("rick-inspections", "signins.seen");
 
@@ -139,6 +146,7 @@ export function recordSignIn(home: string, row: SignIn): void {
 
 export function signInLine(r: SignIn): string {
   const who = r.label ? `the grading of ${r.label}` : "a grading";
+  if (r.ok === false) return `Inspector: ${who} did not finish (${r.with === "login" ? "the Max plan login" : "the API key"}: ${r.reason}).`;
   return r.with === "api-key"
     ? `Inspector: ${who} used the API key${typeof r.costUsd === "number" ? ` ($${r.costUsd.toFixed(2)})` : ""}.`
     : `Inspector: ${who} used the Max plan login (${r.reason}).`;
@@ -184,6 +192,7 @@ export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: str
   if (opts.spendDamaged) return { use: "login", line: "Inspector API credits: the spend file is damaged, so the total is unknown: using the login." };
   // A key that failed stays off: a rejected one until the slot file is replaced, one with no credits left until the next renewal.
   const ks = opts.keyState;
+  if (ks?.state === "damaged") return { use: "login", line: "Inspector API credits: the key state file (rick-inspections/api-key-state.json) cannot be read: using the login. Delete it to try the key again." };
   if (ks?.state === "rejected" && (opts.slotMtimeMs ?? 0) <= (ks.slotMtimeMs ?? 0)) return { use: "login", line: `Inspector API credits: the key was rejected on ${ks.at.slice(0, 16)}Z; replace the slot file to try again: using the login.` };
   if (ks?.state === "credits" && ks.at >= cycleStart(opts.now, settings.cycleStartsOn).toISOString()) return { use: "login", line: `Inspector API credits: the credits ran out on ${ks.at.slice(0, 16)}Z; the API key is tried again after the next renewal: using the login.` };
   const { usd, calls } = cycleSpend(opts.spend, opts.now, settings.cycleStartsOn);
