@@ -49,11 +49,13 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
     json = null;
   }
   const text = typeof json?.result === "string" ? json.result : "";
+  // What a call that did not finish had already cost still counts toward the API-credit budget.
+  const spent = typeof json?.total_cost_usd === "number" ? { spentUsd: json.total_cost_usd } : {};
   const blob = `${text}\n${stderr}\n${stdout.slice(0, 2000)}`;
   if (json?.is_error || (exitCode ?? 0) !== 0 || !text) {
-    if (AUTH_RE.test(blob)) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: text.slice(0, 200) || "Claude is not signed in on this PC" };
-    if (LIMIT_RE.test(blob)) return { kind: "unavailable", reason: "LIMIT", detail: text.slice(0, 200) || "Claude limit reached" };
-    return { kind: "unavailable", reason: "ERROR", detail: (text || stderr || stdout).replace(/\s+/g, " ").slice(0, 240) || `claude exited ${exitCode}` };
+    if (AUTH_RE.test(blob)) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: text.slice(0, 200) || "Claude is not signed in on this PC", ...spent };
+    if (LIMIT_RE.test(blob)) return { kind: "unavailable", reason: "LIMIT", detail: text.slice(0, 200) || "Claude limit reached", ...spent };
+    return { kind: "unavailable", reason: "ERROR", detail: (text || stderr || stdout).replace(/\s+/g, " ").slice(0, 240) || `claude exited ${exitCode}`, ...spent };
   }
   const u = json?.usage ?? {};
   return {
@@ -188,9 +190,10 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
           cfg?.cleanUp();
           rmSync(sandbox, { recursive: true, force: true });
           if (auth.use === "api") {
-            if (r.kind === "ok" && r.costUsd) {
+            const cost = r.kind === "ok" ? r.costUsd : r.spentUsd;
+            if (cost) {
               try {
-                recordSpend(home, { at: new Date().toISOString(), costUsd: r.costUsd });
+                recordSpend(home, { at: new Date().toISOString(), costUsd: cost });
               } catch {
                 /* a missed spend row must never fail an inspection */
               }

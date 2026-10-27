@@ -46,17 +46,26 @@ export function readApiSettings(home: string): ApiSettings {
 
 export type SpendRow = { at: string; pr?: string; costUsd: number };
 
-export function readSpend(home: string): SpendRow[] {
+/** Rows of the spend file, one line at a time. A line that does not read is skipped and flagged: the total can no longer be trusted. A missing file is simply empty. */
+export function readSpend(home: string): { rows: SpendRow[]; damaged: boolean } {
+  let text: string;
   try {
-    return fs
-      .readFileSync(path.join(home, API_SPEND_FILE), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as SpendRow)
-      .filter((r) => typeof r.costUsd === "number" && typeof r.at === "string");
-  } catch {
-    return [];
+    text = fs.readFileSync(path.join(home, API_SPEND_FILE), "utf8");
+  } catch (e) {
+    return { rows: [], damaged: (e as NodeJS.ErrnoException).code !== "ENOENT" };
   }
+  const rows: SpendRow[] = [];
+  let damaged = false;
+  for (const line of text.split("\n").filter(Boolean)) {
+    try {
+      const r = JSON.parse(line) as SpendRow;
+      if (typeof r.costUsd === "number" && typeof r.at === "string") rows.push(r);
+      else damaged = true;
+    } catch {
+      damaged = true;
+    }
+  }
+  return { rows, damaged };
 }
 
 export function recordSpend(home: string, row: SpendRow): void {
@@ -75,13 +84,15 @@ export function monthSpend(rows: SpendRow[], now: Date): { usd: number; calls: n
 export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null };
 
 /** Pure: which way the next inspection signs in. Never throws; any doubt means the login, as before this feature existed. */
-export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: string | null; spend: SpendRow[]; now: Date }): AuthChoice {
+export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: string | null; spend: SpendRow[]; spendDamaged?: boolean; now: Date }): AuthChoice {
   const { settings } = opts;
   if (!settings.enabled) return { use: "login", line: null };
   const slot = parseKeySlot(opts.slotText ?? "");
   if (slot.state !== "set" || !slot.key) {
     return { use: "login", line: `Inspector API credits are switched on but the key slot is ${slot.state === "malformed" ? "not a key" : "empty"}: using the login.` };
   }
+  // A spend record that cannot be read means the total is unknown: never spend on a total of zero.
+  if (opts.spendDamaged) return { use: "login", line: "Inspector API credits: the spend file is damaged, so the total is unknown: using the login." };
   const { usd, calls } = monthSpend(opts.spend, opts.now);
   const pct = (usd / settings.monthlyBudgetUsd) * 100;
   const text = `Inspector on API credits: $${usd.toFixed(2)} of $${settings.monthlyBudgetUsd} this month (${calls} calls)`;
@@ -99,5 +110,6 @@ export function inspectorAuthFromHome(home: string, now: Date = new Date()): Aut
   } catch {
     slotText = null;
   }
-  return chooseInspectorAuth({ settings, slotText, spend: readSpend(home), now });
+  const spend = readSpend(home);
+  return chooseInspectorAuth({ settings, slotText, spend: spend.rows, spendDamaged: spend.damaged, now });
 }

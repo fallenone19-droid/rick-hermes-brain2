@@ -1717,14 +1717,14 @@ async function doctorPass() {
   // Every pass: when the Inspector is on, say plainly whether it can start Claude Code from THIS (scheduled) environment.
   if (readInspectorConfig(hermes).enabled) {
     try {
+      const credits = inspectorAuthFromHome(hermes);
+      if (credits.line) say(credits.line);
       const readiness = inspectorReadiness();
       if (readiness.ready) {
         // "Ready" needs one real authenticated Claude call within the last 5 minutes, not a login file that may be long expired.
         const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin() });
         readiness.ready = login.ready;
         readiness.line = login.line;
-        const credits = inspectorAuthFromHome(hermes);
-        if (credits.line) say(credits.line);
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
           state.infraAlerted["inspector_auth_lost"] = true;
           sayAll(stopRows.markStopped(hermes, stopNoticeForLogin()));

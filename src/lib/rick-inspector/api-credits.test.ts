@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
-import { inspectorEnv } from "./runner";
+import { API_SETTINGS_FILE, API_SPEND_FILE, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { claudeHeadlessRunner, inspectorEnv } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
 const PREFIX = "sk-" + "ant-";
@@ -60,6 +60,52 @@ test("from the Hermes folder: reads settings, slot and the spend file", () => {
     assert.equal(inspectorAuthFromHome(home, now).use, "login");
     assert.equal(inspectorAuthFromHome(path.join(home, "missing"), now).use, "login");
   } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a spend file with one damaged line is flagged, and over the limit it means the login, never a zero total", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    fs.writeFileSync(path.join(home, API_SPEND_FILE), `{"at":"2026-10-20T00:00:00Z","costUsd":95}\n{"at":"2026-10-2\n`);
+    const spend = readSpend(home);
+    assert.equal(spend.rows.length, 1);
+    assert.equal(spend.damaged, true);
+    const a = inspectorAuthFromHome(home, now);
+    assert.equal(a.use, "login");
+    assert.match(a.line ?? "", /damaged/);
+    assert.equal(readSpend(path.join(home, "none")).damaged, false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the real runner: the slot key reaches claude, the cost is recorded, even for a failed call, and a key in the output is scrubbed", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  try {
+    process.env.HERMES_HOME = home;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), `# note\n${KEY}\n`);
+    const seen = path.join(home, "seen-key.txt");
+    const stub = path.join(home, "claude-stub.sh");
+    // The stub writes the key it was given to a file, then answers like `claude -p --output-format json`.
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s' "$ANTHROPIC_API_KEY" > '${seen}'\nif [ -f '${home}/fail' ]; then echo '{"is_error":true,"result":"boom ${KEY}","total_cost_usd":0.25}'; exit 1; fi\necho '{"result":"fine","total_cost_usd":0.5,"usage":{"input_tokens":1,"output_tokens":1}}'\n`, { mode: 0o755 });
+    const runner = claudeHeadlessRunner({ bin: stub });
+    const ok = await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(ok.kind, "ok");
+    assert.equal(fs.readFileSync(seen, "utf8"), KEY);
+    fs.writeFileSync(path.join(home, "fail"), "");
+    const bad = await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(bad.kind, "unavailable");
+    assert.ok(bad.kind === "unavailable" && !bad.detail.includes("ABCDEFGH") && bad.detail.includes("[key removed]"));
+    assert.deepEqual(readSpend(home).rows.map((r) => r.costUsd), [0.5, 0.25]);
+  } finally {
+    if (oldHome === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = oldHome;
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
