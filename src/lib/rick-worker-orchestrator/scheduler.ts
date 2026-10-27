@@ -80,6 +80,7 @@ export type SchedulerTickOutcome = {
     | "HUMAN_GATED_CONTINUE"
     | "RECONCILED"
     | "SELECTED_ONLY"
+    | "WAITING_MODEL_SERVER"
     | "LAUNCH_FAILED";
   detail: string;
   /** A launch was tried and failed. launched_job_id stays null: nothing is running. */
@@ -502,6 +503,25 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       detail: "NO_COMPATIBLE_WORKER_AVAILABLE",
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
+  }
+
+  // A worker that thinks on another machine (the local agent on rick-3090) says whether that machine can take work now. Not ready is a wait: no job is made, nothing counts as a failure, and no other provider is tried.
+  if (adapter.readiness) {
+    const ready = await adapter.readiness(launchReq);
+    if (!ready.ok) {
+      return {
+        ok: true,
+        liveness_enforced: "YES",
+        hourly_unattended_polling: "OFF",
+        safety_stop: false,
+        selected_task_id: selected.task_id,
+        launched_job_id: null,
+        ingested_jobs: ingested,
+        next_action: "WAITING_MODEL_SERVER",
+        detail: ready.reason,
+        walls: WORKER_ORCHESTRATOR_WALLS,
+      };
+    }
   }
 
   const existingJobs = priorForTask;

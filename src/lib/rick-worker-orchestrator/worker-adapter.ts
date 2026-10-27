@@ -13,6 +13,8 @@ export type WorkerAdapter = {
   id: string;
   provider: string;
   canHandle(req: LaunchRequest): boolean | Promise<boolean>;
+  /** Optional: can this worker start right now? Not ready means the scheduler waits (no job, no failure, no fallback to another provider). */
+  readiness?(req: LaunchRequest): Promise<{ ok: true } | { ok: false; reason: string }>;
   launch(req: LaunchRequest): Promise<LaunchResult>;
   observe(job: WorkerJob): Promise<ObserveResult>;
   reconcile(job: WorkerJob): Promise<ObserveResult>;

@@ -16,6 +16,7 @@ import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { readLocalWorkerConfig, localWorkersDir, type LocalWorkerConfig } from "@/lib/rick-local-worker/config";
 import { canStart, taskIsLocal } from "@/lib/rick-local-worker/guards";
 import { readEscalations, readJobLog, runningNow } from "@/lib/rick-local-worker/joblog";
+import { modelServerReady } from "@/lib/rick-local-worker/model-ready";
 import { taskNeedsRealCoder } from "../cursor-model";
 import { resolveHermesHome, resolveWorkerLaunchRecordsDir } from "../hermes-fac-paths";
 import type { WorkerAdapter } from "../worker-adapter";
@@ -129,7 +130,7 @@ export function localRouting(task: { task_id: string; roadmap_item: string; titl
   return readEscalations(home).some((e) => e.taskId === task.task_id) ? "claude" : "local";
 }
 
-export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; now?: () => Date; spawnImpl?: typeof spawn; /** Where the runner lives; only tests pass this. */ paths?: { root: string; tsx: string; script: string } }): WorkerAdapter {
+export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; now?: () => Date; spawnImpl?: typeof spawn; fetchImpl?: typeof fetch; /** Where the runner lives; only tests pass this. */ paths?: { root: string; tsx: string; script: string } }): WorkerAdapter {
   const env = opts?.env || process.env;
   const now = opts?.now ?? (() => new Date());
   const spawnFn = opts?.spawnImpl ?? spawn;
@@ -149,6 +150,11 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
     provider: LOCAL_AGENT_ID,
     canHandle(req: LaunchRequest) {
       return allowed(req.task).ok;
+    },
+    /** The 3090 may be stopped for training or a server test: then the scheduler waits (no job, no failure, no fallback to Cursor or Claude). */
+    async readiness() {
+      const home = hermesHome(env);
+      return home ? modelServerReady(readLocalWorkerConfig(home), opts?.fetchImpl) : { ok: true as const };
     },
     async launch(req: LaunchRequest): Promise<LaunchResult> {
       const fail = (error_type: string, error_message: string): LaunchResult => ({ ok: false, worker_agent_id: null, provider_run_id: null, state: "FAILED_RETRYABLE", error_type, error_message, raw_status: "FAILED" });
@@ -203,6 +209,7 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
       const out = readRunnerOutcome(rec.RESULT_LOCATION, logs.out_log ?? "");
       if (out) {
         if (out.status === "PR_OPENED" && out.prNumber && out.branch) return done("FINISHED", true, null, null, { source: "local_agent", pr_number: out.prNumber, branch: out.branch });
+        if (out.status === "WAITING") return done("ERROR", false, "LOCAL_AGENT_WAITING", out.reason.slice(0, 400), { source: "local_agent", local_waiting: true });
         const type = out.status === "REFUSED" || out.status === "PAUSED" ? "LOCAL_AGENT_NOT_STARTED" : out.escalated || out.status === "ESCALATED" ? "LOCAL_AGENT_ESCALATED" : "LOCAL_AGENT_FAILED";
         return done("ERROR", false, type, `${out.status}: ${out.reason}`.slice(0, 400), { source: "local_agent", escalated: out.escalated });
       }

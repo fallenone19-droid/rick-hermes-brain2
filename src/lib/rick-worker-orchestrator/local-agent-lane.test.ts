@@ -6,7 +6,9 @@ import test from "node:test";
 import { appendEscalation } from "@/lib/rick-local-worker/joblog";
 import { clearWorkerAdaptersForTests, registerWorkerAdapter, type WorkerAdapter } from "./worker-adapter";
 import { tickWorkerOrchestratorScheduler } from "./scheduler";
-import { createRoadmapTask } from "./task-state";
+import { createRoadmapTask, getTask, transitionTask } from "./task-state";
+import { createWorkerJob, loadWorkerJob } from "./worker-job-store";
+import { ingestWorkerObservation } from "./result-ingest";
 
 function tempEnv(localCfg: Record<string, unknown> | null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "local-lane-"));
@@ -131,4 +133,41 @@ test("a local launch records the local model and no Cursor model on the job", as
   const m = (jobs.find((j) => j.worker_adapter === "local-agent")?.result_metadata ?? {}) as Record<string, unknown>;
   assert.equal(m.local_model, "gpt-oss-20b-q via Ollama on rick-3090");
   assert.equal(m.cursor_model, undefined);
+});
+
+test("a local lane whose model server is not ready makes no job, no failure and no fallback; when it is ready again the job starts", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  let ready = false;
+  (s.local as WorkerAdapter).readiness = async () => (ready ? { ok: true } : { ok: false, reason: "the model server on rick-3090 does not answer" });
+  const o = await tick();
+  assert.equal(o.next_action, "WAITING_MODEL_SERVER");
+  assert.match(o.detail, /does not answer/);
+  assert.equal(o.launched_job_id, null);
+  assert.deepEqual([s.local.launches, s.cursor.launches, s.claude.launches], [0, 0, 0], "Cursor and Claude Code are not tried instead");
+  const { listWorkerJobs } = await import("./worker-job-store");
+  assert.equal((await listWorkerJobs()).length, 0, "no job record, so nothing counts as a failed try");
+  ready = true;
+  await tick();
+  assert.equal(s.local.launches, 1);
+});
+
+test("a local job that only waited for the model server is cancelled and its task goes back to READY, with no repair cycle", async () => {
+  tempEnv({ enabled: true });
+  const t = await createRoadmapTask({ roadmap_item: "demo-site-bakery", title: "demo-site: one page bakery", priority: 10, state: "READY", idempotency_key: "w1" });
+  await transitionTask(t.task_id, "RUNNING", { active_worker_job_id: null });
+  const j = await createWorkerJob({ task_id: t.task_id, roadmap_item: t.roadmap_item, worker_adapter: "local-agent", worker_provider: "local-agent", idempotency_key: "k1", input_hash: t.input_hash, task_bind: t.task_id, attempt: 1 });
+  await ingestWorkerObservation({ worker_job_id: j.worker_job_id, observe: { ok: true, worker_agent_id: null, provider_run_id: null, provider_status: "ERROR", terminal: true, succeeded: false, error_type: "LOCAL_AGENT_WAITING", error_message: "WAITING: the model server does not answer", metadata: { local_waiting: true } } });
+  const after = await getTask(t.task_id);
+  assert.equal(after?.state, "READY");
+  assert.equal(after?.repair_cycles, 0);
+  assert.equal((await loadWorkerJob(j.worker_job_id))?.state, "CANCELLED");
+});
+
+test("an ordinary failed local job still counts a repair cycle", async () => {
+  tempEnv({ enabled: true });
+  const t = await createRoadmapTask({ roadmap_item: "demo-site-bakery", title: "demo-site: one page bakery", priority: 10, state: "READY", idempotency_key: "w2" });
+  await transitionTask(t.task_id, "RUNNING", { active_worker_job_id: null });
+  const j = await createWorkerJob({ task_id: t.task_id, roadmap_item: t.roadmap_item, worker_adapter: "local-agent", worker_provider: "local-agent", idempotency_key: "k2", input_hash: t.input_hash, task_bind: t.task_id, attempt: 1 });
+  await ingestWorkerObservation({ worker_job_id: j.worker_job_id, observe: { ok: true, worker_agent_id: null, provider_run_id: null, provider_status: "ERROR", terminal: true, succeeded: false, error_type: "LOCAL_AGENT_FAILED", error_message: "FAILED: pre-check", metadata: {} } });
+  assert.equal((await getTask(t.task_id))?.repair_cycles, 1);
 });
