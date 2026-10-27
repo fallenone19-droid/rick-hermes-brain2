@@ -4,6 +4,7 @@
  */
 import "./rick-repo-root-env.mjs";
 import { passLogLine } from "../src/lib/rick-inspector/gate";
+import { inspectorAuthFromHome } from "../src/lib/rick-inspector/api-credits";
 import { spawnSync } from "../src/lib/external-call";
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -1722,6 +1723,8 @@ async function doctorPass() {
         const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin() });
         readiness.ready = login.ready;
         readiness.line = login.line;
+        const credits = inspectorAuthFromHome(hermes);
+        if (credits.line) say(credits.line);
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
           state.infraAlerted["inspector_auth_lost"] = true;
           sayAll(stopRows.markStopped(hermes, stopNoticeForLogin()));

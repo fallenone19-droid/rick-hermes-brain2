@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
 import { resolveClaudeBin, scheduledPath } from "./claude-bin";
+import { inspectorAuthFromHome, recordSpend, scrubKeys } from "./api-credits";
+import { resolveHermesHome } from "../rick-worker-orchestrator/hermes-fac-paths";
 import type { InspectorRunner, RunnerResult } from "./types";
 
 /** Tools the inspector may use. Everything else is denied (dontAsk mode). No edit, no write, no web, no push. */
@@ -66,10 +68,12 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
 }
 
 /** The environment the inspector gets: no keys for any other service, pushing disabled, no prompts. */
-export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string): NodeJS.ProcessEnv {
+export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string, apiKey?: string | null): NodeJS.ProcessEnv {
   const keep = ["HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "SHELL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
   const env = {} as NodeJS.ProcessEnv;
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k];
+  // API credits (see api-credits.ts): the key slot's key, when it is chosen, replaces any key passed in from the environment.
+  if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
   // A clean Claude config folder: the login only, so the user\'s own CLAUDE.md, settings and history never reach the inspector.
   // The scheduled doctor has a bare PATH: give the inspector one that reaches claude and node.
   env.PATH = scheduledPath(resolveClaudeBin(base)?.path ?? null, base.PATH);
@@ -171,7 +175,9 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
       new Promise<RunnerResult>((resolve) => {
         const cfg = makeInspectorConfigDir();
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
-        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox), stdio: ["ignore", "pipe", "pipe"] });
+        const home = resolveHermesHome() || process.env.HERMES_HOME || "";
+        const auth = home ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
         let done = false;
@@ -181,6 +187,16 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
           clearTimeout(timer);
           cfg?.cleanUp();
           rmSync(sandbox, { recursive: true, force: true });
+          if (auth.use === "api") {
+            if (r.kind === "ok" && r.costUsd) {
+              try {
+                recordSpend(home, { at: new Date().toISOString(), costUsd: r.costUsd });
+              } catch {
+                /* a missed spend row must never fail an inspection */
+              }
+            }
+            if (r.kind === "unavailable") r = { ...r, detail: scrubKeys(r.detail) };
+          }
           resolve(r);
         };
         const timer = setTimeout(() => {
