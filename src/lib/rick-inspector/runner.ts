@@ -241,7 +241,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Sa
       }
       const first = await runClaudeOnce({ ...base, key: auth.key });
       if (first.result.kind === "ok" || first.timedOut) {
-        if (first.result.kind === "ok") note({ with: "api-key", reason: "key", costUsd: first.result.costUsd });
+        note(first.result.kind === "ok" ? { with: "api-key", reason: "key", costUsd: first.result.costUsd } : { with: "api-key", reason: "ran out of time", ok: false });
         return first.result;
       }
       const why = classifyKeyFailure(first.result.detail);

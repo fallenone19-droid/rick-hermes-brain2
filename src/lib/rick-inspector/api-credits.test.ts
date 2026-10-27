@@ -287,3 +287,28 @@ test("a damaged key-state file keeps the key off, and a grading the login could 
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("the sign-in rows tell the truth: a login that failed too, and a key call that ran out of time, are logged as not finished", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  try {
+    process.env.HERMES_HOME = home;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const broken = path.join(home, "broken.sh");
+    fs.writeFileSync(broken, `#!/bin/sh\necho '{"is_error":true,"result":"overloaded"}'; exit 1\n`, { mode: 0o755 });
+    const r = await claudeHeadlessRunner({ bin: broken, label: "pull request 5" }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(r.kind, "unavailable");
+    const slow = path.join(home, "slow.sh");
+    fs.writeFileSync(slow, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    await claudeHeadlessRunner({ bin: slow, label: "pull request 6" }).run({ prompt: "p", cwd: home, timeoutMs: 300 });
+    const lines = takeUnseenSignInLines(home);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0]!, /grading of pull request 5 did not finish \(the Max plan login/);
+    assert.match(lines[1]!, /grading of pull request 6 did not finish \(the API key: ran out of time\)/);
+  } finally {
+    if (oldHome === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = oldHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
