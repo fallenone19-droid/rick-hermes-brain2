@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withTestServer, httpRequest } from "./helpers.js";
-import { buildRightNow, plainTaskName, foldLocalJobs, dayIn, refresh3090Status, read3090Status, setRightNowCacheForTest, workerLabel } from "../lib/right-now.js";
+import { withTestServer, httpRequest, login } from "./helpers.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { VERIFIED_APPROVALS_CHANNEL_ID, PRODUCTION_MERGE_SCOPE } from "../lib/discord-gate-inbox.js";
+import { readRightNowSources, firstVerdict, buildRightNow, plainTaskName, foldLocalJobs, dayIn, refresh3090Status, read3090Status, setRightNowCacheForTest, workerLabel } from "../lib/right-now.js";
 
 process.env.RICK_RIGHT_NOW_3090 = "off"; // tests never ask the real rick-3090 (the fake runner below is passed in)
 const PW = ["test", "password", "ok"].join("-"); // the test server's fixed sign-in
@@ -33,7 +37,7 @@ const src = (over = {}) => ({
   dailyCap: 6,
   timeZone: "America/New_York",
   claudeWaiting: 13,
-  gates: [{ id: "dhg_1", prNumber: 904, what: "Inspector falls back to the login", header: { createdAt: "2026-10-27T17:00:00Z" }, riskColor: "GREEN" }],
+  gates: [{ id: "dhg_1", prNumber: 904, what: "Inspector falls back to the login", createdAt: "2026-10-27T17:00:00Z", riskColor: "GREEN" }],
   ...over,
 });
 
@@ -88,7 +92,7 @@ test("pilot: today's local jobs only, waiting jobs are not launches, first-try c
 
 test("waiting on Michael comes from the gate list it is given", () => {
   const m = buildRightNow(src(), { data: S3090, ageSec: 1, error: null });
-  assert.deepEqual(m.waitingOnMichael.map((g) => [g.id, g.pr]), [["dhg_1", 904]]);
+  assert.deepEqual(m.waitingOnMichael.map((g) => [g.id, g.pr, g.since]), [["dhg_1", 904, "2026-10-27T17:00:00Z"]]);
   assert.deepEqual(buildRightNow(src({ gates: [] })).waitingOnMichael, []);
 });
 
@@ -132,4 +136,58 @@ test("the phone endpoint needs a sign-in and returns the model", async () => {
     assert.ok(Array.isArray(r.json.tasks) && Array.isArray(r.json.waitingOnMichael));
     assert.ok(r.json.rick3090 && r.json.pilot);
   });
+});
+
+test("the real readers, on fixture files: ledger, local jobs, results, Inspector files, gate files, doctor log", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "right-now-"));
+  try {
+    const w = (rel, body) => {
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), typeof body === "string" ? body : JSON.stringify(body));
+    };
+    w("tasks.json", { schemaVersion: 1, kind: "roadmap_task_ledger_v1", tasks: [{ task_id: "rt_1", roadmap_item: "pilot-demo-site-x", title: "Pilot demo site X. More.", state: "RUNNING", priority: 1, active_worker_job_id: "wj_1" }] });
+    w("jobs/wj_1.json", { worker_job_id: "wj_1", task_id: "rt_1", state: "RUNNING", worker_adapter: "local-agent", started_at: "2026-10-27T17:15:00Z", created_at: "2026-10-27T17:15:00Z", result_metadata: { local_model: "gpt-oss-20b-q" } });
+    w("RICK_LOCAL_WORKERS.json", { enabled: true, dailyCap: 6 });
+    w("rick-local-workers/jobs.jsonl", '{"jobId":"wj_a","taskId":"rt_1","startedAt":"2026-10-27T15:00:00.000Z","status":"RUNNING"}\n{"jobId":"wj_a","taskId":"rt_1","startedAt":"2026-10-27T15:00:00.000Z","at":"2026-10-27T15:01:00.000Z","status":"PR_OPENED"}\n');
+    w("rick-local-workers/results/wj_a.json", { prNumber: 900 });
+    w("rick-inspections/pr-900.json", { latest: { verdict: "PASS" }, history: [{ verdict: "FAIL" }, { verdict: "PASS" }] });
+    w("rick-inspections/pr-901.json", { latest: { verdict: "PASS" }, history: Array.from({ length: 10 }, () => ({ verdict: "FAIL" })) });
+    w("rick-loop-doctor/LOG.txt", "2026-10-27T17:20:00.000Z Rick is doing pilot-demo-site-x (a worker has been on it 5 min).\n2026-10-27T17:21:00.000Z unrelated line\n");
+    w("rick-loop-doctor/for-claude-code.json", { tasks: [{ task_id: "a" }, { task_id: "b" }] });
+    w("gates/dhg_abc123.json", { gate_id: "dhg_abc123", status: "PENDING", pr_number: 904, roadmap_item: "loop-x", branch: "claude/x", created_at: "2026-10-27T17:00:00.000Z", human_gate_channel_id: VERIFIED_APPROVALS_CHANNEL_ID, human_gate_channel_verified: true, scope: PRODUCTION_MERGE_SCOPE });
+    w("gates/dhg_def456.json", { gate_id: "dhg_def456", status: "CONSUMED", pr_number: 903 });
+    const env = { HERMES_HOME: dir, RICK_ROADMAP_TASKS_PATH: path.join(dir, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(dir, "jobs"), RICK_DISCORD_HUMAN_GATE_DIR: path.join(dir, "gates"), RICK_BRAIN_LEDGER: path.join(dir, "none") };
+    const src = readRightNowSources(env, new Date("2026-10-27T18:00:00Z"));
+    const m = buildRightNow(src, { data: null, ageSec: null, error: "off" });
+    assert.equal(m.tasks.length, 1);
+    assert.equal(m.tasks[0].worker, "local 3090");
+    assert.equal(m.tasks[0].model, "gpt-oss-20b-q");
+    assert.deepEqual(m.tasks[0].log.map((l) => l.at), ["2026-10-27T17:20:00.000Z"], "only lines about this task");
+    assert.equal(m.claudeCodeWaiting, 2);
+    assert.equal(m.pilot.dailyCap, 6);
+    assert.equal(m.pilot.opened, 1);
+    assert.equal(m.pilot.firstTryChecked, 1);
+    assert.equal(m.pilot.firstTryPassed, 0, "the Inspector's FIRST answer was FAIL, the later PASS does not count");
+    assert.deepEqual(m.waitingOnMichael.map((g) => [g.id, g.pr, g.since]), [["dhg_abc123", 904, "2026-10-27T17:00:00.000Z"]]);
+    assert.equal(firstVerdict(path.join(dir, "rick-inspections", "pr-901.json")), null, "a full history no longer holds the first answer");
+    assert.equal(firstVerdict(path.join(dir, "rick-inspections", "pr-none.json")), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the signed-in endpoint answers, and needs a sign-in; the ssh read can be switched off", async () => {
+  setRightNowCacheForTest(S3090, null, Date.now());
+  await withTestServer(async ({ base }) => {
+    assert.notEqual((await httpRequest(base, "GET", "/api/right-now")).status, 200);
+    const { cookie } = await login(base);
+    const r = await httpRequest(base, "GET", "/api/right-now", { headers: { cookie } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+    assert.ok(Array.isArray(r.json.tasks) && r.json.pilot);
+  });
+  let calls = 0;
+  setRightNowCacheForTest(null, null, 0);
+  refresh3090Status({ run: () => { calls += 1; }, nowMs: 9_000_000 }); // RICK_RIGHT_NOW_3090 is "off" at the top of this file
+  assert.equal(calls, 0);
 });

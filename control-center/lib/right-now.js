@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hermesHome, parseLogLines } from "./home-data.js";
-import { listPendingMichaelGates } from "./discord-gate-inbox.js";
+import { listDiscordGateRecords, listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { readLedger, formatElapsed } from "./worker-status.js";
 
 const WORKER_LABEL = { "local-agent": "local 3090", "claude-code": "Claude Code", "cursor-cloud": "Cursor", cursor: "Cursor", "local-process": "this PC", "local-mock": "test stand-in" };
@@ -61,11 +61,13 @@ export function dayIn(iso, timeZone) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-/** The Inspector's first answer for a pull request: the history's first entry, else the latest. */
-function firstVerdict(file) {
+/** The Inspector's first answer for a pull request: the history's first entry. The Inspector keeps only the last 10 answers, so a full history no longer holds the first one: unknown. */
+export function firstVerdict(file) {
   const d = readJson(file);
   if (!d) return null;
-  const first = (Array.isArray(d.history) && d.history[0]) || d.latest || null;
+  const history = Array.isArray(d.history) ? d.history : [];
+  if (history.length >= 10) return null;
+  const first = history[0] || d.latest || null;
   return first ? String(first.verdict || "").toUpperCase() || null : null;
 }
 
@@ -78,7 +80,8 @@ export function readRightNowSources(env = process.env, now = new Date()) {
   const claude = readJson(path.join(home, "rick-loop-doctor", "for-claude-code.json"));
   let gates = [];
   try {
-    gates = listPendingMichaelGates(env);
+    const created = new Map(listDiscordGateRecords(env).map((r) => [r.gate.gate_id, r.gate.created_at]));
+    gates = listPendingMichaelGates(env).map((g) => ({ ...g, createdAt: created.get(g.id) || null }));
   } catch {
     gates = [];
   }
@@ -182,7 +185,7 @@ export function buildRightNow(src, s3090 = { data: null, ageSec: null, error: "n
   };
   const training = d?.training ? { last: d.training.last || null, running: d.training.running || null, next: d.training.next || null } : null;
 
-  const waitingOnMichael = src.gates.map((g) => ({ id: g.id, pr: g.prNumber ?? null, what: g.what || "A change waits for your approval", since: g.header?.createdAt || null, risk: g.riskColor || null }));
+  const waitingOnMichael = src.gates.map((g) => ({ id: g.id, pr: g.prNumber ?? null, what: g.what || "A change waits for your approval", since: g.createdAt || null, risk: g.riskColor || null }));
 
   return { at: now.toISOString(), tasks, claudeCodeWaiting: src.claudeWaiting, rick3090, training, pilot, waitingOnMichael };
 }
