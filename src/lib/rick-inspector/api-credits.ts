@@ -129,7 +129,7 @@ export function inspectorAuthFromHome(home: string, now: Date = new Date()): Aut
   return chooseInspectorAuth({ settings, slotText, spend: spend.rows, spendDamaged: spend.damaged, now });
 }
 
-/** Writes the chooser's line to `rick-inspections/api-credits.log` when it differs from the last one, so a switch to the login or a warning leaves a trace. */
+/** Writes the chooser's line (only ever a reason for using the login) to `rick-inspections/api-credits.log` when it differs from the last one, so a switch to the login or a warning leaves a trace. */
 export function noteAuthLine(home: string, line: string | null, now: Date = new Date()): void {
   if (!line) return;
   try {

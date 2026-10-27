@@ -182,6 +182,10 @@ test("a switch to the login leaves one line in api-credits.log, not one per call
     const log = fs.readFileSync(path.join(home, "rick-inspections", "api-credits.log"), "utf8").trim().split("\n");
     assert.equal(log.length, 1);
     assert.match(log[0]!, /key slot is empty: using the login/);
+    // With the key in use there is no trace line per call.
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
     noteAuthLine(home, null);
     assert.equal(fs.readFileSync(path.join(home, "rick-inspections", "api-credits.log"), "utf8").trim().split("\n").length, 1);
   } finally {
