@@ -263,6 +263,7 @@ test("the credit cycle starts on the renewal day; failures are told apart; lines
   assert.equal(classifyKeyFailure("Invalid API key · Please run /login"), "rejected");
   assert.equal(classifyKeyFailure("Credit balance is too low"), "credits");
   assert.equal(classifyKeyFailure("could not start claude: ENOENT"), "other");
+  assert.equal(classifyKeyFailure(`${"x".repeat(400)} Invalid API key`), "other", "only the start of the message counts");
   assert.equal(classifyKeyFailure("the grading of pull request 401 and 403 mentions billing"), "other", "a number or a word in the grading text is not a failure");
   assert.equal(classifyKeyFailure("API Error: 401 {\"type\":\"authentication_error\"}"), "rejected");
   assert.match(signInLine({ at: "x", with: "login", reason: "credits used up" }), /^Inspector: a grading used the Max plan login \(credits used up\)\.$/);
