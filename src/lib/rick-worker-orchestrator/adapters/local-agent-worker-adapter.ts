@@ -220,10 +220,11 @@ export async function localRunForDoctor(job: WorkerJob, adapter: WorkerAdapter):
   return obs.succeeded ? { status: "FINISHED", prNumber: m.pr_number ?? null, branch: m.branch ?? "" } : { status: "ERROR", prNumber: null, branch: "" };
 }
 
-/** Ends a local job's runner by its run id (its box ends with it). True only when the process is really gone. For the doctor's Stop handling. */
+/** Ends a local job's runner by its run id (its box ends with it). True only when its launch record exists and the process is really gone. For the doctor's Stop handling. */
 export async function stopLocalRun(runId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   const rec = await loadRecord(runId, env);
-  if (!rec?.PROCESS_ID) return true;
+  if (!rec) return false; // no record: it cannot be shown that the runner is gone, so Stop is not confirmed (the doctor then leaves the task to Michael)
+  if (!rec.PROCESS_ID) return true;
   if (pidAlive(rec.PROCESS_ID)) killGroup(rec.PROCESS_ID);
   await new Promise((r) => setTimeout(r, 100));
   return !pidAlive(rec.PROCESS_ID);

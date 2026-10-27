@@ -28,3 +28,9 @@ export async function runStatusAfterStop(agentId: string, runId: string | null, 
   if (!isLocalAgentId(agentId)) return cursor();
   return runId ? localRunStatus(runId) : null;
 }
+
+/** What the doctor writes on a local job once its runner has opened a pull request or a branch: where it came from, and the first progress time (written once). */
+export function localJobPatch(run: RunView | null, lastProgressAt: string | null | undefined, nowIso: string): { result_metadata: { source: "local_agent"; pr_number: number | null; branch: string }; last_progress_at?: string } | null {
+  if (!run || (!run.prNumber && !run.branch)) return null;
+  return { result_metadata: { source: "local_agent", pr_number: run.prNumber, branch: run.branch }, ...(lastProgressAt ? {} : { last_progress_at: nowIso }) };
+}

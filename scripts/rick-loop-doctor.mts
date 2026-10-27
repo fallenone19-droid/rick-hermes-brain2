@@ -16,7 +16,7 @@ import { rebaseBranchOntoMain } from "../src/lib/rick-loop-doctor/rebase-onto-ma
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { getWorkerAdapter } from "../src/lib/rick-worker-orchestrator/worker-adapter";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
-import { isLocalAgentId, jobRunView, runStatusAfterStop, stopRun } from "../src/lib/rick-loop-doctor/local-jobs";
+import { isLocalAgentId, jobRunView, localJobPatch, runStatusAfterStop, stopRun } from "../src/lib/rick-loop-doctor/local-jobs";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
@@ -1866,9 +1866,10 @@ async function doctorPass() {
         status = run.status;
         prNumber = run.prNumber;
         branch = run.branch;
-        if (prNumber || branch) {
-          await updateWorkerJob(job.worker_job_id, { result_metadata: { source: "local_agent", pr_number: prNumber, branch }, ...firstProgressPatch(job.last_progress_at, new Date().toISOString()) });
-          if (!job.last_progress_at) job.last_progress_at = new Date().toISOString();
+        const patch = localJobPatch(run, job.last_progress_at, new Date().toISOString());
+        if (patch) {
+          await updateWorkerJob(job.worker_job_id, patch);
+          if (!job.last_progress_at) job.last_progress_at = patch.last_progress_at ?? null;
         }
       }
     } else if (job.worker_agent_id && job.provider_run_id && env.CURSOR_API_KEY) {

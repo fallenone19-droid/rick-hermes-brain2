@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { LOCAL_AGENT_PREFIX, createLocalAgentWorkerAdapter } from "../rick-worker-orchestrator/adapters/local-agent-worker-adapter";
 import type { LaunchRequest, WorkerJob } from "../rick-worker-orchestrator/types";
-import { jobRunView, runStatusAfterStop, stopRun } from "./local-jobs";
+import { jobRunView, localJobPatch, runStatusAfterStop, stopRun } from "./local-jobs";
 
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const NOON = new Date("2026-10-27T19:00:00Z");
@@ -69,5 +69,18 @@ describe("the doctor's view of local jobs", () => {
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(await runStatusAfterStop(agent, l.runId, async () => { throw new Error("Cursor must not be asked"); }), "CANCELLED");
     assert.equal(await stopRun(agent, null, async () => true), false, "no run id: nothing to end");
+  });
+  it("with no launch record the runner cannot be shown to be gone, so Stop is not confirmed", async () => {
+    const l = await localJob(2147483646);
+    process.env.RICK_WORKER_LAUNCH_RECORDS_DIR = path.join(tmp("lj-empty-"), "none");
+    assert.equal(await stopRun(l.job.worker_agent_id!, l.runId, async () => true), false);
+    assert.equal(await runStatusAfterStop(l.job.worker_agent_id!, l.runId, async () => "FINISHED"), null);
+  });
+  it("the job record gets the pull request and branch once seen, and the first-progress time only the first time", () => {
+    const run = { status: "FINISHED", prNumber: 905, branch: "local/x" };
+    assert.deepEqual(localJobPatch(run, null, "T1"), { result_metadata: { source: "local_agent", pr_number: 905, branch: "local/x" }, last_progress_at: "T1" });
+    assert.deepEqual(localJobPatch(run, "T0", "T1"), { result_metadata: { source: "local_agent", pr_number: 905, branch: "local/x" } });
+    assert.equal(localJobPatch({ status: "RUNNING", prNumber: null, branch: "" }, null, "T1"), null);
+    assert.equal(localJobPatch(null, null, "T1"), null);
   });
 });
