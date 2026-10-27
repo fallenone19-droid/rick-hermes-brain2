@@ -370,14 +370,16 @@ test("a burst of more than 20 new sign-in rows says how many earlier ones are no
     fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
     fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
     const slow = path.join(home, "slowkey.sh");
-    // slow on the key, slow on the login as well: the whole grading must end near the one limit, not twice it
-    fs.writeFileSync(slow, `#!/bin/sh\nif [ -n "$ANTHROPIC_API_KEY" ]; then echo '{"is_error":true,"result":"overloaded"}'; exit 1; fi\nsleep 5\n`, { mode: 0o755 });
+    // the key call takes a second and fails; the login is slow as well. With a 2 second limit the retry may only use what is left (about 1 second): the whole grading ends near 2 seconds, not near 3
+    fs.writeFileSync(slow, `#!/bin/sh\nif [ -n "$ANTHROPIC_API_KEY" ]; then sleep 1; echo '{"is_error":true,"result":"overloaded"}'; exit 1; fi\nsleep 10\n`, { mode: 0o755 });
     const oldHome = process.env.HERMES_HOME;
     process.env.HERMES_HOME = home;
     try {
       const t0 = Date.now();
-      await claudeHeadlessRunner({ bin: slow, retryFloorMs: 200 }).run({ prompt: "p", cwd: home, timeoutMs: 100 });
-      assert.ok(Date.now() - t0 < 3000, "the login retry did not get a fresh long limit");
+      await claudeHeadlessRunner({ bin: slow, retryFloorMs: 100 }).run({ prompt: "p", cwd: home, timeoutMs: 2000 });
+      const took = Date.now() - t0;
+      assert.ok(took < 2700, `the login retry got more than what was left of the limit (${took} ms)`);
+      assert.ok(took > 1500, `the retry did run (${took} ms)`);
     } finally {
       if (oldHome === undefined) delete process.env.HERMES_HOME;
       else process.env.HERMES_HOME = oldHome;
