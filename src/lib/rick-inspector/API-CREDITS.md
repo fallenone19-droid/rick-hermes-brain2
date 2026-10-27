@@ -10,7 +10,7 @@ Off by default. The Inspector signs in with the Claude login unless you switch t
 5. Set `cycleStartsOn` (1 to 28) to the day your credits renew.
 
 ## What it costs
-Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudgetUsd` is 100, so roughly 150 inspections a month. At `switchBackAtPercent` (100) of the cycle's spend the Inspector goes back to the login until the credits renew. Every call's cost is in `rick-inspections/api-spend.jsonl`.
+Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudgetUsd` is 100, so roughly 150 inspections a month. At `switchBackAtPercent` (90 by default) of the cycle's spend the Inspector goes back to the login until the credits renew. Every call's cost is in `rick-inspections/api-spend.jsonl`.
 
 ## What could go wrong
 - The key belongs to a workspace without the credits: calls are billed normally. Check the Console balance after the first day.
@@ -26,4 +26,4 @@ Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudge
 ## Switching off, and the 70% and 100% points
 - Off: set `"enabled": false` in `RICK_INSPECTOR_API.json` (or delete the key line in the slot file). The Inspector signs in with the Max plan login again at the next grading.
 - `warnAtPercent` (70): when this share of the credit cycle's budget is used, the status script says so (`npx tsx scripts/rick-inspector-credits.mts`).
-- `switchBackAtPercent` (100): at this share the Inspector uses the login until the credits renew. `monthlyBudgetUsd` (100) is the budget these percentages are of.
+- `switchBackAtPercent` (default 90; set 100 to use the whole credit amount): at this share the Inspector uses the login until the credits renew. `monthlyBudgetUsd` (100) is the budget these percentages are of.

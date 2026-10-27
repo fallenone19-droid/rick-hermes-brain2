@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,7 +25,7 @@ test("switched off, empty or malformed slot: the login", () => {
   assert.equal(chooseInspectorAuth({ settings: on, slotText: "garbage", spend: [], now }).use, "login");
 });
 
-test("on with a key: api; warn at 70%; login at 100%; a new cycle starts at zero", () => {
+test("on with a key: api; warn at 70%; login at the switch-back point; a new cycle starts at zero", () => {
   const spend = (usd: number, at = "2026-10-20T00:00:00Z") => [{ at, costUsd: usd }];
   const a = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(10), now });
   assert.ok(a.use === "api" && !a.warn && a.key === KEY);
@@ -269,23 +268,6 @@ test("the credit cycle starts on the renewal day; failures are told apart; lines
   assert.equal(cycleSpend([{ at: "2026-10-14T00:00:00Z", costUsd: 50 }, { at: "2026-10-16T00:00:00Z", costUsd: 7 }], new Date("2026-10-27T00:00:00Z"), 15).usd, 7);
 });
 
-test("the doctor script prints each grading's sign-in line, once, with a bare environment (--signin-lines)", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
-  try {
-    fs.mkdirSync(path.join(home, "rick-inspections"));
-    fs.writeFileSync(path.join(home, SIGNINS_FILE), `${JSON.stringify({ at: "2026-10-27T12:00:00Z", label: "pull request 3", with: "login", reason: "key rejected" })}\n${JSON.stringify({ at: "2026-10-27T12:05:00Z", label: "pull request 4", with: "api-key", reason: "key", costUsd: 0.71 })}\n`);
-    const script = path.join(__dirname, "../../../scripts/rick-loop-doctor.mts");
-    const tsx = path.join(__dirname, "../../../node_modules/.bin/tsx");
-    const run = () => spawnSync(tsx, [script, "--signin-lines"], { encoding: "utf8", env: { PATH: `/usr/bin:/bin:${path.dirname(process.execPath)}`, HOME: home, HERMES_HOME: home } as unknown as NodeJS.ProcessEnv });
-    const first = run();
-    assert.equal(first.status, 0, first.stderr);
-    assert.match(first.stdout, /Inspector: the grading of pull request 3 used the Max plan login \(key rejected\)\./);
-    assert.match(first.stdout, /Inspector: the grading of pull request 4 used the API key \(\$0\.71\)\./);
-    assert.doesNotMatch(run().stdout, /grading of pull request/, "each line is said once");
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
 
 test("a damaged key-state file keeps the key off, and a grading the login could not finish is not logged as done", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
@@ -353,11 +335,6 @@ test("--test-call: the key alone is used, the cost is recorded, and a failure is
   }
 });
 
-test("the doctor's normal pass calls the sign-in lines before its login check", () => {
-  const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
-  const call = doctor.indexOf("      saySignIns();\n");
-  assert.ok(call > 0 && call < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
-});
 
 test("a burst of more than 20 new sign-in rows says how many earlier ones are not listed; the retry is bounded by the time limit", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));

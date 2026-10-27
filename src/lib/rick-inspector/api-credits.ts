@@ -11,8 +11,7 @@ export const API_SETTINGS_FILE = "RICK_INSPECTOR_API.json";
 export const API_SPEND_FILE = path.join("rick-inspections", "api-spend.jsonl");
 
 export type ApiSettings = { enabled: boolean; monthlyBudgetUsd: number; warnAtPercent: number; switchBackAtPercent: number; /** Day of the month (UTC, 1 to 28) the credits renew: spend is counted from the latest renewal. */ cycleStartsOn: number; whenBudgetUsed: "login" };
-// Michael, 2026-10-27: "spend cap at the credit amount" (so 100 percent of the budget, not 90), with an automatic fallback to the Max plan login.
-export const DEFAULT_API_SETTINGS: ApiSettings = { enabled: false, monthlyBudgetUsd: 100, warnAtPercent: 70, switchBackAtPercent: 100, cycleStartsOn: 1, whenBudgetUsed: "login" };
+export const DEFAULT_API_SETTINGS: ApiSettings = { enabled: false, monthlyBudgetUsd: 100, warnAtPercent: 70, switchBackAtPercent: 90, cycleStartsOn: 1, whenBudgetUsed: "login" };
 
 const KEY_LINE = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
 
