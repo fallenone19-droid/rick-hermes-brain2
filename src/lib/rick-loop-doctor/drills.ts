@@ -20,6 +20,8 @@ import os from "node:os";
 import path from "node:path";
 import { checkInspectorLogin, loginGate, type ProbeResult } from "../rick-inspector/auth-breaker";
 import { inspectInBackground, killGroup } from "../rick-inspector/background";
+import { API_SETTINGS_FILE, KEY_SLOT_FILE, readKeyState } from "../rick-inspector/api-credits";
+import { claudeHeadlessRunner } from "../rick-inspector/runner";
 import { createRoadmapTask, getTask, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { ingestWorkerObservation } from "../rick-worker-orchestrator/result-ingest";
 import { createWorkerJob, loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
@@ -505,7 +507,43 @@ export async function drillConflictHold(): Promise<DrillResult> {
   return done(12, "Conflict hold: a conflicting pull request is tried once, then skipped, never closed", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete, drillConflictHold];
+
+/** Drill 13: the Inspector's API key is rejected: the grading still happens on the login, the key stays off, a new slot file is tried again. */
+export async function drillKeyFallback(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const hermes = tmpDir("drill-key-");
+  const saved = process.env.HERMES_HOME;
+  try {
+    const key = ["sk", "ant", "drill0123456789abcdefghij"].join("-"); // built from parts: nothing key-shaped sits in this file
+    fs.writeFileSync(path.join(hermes, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(hermes, KEY_SLOT_FILE), `${key}\n`);
+    const seen = path.join(hermes, "keys-seen.txt");
+    const stub = path.join(hermes, "claude-stub.sh");
+    // a stand-in for `claude -p`: refuses the key, answers on the login
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s;' "$ANTHROPIC_API_KEY" >> '${seen}'\nif [ -n "$ANTHROPIC_API_KEY" ]; then echo '{"is_error":true,"result":"Invalid API key"}'; exit 1; fi\necho '{"result":"graded"}'\n`, { mode: 0o755 });
+    process.env.HERMES_HOME = hermes;
+    const runner = claudeHeadlessRunner({ bin: stub, home: hermes, label: "drill" });
+    const r1 = await runner.run({ prompt: "p", cwd: hermes, timeoutMs: 20_000 });
+    check(checks, r1.kind === "ok", "a rejected key does not lose the grading: it is repeated on the login");
+    check(checks, readKeyState(hermes)?.state === "rejected", "the rejected key is remembered");
+    await runner.run({ prompt: "p", cwd: hermes, timeoutMs: 20_000 });
+    check(checks, fs.readFileSync(seen, "utf8").split(";").filter((x) => x === key).length === 1, "the next grading does not use the rejected key");
+    const rows = fs.readFileSync(path.join(hermes, "rick-inspections", "signins.jsonl"), "utf8").split("\n").filter(Boolean);
+    check(checks, rows.length === 2 && rows.every((l) => JSON.parse(l).with === "login"), "every grading left a row saying it used the login");
+    const later = new Date(Date.now() + 5000);
+    fs.writeFileSync(path.join(hermes, KEY_SLOT_FILE), `${key}\n`);
+    fs.utimesSync(path.join(hermes, KEY_SLOT_FILE), later, later);
+    await runner.run({ prompt: "p", cwd: hermes, timeoutMs: 20_000 });
+    check(checks, fs.readFileSync(seen, "utf8").split(";").filter((x) => x === key).length === 2, "a replaced slot file is tried again");
+  } finally {
+    if (saved === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = saved;
+    fs.rmSync(hermes, { recursive: true, force: true });
+  }
+  return done(13, "Inspector API key rejected: grading falls back to the login, key stays off until replaced", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete, drillConflictHold, drillKeyFallback];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 
