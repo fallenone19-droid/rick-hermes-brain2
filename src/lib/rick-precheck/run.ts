@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  checkAsciiPs1, checkBody, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseTap, sourceKind,
+  checkAsciiPs1, checkBody, checkCannotFail, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseTap, sourceKind,
   type CheckResult, type Lane, type TapSummary,
 } from "./checks";
 
@@ -149,6 +149,7 @@ export function runPrecheck(opts: PrecheckOptions): PrecheckReport {
     checks.push(checkBody(opts.body), checkScope(names, opts.body), checkForbidden(names, opts.lane, opts.item), checkSecrets(diff), checkDiffSize(added, opts.lane));
     checks.push(checkAsciiPs1(changed.filter((c) => c.status !== "D" && /\.ps1$/i.test(c.path)).map((c) => ({ path: c.path, content: fs.readFileSync(path.join(opts.repo, c.path), "utf8") }))));
     checks.push(checkHeadings(diff), checkClaims(opts.body, diff), parseScripts(opts.repo, changed));
+    checks.push(checkCannotFail(changed.filter((c) => c.status !== "D" && sourceKind(c.path) === "test" && fs.existsSync(path.join(opts.repo, c.path))).map((c) => ({ path: c.path, content: fs.readFileSync(path.join(opts.repo, c.path), "utf8") }))));
     const hasCode = changed.some((c) => sourceKind(c.path) === "source" && c.status !== "D");
     const testFiles = selectTests(opts.repo, changed);
     if (!hasCode && !testFiles.length) checks.push({ name: "tests", status: "SKIP", reason: "no code or test file changed" });
