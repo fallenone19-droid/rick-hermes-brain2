@@ -40,10 +40,25 @@ export function foldJobs(rows: JobLogRow[]): JobLogRow[] {
   return [...by.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** Local launches counted today: every job that started, whatever became of it, except one that only waited for the model server. */
-export function launchesToday(rows: JobLogRow[], now: Date, timezone: string): number {
+/** Attempts on one task today (America/New_York): every job that started, whatever became of it, except one that only waited for the model server. */
+export function attemptsToday(rows: JobLogRow[], taskId: string, now: Date, timezone: string): number {
   const today = localClock(now, timezone).day;
-  return foldJobs(rows).filter((r) => r.status !== "WAITING" && localClock(new Date(r.startedAt), timezone).day === today).length;
+  return foldJobs(rows).filter((r) => r.taskId === taskId && r.status !== "WAITING" && localClock(new Date(r.startedAt), timezone).day === today).length;
+}
+
+/** How much of the last `windowMinutes` the local jobs kept the 3090 busy, from 0 to 1 (a running job counts up to now; one that only waited does not count). */
+export function gpuShare(rows: JobLogRow[], now: Date, windowMinutes: number): number {
+  const to = now.getTime();
+  const from = to - windowMinutes * 60_000;
+  let busy = 0;
+  for (const r of foldJobs(rows)) {
+    if (r.status === "WAITING") continue;
+    const start = Date.parse(r.startedAt);
+    const end = r.status === "RUNNING" ? to : Date.parse(r.at ?? r.startedAt);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    busy += Math.max(0, Math.min(end, to) - Math.max(start, from));
+  }
+  return Math.min(1, busy / (windowMinutes * 60_000));
 }
 
 /** How many of the task's most recent local jobs FAILED in a row. A pull request opened ends the run; a pause for the factory or a refusal to start is not a failure. */
@@ -88,7 +103,7 @@ export function pauseAllowsLocal(hermesHome: string): boolean {
   return Array.isArray(allow) && allow.includes("local-agent");
 }
 
-export type StartDecision = { ok: true } | { ok: false; reason: "DISABLED" | "STOPPED" | "PAUSED" | "NIGHT_WINDOW" | "DAILY_CAP" | "NOT_LOCAL_TASK" | "ALREADY_RUNNING" | "ESCALATE" };
+export type StartDecision = { ok: true } | { ok: false; reason: "DISABLED" | "STOPPED" | "PAUSED" | "NIGHT_WINDOW" | "TASK_ATTEMPTS_TODAY" | "GPU_SHARE" | "NOT_LOCAL_TASK" | "ALREADY_RUNNING" | "ESCALATE" };
 
 export function canStart(opts: { cfg: LocalWorkerConfig; hermesHome: string; now: Date; rows: JobLogRow[]; task: { task_id: string; roadmap_item?: string; title?: string }; runningNow: number }): StartDecision {
   const { cfg, now } = opts;
@@ -99,7 +114,8 @@ export function canStart(opts: { cfg: LocalWorkerConfig; hermesHome: string; now
   if (windowState(now, cfg.timezone) !== "open") return { ok: false, reason: "NIGHT_WINDOW" };
   if (!taskIsLocal(opts.task, cfg)) return { ok: false, reason: "NOT_LOCAL_TASK" };
   if (opts.runningNow >= cfg.concurrency) return { ok: false, reason: "ALREADY_RUNNING" };
-  if (launchesToday(opts.rows, now, cfg.timezone) >= cfg.dailyCap) return { ok: false, reason: "DAILY_CAP" };
-  if (consecutiveFailures(opts.rows, opts.task.task_id) >= cfg.escalateAfter) return { ok: false, reason: "ESCALATE" };
+  if (attemptsToday(opts.rows, opts.task.task_id, now, cfg.timezone) >= cfg.maxAttemptsPerTaskPerDay) return { ok: false, reason: "TASK_ATTEMPTS_TODAY" };
+  if (gpuShare(opts.rows, now, cfg.shareWindowMinutes) >= cfg.gpuSharePercent / 100) return { ok: false, reason: "GPU_SHARE" };
+  if (cfg.escalateAfter > 0 && consecutiveFailures(opts.rows, opts.task.task_id) >= cfg.escalateAfter) return { ok: false, reason: "ESCALATE" };
   return { ok: true };
 }

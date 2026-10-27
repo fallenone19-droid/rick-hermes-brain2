@@ -15,6 +15,8 @@ export type WorkerAdapter = {
   canHandle(req: LaunchRequest): boolean | Promise<boolean>;
   /** Optional: can this worker start right now? Not ready means the scheduler waits (no job, no failure, no fallback to another provider). */
   readiness?(req: LaunchRequest): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** For one task: not now (its attempts for today are used, or the lane has had its share of the GPU). Such a task waits; it never falls to another worker. */
+  taskReadiness?(task: { task_id: string; roadmap_item: string; title: string }): { ok: true } | { ok: false; reason: string };
   launch(req: LaunchRequest): Promise<LaunchResult>;
   observe(job: WorkerJob): Promise<ObserveResult>;
   reconcile(job: WorkerJob): Promise<ObserveResult>;
