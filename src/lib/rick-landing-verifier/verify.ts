@@ -21,14 +21,18 @@ export type LandingVerdict = { verdict: "VERIFIED" | "MISMATCH" | "NOT_CONSUMED"
 export interface GitReader {
   commitExists(sha: string): boolean;
   onMain(sha: string): boolean;
-  filesChanged(sha: string): string[];
+  /** null when git could not list the files (a missing commit, a failed call): never an empty list in its place. */
+  filesChanged(sha: string): string[] | null;
   blob(sha: string, file: string): string | null;
 }
 
-export function realGit(repo: string, mainRef = "origin/main"): GitReader {
+/** A git call that hangs must not hang the pass that runs this verifier. */
+export const GIT_TIMEOUT_MS = 15_000;
+
+export function realGit(repo: string, mainRef = "origin/main", timeoutMs = GIT_TIMEOUT_MS): GitReader {
   const git = (args: string[]): string | null => {
     try {
-      return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs }).trim();
     } catch {
       return null;
     }
@@ -37,13 +41,16 @@ export function realGit(repo: string, mainRef = "origin/main"): GitReader {
     commitExists: (sha) => git(["cat-file", "-e", `${sha}^{commit}`]) !== null,
     onMain: (sha) => {
       try {
-        execFileSync("git", ["-C", repo, "merge-base", "--is-ancestor", sha, mainRef], { stdio: "ignore" });
+        execFileSync("git", ["-C", repo, "merge-base", "--is-ancestor", sha, mainRef], { stdio: "ignore", timeout: timeoutMs });
         return true;
       } catch {
         return false;
       }
     },
-    filesChanged: (sha) => (git(["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--first-parent", sha]) ?? "").split("\n").filter(Boolean).sort(),
+    filesChanged: (sha) => {
+      const out = git(["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--first-parent", sha]);
+      return out === null ? null : out.split("\n").filter(Boolean).sort();
+    },
     blob: (sha, file) => git(["rev-parse", `${sha}:${file}`]),
   };
 }
@@ -78,7 +85,10 @@ export function verifyLanding(input: { gate: Gate | null; receipt: Receipt | nul
   if (merge && git.commitExists(merge)) {
     const want = [...(gate.changed_files ?? [])].sort();
     const got = git.filesChanged(merge);
-    add("the landed files are the approved files", same(want, got), same(want, got) ? `${got.length} files` : `approved ${want.length}, landed ${got.length}${want.filter((f) => !got.includes(f)).slice(0, 2).map((f) => `; missing ${f}`).join("")}${got.filter((f) => !want.includes(f)).slice(0, 2).map((f) => `; extra ${f}`).join("")}`);
+    add("the gate lists the approved files", want.length > 0, want.length ? `${want.length} files` : "the gate lists no changed files");
+    add("git could list the landed files", got !== null && got.length > 0, got === null ? "git could not list the files of the merge commit" : got.length ? `${got.length} files` : "the merge commit changed no file");
+    const listed = got ?? [];
+    add("the landed files are the approved files", want.length > 0 && same(want, listed), same(want, listed) ? `${listed.length} files` : `approved ${want.length}, landed ${listed.length}${want.filter((f) => !listed.includes(f)).slice(0, 2).map((f) => `; missing ${f}`).join("")}${listed.filter((f) => !want.includes(f)).slice(0, 2).map((f) => `; extra ${f}`).join("")}`);
     const differing = want.filter((f) => git.blob(merge, f) !== git.blob(gate.bound_head ?? "", f));
     add("each landed file equals the approved file", differing.length === 0, differing.length ? `differs: ${differing.slice(0, 3).join(", ")}` : "all identical");
   }

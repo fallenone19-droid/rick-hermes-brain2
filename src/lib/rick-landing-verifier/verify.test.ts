@@ -16,7 +16,7 @@ const failed = (v: ReturnType<typeof run>) => v.checks.filter((c) => !c.ok).map(
 test("a landing that matches the approval is VERIFIED", () => {
   const v = run();
   assert.equal(v.verdict, "VERIFIED", JSON.stringify(failed(v)));
-  assert.equal(v.checks.length, 11, "a full merge receipt adds the merged-and-passed check");
+  assert.equal(v.checks.length, 13, "a full merge receipt adds the merged-and-passed check");
 });
 
 test("each way a landing can differ from the approval is named", () => {
@@ -42,8 +42,14 @@ test("the loop's post-approve record (merge commit only) is accepted, and git st
   assert.equal(run({ receipt: paas, git: git({ onMain: () => false }) }).verdict, "MISMATCH");
 });
 
+test("git that cannot list the files, or a gate that lists none, never passes on nothing", () => {
+  assert.ok(failed(run({ git: git({ filesChanged: () => null }) })).includes("git could list the landed files"));
+  assert.equal(run({ git: git({ filesChanged: () => null }) }).verdict, "MISMATCH");
+  assert.ok(failed(run({ gate: gate({ changed_files: [] }), git: git({ filesChanged: () => [] }) })).includes("the gate lists the approved files"));
+});
+
 test("the summary line says what failed in plain words", () => {
-  assert.match(summaryLine(904, run()), /^Landing check for pull request 904: VERIFIED \(11 checks\)\.$/);
+  assert.match(summaryLine(904, run()), /^Landing check for pull request 904: VERIFIED \(13 checks\)\.$/);
   assert.match(summaryLine(904, run({ logText: "" })), /MISMATCH \(the doctor log says it landed: looked for/);
 });
 
@@ -83,10 +89,37 @@ test("on real files and a real git repo: a squash landing verifies, a tampered o
     const bad = verifyPullRequest({ hermesHome: hermes, pr: 7, git: realGit(repo, "main") });
     assert.equal(bad.verdict, "MISMATCH");
     assert.match(summaryLine(7, bad), /the landed files are the approved files/);
+    // same files, different content: a later commit rewrites a landed file, and it is offered as the landing
+    fs.writeFileSync(path.join(repo, "a.ts"), "tampered\n");
+    g("add", "-A");
+    g("commit", "-qm", "tamper");
+    w("rick-post-approve-auto-sync/paas_cc.json", { kind: "post_approve_auto_sync_request_v1", gate_id: "dhg_aa", pr_number: 7, bound_head: head, merge_commit: g("rev-parse", "HEAD"), execution_receipt_id: "exr_bb" });
+    w("rick-discord-human-gates/dhg_aa.json", gate({ pr_number: 7, bound_head: head, changed_files: ["a.ts"] }));
+    const changed = verifyPullRequest({ hermesHome: hermes, pr: 7, git: realGit(repo, "main") });
+    assert.equal(changed.verdict, "MISMATCH");
+    assert.match(summaryLine(7, changed), /each landed file equals the approved file: differs: a\.ts/);
     appendLandingRow(hermes, 7, v, new Date("2026-10-27T21:00:00Z"));
     const row = JSON.parse(fs.readFileSync(path.join(hermes, "rick-loop-doctor", "landing-verifier.jsonl"), "utf8").trim());
     assert.deepEqual([row.pr, row.verdict, row.policyVersion, row.failed], [7, "VERIFIED", "landing-v1", []]);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a git that hangs is cut off at its time limit, and the answer is 'cannot tell', never a pass", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "landing-"));
+  const oldPath = process.env.PATH;
+  try {
+    fs.writeFileSync(path.join(dir, "git"), "#!/bin/sh\nsleep 20\n", { mode: 0o755 });
+    process.env.PATH = `${dir}:${oldPath}`;
+    const t0 = Date.now();
+    const slow = realGit("/nowhere", "main", 300);
+    assert.equal(slow.commitExists("abc"), false);
+    assert.equal(slow.onMain("abc"), false);
+    assert.equal(slow.filesChanged("abc"), null);
+    assert.ok(Date.now() - t0 < 5000, "three hung calls ended on their time limit");
+  } finally {
+    process.env.PATH = oldPath;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

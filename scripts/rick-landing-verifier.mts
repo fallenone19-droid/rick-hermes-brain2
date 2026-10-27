@@ -18,6 +18,10 @@ const prs = arg("pr")
       .sort((a, b) => String(b.consumed_at).localeCompare(String(a.consumed_at)))
       .slice(0, Number(arg("recent") || 5))
       .map((g) => Number(g.pr_number));
+if (!prs.length || prs.some((n) => !Number.isInteger(n) || n <= 0)) {
+  console.error(`LANDING_CHECK_NOTHING_TO_CHECK: no consumed gate found in ${hermes} (wrong HERMES_HOME, or the --pr / --recent value is not a number)`);
+  process.exit(2);
+}
 let bad = 0;
 for (const pr of [...new Set(prs)]) {
   const v = verifyPullRequest({ hermesHome: hermes, pr, git });
