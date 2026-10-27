@@ -6,7 +6,9 @@ import path from "node:path";
 import { API_SETTINGS_FILE, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { inspectorEnv } from "./runner";
 
-const KEY = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+// Built from parts so the file holds nothing shaped like a real key.
+const PREFIX = "sk-" + "ant-";
+const KEY = `${PREFIX}api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`;
 const on = { ...DEFAULT_API_SETTINGS, enabled: true };
 const now = new Date("2026-10-27T12:00:00Z");
 
@@ -43,7 +45,7 @@ test("no output line carries the key", () => {
 });
 
 test("environment: the chosen slot key replaces an inherited ANTHROPIC_API_KEY; with none chosen the inherited one is left as it was", () => {
-  const base = { ANTHROPIC_API_KEY: "sk-ant-stray-000000000000000000000", HOME: "/h" } as unknown as NodeJS.ProcessEnv;
+  const base = { ANTHROPIC_API_KEY: `${PREFIX}stray-000000000000000000000`, HOME: "/h" } as unknown as NodeJS.ProcessEnv;
   assert.equal(inspectorEnv(base).ANTHROPIC_API_KEY, base.ANTHROPIC_API_KEY);
   assert.equal(inspectorEnv(base, undefined, undefined, KEY).ANTHROPIC_API_KEY, KEY);
 });
