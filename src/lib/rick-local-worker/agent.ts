@@ -7,7 +7,7 @@ import { BOX_SOCKET, IN_BOX_RELAY, startModelRelay } from "./relay";
 import { agentEnv, checkEnv, sandboxArgs, type SandboxOptions } from "./sandbox";
 
 export type AgentRequest = { workdir: string; homeDir: string; task: string; timeoutMs: number };
-export type AgentRun = { exitCode: number | null; timedOut: boolean; tail: string; apiCalls: number | null; seconds: number; trajectory: string | null };
+export type AgentRun = { exitCode: number | null; timedOut: boolean; tail: string; /** Everything the agent printed (last 60 000 characters), kept in the job log. */ output?: string; apiCalls: number | null; seconds: number; trajectory: string | null };
 export type AgentRunner = (req: AgentRequest) => Promise<AgentRun>;
 
 /** The mini-swe-agent command line. Text mode (the model writes one bash block per step) because tool-calling mode needs an extra package and a 20B model does fine without it. */
@@ -82,6 +82,6 @@ export function miniAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; ro
     try {
       apiCalls = (JSON.parse(fs.readFileSync(trajectory, "utf8")) as { info?: { model_stats?: { api_calls?: number } } }).info?.model_stats?.api_calls ?? null;
     } catch { /* no trajectory */ }
-    return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), apiCalls, seconds: Math.round((Date.now() - t0) / 1000), trajectory: fs.existsSync(trajectory) ? trajectory : null };
+    return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), output: r.out, apiCalls, seconds: Math.round((Date.now() - t0) / 1000), trajectory: fs.existsSync(trajectory) ? trajectory : null };
   };
 }

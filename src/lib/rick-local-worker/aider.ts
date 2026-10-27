@@ -46,6 +46,6 @@ export function aiderAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; r
         env: aiderEnv(base),
       }),
     });
-    return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), apiCalls: null, seconds: Math.round((Date.now() - t0) / 1000), trajectory: null };
+    return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), output: r.out, apiCalls: null, seconds: Math.round((Date.now() - t0) / 1000), trajectory: null };
   };
 }
