@@ -41,6 +41,9 @@ export function clearWorkerAdaptersForTests(): void {
 /** Workers that run a fixed script on this PC and call no AI model. */
 export const SCRIPTED_WORKER_IDS: ReadonlySet<string> = new Set(["local-process", "local-mock"]);
 
+/** Workers chosen by the task, never by fallback: they run only when the preferred list names them. */
+export const EXPLICIT_ONLY_WORKER_IDS: ReadonlySet<string> = new Set(["local-agent"]);
+
 export async function selectCompatibleAdapter(
   req: LaunchRequest,
   preferredIds?: string[],
@@ -54,6 +57,7 @@ export async function selectCompatibleAdapter(
   for (const id of order) {
     const a = registry.get(id);
     if (!a || excludeIds?.has(id)) continue;
+    if (EXPLICIT_ONLY_WORKER_IDS.has(id) && !(preferredIds || []).includes(id)) continue;
     if (await a.canHandle(req)) return a;
   }
   // Fallback: any registered AI worker that can handle. The scripted stand-ins (local-process, local-mock) do no AI work, so they
@@ -61,6 +65,7 @@ export async function selectCompatibleAdapter(
   for (const a of registry.values()) {
     if (excludeIds?.has(a.id)) continue;
     if (SCRIPTED_WORKER_IDS.has(a.id) && !(preferredIds || []).includes(a.id)) continue;
+    if (EXPLICIT_ONLY_WORKER_IDS.has(a.id) && !(preferredIds || []).includes(a.id)) continue;
     if (await a.canHandle(req)) return a;
   }
   return null;

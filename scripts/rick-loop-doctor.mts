@@ -14,7 +14,9 @@ import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent }
 import { packageJsonChangedOutsideScripts, workerSharedFileRefusal } from "../src/lib/rick-worker-orchestrator/shared-files-rule";
 import { rebaseBranchOntoMain } from "../src/lib/rick-loop-doctor/rebase-onto-main";
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
+import { getWorkerAdapter } from "../src/lib/rick-worker-orchestrator/worker-adapter";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
+import { isLocalAgentId, localRunForDoctor, localRunStatus, stopLocalRun } from "../src/lib/rick-worker-orchestrator/adapters/local-agent-worker-adapter";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { effectiveWorkerConcurrencyLimit, readLauncherConcurrencyStateSync, recordFailedLand } from "../src/lib/rick-worker-orchestrator/income-manager-launcher";
@@ -524,6 +526,7 @@ function clearStaleLock(): { key: string; line: string } | null {
 }
 
 async function stopAgent(agentId: string, runId: string | null): Promise<boolean> {
+  if (isLocalAgentId(agentId)) return runId ? stopLocalRun(runId) : false;
   const transport = createCursorApiTransport();
   const paths = [
     runId ? `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}/cancel` : "",
@@ -539,6 +542,7 @@ async function stopAgent(agentId: string, runId: string | null): Promise<boolean
 /** The run's status as Cursor reports it right now, or null when it cannot be read. */
 async function fetchRunStatus(agentId: string, runId: string | null): Promise<string | null> {
   if (!runId) return null;
+  if (isLocalAgentId(agentId)) return localRunStatus(runId);
   try {
     const res = await createCursorApiTransport().request({ method: "GET", path: `/agents/${encodeURIComponent(agentId)}/runs/${encodeURIComponent(runId)}` });
     if (res.status === 200 && res.json && typeof res.json === "object") return String((res.json as Record<string, unknown>).status || "") || null;
@@ -1853,7 +1857,20 @@ async function doctorPass() {
     let status = "UNKNOWN";
     let prNumber: number | null = null;
     let branch = "";
-    if (job.worker_agent_id && job.provider_run_id && env.CURSOR_API_KEY) {
+    if (isLocalAgentId(job.worker_agent_id)) {
+      // A local worker has no Cursor run: its runner leaves a result file; the pull request it opened is read from there.
+      const adapter = getWorkerAdapter("local-agent");
+      if (adapter) {
+        const run = await localRunForDoctor(job, adapter);
+        status = run.status;
+        prNumber = run.prNumber;
+        branch = run.branch;
+        if (prNumber || branch) {
+          await updateWorkerJob(job.worker_job_id, { result_metadata: { source: "local_agent", pr_number: prNumber, branch }, ...firstProgressPatch(job.last_progress_at, new Date().toISOString()) });
+          if (!job.last_progress_at) job.last_progress_at = new Date().toISOString();
+        }
+      }
+    } else if (job.worker_agent_id && job.provider_run_id && env.CURSOR_API_KEY) {
       const res = await transport.request({
         method: "GET",
         path: `/agents/${encodeURIComponent(job.worker_agent_id)}/runs/${encodeURIComponent(job.provider_run_id)}`,

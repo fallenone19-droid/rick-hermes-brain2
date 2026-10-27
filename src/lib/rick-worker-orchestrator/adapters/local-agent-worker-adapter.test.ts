@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { appendEscalation, appendJobLog } from "@/lib/rick-local-worker/joblog";
+import { clearWorkerAdaptersForTests, registerWorkerAdapter, selectCompatibleAdapter } from "../worker-adapter";
+import type { LaunchRequest, WorkerJob } from "../types";
+import { LOCAL_AGENT_PREFIX, createLocalAgentWorkerAdapter, isLocalAgentId, localRouting, localRunForDoctor, localRunStatus, readRunnerOutcome, stopLocalRun } from "./local-agent-worker-adapter";
+
+const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+// 2026-10-27 15:00 New York: inside the local lane's open window
+const NOON = new Date("2026-10-27T19:00:00Z");
+const TASK = { task_id: "rt_1", roadmap_item: "demo-site-bakery", title: "demo-site: build a one page bakery site" } as unknown as LaunchRequest["task"];
+const other = (o: { roadmap_item: string; title: string }) => ({ ...(TASK as unknown as object), ...o }) as unknown as LaunchRequest["task"];
+
+function env(over: Record<string, unknown> | null = { enabled: true }) {
+  const home = tmp("la-home-");
+  if (over) fs.writeFileSync(path.join(home, "RICK_LOCAL_WORKERS.json"), JSON.stringify(over));
+  process.env.RICK_WORKER_LAUNCH_RECORDS_DIR = path.join(home, "launches");
+  return { home, e: { HERMES_HOME: home } as unknown as NodeJS.ProcessEnv };
+}
+const fakeRunner = () => { const d = tmp("la-runner-"); const f = (n: string) => { fs.writeFileSync(path.join(d, n), ""); return path.join(d, n); }; return { root: d, tsx: f("cli.mjs"), script: f("run.mts") }; };
+const req = (task = TASK, extra: Partial<LaunchRequest> = {}): LaunchRequest => ({ task, prompt_text: "Cursor-style prompt that tells it to open a PR", idempotency_key: "k", worker_job_id: "wj_1", ...extra });
+const job = (runId: string | null): WorkerJob => ({ worker_job_id: "wj_1", task_id: "rt_1", worker_agent_id: `${LOCAL_AGENT_PREFIX}rt_1`, provider_run_id: runId } as never);
+
+describe("who may take a task", () => {
+  it("nothing is local until the settings file says enabled", () => {
+    for (const over of [null, {}, { enabled: false }]) {
+      const { e } = env(over);
+      assert.equal(createLocalAgentWorkerAdapter({ env: e, now: () => NOON }).canHandle(req()), false, JSON.stringify(over));
+    }
+  });
+  it("an enabled lane takes only tagged tasks, and never loop, security or core work, tagged or not", () => {
+    const { e } = env();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON });
+    assert.equal(a.canHandle(req()), true);
+    assert.equal(a.canHandle(req(other({ roadmap_item: "income-websites", title: "Build the shop page" }))), false, "not tagged");
+    assert.equal(a.canHandle(req(other({ roadmap_item: "loop-demo-site-fix", title: "demo-site fix" }))), false, "loop work");
+    assert.equal(a.canHandle(req(other({ roadmap_item: "rick-sec-demo-site", title: "demo-site check" }))), false, "security work");
+  });
+  it("Stop, the night window and a hand-off to Claude Code all close the lane", () => {
+    const { home, e } = env();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON });
+    assert.equal(a.canHandle(req()), true);
+    assert.equal(createLocalAgentWorkerAdapter({ env: e, now: () => new Date("2026-10-27T03:00:00Z") }).canHandle(req()), false, "11 PM: the data factory has the GPU");
+    fs.writeFileSync(path.join(home, "RICK_PAUSE.json"), JSON.stringify({ paused: true }));
+    assert.equal(a.canHandle(req()), false, "paused");
+    fs.rmSync(path.join(home, "RICK_PAUSE.json"));
+    appendEscalation(home, { taskId: "rt_1", roadmapItem: "demo-site-bakery", title: "t", at: NOON.toISOString(), failures: 2, reason: "x" } as never);
+    appendJobLog(home, { jobId: "a", taskId: "rt_1", startedAt: NOON.toISOString(), status: "FAILED" } as never);
+    appendJobLog(home, { jobId: "b", taskId: "rt_1", startedAt: NOON.toISOString(), status: "FAILED" } as never);
+    assert.equal(a.canHandle(req()), false, "two failures in a row");
+  });
+  it("is chosen by the task, never by fallback", async () => {
+    const { e } = env();
+    clearWorkerAdaptersForTests();
+    registerWorkerAdapter(createLocalAgentWorkerAdapter({ env: e, now: () => NOON }));
+    assert.equal(await selectCompatibleAdapter(req(), []), null, "no preferred list names it: not a fallback");
+    assert.equal((await selectCompatibleAdapter(req(), ["local-agent"]))?.id, "local-agent");
+    clearWorkerAdaptersForTests();
+  });
+  it("routing: local for a tagged task, Claude Code once the lane gave up, nothing for the rest", () => {
+    const { home } = env();
+    const t = { task_id: "rt_1", roadmap_item: "demo-site-bakery", title: "demo-site" };
+    assert.equal(localRouting(t, home), "local");
+    assert.equal(localRouting({ ...t, roadmap_item: "other", title: "other" }, home), null);
+    assert.equal(localRouting({ ...t, roadmap_item: "loop-demo-site" }, home), null);
+    assert.equal(localRouting(t, ""), null);
+    appendEscalation(home, { taskId: "rt_1", roadmapItem: "x", title: "t", at: NOON.toISOString(), failures: 2, reason: "x" } as never);
+    assert.equal(localRouting(t, home), "claude");
+    const off = env(null);
+    assert.equal(localRouting(t, off.home), null);
+  });
+});
+
+describe("launching and watching", () => {
+  function fakeSpawn(pid = 4242) {
+    const calls: Array<{ cmd: string; argv: string[]; opts: Record<string, unknown> }> = [];
+    const impl = ((cmd: string, argv: string[], opts: Record<string, unknown>) => { calls.push({ cmd, argv, opts }); return { pid, unref() {} }; }) as unknown as typeof spawn;
+    return { calls, impl };
+  }
+  it("starts the runner with the task text only, the settings folder and the job id; the agent gets no launch prompt", async () => {
+    const { home, e } = env();
+    const sp = fakeSpawn();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl, paths: fakeRunner() });
+    const r = await a.launch(req());
+    assert.equal(r.ok, true, r.error_message ?? "");
+    assert.ok(isLocalAgentId(r.worker_agent_id));
+    const argv = sp.calls[0]!.argv;
+    assert.equal(argv[argv.indexOf("--job-id") + 1], "wj_1");
+    assert.equal(argv[argv.indexOf("--hermes") + 1], home);
+    assert.equal(argv[argv.indexOf("--title") + 1], TASK.title);
+    assert.ok(!argv.join(" ").includes("Cursor-style prompt"), "the launch prompt is not passed on");
+    assert.equal(sp.calls[0]!.opts.shell, false);
+    assert.equal(sp.calls[0]!.opts.detached, true);
+  });
+  it("refuses to start what the lane would not take, and a job id with odd characters", async () => {
+    const { e } = env();
+    const sp = fakeSpawn();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl, paths: fakeRunner() });
+    assert.equal((await a.launch(req(other({ roadmap_item: "loop-demo-site", title: "demo-site" })))).error_type, "LOCAL_AGENT_NOT_ALLOWED");
+    assert.equal((await a.launch(req(TASK, { worker_job_id: "../x; rm" }))).error_type, "WORKER_JOB_ID_REQUIRED");
+    assert.equal(sp.calls.length, 0);
+  });
+  async function launched(pid: number) {
+    const { home, e } = env();
+    const sp = fakeSpawn(pid);
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl, paths: fakeRunner() });
+    const r = await a.launch(req());
+    return { home, a, runId: r.provider_run_id!, resultFile: path.join(home, "rick-local-workers", "results", "wj_1.json"), outLog: path.join(home, "rick-local-workers", "launch", "wj_1", "runner-stdout.log") };
+  }
+  it("reads a pull request the runner opened as FINISHED with its number and branch", async () => {
+    const l = await launched(process.pid);
+    assert.equal((await l.a.observe(job(l.runId))).terminal, false, "still running while the process lives");
+    fs.mkdirSync(path.dirname(l.resultFile), { recursive: true });
+    fs.writeFileSync(l.resultFile, JSON.stringify({ status: "PR_OPENED", reason: "ok", prNumber: 901, branch: "local/demo-1", escalated: false }));
+    const o = await l.a.observe(job(l.runId));
+    assert.deepEqual([o.terminal, o.succeeded, o.error_type], [true, true, null]);
+    assert.deepEqual([(o.metadata as never as { pr_number: number }).pr_number, (o.metadata as never as { branch: string }).branch], [901, "local/demo-1"]);
+    assert.deepEqual(await localRunForDoctor(job(l.runId), l.a), { status: "FINISHED", prNumber: 901, branch: "local/demo-1" });
+  });
+  it("reads a failure, a hand-off, and a refusal that left only a printed line", async () => {
+    const l = await launched(process.pid);
+    fs.mkdirSync(path.dirname(l.resultFile), { recursive: true });
+    fs.writeFileSync(l.resultFile, JSON.stringify({ status: "FAILED", reason: "pre-check still fails", prNumber: null, branch: null, escalated: false }));
+    assert.equal((await l.a.observe(job(l.runId))).error_type, "LOCAL_AGENT_FAILED");
+    fs.writeFileSync(l.resultFile, JSON.stringify({ status: "FAILED", reason: "2 in a row", escalated: true }));
+    assert.equal((await l.a.observe(job(l.runId))).error_type, "LOCAL_AGENT_ESCALATED");
+    fs.rmSync(l.resultFile);
+    fs.mkdirSync(path.dirname(l.outLog), { recursive: true });
+    fs.writeFileSync(l.outLog, 'LOCAL_WORKER=REFUSED DAILY_CAP\n{"status":"REFUSED","reason":"DAILY_CAP","prNumber":null,"branch":null,"escalated":false}\n');
+    const o = await l.a.observe(job(l.runId));
+    assert.equal(o.error_type, "LOCAL_AGENT_NOT_STARTED");
+    assert.deepEqual(await localRunForDoctor(job(l.runId), l.a), { status: "ERROR", prNumber: null, branch: "" });
+  });
+  it("a runner that died without an answer is a failure, not a hang", async () => {
+    const l = await launched(2147483646);
+    const o = await l.a.observe(job(l.runId));
+    assert.deepEqual([o.terminal, o.succeeded, o.error_type], [true, false, "LOCAL_AGENT_FAILED"]);
+  });
+  it("Stop ends the runner's whole process group and says so only when it is gone", async () => {
+    const { e } = env();
+    const child = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+    child.unref();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: (() => ({ pid: child.pid, unref() {} })) as unknown as typeof spawn, paths: fakeRunner() });
+    const r = await a.launch(req());
+    assert.equal(await localRunStatus(r.provider_run_id!), "RUNNING");
+    assert.equal(await stopLocalRun(r.provider_run_id!), true);
+    await new Promise((res) => setTimeout(res, 100));
+    assert.equal(await localRunStatus(r.provider_run_id!), "CANCELLED");
+    assert.equal((await a.cancel!(job(r.provider_run_id)))?.ok, true);
+    assert.equal(await localRunStatus("lagent_unknown"), null);
+  });
+  it("reads the outcome from the result file first, then from the printed line, else nothing", () => {
+    const d = tmp("la-out-");
+    assert.equal(readRunnerOutcome(path.join(d, "no.json"), path.join(d, "no.log")), null);
+    fs.writeFileSync(path.join(d, "o.log"), 'noise\n{"status":"PR_OPENED","reason":"r","prNumber":5,"branch":"b"}\n');
+    assert.equal(readRunnerOutcome(path.join(d, "no.json"), path.join(d, "o.log"))?.prNumber, 5);
+    fs.writeFileSync(path.join(d, "r.json"), JSON.stringify({ status: "FAILED", reason: "x" }));
+    assert.equal(readRunnerOutcome(path.join(d, "r.json"), path.join(d, "o.log"))?.status, "FAILED");
+  });
+});
