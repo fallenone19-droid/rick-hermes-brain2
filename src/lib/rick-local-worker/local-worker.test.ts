@@ -324,6 +324,29 @@ describe("a whole local job", () => {
     assert.equal(env.agentCalls.length, 2);
     assert.equal(r.agentCalls, 4);
   });
+  it("keeps a log of every round after the job ends: the agent's output, the patch, and what the pre-check said", async () => {
+    const env = mkEnv();
+    const agent: AgentRunner = async (req) => { env.agentCalls.push(req); write(req.workdir, "src/f.ts", "export const f = (): number => 2;\n"); return { exitCode: 0, timedOut: false, tail: "short", output: `LONG-AGENT-OUTPUT-${env.agentCalls.length}`, apiCalls: 1, seconds: 3, trajectory: null }; };
+    const r = await job(env, agent, {}, DEMO);
+    assert.equal(r.status, "FAILED");
+    assert.ok(r.logFile && fs.existsSync(r.logFile));
+    const log = JSON.parse(fs.readFileSync(r.logFile!, "utf8")) as { jobId: string; status: string; rounds: Array<{ agentOutput: string; patch: string; files: unknown[]; precheck: { status: string; failures: string[] } | null; agentSeconds: number }> };
+    assert.equal(log.jobId, r.jobId);
+    assert.equal(log.rounds.length, env.agentCalls.length);
+    assert.equal(log.rounds[0]!.agentOutput, "LONG-AGENT-OUTPUT-1");
+    assert.match(log.rounds[0]!.patch, /export const f = \(\): number => 2/);
+    assert.equal(log.rounds[0]!.agentSeconds, 3);
+    assert.equal(log.rounds[0]!.precheck?.status, "FAIL");
+    assert.ok(log.rounds[0]!.precheck!.failures.length > 0);
+  });
+  it("a job log that cannot be written does not change the outcome", async () => {
+    const env = mkEnv();
+    fs.mkdirSync(path.join(env.hermes, "rick-local-workers"), { recursive: true });
+    fs.writeFileSync(path.join(env.hermes, "rick-local-workers", "logs"), "a file where the folder should be");
+    const r = await job(env, goodAgent(env));
+    assert.equal(r.status, "PR_OPENED", r.reason);
+    assert.equal(r.logFile ?? null, null);
+  });
   it("gives up when the pre-check never passes, and does not open a pull request", async () => {
     const env = mkEnv();
     const agent: AgentRunner = async (req) => { env.agentCalls.push(req); write(req.workdir, "src/f.ts", "export const f = (): number => 2;\n"); return { exitCode: 0, timedOut: false, tail: "", apiCalls: 1, seconds: 1, trajectory: null }; };

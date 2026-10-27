@@ -12,7 +12,8 @@ import type { AgentRunner } from "./agent";
 import { readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { modelServerReady, type Ready } from "./model-ready";
 import { canStart, consecutiveFailures, msUntilPause, windowState } from "./guards";
-import { appendEscalation, appendJobLog, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeResult } from "./joblog";
+import { appendEscalation, appendJobLog, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeJobLog, writeResult } from "./joblog";
+import type { RoundLog } from "./joblog";
 import { buildAgentTask, buildFixTask } from "./prompt";
 import { boxedTestRunner, bwrapAvailable } from "./sandbox";
 import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWorktree, resetWorktree } from "./workspace";
@@ -37,6 +38,8 @@ export type JobResult = {
   precheck: { status: string; counts: Record<string, number> } | null;
   escalated: boolean;
   resultFile: string | null;
+  /** The job's log (agent output, patch, check results per round), in the Hermes folder. */
+  logFile?: string | null;
 };
 
 export type RunDeps = {
@@ -139,6 +142,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   let rounds = 0;
   let calls = 0;
   let report: PrecheckReport | null = null;
+  const roundLogs: RoundLog[] = [];
   const finish = (status: RunStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => {
     let escalated = false;
     if (status === "FAILED") {
@@ -152,6 +156,9 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), at: now().toISOString(), status });
     }
     const r = result(status, reason, { jobId, branch, rounds, agentCalls: calls, precheck: report ? { status: report.status, counts: report.counts } : null, escalated, ...extra });
+    try {
+      r.logFile = writeJobLog(deps.hermesHome, { jobId, taskId: task.task_id, status, reason, rounds: roundLogs });
+    } catch { /* a log that cannot be written must not change the job's outcome */ }
     r.resultFile = writeResult(deps.hermesHome, jobId, r);
     return r;
   };
@@ -177,6 +184,8 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       if (msLeft <= 0) return finish("FAILED", "over the time limit");
       const run = await deps.agent({ workdir: agentDir, homeDir, task: prompt, timeoutMs: msLeft });
       calls += run.apiCalls ?? 0;
+      const roundLog: RoundLog = { round: roundLogs.length + 1, agentSeconds: run.seconds, agentExit: run.exitCode, timedOut: run.timedOut, agentOutput: run.output ?? run.tail, files: [], addedLines: 0, patch: "", precheck: null };
+      roundLogs.push(roundLog);
       if (run.timedOut) {
         const r = await modelCheck();
         if (!r.ok) return finish("WAITING", `${r.reason}; not counted as a failure (the agent ran out of time)`);
@@ -184,6 +193,9 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure") : finish("FAILED", `the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
       const p = agentPatch(agentDir, baseSha);
       const changed = p.files;
+      roundLog.files = changed.map((f) => ({ path: f.path, status: f.status }));
+      roundLog.addedLines = p.addedLines;
+      roundLog.patch = p.patch;
       if (!changed.length) {
         // an agent that stops without changing anything gets the same fix rounds as a failing pre-check
         rounds += 1;
@@ -215,6 +227,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       const checks = deps.precheck ? deps.precheck : runPrecheck;
       const body = buildPrBody({ task, files: changed, stats: p.stats, agentLabel: `${cfg.agent}, ${cfg.model}`, checks: "Local pre-check pending." });
       report = checks({ repo: worktree, base, lane: "local", item: task.roadmap_item, body, tsx, testRunner });
+      roundLog.precheck = { status: report.status, failures: report.checks.filter((c) => c.status === "FAIL").map((c) => `${c.name}: ${c.reason}${c.details?.length ? `\n${c.details.join("\n")}` : ""}`) };
       const finalBody = buildPrBody({ task, files: changed, stats: p.stats, agentLabel: `${cfg.agent}, ${cfg.model}`, checks: checksSummary(report) });
       if (report.status === "PASS") {
         const pub = await deps.publish({ worktree, branch, title: `${task.roadmap_item}: ${task.title.replace(/\s+/g, " ").slice(0, 90)}`, body: finalBody });

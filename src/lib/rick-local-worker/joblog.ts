@@ -76,3 +76,18 @@ export function takeLock(hermesHome: string, jobId: string): boolean {
 export function releaseLock(hermesHome: string): void {
   fs.rmSync(lockFile(hermesHome), { force: true });
 }
+
+/** What one round of a job did: the agent's output, the patch it made, and what the pre-check said. */
+export type RoundLog = { round: number; agentSeconds: number; agentExit: number | null; timedOut: boolean; agentOutput: string; files: { path: string; status: string }[]; addedLines: number; patch: string; precheck: { status: string; failures: string[] } | null };
+export type JobLog = { jobId: string; taskId: string; status: string; reason: string; rounds: RoundLog[] };
+
+const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}\n[... ${t.length - n} more characters not kept]` : t);
+
+/** One file per job in logs/, so a failed job can be read afterwards. Each field is capped, so a log stays under about 150 KB. */
+export function writeJobLog(hermesHome: string, log: JobLog): string {
+  const f = path.join(localWorkersDir(hermesHome), "logs", `${log.jobId}.json`);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const capped: JobLog = { ...log, reason: cut(log.reason, 600), rounds: log.rounds.slice(0, 6).map((r) => ({ ...r, agentOutput: cut(r.agentOutput, 20_000), patch: cut(r.patch, 40_000), files: r.files.slice(0, 40) })) };
+  fs.writeFileSync(f, `${JSON.stringify(capped, null, 1)}\n`, "utf8");
+  return f;
+}
