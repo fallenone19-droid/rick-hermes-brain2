@@ -184,6 +184,14 @@ export async function ingestWorkerObservation(opts: {
     };
   }
 
+  // A local job that only waited for the model server (the 3090 was taken by training or a server test) is neither a failure nor a repair cycle: the job is cancelled and the task goes back to READY.
+  if ((normalized.metadata as { local_waiting?: boolean } | undefined)?.local_waiting === true) {
+    await updateWorkerJob(job.worker_job_id, { state: "CANCELLED", failure_metadata: { summary: normalized.summary, waiting: true } });
+    const next = await transitionTask(task.task_id, "READY", { active_worker_job_id: null, last_error: null });
+    await appendSchedulerEvent({ event_kind: "WORKER_RUN_FINISHED", task_id: task.task_id, worker_job_id: job.worker_job_id, detail: "local worker waited for the model server: not a failure", payload: { succeeded: false, waiting: true } });
+    return { ok: true, normalized, task_state: next.state, job_state: "CANCELLED", escalated: false, detail: "INGEST_LOCAL_WAITING", walls: WORKER_ORCHESTRATOR_WALLS };
+  }
+
   const cycles = task.repair_cycles + 1;
   if (normalized.retryable && cycles <= AUTO_REPAIR_MAX_CYCLES) {
     await updateWorkerJob(job.worker_job_id, {

@@ -10,6 +10,7 @@ import { checkForbidden, type CheckResult } from "../rick-precheck/checks";
 import { runPrecheck, type PrecheckReport, type TestRunner } from "../rick-precheck/run";
 import type { AgentRunner } from "./agent";
 import { readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
+import { modelServerReady, type Ready } from "./model-ready";
 import { canStart, consecutiveFailures, msUntilPause, windowState } from "./guards";
 import { appendEscalation, appendJobLog, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeResult } from "./joblog";
 import { buildAgentTask, buildFixTask } from "./prompt";
@@ -18,10 +19,12 @@ import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWork
 
 export type JobTask = { task_id: string; roadmap_item: string; title: string };
 export type Publisher = (p: { worktree: string; branch: string; title: string; body: string }) => Promise<{ prNumber: number; url: string }>;
+/** WAITING: the model server was not answering (training or a server test has the 3090, or it is down). Not a failure, not counted as a launch. */
 export type JobStatus = "PR_OPENED" | "FAILED" | "REFUSED" | "ESCALATED" | "PAUSED";
+export type RunStatus = JobStatus | "WAITING";
 export type JobResult = {
   ok: boolean;
-  status: JobStatus;
+  status: RunStatus;
   reason: string;
   jobId: string | null;
   taskId: string;
@@ -55,6 +58,8 @@ export type RunDeps = {
   /** Whether a box can be made. Default: is bubblewrap installed. */
   boxAvailable?: () => boolean;
   newId?: () => string;
+  /** Whether the model server answers. Default: ask it. Only tests pass anything else. */
+  modelCheck?: () => Promise<Ready>;
 };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "task";
@@ -97,7 +102,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   const now = deps.now ?? (() => new Date());
   const t0 = now();
   const base = deps.baseRef ?? "origin/main";
-  const result = (status: JobStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => ({
+  const result = (status: RunStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => ({
     ok: status === "PR_OPENED", status, reason, jobId: null, taskId: task.task_id, prNumber: null, branch: null, url: null, rounds: 0, agentCalls: 0,
     minutes: Math.round((now().getTime() - t0.getTime()) / 600) / 100, precheck: null, escalated: false, resultFile: null, ...extra,
   });
@@ -116,6 +121,9 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
 
   // the agent's tests are code the agent wrote: with no box to run them in, nothing runs
   if (!deps.testRunner && !(deps.boxAvailable ?? bwrapAvailable)()) return result("REFUSED", "NO_BOX: bubblewrap is not installed, so the agent's code could not be run safely");
+  const modelCheck = deps.modelCheck ?? (() => modelServerReady(cfg));
+  const ready = await modelCheck();
+  if (!ready.ok) return result("WAITING", ready.reason); // nothing started: no lock, no job row, not counted
   const toolRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
   const nmDir = [path.join(deps.repo, "node_modules"), path.join(toolRoot, "node_modules")].find((p) => fs.existsSync(p));
   const realNm = nmDir ? fs.realpathSync(nmDir) : null;
@@ -131,7 +139,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   let rounds = 0;
   let calls = 0;
   let report: PrecheckReport | null = null;
-  const finish = (status: JobStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => {
+  const finish = (status: RunStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => {
     let escalated = false;
     if (status === "FAILED") {
       appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), at: now().toISOString(), status });
@@ -146,6 +154,12 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
     const r = result(status, reason, { jobId, branch, rounds, agentCalls: calls, precheck: report ? { status: report.status, counts: report.counts } : null, escalated, ...extra });
     r.resultFile = writeResult(deps.hermesHome, jobId, r);
     return r;
+  };
+
+  /** An agent run that ended badly because the model server went away is a wait, not a failure; anything else stays a failure. */
+  const failOrWait = async (reason: string): Promise<JobResult> => {
+    const r = await modelCheck();
+    return r.ok ? finish("FAILED", reason) : finish("WAITING", `${r.reason}; not counted as a failure (${reason})`);
   };
 
   if (!takeLock(deps.hermesHome, jobId)) return result("REFUSED", "ALREADY_RUNNING");
@@ -163,13 +177,17 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       if (msLeft <= 0) return finish("FAILED", "over the time limit");
       const run = await deps.agent({ workdir: agentDir, homeDir, task: prompt, timeoutMs: msLeft });
       calls += run.apiCalls ?? 0;
+      if (run.timedOut) {
+        const r = await modelCheck();
+        if (!r.ok) return finish("WAITING", `${r.reason}; not counted as a failure (the agent ran out of time)`);
+      }
       if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure") : finish("FAILED", `the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
       const p = agentPatch(agentDir, baseSha);
       const changed = p.files;
       if (!changed.length) {
         // an agent that stops without changing anything gets the same fix rounds as a failing pre-check
         rounds += 1;
-        if (rounds > cfg.fixRounds) return finish("FAILED", `the agent changed no file, ${cfg.fixRounds + 1} tries`);
+        if (rounds > cfg.fixRounds) return failOrWait(`the agent changed no file, ${cfg.fixRounds + 1} tries`);
         prompt = buildFixTask({ title: task.title, failures: ["no file was changed: the task needs a change and a test, and you stopped without making one"] });
         continue;
       }

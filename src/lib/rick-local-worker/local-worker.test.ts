@@ -287,7 +287,7 @@ const publisher = (env: Env, fail = false): Publisher => async (p) => {
   return { prNumber: 901, url: "https://example.invalid/pull/901" };
 };
 const job = (env: Env, agent: AgentRunner, over: Partial<Parameters<typeof runLocalJob>[1]> = {}, task: JobTask = TASK) =>
-  runLocalJob(task, { repo: env.repo, hermesHome: env.hermes, agent, publish: publisher(env), testRunner: hostTestRunner, baseRef: "main", workRoot: env.workRoot, config: ON, now: () => DAY, newId: () => `job${env.agentCalls.length}${Math.random().toString(16).slice(2, 6)}`, ...over });
+  runLocalJob(task, { repo: env.repo, hermesHome: env.hermes, agent, publish: publisher(env), testRunner: hostTestRunner, baseRef: "main", workRoot: env.workRoot, config: ON, now: () => DAY, modelCheck: async () => ({ ok: true }), newId: () => `job${env.agentCalls.length}${Math.random().toString(16).slice(2, 6)}`, ...over });
 
 describe("a whole local job", () => {
   it("opens a pull request: patch applied on a local/ branch, pre-check run, the runner (not the agent) commits and publishes, nothing is left behind", async () => {
@@ -518,6 +518,35 @@ test("the box hides the private world", async () => {
       fs.rmSync(PROOF, { force: true });
       assert.match(r.reason, /pre-check still fails/);
     });
+  });
+  it("a busy or unreachable 3090 before the start is a wait: no agent, no lock, no job row, not a launch, not a failure", async () => {
+    const env = mkEnv();
+    const never: AgentRunner = async () => { throw new Error("the agent must not start"); };
+    const r = await job(env, never, { modelCheck: async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" }) });
+    assert.equal(r.status, "WAITING");
+    assert.match(r.reason, /does not answer/);
+    assert.deepEqual(readJobLog(env.hermes), []);
+    assert.equal(runningNow(env.hermes), 0);
+  });
+  it("an agent that got nothing done because the server went away is a wait, not a failure; with the server up it is still a failure", async () => {
+    const lazy = (env: Env): AgentRunner => async (req) => { env.agentCalls.push(req); return { exitCode: 1, timedOut: false, tail: "connection refused", apiCalls: 0, seconds: 1, trajectory: null }; };
+    const a = mkEnv();
+    const waited = await job(a, lazy(a), { modelCheck: (() => { let n = 0; return async () => (n++ === 0 ? { ok: true } : { ok: false, reason: "the model server on rick-3090 does not answer" }) as never; })() });
+    assert.equal(waited.status, "WAITING");
+    assert.equal(consecutiveFailures(readJobLog(a.hermes), TASK.task_id), 0, "not a failure in a row");
+    assert.equal(launchesToday(readJobLog(a.hermes), DAY, "America/New_York"), 0, "not a launch against the daily cap");
+    const b = mkEnv();
+    const failed = await job(b, lazy(b));
+    assert.equal(failed.status, "FAILED");
+    assert.equal(consecutiveFailures(readJobLog(b.hermes), TASK.task_id), 1);
+  });
+  it("an agent that ran out of time while the server was down is a wait; with the server up it is a failure", async () => {
+    const slow = (env: Env): AgentRunner => async (req) => { env.agentCalls.push(req); return { exitCode: 1, timedOut: true, tail: "", apiCalls: 1, seconds: 1, trajectory: null }; };
+    const a = mkEnv();
+    const waited = await job(a, slow(a), { modelCheck: (() => { let n = 0; return async () => (n++ === 0 ? { ok: true } : { ok: false, reason: "the model server on rick-3090 does not answer" }) as never; })() });
+    assert.equal(waited.status, "WAITING");
+    const b = mkEnv();
+    assert.equal((await job(b, slow(b))).status, "FAILED");
   });
   it("with no box available and no test runner given, nothing runs", async () => {
     const env = mkEnv();

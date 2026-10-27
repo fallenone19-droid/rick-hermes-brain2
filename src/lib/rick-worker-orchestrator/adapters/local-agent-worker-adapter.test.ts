@@ -129,7 +129,31 @@ describe("launching and watching", () => {
     assert.equal(await localRunStatus(r.provider_run_id!, e), "CANCELLED", "a later pass finds the record (the fake runner pid 4242 is not alive here)");
     assert.equal((sp.calls[0]!.opts.env as Record<string, string>).RICK_ORIGIN_CLI, path.join(bin, "origin"));
     assert.deepEqual(originCliEnv({ ...e, RICK_ORIGIN_CLI: "/x/origin" }), {}, "a caller's own choice is kept");
-    assert.deepEqual(originCliEnv({ HOME: path.join(home, "nowhere") }), {}, "no tool, nothing invented");
+    assert.deepEqual(originCliEnv({ HOME: path.join(home, "nowhere") } as unknown as NodeJS.ProcessEnv), {}, "no tool, nothing invented");
+  });
+  it("says it is not ready when the model server does not answer or lacks the model, and ready when it lists it", async () => {
+    const { e } = env();
+    const reply = (ok: boolean, models: string[]) => (async () => ({ ok, status: ok ? 200 : 503, json: async () => ({ models: models.map((name) => ({ name })) }) })) as unknown as typeof fetch;
+    const mk = (f: typeof fetch) => createLocalAgentWorkerAdapter({ env: e, now: () => NOON, fetchImpl: f }).readiness!(req());
+    assert.deepEqual(await mk(reply(true, ["gpt-oss-20b-q:latest"])), { ok: true });
+    assert.equal((await mk(reply(true, ["other:latest"]))).ok, false);
+    assert.equal((await mk(reply(false, []))).ok, false);
+    const down = await mk((async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch);
+    assert.equal(down.ok, false);
+    assert.match(down.ok ? "" : down.reason, /does not answer/);
+  });
+  it("a runner that only waited for the model server is reported as waiting, not as a failure", async () => {
+    const { home, e } = env();
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: (() => ({ pid: 99999999, unref() {} })) as unknown as typeof spawn, paths: fakeRunner() });
+    const r = await a.launch(req());
+    const rec = JSON.parse(fs.readFileSync(path.join(home, "rick-local-workers", "launches", `${r.provider_run_id}.json`), "utf8"));
+    fs.mkdirSync(path.dirname(rec.RESULT_LOCATION), { recursive: true });
+    fs.writeFileSync(rec.RESULT_LOCATION, JSON.stringify({ status: "WAITING", reason: "the model server on rick-3090 does not answer" }));
+    const obs = await a.observe(job(r.provider_run_id));
+    assert.equal(obs.terminal, true);
+    assert.equal(obs.error_type, "LOCAL_AGENT_WAITING");
+    assert.equal((obs.metadata as { local_waiting?: boolean }).local_waiting, true);
+    assert.equal((await localRunForDoctor(job(r.provider_run_id), a)).status, "RUNNING", "the doctor does not read a wait as an error");
   });
   it("names the local model and its machine for the log, never a Cursor model", () => {
     assert.equal(localModelLabel({ model: "ollama_chat/gpt-oss-20b-q", apiBase: "http://100.66.64.8:11434" }), "gpt-oss-20b-q via Ollama on rick-3090");

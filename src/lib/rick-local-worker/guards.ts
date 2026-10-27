@@ -40,10 +40,10 @@ export function foldJobs(rows: JobLogRow[]): JobLogRow[] {
   return [...by.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** Local launches counted today: every job that started, whatever became of it. */
+/** Local launches counted today: every job that started, whatever became of it, except one that only waited for the model server. */
 export function launchesToday(rows: JobLogRow[], now: Date, timezone: string): number {
   const today = localClock(now, timezone).day;
-  return foldJobs(rows).filter((r) => localClock(new Date(r.startedAt), timezone).day === today).length;
+  return foldJobs(rows).filter((r) => r.status !== "WAITING" && localClock(new Date(r.startedAt), timezone).day === today).length;
 }
 
 /** How many of the task's most recent local jobs FAILED in a row. A pull request opened ends the run; a pause for the factory or a refusal to start is not a failure. */
