@@ -66,6 +66,13 @@ describe("guards: window, cap, failures, switches", () => {
     assert.equal(windowState(at("06:59"), tz), "closed");
     assert.equal(windowState(at("03:00"), tz), "closed");
   });
+  it("the time limit cannot be set above 45 minutes, so a late start still ends before 22:00", () => {
+    const h = tmp("lw-max-");
+    for (const [v, want] of [[120, 45], [46, 45], [45, 45], [30, 30], [1, 45], ["90", 45]] as const) {
+      fs.writeFileSync(path.join(h, "RICK_LOCAL_WORKERS.json"), JSON.stringify({ enabled: true, maxMinutes: v }));
+      assert.equal(readLocalWorkerConfig(h).maxMinutes, want, String(v));
+    }
+  });
   it("a job that starts at the last allowed minute (45 minutes at most) is over before 22:00", () => {
     const lastStart = at("21:09");
     assert.ok(lastStart.getTime() + LOCAL_WORKER_DEFAULTS.maxMinutes * 60_000 <= at("22:00").getTime());
