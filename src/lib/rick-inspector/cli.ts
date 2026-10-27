@@ -38,7 +38,7 @@ try {
 const rubric = fs.readFileSync(path.join(repoDir, "RickVault", "07 Knowledge", "Skills", "inspection-rubric.md"), "utf8");
 const taskText = arg("--task") ?? prText.slice(0, 4000);
 const config = { ...readConfig(hermes), enabled: true };
-void inspectPullRequest({ repoDir, headSha: head, pr, branch, roadmapItem: item, taskText, prDescription: prText, changedFiles: files, rubric, lessons: pickLessons({ roadmapItem: item, title: taskText, lessons: loadLessons(), hits: {}, max: 8 }), runner: claudeHeadlessRunner(), hermesHome: hermes, config }).then((o) => {
+void inspectPullRequest({ repoDir, headSha: head, pr, branch, roadmapItem: item, taskText, prDescription: prText, changedFiles: files, rubric, lessons: pickLessons({ roadmapItem: item, title: taskText, lessons: loadLessons(), hits: {}, max: 8 }), runner: claudeHeadlessRunner({ home: hermes }), hermesHome: hermes, config }).then((o) => {
   if (o.kind === "verdict") {
     console.log(`${o.verdict.verdict} grade ${o.verdict.grade} (${o.verdict.pattern})`);
     for (const w of o.verdict.wrong) console.log(`WRONG: ${w}`);

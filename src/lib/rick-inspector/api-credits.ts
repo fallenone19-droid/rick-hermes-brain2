@@ -81,6 +81,13 @@ export function monthSpend(rows: SpendRow[], now: Date): { usd: number; calls: n
   return { usd: mine.reduce((s, r) => s + r.costUsd, 0), calls: mine.length };
 }
 
+/** A call that was killed on the time limit never reports its cost: count the month's average call (one dollar when there is none yet), so the budget is not under-counted. */
+export function estimateUnfinishedCost(rows: SpendRow[], now: Date): number {
+  const month = now.toISOString().slice(0, 7);
+  const mine = rows.filter((r) => r.at.slice(0, 7) === month);
+  return mine.length ? mine.reduce((s, r) => s + r.costUsd, 0) / mine.length : 1;
+}
+
 export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null };
 
 /** Pure: which way the next inspection signs in. Never throws; any doubt means the login, as before this feature existed. */

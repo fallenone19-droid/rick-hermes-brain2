@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
 import { resolveClaudeBin, scheduledPath } from "./claude-bin";
-import { inspectorAuthFromHome, recordSpend, scrubKeys } from "./api-credits";
+import { estimateUnfinishedCost, inspectorAuthFromHome, readSpend, recordSpend, scrubKeys } from "./api-credits";
 import { resolveHermesHome } from "../rick-worker-orchestrator/hermes-fac-paths";
 import type { InspectorRunner, RunnerResult } from "./types";
 
@@ -170,14 +170,15 @@ export async function probeClaudeLogin(runner: InspectorRunner = claudeHeadlessR
 }
 
 /** Claude Code, headless, in the given checkout. */
-export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunner {
+/** `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is. */
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
     run: ({ prompt, cwd, scratchDir, timeoutMs }) =>
       new Promise<RunnerResult>((resolve) => {
         const cfg = makeInspectorConfigDir();
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
-        const home = resolveHermesHome() || process.env.HERMES_HOME || "";
+        const home = opts.home || resolveHermesHome() || "";
         const auth = home ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
         const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
@@ -204,7 +205,8 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
         };
         const timer = setTimeout(() => {
           child.kill("SIGKILL");
-          finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped` });
+          const unfinished = auth.use === "api" ? { spentUsd: estimateUnfinishedCost(readSpend(home).rows, new Date()) } : {};
+          finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped`, ...unfinished });
         }, timeoutMs);
         child.stdout.on("data", (d) => (out += d));
         child.stderr.on("data", (d) => (err += d));

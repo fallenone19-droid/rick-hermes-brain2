@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, API_SPEND_FILE, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { API_SETTINGS_FILE, API_SPEND_FILE, estimateUnfinishedCost, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { claudeHeadlessRunner, inspectorEnv } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
@@ -108,4 +108,34 @@ test("the real runner: the slot key reaches claude, the cost is recorded, even f
     else process.env.HERMES_HOME = oldHome;
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a call killed on the time limit is counted at the month's average, and a runner given a home needs no environment variable", async () => {
+  assert.equal(estimateUnfinishedCost([], now), 1);
+  assert.equal(estimateUnfinishedCost([{ at: "2026-10-01T00:00:00Z", costUsd: 2 }, { at: "2026-10-02T00:00:00Z", costUsd: 4 }, { at: "2026-09-02T00:00:00Z", costUsd: 100 }], now), 3);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  const oldLocal = process.env.LOCALAPPDATA;
+  try {
+    delete process.env.HERMES_HOME;
+    delete process.env.LOCALAPPDATA;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const stub = path.join(home, "slow.sh");
+    fs.writeFileSync(stub, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    const r = await claudeHeadlessRunner({ bin: stub, home }).run({ prompt: "p", cwd: home, timeoutMs: 300 });
+    assert.ok(r.kind === "unavailable" && r.spentUsd === 1);
+    assert.equal(readSpend(home).rows.length, 1);
+  } finally {
+    if (oldHome !== undefined) process.env.HERMES_HOME = oldHome;
+    if (oldLocal !== undefined) process.env.LOCALAPPDATA = oldLocal;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the doctor says the credits line before the login check, and the runner is given the doctor's own Hermes folder", () => {
+  const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  const credits = doctor.indexOf("inspectorAuthFromHome(hermes)");
+  assert.ok(credits > 0 && credits < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
+  assert.match(doctor, /claudeHeadlessRunner\(\{ home: hermes \}\)/);
 });

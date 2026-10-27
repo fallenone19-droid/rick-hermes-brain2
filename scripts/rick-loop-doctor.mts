@@ -53,7 +53,7 @@ import { blockedByOf, liveReservations, toOpenWork, trackBlockers, type BlockerS
 import { AWAITING_RETRIES_PER_PASS, awaitingEnds, type AwaitingEntry, markOverdueAlerted, parkForInspection, planAwaiting, prStateFromView, readAwaiting, removeAwaiting, retryActions, settleAwaitingGate } from "../src/lib/rick-loop-doctor/awaiting-inspection";
 import { inspectorReadiness, writeReadiness } from "../src/lib/rick-inspector/claude-bin";
 import { checkInspectorLogin, loginGate } from "../src/lib/rick-inspector/auth-breaker";
-import { probeClaudeLogin } from "../src/lib/rick-inspector/runner";
+import { claudeHeadlessRunner, probeClaudeLogin } from "../src/lib/rick-inspector/runner";
 import { readConfig as readInspectorConfig } from "../src/lib/rick-inspector/store";
 import { tasksToCloseAfterLanding } from "../src/lib/rick-loop-doctor/held-task-close";
 import { runReportCard } from "../src/lib/rick-report-card/run";
@@ -1722,7 +1722,7 @@ async function doctorPass() {
       const readiness = inspectorReadiness();
       if (readiness.ready) {
         // "Ready" needs one real authenticated Claude call within the last 5 minutes, not a login file that may be long expired.
-        const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin() });
+        const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin(claudeHeadlessRunner({ home: hermes })) });
         readiness.ready = login.ready;
         readiness.line = login.line;
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
