@@ -35,6 +35,7 @@ import {
 } from "./lib/auth.js";
 import { phoneAccessAllowed } from "./lib/phone-access.js";
 import { handleAppApi } from "./lib/app-api.js";
+import { rightNowPayload } from "./lib/right-now.js";
 import { detailsBlock, plainName, readLoopView, renderLoopSummaryHtml } from "./lib/loop-view.js";
 
 function mirrorDir() {
@@ -1511,6 +1512,13 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/task-commands" && method === "GET") {
     if (!attachC5Api(req, res)) return;
     send(res, 200, { ok: true, commands: listTaskCommandsForTenant(c5Opts(req)) });
+    return;
+  }
+
+  // "Right Now": what Rick is working on, read only. Same model as the phone app's /api/app/v1/right-now.
+  if (p === "/api/right-now" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    send(res, 200, { ok: true, ...rightNowPayload() }, { "Cache-Control": "no-store" });
     return;
   }
 
