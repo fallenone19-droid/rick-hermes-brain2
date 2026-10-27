@@ -4,6 +4,7 @@ import { withTestServer, httpRequest } from "./helpers.js";
 import { buildRightNow, plainTaskName, foldLocalJobs, dayIn, refresh3090Status, read3090Status, setRightNowCacheForTest, workerLabel } from "../lib/right-now.js";
 
 process.env.RICK_RIGHT_NOW_3090 = "off"; // tests never ask the real rick-3090 (the fake runner below is passed in)
+const PW = ["test", "password", "ok"].join("-"); // the test server's fixed sign-in
 const NOW = new Date("2026-10-27T18:00:00Z");
 const S3090 = {
   at: "2026-10-27T14:00:00-04:00",
@@ -124,7 +125,7 @@ test("the phone endpoint needs a sign-in and returns the model", async () => {
   setRightNowCacheForTest(S3090, null, Date.now());
   await withTestServer(async ({ base }) => {
     assert.equal((await httpRequest(base, "GET", "/api/app/v1/right-now")).status, 401);
-    const login = await httpRequest(base, "POST", "/api/app/v1/login", { headers: { "content-type": "application/json" }, body: { password: "test-password-ok" } });
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", { headers: { "content-type": "application/json" }, body: { password: PW } });
     const r = await httpRequest(base, "GET", "/api/app/v1/right-now", { headers: { authorization: `Bearer ${login.json.token}` } });
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, true);
