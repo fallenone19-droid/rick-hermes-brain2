@@ -50,3 +50,7 @@ test("the 'Launched the next task' line names the provider, the model and where 
   assert.equal(step.kind, "launched");
   assert.equal((step as { message: string }).message, "Launched the next task (rt_3c46) on Cursor cloud agent, model claude-4-sonnet-thinking (retry), billed to the Cursor account.");
 });
+
+test("a local worker is described as the 3090 model, free, never as a Cursor model", () => {
+  assert.equal(workerPhrase({ adapter: "local-agent", model: "gpt-oss-20b-q via Ollama on rick-3090" }), "on a local worker (Aider), model gpt-oss-20b-q via Ollama on rick-3090, free (own 3090, electricity only)");
+});

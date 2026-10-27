@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { appendEscalation, appendJobLog } from "@/lib/rick-local-worker/joblog";
 import { clearWorkerAdaptersForTests, registerWorkerAdapter, selectCompatibleAdapter } from "../worker-adapter";
 import type { LaunchRequest, WorkerJob } from "../types";
-import { LOCAL_AGENT_PREFIX, createLocalAgentWorkerAdapter, isLocalAgentId, localRouting, localRunForDoctor, localRunStatus, readRunnerOutcome, stopLocalRun } from "./local-agent-worker-adapter";
+import { LOCAL_AGENT_PREFIX, createLocalAgentWorkerAdapter, isLocalAgentId, localModelLabel, originCliEnv, localRouting, localRunForDoctor, localRunStatus, readRunnerOutcome, stopLocalRun } from "./local-agent-worker-adapter";
 
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 // 2026-10-27 15:00 New York: inside the local lane's open window
@@ -115,6 +115,26 @@ describe("launching and watching", () => {
     assert.equal(r2.error_type, "LOCAL_AGENT_RUNNER_MISSING");
     assert.equal(sp.calls.length, 1);
   });
+  it("keeps its launch record in the Hermes folder, not in the doctor's throwaway copy, and tells the runner where the origin tool is", async () => {
+    const { home, e } = env();
+    delete process.env.RICK_WORKER_LAUNCH_RECORDS_DIR;
+    const bin = path.join(home, ".local", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "origin"), "");
+    e.HOME = home;
+    const sp = fakeSpawn();
+    const r = await createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl, paths: fakeRunner() }).launch(req());
+    assert.equal(r.ok, true, r.error_message ?? "");
+    assert.ok(fs.existsSync(path.join(home, "rick-local-workers", "launches", `${r.provider_run_id}.json`)), "the record is in the Hermes folder");
+    assert.equal(await localRunStatus(r.provider_run_id!, e), "CANCELLED", "a later pass finds the record (the fake runner pid 4242 is not alive here)");
+    assert.equal((sp.calls[0]!.opts.env as Record<string, string>).RICK_ORIGIN_CLI, path.join(bin, "origin"));
+    assert.deepEqual(originCliEnv({ ...e, RICK_ORIGIN_CLI: "/x/origin" }), {}, "a caller's own choice is kept");
+    assert.deepEqual(originCliEnv({ HOME: path.join(home, "nowhere") }), {}, "no tool, nothing invented");
+  });
+  it("names the local model and its machine for the log, never a Cursor model", () => {
+    assert.equal(localModelLabel({ model: "ollama_chat/gpt-oss-20b-q", apiBase: "http://100.66.64.8:11434" }), "gpt-oss-20b-q via Ollama on rick-3090");
+    assert.equal(localModelLabel({ model: "ollama_chat/x", apiBase: "http://10.0.0.5:11434" }), "x via Ollama at 10.0.0.5");
+  });
   it("refuses to start what the lane would not take, and a job id with odd characters", async () => {
     const { e } = env();
     const sp = fakeSpawn();
@@ -165,12 +185,12 @@ describe("launching and watching", () => {
     child.unref();
     const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: (() => ({ pid: child.pid, unref() {} })) as unknown as typeof spawn, paths: fakeRunner() });
     const r = await a.launch(req());
-    assert.equal(await localRunStatus(r.provider_run_id!), "RUNNING");
-    assert.equal(await stopLocalRun(r.provider_run_id!), true);
+    assert.equal(await localRunStatus(r.provider_run_id!, e), "RUNNING");
+    assert.equal(await stopLocalRun(r.provider_run_id!, e), true);
     await new Promise((res) => setTimeout(res, 100));
-    assert.equal(await localRunStatus(r.provider_run_id!), "CANCELLED");
+    assert.equal(await localRunStatus(r.provider_run_id!, e), "CANCELLED");
     assert.equal((await a.cancel!(job(r.provider_run_id)))?.ok, true);
-    assert.equal(await localRunStatus("lagent_unknown"), null);
+    assert.equal(await localRunStatus("lagent_unknown", e), null);
   });
   it("reads the outcome from the result file first, then from the printed line, else nothing", () => {
     const d = tmp("la-out-");

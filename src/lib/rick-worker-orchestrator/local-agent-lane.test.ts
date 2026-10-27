@@ -121,3 +121,14 @@ test("the doctor lets only the local lane through a Pause, never the Stop button
   assert.match(src, /localRouting\(task, hermes\) === "local" && base\(task\)/);
   assert.match(src, /if \(!only\) process\.env\.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1"/);
 });
+
+test("a local launch records the local model and no Cursor model on the job", async () => {
+  const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
+  await tick();
+  assert.equal(s.local.launches, 1);
+  const { listWorkerJobs } = await import("./worker-job-store");
+  const jobs = await listWorkerJobs();
+  const m = (jobs.find((j) => j.worker_adapter === "local-agent")?.result_metadata ?? {}) as Record<string, unknown>;
+  assert.equal(m.local_model, "gpt-oss-20b-q via Ollama on rick-3090");
+  assert.equal(m.cursor_model, undefined);
+});

@@ -24,13 +24,42 @@ import type { LaunchRequest, LaunchResult, NormalizedWorkerResult, ObserveResult
 export const LOCAL_AGENT_ID = "local-agent";
 /** worker_agent_id of a local job starts with this, so the doctor can tell it from a Cursor agent. */
 export const LOCAL_AGENT_PREFIX = "localagent_";
+/**
+ * The runner opens the pull request with the `origin` tool. The doctor starts from a scheduled task whose PATH does not include the
+ * user's tool folder, so name the tool by its full path: the caller's RICK_ORIGIN_CLI, else the one in the home tool folder when it exists.
+ */
+export const originCliEnv = (env: NodeJS.ProcessEnv): Record<string, string> => {
+  if (env.RICK_ORIGIN_CLI) return {};
+  const home = env.HOME || env.USERPROFILE || "";
+  const guess = home ? path.join(home, ".local", "bin", "origin") : "";
+  return guess && fs.existsSync(guess) ? { RICK_ORIGIN_CLI: guess } : {};
+};
+
+/** What the job record and the doctor's log say about who works on a local job: the model is the one on rick-3090, never a Cursor model. */
+export const localModelLabel = (cfg: { model: string; apiBase: string }): string => {
+  let host = "";
+  try {
+    host = new URL(cfg.apiBase).hostname;
+  } catch {
+    host = "";
+  }
+  return `${cfg.model.replace(/^ollama_chat\//, "")} via Ollama${host === "100.66.64.8" ? " on rick-3090" : host ? ` at ${host}` : ""}`;
+};
 export const isLocalAgentId = (agentId: string | null | undefined): boolean => String(agentId ?? "").startsWith(LOCAL_AGENT_PREFIX);
 
 /** Extra time on top of the runner's own limit before the adapter gives up on a silent runner. */
 const GRACE_MS = 10 * 60_000;
 
 const repoRoot = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const recordsDir = (env: NodeJS.ProcessEnv) => (env.RICK_WORKER_LAUNCH_RECORDS_DIR ? path.resolve(env.RICK_WORKER_LAUNCH_RECORDS_DIR) : resolveWorkerLaunchRecordsDir());
+/**
+ * A local job outlives the doctor pass that started it, and the doctor's own repo copy is deleted after each pass, so the launch record
+ * lives in the Hermes folder (next to the runner's results) unless the caller names another folder (tests do).
+ */
+const recordsDir = (env: NodeJS.ProcessEnv) => {
+  if (env.RICK_WORKER_LAUNCH_RECORDS_DIR) return path.resolve(env.RICK_WORKER_LAUNCH_RECORDS_DIR);
+  const home = hermesHome(env);
+  return home ? path.join(localWorkersDir(home), "launches") : resolveWorkerLaunchRecordsDir();
+};
 const launchRecordPath = (runId: string, env: NodeJS.ProcessEnv) => path.join(recordsDir(env), `${runId}.json`);
 /** The folder the caller gave in env first; the process's own Hermes folder only when env has none (so a test or caller env is never overridden). */
 const hermesHome = (env: NodeJS.ProcessEnv) => (env.HERMES_HOME ? path.resolve(env.HERMES_HOME) : resolveHermesHome()) || "";
@@ -142,7 +171,7 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
       const argv = [tsx, script, "--task-id", req.task.task_id, "--item", req.task.roadmap_item, "--title", req.task.title, "--hermes", a.home, "--repo", root, "--job-id", jobId];
       let child;
       try {
-        child = spawnFn(process.execPath, argv, { shell: false, detached: true, stdio: ["ignore", outFd, errFd], cwd: root, env: { ...env, RICK_WORKER_JOB_ID: jobId, RICK_TASK_ID: req.task.task_id } });
+        child = spawnFn(process.execPath, argv, { shell: false, detached: true, stdio: ["ignore", outFd, errFd], cwd: root, env: { ...env, ...originCliEnv(env), RICK_WORKER_JOB_ID: jobId, RICK_TASK_ID: req.task.task_id } });
       } catch (e) {
         return fail("SPAWN_FAILED", (e instanceof Error ? e.message : String(e)).slice(0, 300));
       } finally {

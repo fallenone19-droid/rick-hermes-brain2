@@ -15,7 +15,7 @@ export function originPublisher(opts: { originCli?: string } = {}): Publisher {
     fs.writeFileSync(bodyFile, body, "utf8");
     try {
       const pr = spawnSync(cli, ["pr", "create", "-t", title, "-F", bodyFile, "--head", branch], { cwd: worktree, encoding: "utf8" });
-      const out = `${pr.stdout}\n${pr.stderr}`;
+      const out = `${pr.error ? `${pr.error.message} ` : ""}${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;
       const m = /\/pull\/(\d+)/.exec(out);
       if (pr.status !== 0 || !m) {
         // the branch was pushed but has no pull request: take it back off the remote so nothing is left lying there
