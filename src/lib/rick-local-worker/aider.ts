@@ -26,6 +26,11 @@ export function aiderArgs(cfg: Pick<LocalWorkerConfig, "model">, o: { venvDir: s
   ];
 }
 
+/** What Aider gets in its environment besides the box's own: the model address (the in-box relay) and no analytics or update check. Never a key. */
+export function aiderEnv(boxApiBase: string): Record<string, string> {
+  return { OLLAMA_API_BASE: boxApiBase, AIDER_ANALYTICS: "false", AIDER_CHECK_UPDATE: "false" };
+}
+
 export function aiderAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; roBinds?: string[]; testCmd?: string }): AgentRunner {
   return async (req) => {
     const t0 = Date.now();
@@ -38,7 +43,7 @@ export function aiderAgentRunner(cfg: LocalWorkerConfig, o: { venvDir: string; r
       venvDir: o.venvDir, roBinds: o.roBinds, req,
       build: (base) => ({
         argv: aiderArgs(cfg, { venvDir: o.venvDir, messageFile, settingsFile, testCmd: o.testCmd }),
-        env: { OLLAMA_API_BASE: base, AIDER_ANALYTICS: "false", AIDER_CHECK_UPDATE: "false" },
+        env: aiderEnv(base),
       }),
     });
     return { exitCode: r.exitCode, timedOut: r.timedOut, tail: r.out.slice(-1500), apiCalls: null, seconds: Math.round((Date.now() - t0) / 1000), trajectory: null };
