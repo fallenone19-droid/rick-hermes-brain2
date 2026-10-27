@@ -186,6 +186,7 @@
       ],
       "roadmapItems": [
         "income-local-sites-demos",
+        "michael-pilot-demo-site-*",
         "income-local-sites-research"
       ],
       "route": "cursor",
@@ -348,6 +349,7 @@
         "script"
       ],
       "roadmapItems": [
+        "michael-pilot-test-first-*",
         "michael-rick-research-eval-spend-cap-*",
         "michael-rick-evals-supervisor-grader-*",
         "income-game-slice",
