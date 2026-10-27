@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
 import { resolveClaudeBin, scheduledPath } from "./claude-bin";
+import { estimateUnfinishedCost, inspectorAuthFromHome, noteAuthLine, readSpend, recordSpend, scrubKeys } from "./api-credits";
+import { resolveHermesHome } from "../rick-worker-orchestrator/hermes-fac-paths";
 import type { InspectorRunner, RunnerResult } from "./types";
 
 /** Tools the inspector may use. Everything else is denied (dontAsk mode). No edit, no write, no web, no push. */
@@ -47,11 +49,13 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
     json = null;
   }
   const text = typeof json?.result === "string" ? json.result : "";
+  // What a call that did not finish had already cost still counts toward the API-credit budget.
+  const spent = typeof json?.total_cost_usd === "number" ? { spentUsd: json.total_cost_usd } : {};
   const blob = `${text}\n${stderr}\n${stdout.slice(0, 2000)}`;
   if (json?.is_error || (exitCode ?? 0) !== 0 || !text) {
-    if (AUTH_RE.test(blob)) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: text.slice(0, 200) || "Claude is not signed in on this PC" };
-    if (LIMIT_RE.test(blob)) return { kind: "unavailable", reason: "LIMIT", detail: text.slice(0, 200) || "Claude limit reached" };
-    return { kind: "unavailable", reason: "ERROR", detail: (text || stderr || stdout).replace(/\s+/g, " ").slice(0, 240) || `claude exited ${exitCode}` };
+    if (AUTH_RE.test(blob)) return { kind: "unavailable", reason: "NOT_SIGNED_IN", detail: text.slice(0, 200) || "Claude is not signed in on this PC", ...spent };
+    if (LIMIT_RE.test(blob)) return { kind: "unavailable", reason: "LIMIT", detail: text.slice(0, 200) || "Claude limit reached", ...spent };
+    return { kind: "unavailable", reason: "ERROR", detail: (text || stderr || stdout).replace(/\s+/g, " ").slice(0, 240) || `claude exited ${exitCode}`, ...spent };
   }
   const u = json?.usage ?? {};
   return {
@@ -66,10 +70,12 @@ export function interpretClaudeOutput(stdout: string, stderr: string, exitCode: 
 }
 
 /** The environment the inspector gets: no keys for any other service, pushing disabled, no prompts. */
-export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string): NodeJS.ProcessEnv {
+export function inspectorEnv(base: NodeJS.ProcessEnv = process.env, configDir?: string, sandboxDir?: string, apiKey?: string | null): NodeJS.ProcessEnv {
   const keep = ["HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "SHELL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
   const env = {} as NodeJS.ProcessEnv;
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k];
+  // API credits (see api-credits.ts): the key slot's key, when it is chosen, replaces any key passed in from the environment.
+  if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
   // A clean Claude config folder: the login only, so the user\'s own CLAUDE.md, settings and history never reach the inspector.
   // The scheduled doctor has a bare PATH: give the inspector one that reaches claude and node.
   env.PATH = scheduledPath(resolveClaudeBin(base)?.path ?? null, base.PATH);
@@ -158,20 +164,29 @@ export function makeInspectorConfigDir(home: string = process.env.HOME || os.hom
 }
 
 /** One cheap authenticated Claude call (a few tokens). Ready means this worked just now, in this environment. */
-export async function probeClaudeLogin(runner: InspectorRunner = claudeHeadlessRunner()): Promise<{ ok: true } | { ok: false; reason: "NOT_SIGNED_IN" | "LIMIT" | "ERROR"; detail: string }> {
+/** The runner for the plain login check: the login only, never the API key (a check every few minutes would be a paid call). */
+export function loginCheckRunner(opts: { bin?: string; home?: string } = {}): InspectorRunner {
+  return claudeHeadlessRunner({ ...opts, loginOnly: true });
+}
+
+export async function probeClaudeLogin(runner: InspectorRunner = loginCheckRunner()): Promise<{ ok: true } | { ok: false; reason: "NOT_SIGNED_IN" | "LIMIT" | "ERROR"; detail: string }> {
   const r = await runner.run({ prompt: "Reply with the single word: ok", cwd: tmpdir(), timeoutMs: 60_000 });
   return r.kind === "ok" ? { ok: true } : { ok: false, reason: r.reason, detail: r.detail };
 }
 
 /** Claude Code, headless, in the given checkout. */
-export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunner {
+/** `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is. */
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
     run: ({ prompt, cwd, scratchDir, timeoutMs }) =>
       new Promise<RunnerResult>((resolve) => {
         const cfg = makeInspectorConfigDir();
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
-        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox), stdio: ["ignore", "pipe", "pipe"] });
+        const home = opts.home || resolveHermesHome() || "";
+        const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+        if (home && !opts.loginOnly && auth.use === "login" && auth.line) noteAuthLine(home, auth.line);
+        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
         let done = false;
@@ -181,11 +196,23 @@ export function claudeHeadlessRunner(opts: { bin?: string } = {}): InspectorRunn
           clearTimeout(timer);
           cfg?.cleanUp();
           rmSync(sandbox, { recursive: true, force: true });
+          if (auth.use === "api") {
+            const cost = r.kind === "ok" ? r.costUsd : r.spentUsd;
+            if (cost) {
+              try {
+                recordSpend(home, { at: new Date().toISOString(), costUsd: cost });
+              } catch {
+                /* a missed spend row must never fail an inspection */
+              }
+            }
+            r = r.kind === "unavailable" ? { ...r, detail: scrubKeys(r.detail) } : { ...r, text: scrubKeys(r.text) };
+          }
           resolve(r);
         };
         const timer = setTimeout(() => {
           child.kill("SIGKILL");
-          finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped` });
+          const unfinished = auth.use === "api" ? { spentUsd: estimateUnfinishedCost(readSpend(home).rows, new Date()) } : {};
+          finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped`, ...unfinished });
         }, timeoutMs);
         child.stdout.on("data", (d) => (out += d));
         child.stderr.on("data", (d) => (err += d));
