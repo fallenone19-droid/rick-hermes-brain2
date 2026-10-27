@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { addedLines, checkAsciiPs1, checkBody, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseFilesTable, parseTap } from "./checks";
+import { addedLines, checkAsciiPs1, checkBody, checkCannotFail, cannotFailFindings, checkClaims, checkDiffSize, checkForbidden, checkHeadings, checkScope, checkSecrets, checkTests, parseFilesTable, parseTap } from "./checks";
 import { fileURLToPath } from "node:url";
 import { renderPrecheck, runPrecheck } from "./run";
 
@@ -131,7 +131,7 @@ const byName = (r: ReturnType<typeof run>, n: string) => r.checks.find((c) => c.
 const SRC_V1 = "export const f = (): number => 1;\n";
 const SRC_V2 = "export const f = (): number => 2;\n";
 const GOOD_TEST = 'import assert from "node:assert/strict";\nimport test from "node:test";\nimport { f } from "./f";\ntest("f returns 2", () => { assert.equal(f(), 2); });\n';
-const WEAK_TEST = 'import assert from "node:assert/strict";\nimport test from "node:test";\nimport "./f";\ntest("always true", () => { assert.equal(1, 1); });\n';
+const WEAK_TEST = ['import assert from "node:assert/strict";', 'import test from "node:test";', 'import "./f";', 'test("always true", () => { assert.equal(' + "1, 1" + "); });", ""].join("\n");
 
 describe("the whole pre-check on a throwaway repo", () => {
   it("a real change with a real test passes every check, including the break test", () => {
@@ -233,5 +233,44 @@ describe("the command", () => {
     assert.match(fail.stdout, /PRECHECK=FAIL/);
     assert.equal(cli(["--repo", good, "--lane", "robot"]).status, 2);
     assert.equal(cli(["--repo", good, "--pr-body", "/no/such/file.md"]).status, 2);
+  });
+});
+
+describe("tests that cannot fail", () => {
+  const A = "ass" + "ert";
+  const T = `import test from "node:test";\nimport ${A} from "node:${A}/strict";\n`;
+  it("flags a fixed true assertion, a value compared with itself, an empty test, and no assertion at all", () => {
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { ${A}.ok(true); });\n`).join("|"), /fixed true value/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { ${A}.equal(x, x); });\n`).join("|"), /with itself/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { ${A}.ok("yes"); });\n`).join("|"), /fixed true value/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => ` + "{" + "}" + `);\n`).join("|"), /empty body|no assertion/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { const a = 1; });\n`).join("|"), /no assertion at all/);
+  });
+  it("local lane: flags assertions outside every test() block, also next to a real test (the barber and plumber pilot files)", () => {
+    const local = { requireTestBlocks: true };
+    assert.match(cannotFailFindings("a.test.ts", `import ${A} from "node:${A}/strict";\n${A}.equal(f(), 2);\n`, local).join("|"), /outside any test/);
+    const mixed = `${T}test("c", () => { ${A}.equal(f(), 2); });\n${A}.equal(g(), 3);\n`;
+    assert.match(cannotFailFindings("a.test.ts", mixed, local).join("|"), /top level of the file/);
+    assert.deepEqual(cannotFailFindings("a.test.ts", mixed), [], "other lanes allow script-style files");
+  });
+  it("flags an empty test body split over lines, and an assertion behind a condition that is never true", () => {
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => ` + "{\n}" + `);\n${A}.ok(f());\n`).join("|"), /empty body/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { if (` + "false" + `) { ${A}.equal(f(), 2); } });\n`).join("|"), /never true/);
+  });
+  it("the pre-check itself runs the check: a pull request with a test that cannot fail is refused", () => {
+    const repo = repoWith({ "src/f.ts": SRC_V1 }, { "src/f.ts": SRC_V2, "src/f.test.ts": WEAK_TEST });
+    const r = runPrecheck({ repo, base: "main", lane: "claude-code", item: "x", body: BODY(["src/f.ts", "src/f.test.ts"]) });
+    const c = r.checks.find((x) => x.name === "cannot-fail");
+    assert.equal(c?.status, "FAIL");
+  });
+  it("passes honest tests, and a comment that names a weak assertion is not a finding", () => {
+    assert.deepEqual(cannotFailFindings("a.test.ts", `${T}// ${A}.ok(true) would be wrong here\ntest("c", () => { ${A}.equal(f(), 2); ${A}.ok(/x/.test(g())); });\nit("d", async () => { await ${A}.rejects(h()); });\n`), []);
+  });
+  it("the check fails on any finding, passes clean files and skips when no test file changed", () => {
+    assert.equal(checkCannotFail([]).status, "SKIP");
+    assert.equal(checkCannotFail([{ path: "a.test.ts", content: `${T}test("c", () => { ${A}.equal(f(), 2); });\n` }]).status, "PASS");
+    const bad = checkCannotFail([{ path: "a.test.ts", content: `${T}test("c", () => { ${A}.ok(true); });\n` }]);
+    assert.equal(bad.status, "FAIL");
+    assert.match(bad.details?.[0] ?? "", /a\.test\.ts:3/);
   });
 });
