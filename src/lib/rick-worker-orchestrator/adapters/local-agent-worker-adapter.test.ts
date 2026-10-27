@@ -96,6 +96,25 @@ describe("launching and watching", () => {
     assert.equal(sp.calls[0]!.opts.shell, false);
     assert.equal(sp.calls[0]!.opts.detached, true);
   });
+  it("starts the runner from the real checkout named by RICK_LOOP_DOCTOR_REPO, not from the doctor's throwaway copy, and fails closed when the runner is not there", async () => {
+    const { e } = env();
+    const real = fakeRunner();
+    const sp = fakeSpawn();
+    e.RICK_LOOP_DOCTOR_REPO = real.root;
+    fs.mkdirSync(path.join(real.root, "node_modules", "tsx", "dist"), { recursive: true });
+    fs.mkdirSync(path.join(real.root, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(real.root, "node_modules", "tsx", "dist", "cli.mjs"), "");
+    fs.writeFileSync(path.join(real.root, "scripts", "rick-local-worker-run.mts"), "");
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl });
+    assert.equal((await a.launch(req())).ok, true);
+    const argv = sp.calls[0]!.argv;
+    assert.equal(argv[argv.indexOf("--repo") + 1], real.root);
+    assert.equal(sp.calls[0]!.opts.cwd, real.root);
+    fs.rmSync(path.join(real.root, "scripts", "rick-local-worker-run.mts"));
+    const r2 = await createLocalAgentWorkerAdapter({ env: e, now: () => NOON, spawnImpl: sp.impl }).launch(req(TASK, { worker_job_id: "wj_2" }));
+    assert.equal(r2.error_type, "LOCAL_AGENT_RUNNER_MISSING");
+    assert.equal(sp.calls.length, 1);
+  });
   it("refuses to start what the lane would not take, and a job id with odd characters", async () => {
     const { e } = env();
     const sp = fakeSpawn();

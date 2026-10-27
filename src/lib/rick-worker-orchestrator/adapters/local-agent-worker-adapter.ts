@@ -125,10 +125,11 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
       if (!a.ok) return fail("LOCAL_AGENT_NOT_ALLOWED", a.why);
       const jobId = req.worker_job_id;
       if (!jobId || !/^[\w.-]{1,80}$/.test(jobId)) return fail("WORKER_JOB_ID_REQUIRED", "local-agent needs a durable worker_job_id");
-      const root = opts?.paths?.root ?? repoRoot();
+      // The doctor runs from a throwaway copy of main that is deleted after the pass; a local job outlives it, so the runner starts from the real checkout.
+      const root = opts?.paths?.root ?? (env.RICK_LOOP_DOCTOR_REPO ? path.resolve(env.RICK_LOOP_DOCTOR_REPO) : repoRoot());
       const tsx = opts?.paths?.tsx ?? path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
       const script = opts?.paths?.script ?? path.join(root, "scripts", "rick-local-worker-run.mts");
-      if (!fs.existsSync(tsx) || !fs.existsSync(script)) return fail("LOCAL_AGENT_RUNNER_MISSING", "the local worker runner or tsx is not installed");
+      if (!fs.existsSync(tsx) || !fs.existsSync(script)) return fail("LOCAL_AGENT_RUNNER_MISSING", `the local worker runner or tsx is not in ${root} (update that checkout to main)`);
       const workdir = req.workdir || path.join(localWorkersDir(a.home), "launch", jobId);
       await fsPromises.mkdir(workdir, { recursive: true });
       const outLog = path.join(workdir, "runner-stdout.log");
