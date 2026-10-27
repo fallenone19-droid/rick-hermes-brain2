@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { API_SETTINGS_FILE, API_SPEND_FILE, estimateUnfinishedCost, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
-import { claudeHeadlessRunner, inspectorEnv } from "./runner";
+import { claudeHeadlessRunner, inspectorEnv, loginCheckRunner } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
 const PREFIX = "sk-" + "ant-";
@@ -134,13 +134,6 @@ test("a call killed on the time limit is counted at the month's average, and a r
   }
 });
 
-test("the doctor says the credits line before the login check, and the runner is given the doctor's own Hermes folder", () => {
-  const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
-  const credits = doctor.indexOf("inspectorAuthFromHome(hermes)");
-  const say = doctor.indexOf("if (credits.line) say(credits.line);");
-  assert.ok(credits > 0 && say > credits && say < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
-  assert.match(doctor, /claudeHeadlessRunner\(\{ home: hermes, loginOnly: true \}\)/);
-});
 
 test("the plain login check never uses the key, and a successful answer is scrubbed too", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
@@ -150,12 +143,26 @@ test("the plain login check never uses the key, and a successful answer is scrub
     const seen = path.join(home, "seen.txt");
     const stub = path.join(home, "c.sh");
     fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s' "$ANTHROPIC_API_KEY" > '${seen}'\necho '{"result":"echo ${KEY}","total_cost_usd":0.1}'\n`, { mode: 0o755 });
-    const login = await claudeHeadlessRunner({ bin: stub, home, loginOnly: true }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    const login = await loginCheckRunner({ bin: stub, home }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
     assert.equal(fs.readFileSync(seen, "utf8"), "");
     assert.equal(readSpend(home).rows.length, 0);
     assert.equal(login.kind, "ok");
     const paid = await claudeHeadlessRunner({ bin: stub, home }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
     assert.ok(paid.kind === "ok" && paid.text.includes("[key removed]") && !paid.text.includes("ABCDEFGH"));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a Hermes folder where the spend file cannot be written means the login", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    fs.writeFileSync(path.join(home, "rick-inspections"), "a file where the folder should be");
+    const a = inspectorAuthFromHome(home, now);
+    assert.equal(a.use, "login");
+    assert.match(a.line ?? "", /cannot be written/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

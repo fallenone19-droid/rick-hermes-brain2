@@ -164,14 +164,19 @@ export function makeInspectorConfigDir(home: string = process.env.HOME || os.hom
 }
 
 /** One cheap authenticated Claude call (a few tokens). Ready means this worked just now, in this environment. */
-export async function probeClaudeLogin(runner: InspectorRunner = claudeHeadlessRunner()): Promise<{ ok: true } | { ok: false; reason: "NOT_SIGNED_IN" | "LIMIT" | "ERROR"; detail: string }> {
+/** The runner for the plain login check: the login only, never the API key (a check every few minutes would be a paid call). */
+export function loginCheckRunner(opts: { bin?: string; home?: string } = {}): InspectorRunner {
+  return claudeHeadlessRunner({ ...opts, loginOnly: true });
+}
+
+export async function probeClaudeLogin(runner: InspectorRunner = loginCheckRunner()): Promise<{ ok: true } | { ok: false; reason: "NOT_SIGNED_IN" | "LIMIT" | "ERROR"; detail: string }> {
   const r = await runner.run({ prompt: "Reply with the single word: ok", cwd: tmpdir(), timeoutMs: 60_000 });
   return r.kind === "ok" ? { ok: true } : { ok: false, reason: r.reason, detail: r.detail };
 }
 
 /** Claude Code, headless, in the given checkout. */
 /** `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is. */
-export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** The plain login check always uses the login: with a key on, a check every few minutes would be a paid call. */ loginOnly?: boolean } = {}): InspectorRunner {
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
     run: ({ prompt, cwd, scratchDir, timeoutMs }) =>

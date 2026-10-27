@@ -118,6 +118,13 @@ export function inspectorAuthFromHome(home: string, now: Date = new Date()): Aut
   } catch {
     slotText = null;
   }
+  // If the spend file cannot be written, a call would go uncounted: use the login.
+  try {
+    fs.mkdirSync(path.join(home, path.dirname(API_SPEND_FILE)), { recursive: true });
+    fs.accessSync(path.join(home, path.dirname(API_SPEND_FILE)), fs.constants.W_OK);
+  } catch {
+    return { use: "login", line: "Inspector API credits: the spend file cannot be written, so calls would not be counted: using the login." };
+  }
   const spend = readSpend(home);
   return chooseInspectorAuth({ settings, slotText, spend: spend.rows, spendDamaged: spend.damaged, now });
 }
