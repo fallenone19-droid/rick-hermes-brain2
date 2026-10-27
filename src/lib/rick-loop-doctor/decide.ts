@@ -129,6 +129,8 @@ export type DoctorJob = {
   startedAt: string | null;
   /** How many times the doctor has already failed this task. */
   doctorRetries: number;
+  /** A local practice job (the local lane's tagged tasks): a failure puts the task back to try again, never an escalation or an alert. */
+  localPractice?: boolean;
   runStatus: string;
   prNumber: number | null;
   prAlreadyGated: boolean;
@@ -445,7 +447,7 @@ export function planDoctorPass(opts: {
       continue;
     }
     if ("fail" in what) {
-      const retry = job.doctorRetries < 1;
+      const retry = job.doctorRetries < 1 || job.localPractice === true;
       reaped.push({
         kind: "fail_job",
         jobId: job.id,

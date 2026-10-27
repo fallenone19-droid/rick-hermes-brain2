@@ -1936,6 +1936,7 @@ async function doctorPass() {
       deadlineAt: job.deadline_at,
       lastProgressAt: job.last_progress_at ?? null,
       doctorRetries: state.retries[job.task_id] || 0,
+      localPractice: job.worker_adapter === "local-agent",
       runStatus: status,
       prNumber,
       prAlreadyGated: prNumber != null && prGated(prNumber, rows),
@@ -2389,7 +2390,7 @@ async function doctorPass() {
           // A real verdict: the work was inspected and is below a B. Send it back to a worker with the exact fix notes (twice), then Michael.
           const notes = message.replace(/^INSPECTOR_(FAIL|ESCALATE):\s*/, "");
           const inspectedTask = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === action.roadmapItem);
-          const sent = inspectedTask ? await sendBackWithLimit(inspectedTask.task_id, notes, hermes) : { task: null, escalated: true };
+          const sent = inspectedTask ? await sendBackWithLimit(inspectedTask.task_id, notes, hermes, { localPractice: localRouting(inspectedTask, hermes) === "local" }) : { task: null, escalated: true };
           try {
             closePullRequest(action.prNumber, "INSPECTOR_FAIL", `Closed by the Inspector gate (the branch is kept; \`origin pr reopen ${action.prNumber}\` brings it back):\n\n${notes}`.slice(0, 3000));
           } catch {
