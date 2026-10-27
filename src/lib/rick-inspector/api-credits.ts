@@ -101,8 +101,9 @@ export const KEY_STATE_FILE = path.join("rick-inspections", "api-key-state.json"
 
 /** Why a call through the key came back unavailable. "other" (a network error, a plain rate limit) falls back for that call only. */
 export function classifyKeyFailure(detail: string): "rejected" | "credits" | "other" {
-  if (/credit balance|insufficient (?:credit|fund)|billing|purchase credits|out of credits/i.test(detail)) return "credits";
-  if (/invalid[ _-]?(?:x-)?api[ _-]?key|authentication[_ ]error|\b401\b|permission[_ ]error|\b403\b/i.test(detail)) return "rejected";
+  // Patterns tied to an error message, not a bare number: the detail can hold the grading's own text (a pull request numbered 401 must not read as a rejected key).
+  if (/credit balance|insufficient (?:credit|fund)|purchase credits|out of credits|payment required|billing (?:error|issue)|api error[: ]+402/i.test(detail)) return "credits";
+  if (/invalid[ _-]?(?:x-)?api[ _-]?key|authentication[_ ]error|permission[_ ]error|api error[: ]+40[13]\b|status(?: code)?[: ]+40[13]\b/i.test(detail)) return "rejected";
   return "other";
 }
 
@@ -175,7 +176,8 @@ export function takeUnseenSignInLines(home: string): string[] {
       /* said again next pass */
     }
   }
-  return fresh.slice(-20).map(signInLine);
+  const lines = fresh.slice(-20).map(signInLine);
+  return fresh.length > 20 ? [`Inspector: ${fresh.length - 20} earlier gradings are not listed here (see rick-inspections/signins.jsonl).`, ...lines] : lines;
 }
 
 export type AuthChoice = { use: "api"; key: string; line: string; warn: boolean } | { use: "login"; line: string | null };

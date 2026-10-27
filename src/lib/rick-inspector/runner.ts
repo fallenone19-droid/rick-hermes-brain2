@@ -223,13 +223,14 @@ function runClaudeOnce(o: { bin?: string; home: string; key: string | null; spen
  * With the API key on, a call the key cannot serve (rejected, no credits, or any failure that is not a time-out) is repeated at once on the login, so the grading
  * still happens; a rejected key or an empty credit balance is remembered (api-key-state.json). Every grading writes one sign-in row for the doctor's log.
  */
-export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Said in the log line, for example "pull request 899". */ label?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Least time the login retry gets (default one minute); tests make it short. */ retryFloorMs?: number; /** Said in the log line, for example "pull request 899". */ label?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
     run: async (a) => {
       const home = opts.home || resolveHermesHome() || "";
       const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
       if (home && !opts.loginOnly && auth.use === "login" && auth.line) noteAuthLine(home, auth.line);
+      const startedAt = Date.now();
       const base = { bin: opts.bin, home, spendRows: true, ...a };
       const note = (row: Omit<SignIn, "at" | "label">) => {
         if (home && !opts.loginOnly) recordSignIn(home, { at: new Date().toISOString(), ...(opts.label ? { label: opts.label } : {}), ...row });
@@ -252,7 +253,9 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Sa
           /* the fallback below still happens */
         }
       }
-      const second = (await runClaudeOnce({ ...base, key: null })).result;
+      // The retry gets only what is left of the time limit (at least a minute), so a grading never takes twice as long.
+      const left = Math.max(opts.retryFloorMs ?? 60_000, a.timeoutMs - (Date.now() - startedAt));
+      const second = (await runClaudeOnce({ ...base, key: null, timeoutMs: left })).result;
       note({ with: "login", reason: why === "rejected" ? "key rejected" : why === "credits" ? "credits used up" : "the API call failed", ok: second.kind === "ok" });
       return second;
     },

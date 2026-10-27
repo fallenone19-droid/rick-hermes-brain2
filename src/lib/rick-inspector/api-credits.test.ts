@@ -263,6 +263,8 @@ test("the credit cycle starts on the renewal day; failures are told apart; lines
   assert.equal(classifyKeyFailure("Invalid API key · Please run /login"), "rejected");
   assert.equal(classifyKeyFailure("Credit balance is too low"), "credits");
   assert.equal(classifyKeyFailure("could not start claude: ENOENT"), "other");
+  assert.equal(classifyKeyFailure("the grading of pull request 401 and 403 mentions billing"), "other", "a number or a word in the grading text is not a failure");
+  assert.equal(classifyKeyFailure("API Error: 401 {\"type\":\"authentication_error\"}"), "rejected");
   assert.match(signInLine({ at: "x", with: "login", reason: "credits used up" }), /^Inspector: a grading used the Max plan login \(credits used up\)\.$/);
   assert.equal(cycleSpend([{ at: "2026-10-14T00:00:00Z", costUsd: 50 }, { at: "2026-10-16T00:00:00Z", costUsd: 7 }], new Date("2026-10-27T00:00:00Z"), 15).usd, 7);
 });
@@ -354,4 +356,32 @@ test("the doctor's normal pass calls the sign-in lines before its login check", 
   const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
   const call = doctor.indexOf("      saySignIns();\n");
   assert.ok(call > 0 && call < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
+});
+
+test("a burst of more than 20 new sign-in rows says how many earlier ones are not listed; the retry is bounded by the time limit", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    fs.writeFileSync(path.join(home, SIGNINS_FILE), Array.from({ length: 25 }, (_, i) => JSON.stringify({ at: "2026-10-27T12:00:00Z", label: `pull request ${i}`, with: "login", reason: "API credits off" })).join("\n") + "\n");
+    const lines = takeUnseenSignInLines(home);
+    assert.equal(lines.length, 21);
+    assert.match(lines[0]!, /5 earlier gradings are not listed here/);
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const slow = path.join(home, "slowkey.sh");
+    // slow on the key, slow on the login as well: the whole grading must end near the one limit, not twice it
+    fs.writeFileSync(slow, `#!/bin/sh\nif [ -n "$ANTHROPIC_API_KEY" ]; then echo '{"is_error":true,"result":"overloaded"}'; exit 1; fi\nsleep 5\n`, { mode: 0o755 });
+    const oldHome = process.env.HERMES_HOME;
+    process.env.HERMES_HOME = home;
+    try {
+      const t0 = Date.now();
+      await claudeHeadlessRunner({ bin: slow, retryFloorMs: 200 }).run({ prompt: "p", cwd: home, timeoutMs: 100 });
+      assert.ok(Date.now() - t0 < 3000, "the login retry did not get a fresh long limit");
+    } finally {
+      if (oldHome === undefined) delete process.env.HERMES_HOME;
+      else process.env.HERMES_HOME = oldHome;
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
