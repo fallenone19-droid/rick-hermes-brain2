@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import os from "node:os";
 import { resolveClaudeBin, scheduledPath } from "./claude-bin";
-import { estimateUnfinishedCost, inspectorAuthFromHome, noteAuthLine, readSpend, recordSpend, scrubKeys } from "./api-credits";
+import { KEY_SLOT_FILE, classifyKeyFailure, estimateUnfinishedCost, inspectorAuthFromHome, noteAuthLine, parseKeySlot, readApiSettings, readSpend, recordSignIn, recordSpend, scrubKeys, writeKeyState } from "./api-credits";
+import type { SignIn } from "./api-credits";
 import { resolveHermesHome } from "../rick-worker-orchestrator/hermes-fac-paths";
 import type { InspectorRunner, RunnerResult } from "./types";
 
@@ -174,50 +175,130 @@ export async function probeClaudeLogin(runner: InspectorRunner = loginCheckRunne
   return r.kind === "ok" ? { ok: true } : { ok: false, reason: r.reason, detail: r.detail };
 }
 
-/** Claude Code, headless, in the given checkout. */
-/** `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is. */
-export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
+/** One `claude -p` call with the sign-in already chosen. `timedOut` is true when it was killed on the time limit. */
+function runClaudeOnce(o: { bin?: string; home: string; key: string | null; spendRows: boolean; prompt: string; cwd: string; scratchDir?: string; timeoutMs: number }): Promise<{ result: RunnerResult; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const { home, key, timeoutMs } = o;
+    const cfg = makeInspectorConfigDir();
+    const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
+    const child = spawn(o.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(o.prompt, o.scratchDir), { cwd: o.cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, key), stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    let done = false;
+    let timedOut = false;
+    const finish = (r: RunnerResult) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cfg?.cleanUp();
+      rmSync(sandbox, { recursive: true, force: true });
+      if (key) {
+        const cost = r.kind === "ok" ? r.costUsd : r.spentUsd;
+        if (cost) {
+          try {
+            recordSpend(home, { at: new Date().toISOString(), costUsd: cost });
+          } catch {
+            /* a missed spend row must never fail an inspection */
+          }
+        }
+        r = r.kind === "unavailable" ? { ...r, detail: scrubKeys(r.detail) } : { ...r, text: scrubKeys(r.text) };
+      }
+      resolve({ result: r, timedOut });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+      const unfinished = key ? { spentUsd: estimateUnfinishedCost(readSpend(home).rows, new Date(), readApiSettings(home).cycleStartsOn) } : {};
+      finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped`, ...unfinished });
+    }, timeoutMs);
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", (e) => finish({ kind: "unavailable", reason: "ERROR", detail: `could not start claude: ${e.message}` }));
+    child.on("close", (code) => finish(interpretClaudeOutput(out, err, code)));
+  });
+}
+
+/**
+ * Claude Code, headless, in the given checkout. `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is.
+ * With the API key on, a call the key cannot serve (rejected, no credits, or any failure that is not a time-out) is repeated at once on the login, so the grading
+ * still happens; a rejected key or an empty credit balance is remembered (api-key-state.json). Every grading writes one sign-in row for the doctor's log.
+ */
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** Said in the log line, for example "pull request 899". */ label?: string; /** Use the login even when the key is on (see loginCheckRunner). */ loginOnly?: boolean } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
-    run: ({ prompt, cwd, scratchDir, timeoutMs }) =>
-      new Promise<RunnerResult>((resolve) => {
-        const cfg = makeInspectorConfigDir();
-        const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
-        const home = opts.home || resolveHermesHome() || "";
-        const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
-        if (home && !opts.loginOnly && auth.use === "login" && auth.line) noteAuthLine(home, auth.line);
-        const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
-        let out = "";
-        let err = "";
-        let done = false;
-        const finish = (r: RunnerResult) => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          cfg?.cleanUp();
-          rmSync(sandbox, { recursive: true, force: true });
-          if (auth.use === "api") {
-            const cost = r.kind === "ok" ? r.costUsd : r.spentUsd;
-            if (cost) {
-              try {
-                recordSpend(home, { at: new Date().toISOString(), costUsd: cost });
-              } catch {
-                /* a missed spend row must never fail an inspection */
-              }
-            }
-            r = r.kind === "unavailable" ? { ...r, detail: scrubKeys(r.detail) } : { ...r, text: scrubKeys(r.text) };
-          }
-          resolve(r);
-        };
-        const timer = setTimeout(() => {
-          child.kill("SIGKILL");
-          const unfinished = auth.use === "api" ? { spentUsd: estimateUnfinishedCost(readSpend(home).rows, new Date()) } : {};
-          finish({ kind: "unavailable", reason: "ERROR", detail: `the inspector took longer than ${Math.round(timeoutMs / 60000)} minutes and was stopped`, ...unfinished });
-        }, timeoutMs);
-        child.stdout.on("data", (d) => (out += d));
-        child.stderr.on("data", (d) => (err += d));
-        child.on("error", (e) => finish({ kind: "unavailable", reason: "ERROR", detail: `could not start claude: ${e.message}` }));
-        child.on("close", (code) => finish(interpretClaudeOutput(out, err, code)));
-      }),
+    run: async (a) => {
+      const home = opts.home || resolveHermesHome() || "";
+      const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+      if (home && !opts.loginOnly && auth.use === "login" && auth.line) noteAuthLine(home, auth.line);
+      const base = { bin: opts.bin, home, spendRows: true, ...a };
+      const note = (row: Omit<SignIn, "at" | "label">) => {
+        if (home && !opts.loginOnly) recordSignIn(home, { at: new Date().toISOString(), ...(opts.label ? { label: opts.label } : {}), ...row });
+      };
+      if (auth.use === "login") {
+        const r = (await runClaudeOnce({ ...base, key: null })).result;
+        note({ with: "login", reason: auth.line ? (/not a key|empty/.test(auth.line) ? "API key not set up" : /rejected/.test(auth.line) ? "key rejected" : /credits ran out|Switch-back/.test(auth.line) ? "credits used up" : /spend file/.test(auth.line) ? "spend file problem" : "API credits off") : "API credits off" });
+        return r;
+      }
+      const first = await runClaudeOnce({ ...base, key: auth.key });
+      if (first.result.kind === "ok" || first.timedOut) {
+        if (first.result.kind === "ok") note({ with: "api-key", reason: "key", costUsd: first.result.costUsd });
+        return first.result;
+      }
+      const why = classifyKeyFailure(first.result.detail);
+      if (why !== "other") {
+        try {
+          writeKeyState(home, { state: why, at: new Date().toISOString(), slotMtimeMs: slotMtime(home) });
+        } catch {
+          /* the fallback below still happens */
+        }
+      }
+      const second = (await runClaudeOnce({ ...base, key: null })).result;
+      note({ with: "login", reason: why === "rejected" ? "key rejected" : why === "credits" ? "credits used up" : "the API call failed" });
+      return second;
+    },
   };
+}
+
+function slotMtime(home: string): number | null {
+  try {
+    return statSync(path.join(home, KEY_SLOT_FILE)).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+/** One cheap call with the key alone (a clean Claude folder with no login), to prove the key works. Counts toward the spend. Never prints the key. */
+export async function testApiKeyCall(home: string, opts: { bin?: string } = {}): Promise<{ ok: boolean; detail: string; costUsd: number | null }> {
+  let text = "";
+  try {
+    text = readFileSync(path.join(home, KEY_SLOT_FILE), "utf8");
+  } catch {
+    return { ok: false, detail: "the key slot file cannot be read", costUsd: null };
+  }
+  const slot = parseKeySlot(text);
+  if (slot.state !== "set" || !slot.key) return { ok: false, detail: `the key slot is ${slot.state === "malformed" ? "not a key" : "empty"}`, costUsd: null };
+  const emptyConfig = mkdtempSync(path.join(tmpdir(), "rick-key-test-"));
+  const sandbox = mkdtempSync(path.join(tmpdir(), "rick-key-test-box-"));
+  try {
+    return await new Promise((resolve) => {
+      const env = inspectorEnv(process.env, emptyConfig, sandbox, slot.key);
+      const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", ["-p", "Reply with the single word: ok", "--output-format", "json", "--no-session-persistence", "--permission-mode", "dontAsk"], { cwd: tmpdir(), env, stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      let err = "";
+      const timer = setTimeout(() => { child.kill("SIGKILL"); }, 90_000);
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (err += d));
+      child.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, detail: scrubKeys(`could not start claude: ${e.message}`), costUsd: null }); });
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        const r = interpretClaudeOutput(out, err, code);
+        const cost = r.kind === "ok" ? r.costUsd : r.spentUsd ?? null;
+        if (cost) { try { recordSpend(home, { at: new Date().toISOString(), costUsd: cost }); } catch { /* not counted */ } }
+        resolve(r.kind === "ok" ? { ok: true, detail: "the key alone answered", costUsd: cost } : { ok: false, detail: scrubKeys(`${classifyKeyFailure(r.detail)}: ${r.detail}`), costUsd: cost });
+      });
+    });
+  } finally {
+    rmSync(emptyConfig, { recursive: true, force: true });
+    rmSync(sandbox, { recursive: true, force: true });
+  }
 }

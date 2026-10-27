@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, API_SPEND_FILE, estimateUnfinishedCost, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, monthSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { API_SETTINGS_FILE, API_SPEND_FILE, KEY_STATE_FILE, classifyKeyFailure, cycleStart, estimateUnfinishedCost, readKeyState, signInLine, takeUnseenSignInLines, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, cycleSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { claudeHeadlessRunner, inspectorEnv, loginCheckRunner } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
@@ -25,18 +25,18 @@ test("switched off, empty or malformed slot: the login", () => {
   assert.equal(chooseInspectorAuth({ settings: on, slotText: "garbage", spend: [], now }).use, "login");
 });
 
-test("on with a key: api; warn at 70%; login at 90%; a new month starts at zero", () => {
+test("on with a key: api; warn at 70%; login at 100%; a new cycle starts at zero", () => {
   const spend = (usd: number, at = "2026-10-20T00:00:00Z") => [{ at, costUsd: usd }];
   const a = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(10), now });
   assert.ok(a.use === "api" && !a.warn && a.key === KEY);
   const w = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(75), now });
   assert.ok(w.use === "api" && w.warn);
   assert.match(w.line ?? "", /70% of the budget is used/);
-  const s = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(90), now });
+  const s = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(100), now });
   assert.equal(s.use, "login");
   assert.match(s.line ?? "", /Switch-back point/);
   assert.equal(chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(95, "2026-09-30T23:00:00Z"), now }).use, "api");
-  assert.deepEqual(monthSpend(spend(5), now), { usd: 5, calls: 1 });
+  assert.deepEqual(cycleSpend(spend(5), now), { usd: 5, calls: 1 });
 });
 
 test("no output line carries the key", () => {
@@ -57,7 +57,7 @@ test("from the Hermes folder: reads settings, slot and the spend file", () => {
     fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true, monthlyBudgetUsd: 10 }));
     fs.writeFileSync(path.join(home, KEY_SLOT_FILE), `# note\n${KEY}\n`);
     assert.equal(inspectorAuthFromHome(home, now).use, "api");
-    recordSpend(home, { at: now.toISOString(), costUsd: 9.5 });
+    recordSpend(home, { at: now.toISOString(), costUsd: 10 });
     assert.equal(inspectorAuthFromHome(home, now).use, "login");
     assert.equal(inspectorAuthFromHome(path.join(home, "missing"), now).use, "login");
   } finally {
@@ -84,7 +84,7 @@ test("a spend file with one damaged line is flagged, and over the limit it means
   }
 });
 
-test("the real runner: the slot key reaches claude, the cost is recorded, even for a failed call, and a key in the output is scrubbed", async () => {
+test("the real runner: the slot key reaches claude and the cost is recorded; a failing key call is repeated on the login", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
   const oldHome = process.env.HERMES_HOME;
   try {
@@ -93,17 +93,23 @@ test("the real runner: the slot key reaches claude, the cost is recorded, even f
     fs.writeFileSync(path.join(home, KEY_SLOT_FILE), `# note\n${KEY}\n`);
     const seen = path.join(home, "seen-key.txt");
     const stub = path.join(home, "claude-stub.sh");
-    // The stub writes the key it was given to a file, then answers like `claude -p --output-format json`.
-    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s' "$ANTHROPIC_API_KEY" > '${seen}'\nif [ -f '${home}/fail' ]; then echo '{"is_error":true,"result":"boom ${KEY}","total_cost_usd":0.25}'; exit 1; fi\necho '{"result":"fine","total_cost_usd":0.5,"usage":{"input_tokens":1,"output_tokens":1}}'\n`, { mode: 0o755 });
-    const runner = claudeHeadlessRunner({ bin: stub });
+    // The stub writes the key it was given to a file, then answers like `claude -p --output-format json`. With the key and a "fail" file it breaks; on the login it works.
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s' "$ANTHROPIC_API_KEY" > '${seen}'\nif [ -f '${home}/fail' ] && [ -n "$ANTHROPIC_API_KEY" ]; then echo '{"is_error":true,"result":"boom ${KEY}","total_cost_usd":0.25}'; exit 1; fi\necho '{"result":"fine","total_cost_usd":0.5,"usage":{"input_tokens":1,"output_tokens":1}}'\n`, { mode: 0o755 });
+    const runner = claudeHeadlessRunner({ bin: stub, label: "pull request 7" });
     const ok = await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
     assert.equal(ok.kind, "ok");
     assert.equal(fs.readFileSync(seen, "utf8"), KEY);
     fs.writeFileSync(path.join(home, "fail"), "");
-    const bad = await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
-    assert.equal(bad.kind, "unavailable");
-    assert.ok(bad.kind === "unavailable" && !bad.detail.includes("ABCDEFGH") && bad.detail.includes("[key removed]"));
+    const again = await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(again.kind, "ok", "the grading still happens, on the login");
+    assert.equal(fs.readFileSync(seen, "utf8"), "", "the second attempt had no key");
     assert.deepEqual(readSpend(home).rows.map((r) => r.costUsd), [0.5, 0.25]);
+    const lines = takeUnseenSignInLines(home);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0]!, /grading of pull request 7 used the API key \(\$0\.50\)/);
+    assert.match(lines[1]!, /used the Max plan login \(the API call failed\)/);
+    assert.deepEqual(takeUnseenSignInLines(home), [], "each line is said once");
+    assert.ok(!lines.join("").includes("ABCDEFGH"));
   } finally {
     if (oldHome === undefined) delete process.env.HERMES_HOME;
     else process.env.HERMES_HOME = oldHome;
@@ -191,4 +197,77 @@ test("a switch to the login leaves one line in api-credits.log, not one per call
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+function keyStub(home: string, mode: "reject" | "credits") {
+  const seen = path.join(home, "seen.txt");
+  const stub = path.join(home, "claude-key.sh");
+  const msg = mode === "reject" ? "Invalid API key" : "Credit balance is too low";
+  fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s;' "$ANTHROPIC_API_KEY" >> '${seen}'\nif [ -n "$ANTHROPIC_API_KEY" ]; then echo '{"is_error":true,"result":"${msg}"}'; exit 1; fi\necho '{"result":"fine","total_cost_usd":0.1}'\n`, { mode: 0o755 });
+  return { stub, seen };
+}
+
+test("a rejected key: the grading falls back to the login at once, the key stays off until the slot file is replaced", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  try {
+    process.env.HERMES_HOME = home;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const { stub, seen } = keyStub(home, "reject");
+    const runner = claudeHeadlessRunner({ bin: stub, label: "pull request 8" });
+    assert.equal((await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 })).kind, "ok");
+    assert.equal(readKeyState(home)?.state, "rejected");
+    assert.equal((await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 })).kind, "ok");
+    assert.equal(fs.readFileSync(seen, "utf8"), `${KEY};;;`, "the key was tried once; the next grading did not use it");
+    const lines = takeUnseenSignInLines(home);
+    assert.match(lines.join("\n"), /used the Max plan login \(key rejected\)/);
+    // a replaced slot file is tried again
+    const later = new Date(Date.now() + 5000);
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    fs.utimesSync(path.join(home, KEY_SLOT_FILE), later, later);
+    await runner.run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(fs.readFileSync(seen, "utf8"), `${KEY};;;${KEY};;`);
+  } finally {
+    if (oldHome === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = oldHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("credits used up: the login is used until the next renewal, then the key is tried again", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  const oldHome = process.env.HERMES_HOME;
+  try {
+    process.env.HERMES_HOME = home;
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true, cycleStartsOn: 15 }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const { stub } = keyStub(home, "credits");
+    assert.equal((await claudeHeadlessRunner({ bin: stub }).run({ prompt: "p", cwd: home, timeoutMs: 20000 })).kind, "ok");
+    assert.equal(readKeyState(home)?.state, "credits");
+    const soon = inspectorAuthFromHome(home, new Date(Date.now() + 86_400_000));
+    assert.equal(soon.use === "login" && /credits ran out/.test(soon.line ?? ""), true);
+    const afterRenewal = new Date(cycleStart(new Date(), 15).getTime() + 32 * 86_400_000);
+    assert.equal(inspectorAuthFromHome(home, afterRenewal).use, "api");
+  } finally {
+    if (oldHome === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = oldHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the credit cycle starts on the renewal day; failures are told apart; lines name the sign-in", () => {
+  assert.equal(cycleStart(new Date("2026-10-27T12:00:00Z"), 15).toISOString(), "2026-10-15T00:00:00.000Z");
+  assert.equal(cycleStart(new Date("2026-10-10T12:00:00Z"), 15).toISOString(), "2026-09-15T00:00:00.000Z");
+  assert.equal(classifyKeyFailure("Invalid API key · Please run /login"), "rejected");
+  assert.equal(classifyKeyFailure("Credit balance is too low"), "credits");
+  assert.equal(classifyKeyFailure("could not start claude: ENOENT"), "other");
+  assert.match(signInLine({ at: "x", with: "login", reason: "credits used up" }), /^Inspector: a grading used the Max plan login \(credits used up\)\.$/);
+  assert.equal(cycleSpend([{ at: "2026-10-14T00:00:00Z", costUsd: 50 }, { at: "2026-10-16T00:00:00Z", costUsd: 7 }], new Date("2026-10-27T00:00:00Z"), 15).usd, 7);
+});
+
+test("the doctor says each grading's sign-in line before its login check", () => {
+  const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  const say = doctor.indexOf("for (const line of takeUnseenSignInLines(hermes)) say(line);");
+  assert.ok(say > 0 && say < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
 });

@@ -13,7 +13,7 @@ if (!hermesHome || !pr) {
   console.error("usage: job-main.ts <hermesHome> <pr>");
   process.exit(2);
 }
-runInspectionJob(hermesHome, pr, (job) => chooseAndWrap(hermesHome, job, claudeHeadlessRunner({ home: hermesHome }))).then(
+runInspectionJob(hermesHome, pr, (job) => chooseAndWrap(hermesHome, job, claudeHeadlessRunner({ home: hermesHome, label: `pull request ${pr}` }))).then(
   (d) => {
     console.log(`INSPECTION_JOB_DONE pr=${pr} kind=${d.kind}`);
     process.exit(0);
