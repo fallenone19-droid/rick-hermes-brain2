@@ -432,6 +432,10 @@ describe("the local workers pilot items have a pack", () => {
       const m = packForTask({ roadmap_item: `michael-pilot-test-first-${slug}-x-0759b9`, title: `pilot-test-first-${slug}: a function with tests` }, index);
       assert.equal(m?.type, "code-feature", slug);
     }
-    assert.ok(hasPackOrPacksOff({ roadmap_item: "michael-pilot-test-first-csv-x-c1d010", title: "pilot-test-first-csv" }, { enabled: true, index, hasFiles: (type) => Boolean(index?.types[type]?.files?.length) }));
+    const gate = (roadmap_item: string, title: string) => hasPackOrPacksOff({ roadmap_item, title }, { enabled: true, index, hasFiles: (type) => Boolean(index?.types[type]?.files?.length) });
+    assert.ok(gate("michael-pilot-test-first-csv-x-c1d010", "pilot-test-first-csv"));
+    assert.ok(gate("michael-pilot-demo-site-bakery-one-page-demo-sit-2e7126", "pilot-demo-site-bakery"));
+    // the item names the doctor really gave the 10 pilot tasks (from the live ledger, 2026-10-26)
+    for (const real of ["michael-pilot-demo-site-bakery-one-page-demo-sit-2e7126", "michael-pilot-demo-site-plumber-one-page-demo-si-91a3c7", "michael-pilot-demo-site-barber-one-page-demo-sit-75453e", "michael-pilot-demo-site-yoga-one-page-demo-site-8be66b", "michael-pilot-demo-site-landscaper-one-page-demo-d51c77", "michael-pilot-test-first-duration-parseduration-0759b9", "michael-pilot-test-first-bytes-formatbytes-print-20939d", "michael-pilot-test-first-chunk-chunk-splits-a-li-c041c6", "michael-pilot-test-first-cron-nextrun-finds-the-5e26d5", "michael-pilot-test-first-csv-parsecsv-reads-quot-c1d010"]) assert.ok(gate(real, real), real);
   });
 });
