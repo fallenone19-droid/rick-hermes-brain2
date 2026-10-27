@@ -191,4 +191,11 @@ describe("the real gate", () => {
     assert.match(buildInspectorPrompt({ ...base, uiCheckFiles: { "compare.png": "/tmp/x/compare.png" } }), /- compare\.png: \/tmp\/x\/compare\.png/);
     assert.match(uiCheckPromptSection({}), /If you cannot open the images, say so and fail/);
   });
+
+  it("the screenshot tool waits for pages that fill themselves from a fetch, for every size it takes", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-ui-check.mjs"), "utf8");
+    const shots = src.split("\n").filter((l) => l.includes("--screenshot=${wsl(file)}"));
+    assert.equal(shots.length, 1, "one place takes the three page shots");
+    assert.match(shots[0]!, /--virtual-time-budget=6000/);
+  });
 });
