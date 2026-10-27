@@ -16,6 +16,8 @@ import { rebaseBranchOntoMain } from "../src/lib/rick-loop-doctor/rebase-onto-ma
 import { describeCarryOver, findDuplicateOpenGate, supervisorBlockStands, type CarryGateRow } from "../src/lib/rick-loop-doctor/carry-over";
 import { getWorkerAdapter } from "../src/lib/rick-worker-orchestrator/worker-adapter";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
+import type { RoadmapTask } from "../src/lib/rick-worker-orchestrator/types";
+import { localRouting } from "../src/lib/rick-worker-orchestrator/adapters/local-agent-worker-adapter";
 import { isLocalAgentId, jobRunView, localJobPatch, runStatusAfterStop, stopRun } from "../src/lib/rick-loop-doctor/local-jobs";
 import { runCursorWhoami } from "../src/lib/rick-loop-doctor/cursor-whoami";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -2211,6 +2213,8 @@ async function doctorPass() {
     awaitingInspectionCount: stillWaiting.length,
     tmpUsedPercent: (() => { try { return tmpUsedPercent("/tmp"); } catch { return 0; } })(),
     pausedReason: stopped ? "Stopped by Michael" : readPause(process.env).paused ? readPause(process.env).reason : null,
+    // the Pause may still let the local lane start (RICK_PAUSE.json "allow"); Cursor and Claude Code are never let through
+    pauseAllows: stopped ? [] : (readPause(process.env).allow as string[]).filter((id) => id === "local-agent"),
     stopped,
     spendCapReached: spend.reached && !ESTIMATED_SPEND_CAP_RETIRED,
     spendBucketsBlocked,
@@ -2640,7 +2644,8 @@ async function doctorPass() {
         await phone(env, "Rick alert", `Rick alert: ${action.roadmapItem} failed twice (${action.reason}) and the loop moved on.`, "urgent");
       }
     } else if (action.kind === "launch_next") {
-      process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
+      const only = action.only;
+      if (!only) process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1";
       await refreshDependencyStates();
       // Night shift ON, during the quiet hours: start only work that cannot clash with what is running or waiting.
       // A Supervisor-blocked PR waits for Michael and must not hold back unrelated work. A waiting gate counts by the files its PR really changes.
@@ -2658,9 +2663,14 @@ async function doctorPass() {
       const outcome = await tickWorkerOrchestratorScheduler({
         allowMockFallback: false,
         allowLocalProcess: false,
+        // Paused with an allow-list: only the named lane, and only tasks that go to it (anything else would be picked first and block the queue).
+        ...(only ? { onlyAdapters: only } : {}),
         // Day and night alike: a waiting approval or a running job only blocks a task that touches the same files.
         // Loop, loop-repair and security tasks never go to a Cursor worker: they are Claude Code's (hybrid rule #22, REVIEW 12:05).
-        taskFilter: routedLaunchFilter(nightLaunchFilter(openWork, (c) => nightClashes.push(c))),
+        taskFilter: (() => {
+          const base = routedLaunchFilter(nightLaunchFilter(openWork, (c) => nightClashes.push(c)));
+          return only ? (task: RoadmapTask) => localRouting(task, hermes) === "local" && base(task) : base;
+        })(),
       });
       for (const c of nightClashes.slice(0, 6)) say(`Skipped a task: ${describeClash(c)}`);
       // blocked_by on every waiter, and ONE alert when a single job has blocked the queue for 30 minutes.

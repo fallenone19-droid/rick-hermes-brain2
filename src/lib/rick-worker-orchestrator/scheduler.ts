@@ -272,6 +272,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   selectOnly?: boolean;
   /** Only tasks this accepts may start (night shift: nothing that touches the same files as work already waiting). */
   taskFilter?: (task: RoadmapTask) => boolean;
+  /** The Pause is on but names these lanes: only they may launch (no fallback to any other). */
+  onlyAdapters?: string[];
 }): Promise<SchedulerTickOutcome> {
   ensureDefaultAdapters({
     preferMock: opts?.preferMock,
@@ -450,11 +452,11 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     for (const id of SCRIPTED_WORKER_IDS) exhaustedProviders.add(id);
   }
   const preferredFiltered = preferred.filter(
-    (id) => !exhaustedProviders.has(id),
+    (id) => !exhaustedProviders.has(id) && (!opts?.onlyAdapters || opts.onlyAdapters.includes(id)),
   );
   // Exhausted providers are excluded outright. Before, a fallback pass picked Cursor again
   // whenever Claude and Ollama were not switched on, and the same task relaunched forever.
-  const adapter = await selectCompatibleAdapter(launchReq, preferredFiltered, exhaustedProviders);
+  const adapter = await selectCompatibleAdapter(launchReq, preferredFiltered, exhaustedProviders, opts?.onlyAdapters);
   if (!adapter && exhaustedProviders.size > 0) {
     const failedBy = new Map<string, { type: string | null; message: string | null }>();
     for (const j of priorForTask) {

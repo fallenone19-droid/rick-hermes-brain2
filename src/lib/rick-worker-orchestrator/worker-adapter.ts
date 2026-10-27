@@ -49,6 +49,8 @@ export async function selectCompatibleAdapter(
   preferredIds?: string[],
   /** Providers that already failed this task. Never picked again, not even by the "any adapter" pass. */
   excludeIds?: ReadonlySet<string>,
+  /** When set, no other adapter is ever picked (the Pause names the lanes that may still start). */
+  onlyIds?: readonly string[],
 ): Promise<WorkerAdapter | null> {
   const order =
     preferredIds && preferredIds.length
@@ -56,14 +58,14 @@ export async function selectCompatibleAdapter(
       : [...registry.keys()];
   for (const id of order) {
     const a = registry.get(id);
-    if (!a || excludeIds?.has(id)) continue;
+    if (!a || excludeIds?.has(id) || (onlyIds && !onlyIds.includes(id))) continue;
     if (EXPLICIT_ONLY_WORKER_IDS.has(id) && !(preferredIds || []).includes(id)) continue;
     if (await a.canHandle(req)) return a;
   }
   // Fallback: any registered AI worker that can handle. The scripted stand-ins (local-process, local-mock) do no AI work, so they
   // are never a fallback: they run only when asked for by name (tests, opt-in). A security task once "ran" on one for an hour.
   for (const a of registry.values()) {
-    if (excludeIds?.has(a.id)) continue;
+    if (excludeIds?.has(a.id) || (onlyIds && !onlyIds.includes(a.id))) continue;
     if (SCRIPTED_WORKER_IDS.has(a.id) && !(preferredIds || []).includes(a.id)) continue;
     if (EXPLICIT_ONLY_WORKER_IDS.has(a.id) && !(preferredIds || []).includes(a.id)) continue;
     if (await a.canHandle(req)) return a;

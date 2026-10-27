@@ -48,7 +48,7 @@ async function setup(cfg: Record<string, unknown> | null, task: { item: string; 
   await createRoadmapTask({ roadmap_item: task.item, title: task.title, priority: 10, state: "READY", idempotency_key: task.item });
   return { home, ...lanes };
 }
-const tick = () => tickWorkerOrchestratorScheduler({ allowMockFallback: false, allowLocalProcess: false });
+const tick = (only?: string[]) => tickWorkerOrchestratorScheduler({ allowMockFallback: false, allowLocalProcess: false, ...(only ? { onlyAdapters: only } : {}) });
 
 test("a tagged task goes to the local lane first, even when Cursor could take it", async () => {
   const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
@@ -101,4 +101,23 @@ test("the doctor calls the local-job helpers for reading, stopping and re-readin
   assert.match(src, /return stopRun\(agentId, runId,/);
   assert.match(src, /return runStatusAfterStop\(agentId, runId,/);
   assert.match(src, /await jobRunView\(job, getWorkerAdapter\("local-agent"\)/);
+});
+
+test("paused with the local lane allowed: a tagged task launches locally, an untagged one launches nothing (Cursor and Claude Code never start)", async () => {
+  const s = await setup({ enabled: true }, { item: "pilot-demo-site-bakery", title: "pilot-demo-site: one page bakery" });
+  await tick(["local-agent"]);
+  assert.deepEqual([s.local.launches, s.cursor.launches, s.claude.launches], [1, 0, 0]);
+  const u = await setup({ enabled: true }, { item: "income-websites", title: "Build the shop page" });
+  const r = await tick(["local-agent"]);
+  assert.deepEqual([u.local.launches, u.cursor.launches, u.claude.launches], [0, 0, 0]);
+  assert.match(String(r.next_action), /NO_COMPATIBLE_WORKER/);
+});
+
+// The doctor script is not a module, so its three allow-list hooks are pinned by reading it. The logic they call is tested above and in pause-switch.test.ts.
+test("the doctor lets only the local lane through a Pause, never the Stop button, and limits the launch to local-routed tasks", () => {
+  const src = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../scripts/rick-loop-doctor.mts"), "utf8");
+  assert.match(src, /pauseAllows: stopped \? \[\] : \(readPause\(process\.env\)\.allow as string\[\]\)\.filter\(\(id\) => id === "local-agent"\)/);
+  assert.match(src, /\.\.\.\(only \? \{ onlyAdapters: only \} : \{\}\)/);
+  assert.match(src, /localRouting\(task, hermes\) === "local" && base\(task\)/);
+  assert.match(src, /if \(!only\) process\.env\.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "1"/);
 });

@@ -35,6 +35,41 @@ test("paused: also holds when plan_tasks would otherwise run (nothing runnable)"
   assert.ok(!kinds(actions).includes("launch_next"));
 });
 
+test("paused with an allow-list: the named lane may still start, nothing else is planned, and the other limits still hold", () => {
+  const p = { ...base, jobs: [], maxWorkers: 2, pausedReason: "until the 3090s", pauseAllows: ["local-agent"] };
+  const go = planDoctorPass(p);
+  const launch = go.find((a) => a.kind === "launch_next") as { only?: string[] } | undefined;
+  assert.deepEqual(launch?.only, ["local-agent"]);
+  assert.ok(!kinds(go).includes("no_launch"));
+  assert.ok(!kinds(planDoctorPass({ ...p, runnableTaskCount: 0 })).includes("plan_tasks"), "a pause never plans new tasks");
+  assert.ok(!kinds(planDoctorPass({ ...p, runnableTaskCount: 0 })).includes("launch_next"));
+  assert.ok(!kinds(planDoctorPass({ ...p, launchesToday: 99 })).includes("launch_next"), "the daily launch limit still applies");
+  assert.ok(!kinds(planDoctorPass({ ...p, waitingGateCount: 99 })).includes("launch_next"), "waiting approvals still hold it");
+  assert.ok(!kinds(planDoctorPass({ ...p, stopped: true })).includes("launch_next"), "the Stop button beats the allow-list");
+  const bare = planDoctorPass({ ...p, pauseAllows: [] });
+  assert.ok(!kinds(bare).includes("launch_next"), "no allow-list: the Pause holds everything");
+  const open = planDoctorPass({ ...base, jobs: [], maxWorkers: 2 }).find((a) => a.kind === "launch_next") as { only?: string[] };
+  assert.equal(open.only, undefined, "an unpaused launch is unrestricted");
+});
+
+test("the Pause file: allow names are checked, kept only while paused, written back, and spoken", () => {
+  const dir = tmp();
+  try {
+    const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") } as unknown as NodeJS.ProcessEnv;
+    writeFileSync(env.RICK_PAUSE_FILE as string, JSON.stringify({ paused: true, reason: "r", allow: ["local-agent", "local-agent", "Bad Name", 5, "x", "../etc"] }));
+    assert.deepEqual(readPause(env).allow, ["local-agent"]);
+    assert.match(pauseSentence(readPause(env)), /Only local-agent may start new workers/);
+    writeFileSync(env.RICK_PAUSE_FILE as string, JSON.stringify({ paused: false, allow: ["local-agent"] }));
+    assert.deepEqual(readPause(env).allow, [], "an allow-list means nothing when not paused");
+    writePause({ paused: true, reason: "r", allow: ["local-agent"] }, env, now);
+    assert.deepEqual(JSON.parse(readFileSync(env.RICK_PAUSE_FILE as string, "utf8")).allow, ["local-agent"]);
+    writePause({ paused: true, reason: "r" }, env, now);
+    assert.equal("allow" in JSON.parse(readFileSync(env.RICK_PAUSE_FILE as string, "utf8")), false, "the app's plain pause drops the allow-list");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the switch file: off by default, on and off again, junk means not paused", () => {
   const dir = tmp();
   try {

@@ -73,7 +73,8 @@ export function readLocalWorkerConfig(hermesHome: string): LocalWorkerConfig {
     stepLimit: num(raw.stepLimit, 3, 100, d.stepLimit),
     reasoningEffort: raw.reasoningEffort === "medium" || raw.reasoningEffort === "high" ? raw.reasoningEffort : "low",
     maxTokens: num(raw.maxTokens, 256, 16384, d.maxTokens),
-    maxMinutes: num(raw.maxMinutes, 2, 120, d.maxMinutes),
+    // at most 45: the last start is 21:10, so a job that runs its full time is over before the factory takes the GPU at 22:00
+    maxMinutes: num(raw.maxMinutes, 2, 45, d.maxMinutes),
     maxAddedLines: num(raw.maxAddedLines, 20, 2000, d.maxAddedLines),
     fixRounds: num(raw.fixRounds, 0, 4, d.fixRounds),
     escalateAfter: num(raw.escalateAfter, 1, 5, d.escalateAfter),

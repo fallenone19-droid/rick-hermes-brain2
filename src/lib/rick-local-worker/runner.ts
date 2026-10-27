@@ -159,11 +159,11 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
 
     for (;;) {
       const msLeft = Math.min(deadline - now().getTime(), msUntilPause(now(), cfg.timezone));
-      if (windowState(now(), cfg.timezone) === "closed" || msUntilPause(now(), cfg.timezone) <= 0) return finish("PAUSED", "the data factory has the GPU from 22:15: stopped, not counted as a failure");
+      if (windowState(now(), cfg.timezone) === "closed" || msUntilPause(now(), cfg.timezone) <= 0) return finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure");
       if (msLeft <= 0) return finish("FAILED", "over the time limit");
       const run = await deps.agent({ workdir: agentDir, homeDir, task: prompt, timeoutMs: msLeft });
       calls += run.apiCalls ?? 0;
-      if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:15: stopped, not counted as a failure") : finish("FAILED", `the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
+      if (run.timedOut) return msUntilPause(now(), cfg.timezone) <= 0 ? finish("PAUSED", "the data factory has the GPU from 22:00: stopped, not counted as a failure") : finish("FAILED", `the agent was stopped at the time limit (${cfg.maxMinutes} minutes)`);
       const p = agentPatch(agentDir, baseSha);
       const changed = p.files;
       if (!changed.length) {
