@@ -540,6 +540,14 @@ test("the box hides the private world", async () => {
     assert.equal(failed.status, "FAILED");
     assert.equal(consecutiveFailures(readJobLog(b.hermes), TASK.task_id), 1);
   });
+  it("an agent that ran out of time while the server was down is a wait; with the server up it is a failure", async () => {
+    const slow = (env: Env): AgentRunner => async (req) => { env.agentCalls.push(req); return { exitCode: 1, timedOut: true, tail: "", apiCalls: 1, seconds: 1, trajectory: null }; };
+    const a = mkEnv();
+    const waited = await job(a, slow(a), { modelCheck: (() => { let n = 0; return async () => (n++ === 0 ? { ok: true } : { ok: false, reason: "the model server on rick-3090 does not answer" }) as never; })() });
+    assert.equal(waited.status, "WAITING");
+    const b = mkEnv();
+    assert.equal((await job(b, slow(b))).status, "FAILED");
+  });
   it("with no box available and no test runner given, nothing runs", async () => {
     const env = mkEnv();
     const never: AgentRunner = async () => { throw new Error("the agent must not start"); };

@@ -153,6 +153,7 @@ describe("launching and watching", () => {
     assert.equal(obs.terminal, true);
     assert.equal(obs.error_type, "LOCAL_AGENT_WAITING");
     assert.equal((obs.metadata as { local_waiting?: boolean }).local_waiting, true);
+    assert.equal((await localRunForDoctor(job(r.provider_run_id), a)).status, "RUNNING", "the doctor does not read a wait as an error");
   });
   it("names the local model and its machine for the log, never a Cursor model", () => {
     assert.equal(localModelLabel({ model: "ollama_chat/gpt-oss-20b-q", apiBase: "http://100.66.64.8:11434" }), "gpt-oss-20b-q via Ollama on rick-3090");

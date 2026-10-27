@@ -174,7 +174,7 @@ test("an ordinary failed local job still counts a repair cycle", async () => {
 
 test("a local task that has to wait does not hold up the tasks behind it", async () => {
   const s = await setup({ enabled: true }, { item: "demo-site-bakery", title: "demo-site: one page bakery" });
-  await createRoadmapTask({ roadmap_item: "income-websites", title: "Build the shop page", priority: 1, state: "READY", idempotency_key: "behind" });
+  await createRoadmapTask({ roadmap_item: "income-websites", title: "Build the shop page", priority: 20, state: "READY", idempotency_key: "behind" });
   (s.local as WorkerAdapter).readiness = async () => ({ ok: false, reason: "the model server on rick-3090 does not answer" });
   await tick();
   assert.deepEqual([s.local.launches, s.cursor.launches], [0, 1], "the task behind it went to its own lane");

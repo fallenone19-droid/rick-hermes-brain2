@@ -251,8 +251,8 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
 /** For the doctor: the state of a local job in the words it already uses for Cursor runs. */
 export async function localRunForDoctor(job: WorkerJob, adapter: WorkerAdapter): Promise<{ status: string; prNumber: number | null; branch: string }> {
   const obs = await adapter.observe(job);
-  const m = (obs.metadata ?? {}) as { pr_number?: number; branch?: string };
-  if (!obs.terminal) return { status: "RUNNING", prNumber: null, branch: "" };
+  const m = (obs.metadata ?? {}) as { pr_number?: number; branch?: string; local_waiting?: boolean };
+  if (!obs.terminal || m.local_waiting) return { status: "RUNNING", prNumber: null, branch: "" }; // a run that only waited for the model server is not an error: the scheduler cancels it and the task goes back to READY
   return obs.succeeded ? { status: "FINISHED", prNumber: m.pr_number ?? null, branch: m.branch ?? "" } : { status: "ERROR", prNumber: null, branch: "" };
 }
 
