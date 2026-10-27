@@ -403,3 +403,12 @@ test("the status script lists the last gradings and which sign-in each used", ()
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("the chooser counts spend from the renewal day (cycleStartsOn), not from the 1st", () => {
+  const now = new Date("2026-10-27T12:00:00Z");
+  const rows = [{ at: "2026-10-10T00:00:00Z", costUsd: 95 }, { at: "2026-10-20T00:00:00Z", costUsd: 5 }];
+  const sameMonth = chooseInspectorAuth({ settings: { ...on, cycleStartsOn: 1 }, slotText: KEY, spend: rows, now });
+  assert.equal(sameMonth.use, "login", "from the 1st the $100 is spent");
+  const renewed = chooseInspectorAuth({ settings: { ...on, cycleStartsOn: 15 }, slotText: KEY, spend: rows, now });
+  assert.equal(renewed.use, "api", "since the 15th only $5 is spent");
+});
