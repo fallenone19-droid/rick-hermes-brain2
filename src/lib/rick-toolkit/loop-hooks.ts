@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { TaskType } from "@/lib/rick-compute-routing/routing";
+import { readLocalWorkerConfig } from "@/lib/rick-local-worker/config";
+import { localModelLabel } from "@/lib/rick-worker-orchestrator/adapters/local-agent-worker-adapter";
 import { routeWithToolkit } from "./integration";
 import { trace } from "./trace";
 
@@ -36,6 +38,25 @@ function readSeen(hermesHome: string): Record<string, string> {
   }
 }
 
+/**
+ * A local-agent job thinks on rick-3090, not on this PC, so the "is a local model answering?" probe (which asks this PC) does not apply:
+ * ask the model server the job really uses (read-only model list, 3 s limit) and say so in the log line.
+ */
+export async function localAgentCheckLine(hermesHome: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const cfg = readLocalWorkerConfig(hermesHome);
+  const label = localModelLabel(cfg);
+  const wanted = cfg.model.replace(/^ollama_chat\//, "");
+  try {
+    const res = await fetchImpl(`${cfg.apiBase.replace(/\/$/, "")}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return `local-agent -> ${label}: the model server answered HTTP ${res.status}`;
+    const body = (await res.json()) as { models?: { name?: string }[] };
+    const listed = (body.models ?? []).some((m) => String(m.name ?? "").split(":")[0] === wanted);
+    return listed ? `local-agent -> ${label}: reachable, model listed (no Cursor or cloud model is used)` : `local-agent -> ${label}: reachable, but ${wanted} is not in its model list`;
+  } catch (e) {
+    return `local-agent -> ${label}: not reachable (${e instanceof Error ? e.name : "error"})`;
+  }
+}
+
 export async function recordJobTrace(opts: {
   jobs: readonly JobLike[];
   hermesHome: string;
@@ -59,7 +80,9 @@ export async function recordJobTrace(opts: {
     for (const job of fresh) {
       try {
         trace({ jobId: job.worker_job_id, event: `job_${job.state.toLowerCase()}`, detail: { roadmapItem: job.roadmap_item, adapter: job.worker_adapter ?? "" } }, { hermesHome: opts.hermesHome, repoRoot: opts.repoRoot, now: opts.now });
-        if (!(job.worker_job_id in seen) && ["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state)) {
+        if (!(job.worker_job_id in seen) && ["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state) && job.worker_adapter === "local-agent") {
+          opts.say?.(`Provider check for ${job.roadmap_item} (observe only, nothing changed): ${await localAgentCheckLine(opts.hermesHome, opts.fetchImpl)}`);
+        } else if (!(job.worker_job_id in seen) && ["QUEUED", "LAUNCHING", "RUNNING"].includes(job.state)) {
           const r = await routeWithToolkit(
             { taskType: taskTypeFor(job.roadmap_item), promptTokens: 8000, localContextWindow: 32768 },
             { repoRoot: opts.repoRoot, hermesHome: opts.hermesHome, jobId: job.worker_job_id, timeoutMs: 3000, fetchImpl: opts.fetchImpl, now: opts.now },

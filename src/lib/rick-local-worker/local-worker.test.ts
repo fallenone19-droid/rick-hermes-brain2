@@ -566,6 +566,11 @@ describe("the publisher", () => {
     assert.match(remoteBranches(s.bare), /local\/x-1/);
     assert.equal(fs.existsSync(s.hookMarker), false, "a pre-push hook in the work folder must not run");
   });
+  it("a missing origin tool is named in the error, not reported as 'undefined undefined'", async () => {
+    const s = setup('echo ok');
+    await assert.rejects(originPublisher({ originCli: "/nonexistent/origin-tool" })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" }), /pull request was not opened: spawnSync \/nonexistent\/origin-tool ENOENT/);
+    assert.equal(remoteBranches(s.bare), "", "the pushed branch was taken back off the remote");
+  });
   it("a failed pull request creation takes the pushed branch back off the remote", async () => {
     const s = setup('echo "no luck" >&2; exit 1');
     await assert.rejects(originPublisher({ originCli: s.cli })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" }), /pull request was not opened/);

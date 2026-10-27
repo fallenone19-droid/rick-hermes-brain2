@@ -34,7 +34,8 @@ import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapt
 import { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
 import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-adapter";
 import { createClaudeCodeWorkerAdapter } from "./adapters/claude-code-worker-adapter";
-import { createLocalAgentWorkerAdapter, localRouting } from "./adapters/local-agent-worker-adapter";
+import { createLocalAgentWorkerAdapter, localModelLabel, localRouting } from "./adapters/local-agent-worker-adapter";
+import { readLocalWorkerConfig } from "@/lib/rick-local-worker/config";
 import { createOllamaCloudWorkerAdapter } from "./adapters/ollama-cloud-worker-adapter";
 import { resolveWorkerResultsDir } from "./hermes-fac-paths";
 import {
@@ -570,12 +571,16 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     input_hash: selected.input_hash,
     task_bind: selected.task_id,
     attempt: selected.repair_cycles + 1,
-    result_metadata: {
-      cursor_model: cursorModel.id,
-      cursor_model_reason: cursorModel.reason,
-      cursor_job_type: cursorModel.jobType ?? null,
-      cursor_est_cost_usd: cursorModel.estCostUsd ?? null,
-    },
+    // A local job never uses a Cursor model, so it carries no Cursor fields (the doctor's log would call it a Cursor model otherwise).
+    result_metadata:
+      adapter.id === "local-agent"
+        ? { local_model: localModelLabel(readLocalWorkerConfig(resolveHermesHome() || process.env.HERMES_HOME || "")) }
+        : {
+            cursor_model: cursorModel.id,
+            cursor_model_reason: cursorModel.reason,
+            cursor_job_type: cursorModel.jobType ?? null,
+            cursor_est_cost_usd: cursorModel.estCostUsd ?? null,
+          },
   });
 
   // If create returned an already-active job (race), reconcile only.

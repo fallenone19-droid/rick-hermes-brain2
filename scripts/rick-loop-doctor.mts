@@ -1236,7 +1236,7 @@ async function writeLinuxMirror(opts: { originMain: string; agents: MirrorAgent[
       attempt: job.attempt,
       created_at: job.created_at || null,
       adapter: job.worker_adapter || null,
-      model: (job.result_metadata?.cursor_model as string | undefined) || null,
+      model: (job.result_metadata?.cursor_model as string | undefined) || (job.result_metadata?.local_model as string | undefined) || null,
       error: job.failure_metadata ? scrubText(JSON.stringify(job.failure_metadata)).slice(0, 240) : null,
     })),
     tasks: ledger.tasks.map((task) => ({
@@ -2701,7 +2701,7 @@ async function doctorPass() {
         launchedJob
           ? {
               adapter: launchedJob.worker_adapter,
-              model: (launchedJob.result_metadata?.cursor_model as string | undefined) || null,
+              model: (launchedJob.result_metadata?.cursor_model as string | undefined) || (launchedJob.result_metadata?.local_model as string | undefined) || null,
               reason: (launchedJob.result_metadata?.cursor_model_reason as string | undefined) || null,
             }
           : null,

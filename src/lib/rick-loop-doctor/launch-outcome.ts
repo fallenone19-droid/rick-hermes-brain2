@@ -19,6 +19,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   "cursor-cloud": "Cursor cloud agent",
   "claude-code": "Claude Code",
   "ollama-cloud": "Ollama Cloud",
+  "local-agent": "a local worker (Aider)",
   "local-process": "a local process on this PC",
   "local-mock": "a test stand-in (no real work)",
 };
@@ -26,6 +27,7 @@ const BILLED_TO: Record<string, string> = {
   "cursor-cloud": "billed to the Cursor account",
   "claude-code": "billed to the Claude plan",
   "ollama-cloud": "billed to the Ollama plan",
+  "local-agent": "free (own 3090, electricity only)",
   "local-process": "free (own PC)",
   "local-mock": "free",
 };
