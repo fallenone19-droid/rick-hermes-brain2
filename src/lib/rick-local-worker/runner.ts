@@ -20,10 +20,11 @@ import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWork
 export type JobTask = { task_id: string; roadmap_item: string; title: string };
 export type Publisher = (p: { worktree: string; branch: string; title: string; body: string }) => Promise<{ prNumber: number; url: string }>;
 /** WAITING: the model server was not answering (training or a server test has the 3090, or it is down). Not a failure, not counted as a launch. */
-export type JobStatus = "PR_OPENED" | "FAILED" | "REFUSED" | "ESCALATED" | "PAUSED" | "WAITING";
+export type JobStatus = "PR_OPENED" | "FAILED" | "REFUSED" | "ESCALATED" | "PAUSED";
+export type RunStatus = JobStatus | "WAITING";
 export type JobResult = {
   ok: boolean;
-  status: JobStatus;
+  status: RunStatus;
   reason: string;
   jobId: string | null;
   taskId: string;
@@ -101,7 +102,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   const now = deps.now ?? (() => new Date());
   const t0 = now();
   const base = deps.baseRef ?? "origin/main";
-  const result = (status: JobStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => ({
+  const result = (status: RunStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => ({
     ok: status === "PR_OPENED", status, reason, jobId: null, taskId: task.task_id, prNumber: null, branch: null, url: null, rounds: 0, agentCalls: 0,
     minutes: Math.round((now().getTime() - t0.getTime()) / 600) / 100, precheck: null, escalated: false, resultFile: null, ...extra,
   });
@@ -138,7 +139,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
   let rounds = 0;
   let calls = 0;
   let report: PrecheckReport | null = null;
-  const finish = (status: JobStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => {
+  const finish = (status: RunStatus, reason: string, extra: Partial<JobResult> = {}): JobResult => {
     let escalated = false;
     if (status === "FAILED") {
       appendJobLog(deps.hermesHome, { jobId, taskId: task.task_id, startedAt: t0.toISOString(), at: now().toISOString(), status });
@@ -176,7 +177,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       if (msLeft <= 0) return finish("FAILED", "over the time limit");
       const run = await deps.agent({ workdir: agentDir, homeDir, task: prompt, timeoutMs: msLeft });
       calls += run.apiCalls ?? 0;
-      if (run.timedOut && msUntilPause(now(), cfg.timezone) > 0) {
+      if (run.timedOut) {
         const r = await modelCheck();
         if (!r.ok) return finish("WAITING", `${r.reason}; not counted as a failure (the agent ran out of time)`);
       }

@@ -338,7 +338,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const jobsForGrok = routingOn ? await listWorkerJobs() : [];
   // A local-lane task waits while the 3090's model server is not ready (taken by training or a server test); other tasks behind it keep going.
   const localLane = getWorkerAdapter("local-agent");
-  const localNotReady = localLane?.readiness && routingHome && readLocalWorkerConfig(routingHome).enabled ? await localLane.readiness({} as LaunchRequest) : ({ ok: true } as const);
+  const wantsLocal = Boolean(localLane?.readiness && routingHome && readLocalWorkerConfig(routingHome).enabled && ledger.tasks.some((t) => t.state === "READY" && localRouting(t, routingHome) === "local"));
+  const localNotReady = wantsLocal ? await localLane!.readiness!({} as LaunchRequest) : ({ ok: true } as const);
   let skippedForLocal = 0;
   const runnable = selectRunnableTasks(ledger.tasks)
     .filter((task) => !taskNeedsRealCoder(task.roadmap_item, task.title))
