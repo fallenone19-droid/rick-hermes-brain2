@@ -55,16 +55,16 @@ test("paused with an allow-list: the named lane may still start, nothing else is
 test("the Pause file: allow names are checked, kept only while paused, written back, and spoken", () => {
   const dir = tmp();
   try {
-    const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") };
-    writeFileSync(env.RICK_PAUSE_FILE, JSON.stringify({ paused: true, reason: "r", allow: ["local-agent", "local-agent", "Bad Name", 5, "x", "../etc"] }));
+    const env = { RICK_PAUSE_FILE: path.join(dir, "RICK_PAUSE.json") } as unknown as NodeJS.ProcessEnv;
+    writeFileSync(env.RICK_PAUSE_FILE as string, JSON.stringify({ paused: true, reason: "r", allow: ["local-agent", "local-agent", "Bad Name", 5, "x", "../etc"] }));
     assert.deepEqual(readPause(env).allow, ["local-agent"]);
     assert.match(pauseSentence(readPause(env)), /Only local-agent may start new workers/);
-    writeFileSync(env.RICK_PAUSE_FILE, JSON.stringify({ paused: false, allow: ["local-agent"] }));
+    writeFileSync(env.RICK_PAUSE_FILE as string, JSON.stringify({ paused: false, allow: ["local-agent"] }));
     assert.deepEqual(readPause(env).allow, [], "an allow-list means nothing when not paused");
     writePause({ paused: true, reason: "r", allow: ["local-agent"] }, env, now);
-    assert.deepEqual(JSON.parse(readFileSync(env.RICK_PAUSE_FILE, "utf8")).allow, ["local-agent"]);
+    assert.deepEqual(JSON.parse(readFileSync(env.RICK_PAUSE_FILE as string, "utf8")).allow, ["local-agent"]);
     writePause({ paused: true, reason: "r" }, env, now);
-    assert.equal("allow" in JSON.parse(readFileSync(env.RICK_PAUSE_FILE, "utf8")), false, "the app's plain pause drops the allow-list");
+    assert.equal("allow" in JSON.parse(readFileSync(env.RICK_PAUSE_FILE as string, "utf8")), false, "the app's plain pause drops the allow-list");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
