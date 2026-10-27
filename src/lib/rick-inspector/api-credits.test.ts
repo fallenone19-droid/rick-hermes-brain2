@@ -4,13 +4,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, API_SPEND_FILE, KEY_STATE_FILE, SIGNINS_FILE, classifyKeyFailure, cycleStart, estimateUnfinishedCost, readKeyState, signInLine, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, cycleSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { API_SETTINGS_FILE, API_SPEND_FILE, KEY_STATE_FILE, SIGNINS_FILE, classifyKeyFailure, cycleStart, estimateUnfinishedCost, readKeyState, signInLine, takeUnseenSignInLines, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, cycleSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { claudeHeadlessRunner, inspectorEnv, loginCheckRunner, testApiKeyCall } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
 const PREFIX = "sk-" + "ant-";
-/** The rows the runner wrote, as the lines a reader would show. */
-const takeUnseenSignInLines = (home: string): string[] => fs.readFileSync(path.join(home, SIGNINS_FILE), "utf8").split("\n").filter(Boolean).map((l) => signInLine(JSON.parse(l)));
 const KEY = `${PREFIX}api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`;
 const on = { ...DEFAULT_API_SETTINGS, enabled: true };
 const now = new Date("2026-10-27T12:00:00Z");
@@ -411,4 +409,94 @@ test("the chooser counts spend from the renewal day (cycleStartsOn), not from th
   assert.equal(sameMonth.use, "login", "from the 1st the $100 is spent");
   const renewed = chooseInspectorAuth({ settings: { ...on, cycleStartsOn: 15 }, slotText: KEY, spend: rows, now });
   assert.equal(renewed.use, "api", "since the 15th only $5 is spent");
+});
+
+test("--test-call: the key alone is used, the cost is recorded, and a failure is told apart without printing the key", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), `# note\n${KEY}\n`);
+    const seen = path.join(home, "env.txt");
+    const stub = path.join(home, "c.sh");
+    // success only when a key is present and there is no login file in the Claude folder
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s|%s' "$ANTHROPIC_API_KEY" "$(ls -A "$CLAUDE_CONFIG_DIR" | wc -l)" > '${seen}'\nif [ -f '${home}/bad' ]; then echo '{"is_error":true,"result":"Invalid API key ${KEY}","total_cost_usd":0}'; exit 1; fi\necho '{"result":"ok","total_cost_usd":0.02}'\n`, { mode: 0o755 });
+    const ok = await testApiKeyCall(home, { bin: stub });
+    assert.equal(ok.ok, true);
+    assert.equal(fs.readFileSync(seen, "utf8"), `${KEY}|0`);
+    assert.deepEqual(readSpend(home).rows.map((r) => r.costUsd), [0.02]);
+    fs.writeFileSync(path.join(home, "bad"), "");
+    const bad = await testApiKeyCall(home, { bin: stub });
+    assert.equal(bad.ok, false);
+    assert.match(bad.detail, /^rejected:/);
+    assert.ok(!bad.detail.includes("ABCDEFGH"));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), "# nothing\n");
+    assert.match((await testApiKeyCall(home, { bin: stub })).detail, /empty/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a burst of more than 20 new sign-in rows says how many earlier ones are not listed; the retry is bounded by the time limit", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.mkdirSync(path.join(home, "rick-inspections"));
+    fs.writeFileSync(path.join(home, SIGNINS_FILE), Array.from({ length: 25 }, (_, i) => JSON.stringify({ at: "2026-10-27T12:00:00Z", label: `pull request ${i}`, with: "login", reason: "API credits off" })).join("\n") + "\n");
+    const lines = takeUnseenSignInLines(home);
+    assert.equal(lines.length, 21);
+    assert.match(lines[0]!, /5 earlier gradings are not listed here/);
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const slow = path.join(home, "slowkey.sh");
+    // the key call takes a second and fails; the login is slow as well. With a 2 second limit the retry may only use what is left (about 1 second): the whole grading ends near 2 seconds, not near 3
+    fs.writeFileSync(slow, `#!/bin/sh\nif [ -n "$ANTHROPIC_API_KEY" ]; then sleep 1; echo '{"is_error":true,"result":"overloaded"}'; exit 1; fi\nsleep 10\n`, { mode: 0o755 });
+    const oldHome = process.env.HERMES_HOME;
+    process.env.HERMES_HOME = home;
+    try {
+      const t0 = Date.now();
+      await claudeHeadlessRunner({ bin: slow, retryFloorMs: 100 }).run({ prompt: "p", cwd: home, timeoutMs: 2000 });
+      const took = Date.now() - t0;
+      assert.ok(took < 2700, `the login retry got more than what was left of the limit (${took} ms)`);
+      assert.ok(took > 1500, `the retry did run (${took} ms)`);
+    } finally {
+      if (oldHome === undefined) delete process.env.HERMES_HOME;
+      else process.env.HERMES_HOME = oldHome;
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the credit cycle starts on the renewal day; failures are told apart; lines name the sign-in", () => {
+  assert.equal(cycleStart(new Date("2026-10-27T12:00:00Z"), 15).toISOString(), "2026-10-15T00:00:00.000Z");
+  assert.equal(cycleStart(new Date("2026-10-10T12:00:00Z"), 15).toISOString(), "2026-09-15T00:00:00.000Z");
+  assert.equal(classifyKeyFailure("Invalid API key · Please run /login"), "rejected");
+  assert.equal(classifyKeyFailure("Credit balance is too low"), "credits");
+  assert.equal(classifyKeyFailure("could not start claude: ENOENT"), "other");
+  assert.equal(classifyKeyFailure("the grading of pull request 401 and 403 mentions billing"), "other", "a number or a word in the grading text is not a failure");
+  assert.equal(classifyKeyFailure("API Error: 401 {\"type\":\"authentication_error\"}"), "rejected");
+  assert.match(signInLine({ at: "x", with: "login", reason: "credits used up" }), /^Inspector: a grading used the Max plan login \(credits used up\)\.$/);
+  assert.equal(cycleSpend([{ at: "2026-10-14T00:00:00Z", costUsd: 50 }, { at: "2026-10-16T00:00:00Z", costUsd: 7 }], new Date("2026-10-27T00:00:00Z"), 15).usd, 7);
+});
+
+test("--test-call: the key alone is used, the cost is recorded, and a failure is told apart without printing the key", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), `# note\n${KEY}\n`);
+    const seen = path.join(home, "env.txt");
+    const stub = path.join(home, "c.sh");
+    // success only when a key is present and there is no login file in the Claude folder
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s|%s' "$ANTHROPIC_API_KEY" "$(ls -A "$CLAUDE_CONFIG_DIR" | wc -l)" > '${seen}'\nif [ -f '${home}/bad' ]; then echo '{"is_error":true,"result":"Invalid API key ${KEY}","total_cost_usd":0}'; exit 1; fi\necho '{"result":"ok","total_cost_usd":0.02}'\n`, { mode: 0o755 });
+    const ok = await testApiKeyCall(home, { bin: stub });
+    assert.equal(ok.ok, true);
+    assert.equal(fs.readFileSync(seen, "utf8"), `${KEY}|0`);
+    assert.deepEqual(readSpend(home).rows.map((r) => r.costUsd), [0.02]);
+    fs.writeFileSync(path.join(home, "bad"), "");
+    const bad = await testApiKeyCall(home, { bin: stub });
+    assert.equal(bad.ok, false);
+    assert.match(bad.detail, /^rejected:/);
+    assert.ok(!bad.detail.includes("ABCDEFGH"));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), "# nothing\n");
+    assert.match((await testApiKeyCall(home, { bin: stub })).detail, /empty/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
