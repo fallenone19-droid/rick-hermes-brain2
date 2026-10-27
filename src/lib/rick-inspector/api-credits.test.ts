@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { API_SETTINGS_FILE, API_SPEND_FILE, KEY_STATE_FILE, SIGNINS_FILE, classifyKeyFailure, cycleStart, estimateUnfinishedCost, readKeyState, signInLine, takeUnseenSignInLines, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, cycleSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
+import { API_SETTINGS_FILE, API_SPEND_FILE, KEY_STATE_FILE, SIGNINS_FILE, classifyKeyFailure, cycleStart, estimateUnfinishedCost, readKeyState, signInLine, noteAuthLine, readSpend, KEY_SLOT_FILE, chooseInspectorAuth, DEFAULT_API_SETTINGS, inspectorAuthFromHome, cycleSpend, parseKeySlot, recordSpend, scrubKeys } from "./api-credits";
 import { claudeHeadlessRunner, inspectorEnv, loginCheckRunner, testApiKeyCall } from "./runner";
 
 // Built from parts so the file holds nothing shaped like a real key.
 const PREFIX = "sk-" + "ant-";
+/** The rows the runner wrote, as the lines a reader would show. */
+const takeUnseenSignInLines = (home: string): string[] => fs.readFileSync(path.join(home, SIGNINS_FILE), "utf8").split("\n").filter(Boolean).map((l) => signInLine(JSON.parse(l)));
 const KEY = `${PREFIX}api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`;
 const on = { ...DEFAULT_API_SETTINGS, enabled: true };
 const now = new Date("2026-10-27T12:00:00Z");
@@ -108,7 +110,6 @@ test("the real runner: the slot key reaches claude and the cost is recorded; a f
     assert.equal(lines.length, 2);
     assert.match(lines[0]!, /grading of pull request 7 used the API key \(\$0\.50\)/);
     assert.match(lines[1]!, /used the Max plan login \(the API call failed\)/);
-    assert.deepEqual(takeUnseenSignInLines(home), [], "each line is said once");
     assert.ok(!lines.join("").includes("ABCDEFGH"));
   } finally {
     if (oldHome === undefined) delete process.env.HERMES_HOME;
@@ -336,14 +337,9 @@ test("--test-call: the key alone is used, the cost is recorded, and a failure is
 });
 
 
-test("a burst of more than 20 new sign-in rows says how many earlier ones are not listed; the retry is bounded by the time limit", async () => {
+test("the login retry is bounded by the time limit", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
   try {
-    fs.mkdirSync(path.join(home, "rick-inspections"));
-    fs.writeFileSync(path.join(home, SIGNINS_FILE), Array.from({ length: 25 }, (_, i) => JSON.stringify({ at: "2026-10-27T12:00:00Z", label: `pull request ${i}`, with: "login", reason: "API credits off" })).join("\n") + "\n");
-    const lines = takeUnseenSignInLines(home);
-    assert.equal(lines.length, 21);
-    assert.match(lines[0]!, /5 earlier gradings are not listed here/);
     fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
     fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
     const slow = path.join(home, "slowkey.sh");
@@ -366,18 +362,3 @@ test("a burst of more than 20 new sign-in rows says how many earlier ones are no
   }
 });
 
-test("a damaged sign-in log is said, not skipped in silence", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
-  try {
-    fs.mkdirSync(path.join(home, "rick-inspections"));
-    fs.writeFileSync(path.join(home, SIGNINS_FILE), `${JSON.stringify({ at: "x", label: "pull request 1", with: "login", reason: "API credits off" })}\n{half a line\n`);
-    const lines = takeUnseenSignInLines(home);
-    assert.match(lines[0]!, /1 row of the sign-in log could not be read/);
-    assert.match(lines[1]!, /grading of pull request 1 used the Max plan login/);
-    fs.rmSync(path.join(home, SIGNINS_FILE));
-    fs.mkdirSync(path.join(home, SIGNINS_FILE));
-    assert.match(takeUnseenSignInLines(home)[0]!, /cannot be read/);
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});

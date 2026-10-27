@@ -20,7 +20,7 @@ Each inspection costs about $0.70 on average (range $0.30 to $13). `monthlyBudge
 ## Files it keeps (in `rick-inspections/` of the Hermes folder)
 - `api-spend.jsonl`: one row per call made with the key (time, cost). Missing = nothing spent. A damaged line or an unwritable folder means the login is used.
 - `api-key-state.json`: written when the key is rejected or the credits run out. Missing = the key is fine. Unreadable = the key stays off until you delete the file.
-- `signins.jsonl` and `signins.seen`: one row per grading (which sign-in, why). `signins.seen` is for the later doctor line. Missing is harmless: the next grading creates them.
+- `signins.jsonl`: one row per grading (which sign-in, why). Missing is harmless: the next grading creates it.
 - `api-credits.log`: one line each time the login is used because of a problem with the key, the slot or the spend file.
 
 ## Switching off, and the 70% and 100% points
