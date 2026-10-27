@@ -60,8 +60,9 @@ test("sendBackWithLimit passes the local practice option through: such a task is
   }
 });
 
-test("the doctor never asks Cursor to stop a local job and gives stale local practice tasks to the planner as practice", () => {
+test("the doctor still stops and confirms a local job, and only skips the urgent phone alert for it", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
-  assert.match(src, /const isLocalJob = job\?\.worker_adapter === "local-agent";\n\s+if \(!isLocalJob && !action\.runEnded/);
+  assert.match(src, /const isLocalJob = job\?\.worker_adapter === "local-agent";\n\s+if \(!action\.runEnded && job\?\.worker_agent_id\) \{\n\s+stopped = await stopAgent/);
+  assert.match(src, /if \(!isLocalJob\) await phone\(env, "Rick alert"/);
   assert.match(src, /state: t\.state, localPractice: localRouting\(t, hermes\) === "local" \}\)\)/);
 });

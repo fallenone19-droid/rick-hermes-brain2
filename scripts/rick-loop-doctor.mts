@@ -2591,9 +2591,9 @@ async function doctorPass() {
       // never start a second agent while the first still runs and spends.
       let stopped = false;
       let confirm = stopDecision({ runEnded: true, statusAfter: null, attempts: 0 });
-      // A local job is no Cursor agent: there is nothing to stop through Cursor and nothing to confirm, so it never reaches the "could not confirm stopped" alert.
+      // A local job is stopped and confirmed like any other (stopRun ends the local runner too); only the urgent phone alert is skipped for it.
       const isLocalJob = job?.worker_adapter === "local-agent";
-      if (!isLocalJob && !action.runEnded && job?.worker_agent_id) {
+      if (!action.runEnded && job?.worker_agent_id) {
         stopped = await stopAgent(job.worker_agent_id, job.provider_run_id);
         const after = await fetchRunStatus(job.worker_agent_id, job.provider_run_id);
         state.stopAttempts[action.jobId] = (state.stopAttempts[action.jobId] || 0) + 1;
@@ -2606,7 +2606,7 @@ async function doctorPass() {
       if (confirm.action === "give_up") {
         action.retry = false;
         say(`${action.roadmapItem}: ${confirm.why}. Closed without a retry; it needs Michael.`);
-        await phone(env, "Rick alert", `Rick alert: the Cursor agent for ${action.roadmapItem} could not be confirmed stopped after ${state.stopAttempts[action.jobId]} tries. It was not retried (no double spend). Check it in Cursor.`, "urgent");
+        if (!isLocalJob) await phone(env, "Rick alert", `Rick alert: the Cursor agent for ${action.roadmapItem} could not be confirmed stopped after ${state.stopAttempts[action.jobId]} tries. It was not retried (no double spend). Check it in Cursor.`, "urgent");
       }
       await ingestWorkerObservation({
         worker_job_id: action.jobId,
