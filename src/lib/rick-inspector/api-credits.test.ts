@@ -31,6 +31,7 @@ test("on with a key: api; warn at 70%; login at 90%; a new month starts at zero"
   assert.ok(a.use === "api" && !a.warn && a.key === KEY);
   const w = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(75), now });
   assert.ok(w.use === "api" && w.warn);
+  assert.match(w.line ?? "", /70% of the budget is used/);
   const s = chooseInspectorAuth({ settings: on, slotText: KEY, spend: spend(90), now });
   assert.equal(s.use, "login");
   assert.match(s.line ?? "", /Switch-back point/);
@@ -70,7 +71,7 @@ test("a spend file with one damaged line is flagged, and over the limit it means
     fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
     fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
     fs.mkdirSync(path.join(home, "rick-inspections"));
-    fs.writeFileSync(path.join(home, API_SPEND_FILE), `{"at":"2026-10-20T00:00:00Z","costUsd":95}\n{"at":"2026-10-2\n`);
+    fs.writeFileSync(path.join(home, API_SPEND_FILE), `{"at":"2026-10-20T00:00:00Z","costUsd":10}\n{"at":"2026-10-2\n`);
     const spend = readSpend(home);
     assert.equal(spend.rows.length, 1);
     assert.equal(spend.damaged, true);
@@ -136,6 +137,26 @@ test("a call killed on the time limit is counted at the month's average, and a r
 test("the doctor says the credits line before the login check, and the runner is given the doctor's own Hermes folder", () => {
   const doctor = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-loop-doctor.mts"), "utf8");
   const credits = doctor.indexOf("inspectorAuthFromHome(hermes)");
-  assert.ok(credits > 0 && credits < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
-  assert.match(doctor, /claudeHeadlessRunner\(\{ home: hermes \}\)/);
+  const say = doctor.indexOf("if (credits.line) say(credits.line);");
+  assert.ok(credits > 0 && say > credits && say < doctor.indexOf("checkInspectorLogin({ hermesHome: hermes"));
+  assert.match(doctor, /claudeHeadlessRunner\(\{ home: hermes, loginOnly: true \}\)/);
+});
+
+test("the plain login check never uses the key, and a successful answer is scrubbed too", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "api-credits-"));
+  try {
+    fs.writeFileSync(path.join(home, API_SETTINGS_FILE), JSON.stringify({ enabled: true }));
+    fs.writeFileSync(path.join(home, KEY_SLOT_FILE), KEY);
+    const seen = path.join(home, "seen.txt");
+    const stub = path.join(home, "c.sh");
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s' "$ANTHROPIC_API_KEY" > '${seen}'\necho '{"result":"echo ${KEY}","total_cost_usd":0.1}'\n`, { mode: 0o755 });
+    const login = await claudeHeadlessRunner({ bin: stub, home, loginOnly: true }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.equal(fs.readFileSync(seen, "utf8"), "");
+    assert.equal(readSpend(home).rows.length, 0);
+    assert.equal(login.kind, "ok");
+    const paid = await claudeHeadlessRunner({ bin: stub, home }).run({ prompt: "p", cwd: home, timeoutMs: 20000 });
+    assert.ok(paid.kind === "ok" && paid.text.includes("[key removed]") && !paid.text.includes("ABCDEFGH"));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

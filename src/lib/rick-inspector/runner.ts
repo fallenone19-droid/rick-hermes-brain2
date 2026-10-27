@@ -171,7 +171,7 @@ export async function probeClaudeLogin(runner: InspectorRunner = claudeHeadlessR
 
 /** Claude Code, headless, in the given checkout. */
 /** `home` is the Hermes folder (the one the caller works in); without it the process environment says where it is. */
-export function claudeHeadlessRunner(opts: { bin?: string; home?: string } = {}): InspectorRunner {
+export function claudeHeadlessRunner(opts: { bin?: string; home?: string; /** The plain login check always uses the login: with a key on, a check every few minutes would be a paid call. */ loginOnly?: boolean } = {}): InspectorRunner {
   return {
     id: "claude-code-headless",
     run: ({ prompt, cwd, scratchDir, timeoutMs }) =>
@@ -179,7 +179,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string } = {})
         const cfg = makeInspectorConfigDir();
         const sandbox = mkdtempSync(path.join(tmpdir(), "rick-inspector-sandbox-"));
         const home = opts.home || resolveHermesHome() || "";
-        const auth = home ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
+        const auth = home && !opts.loginOnly ? inspectorAuthFromHome(home) : ({ use: "login", line: null } as const);
         const child = spawn(opts.bin ?? resolveClaudeBin()?.path ?? "claude", claudeArgs(prompt, scratchDir), { cwd, env: inspectorEnv(process.env, cfg?.dir, sandbox, auth.use === "api" ? auth.key : null), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
@@ -199,7 +199,7 @@ export function claudeHeadlessRunner(opts: { bin?: string; home?: string } = {})
                 /* a missed spend row must never fail an inspection */
               }
             }
-            if (r.kind === "unavailable") r = { ...r, detail: scrubKeys(r.detail) };
+            r = r.kind === "unavailable" ? { ...r, detail: scrubKeys(r.detail) } : { ...r, text: scrubKeys(r.text) };
           }
           resolve(r);
         };

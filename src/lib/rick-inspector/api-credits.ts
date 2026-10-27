@@ -104,7 +104,8 @@ export function chooseInspectorAuth(opts: { settings: ApiSettings; slotText: str
   const pct = (usd / settings.monthlyBudgetUsd) * 100;
   const text = `Inspector on API credits: $${usd.toFixed(2)} of $${settings.monthlyBudgetUsd} this month (${calls} calls)`;
   if (pct >= settings.switchBackAtPercent) return { use: "login", line: `${text}. Switch-back point (${settings.switchBackAtPercent}%) reached: using the login until next month.` };
-  return { use: "api", key: slot.key, line: text, warn: pct >= settings.warnAtPercent };
+  const warn = pct >= settings.warnAtPercent;
+  return { use: "api", key: slot.key, line: warn ? `${text}. ${settings.warnAtPercent}% of the budget is used; at ${settings.switchBackAtPercent}% the login takes over.` : text, warn };
 }
 
 /** Reads the settings, slot and spend from the Hermes folder. */

@@ -1722,7 +1722,7 @@ async function doctorPass() {
       const readiness = inspectorReadiness();
       if (readiness.ready) {
         // "Ready" needs one real authenticated Claude call within the last 5 minutes, not a login file that may be long expired.
-        const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin(claudeHeadlessRunner({ home: hermes })) });
+        const login = await checkInspectorLogin({ hermesHome: hermes, probe: () => probeClaudeLogin(claudeHeadlessRunner({ home: hermes, loginOnly: true })) });
         readiness.ready = login.ready;
         readiness.line = login.line;
         if (login.transition === "lost" && !state.infraAlerted["inspector_auth_lost"]) {
