@@ -246,8 +246,22 @@ describe("tests that cannot fail", () => {
     assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => ` + "{" + "}" + `);\n`).join("|"), /empty body|no assertion/);
     assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { const a = 1; });\n`).join("|"), /no assertion at all/);
   });
-  it("flags assertions that sit outside any test() block (the barber and plumber pilot files)", () => {
-    assert.match(cannotFailFindings("a.test.ts", `import ${A} from "node:${A}/strict";\n${A}.equal(f(), 2);\n`).join("|"), /outside any test/);
+  it("local lane: flags assertions outside every test() block, also next to a real test (the barber and plumber pilot files)", () => {
+    const local = { requireTestBlocks: true };
+    assert.match(cannotFailFindings("a.test.ts", `import ${A} from "node:${A}/strict";\n${A}.equal(f(), 2);\n`, local).join("|"), /outside any test/);
+    const mixed = `${T}test("c", () => { ${A}.equal(f(), 2); });\n${A}.equal(g(), 3);\n`;
+    assert.match(cannotFailFindings("a.test.ts", mixed, local).join("|"), /top level of the file/);
+    assert.deepEqual(cannotFailFindings("a.test.ts", mixed), [], "other lanes allow script-style files");
+  });
+  it("flags an empty test body split over lines, and an assertion behind a condition that is never true", () => {
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => ` + "{\n}" + `);\n${A}.ok(f());\n`).join("|"), /empty body/);
+    assert.match(cannotFailFindings("a.test.ts", `${T}test("c", () => { if (` + "false" + `) { ${A}.equal(f(), 2); } });\n`).join("|"), /never true/);
+  });
+  it("the pre-check itself runs the check: a pull request with a test that cannot fail is refused", () => {
+    const repo = repoWith({ "src/f.ts": SRC_V1 }, { "src/f.ts": SRC_V2, "src/f.test.ts": WEAK_TEST });
+    const r = runPrecheck({ repo, base: "main", lane: "claude-code", item: "x", body: BODY(["src/f.ts", "src/f.test.ts"]) });
+    const c = r.checks.find((x) => x.name === "cannot-fail");
+    assert.equal(c?.status, "FAIL");
   });
   it("passes honest tests, and a comment that names a weak assertion is not a finding", () => {
     assert.deepEqual(cannotFailFindings("a.test.ts", `${T}// ${A}.ok(true) would be wrong here\ntest("c", () => { ${A}.equal(f(), 2); ${A}.ok(/x/.test(g())); });\nit("d", async () => { await ${A}.rejects(h()); });\n`), []);

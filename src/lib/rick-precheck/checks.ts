@@ -196,28 +196,34 @@ const ASSERT_CALL = /\b(?:assert(?:\.(?:ok|equal|strictEqual|deepEqual|deepStric
 const TEST_CALL = /(?:^|[^\w.])(?:test|it)(?:\.(?:only|skip))?\s*\(/m;
 const LITERAL = String.raw`(?:true|1|"[^"]+"|'[^']+')`;
 
-/** One finding per assertion or test that cannot go red. Pure text rules; a model's opinion is never used. */
-export function cannotFailFindings(path: string, content: string): string[] {
+/**
+ * One finding per assertion or test that cannot go red. Pure text rules; a model's opinion is never used.
+ * `requireTestBlocks` (the local lane, whose tasks ask for node:test): assertions must sit inside a test() or it() block, not at the top level of the file.
+ */
+export function cannotFailFindings(path: string, content: string, opts: { requireTestBlocks?: boolean } = {}): string[] {
   const out: string[] = [];
   const lines = content.split("\n");
+  const codeOf = (l: string) => l.replace(/\/\/.*$/, "");
   lines.forEach((line, i) => {
     const where = `${path}:${i + 1}`;
-    const code = line.replace(/\/\/.*$/, "");
+    const code = codeOf(line);
     if (new RegExp(String.raw`\bassert(?:\.ok)?\(\s*${LITERAL}\s*[,)]`).test(code)) out.push(`${where} asserts a fixed true value, so it can never fail`);
     else if (/\bassert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\(\s*([^,()]+?)\s*,\s*\1\s*[,)]/.test(code)) out.push(`${where} compares a value with itself, so it can never fail`);
     else if (/\bexpect\(\s*true\s*\)\.toBe\(\s*true\s*\)/.test(code)) out.push(`${where} expects true to be true, so it can never fail`);
-    if (/\b(?:test|it)\(\s*(?:"[^"]*"|'[^']*'|`[^`]*`)\s*,\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*\}\s*\)/.test(code)) out.push(`${where} is a test with an empty body`);
+    if (/\bif\s*\(\s*(?:false|0|null|undefined)\s*\)/.test(code) && lines.slice(i, i + 4).some((l) => ASSERT_CALL.test(codeOf(l)))) out.push(`${where} guards an assertion with a condition that is never true`);
+    if (opts.requireTestBlocks && /^(?:assert|expect)\b/.test(code) && ASSERT_CALL.test(code)) out.push(`${where} is an assertion at the top level of the file, outside any test`);
   });
-  const asserts = lines.filter((l) => ASSERT_CALL.test(l.replace(/\/\/.*$/, ""))).length;
+  for (const m of content.matchAll(/\b(?:test|it)\(\s*(?:"[^"]*"|'[^']*'|`[^`]*`)\s*,\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*\}\s*\)/g)) out.push(`${path}:${content.slice(0, m.index ?? 0).split("\n").length} is a test with an empty body`);
+  const asserts = lines.filter((l) => ASSERT_CALL.test(codeOf(l))).length;
   if (!asserts) out.push(`${path} has no assertion at all`);
-  else if (!TEST_CALL.test(content)) out.push(`${path} has assertions but no test() or it() block: they run outside any test`);
+  else if (opts.requireTestBlocks && !TEST_CALL.test(content)) out.push(`${path} has assertions but no test() or it() block: they run outside any test`);
   return out;
 }
 
 /** Fails a pull request whose new or changed test files hold a test that cannot go red. */
-export function checkCannotFail(files: Array<{ path: string; content: string }>): CheckResult {
+export function checkCannotFail(files: Array<{ path: string; content: string }>, opts: { requireTestBlocks?: boolean } = {}): CheckResult {
   if (!files.length) return res("cannot-fail", "SKIP", "no test file added or changed");
-  const found = files.flatMap((f) => cannotFailFindings(f.path, f.content));
+  const found = files.flatMap((f) => cannotFailFindings(f.path, f.content, opts));
   if (found.length) return res("cannot-fail", "FAIL", `${found.length} test problem${found.length === 1 ? "" : "s"}: a test that cannot fail proves nothing`, found);
   return res("cannot-fail", "PASS", `${files.length} test file${files.length === 1 ? "" : "s"} checked: every one has assertions that can go red`);
 }
