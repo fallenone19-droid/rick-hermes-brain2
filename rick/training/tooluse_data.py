@@ -28,9 +28,10 @@ KEEP = ("role", "content", "thinking", "tool_calls", "tool_name")
 
 
 def to_example(t: dict) -> dict:
-    msgs = [{k: m[k] for k in KEEP if k in m} for m in t["messages"]]
+    msgs = [{k: m[k] for k in KEEP if k in m} if isinstance(m, dict) else m for m in t["messages"]]   # a non-object stays as it is: the gate drops that example
     for m in msgs:
-        m.setdefault("content", "")
+        if isinstance(m, dict):
+            m.setdefault("content", "")
     key = hashlib.sha1(json.dumps([msgs, t.get("sources")], sort_keys=True).encode()).hexdigest()[:12]
     return {"id": f"tooluse-{key}", "type": "tool_use", "sources": t.get("sources"), "messages": msgs}
 

@@ -139,6 +139,52 @@ test("a line in the shape the 3090 practice loops really write (extra keys, no r
   assert.equal(row.messages.filter((m: { role: string }) => m.role === "assistant").length, 3);
 });
 
+test("comments in .ps1, .sh and .yml files are in the repo blocklist, and a message that is not an object drops its example instead of crashing", () => {
+  const dir = tmp();
+  const repo = path.join(dir, "repo");
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, "run.sh"), `#!/bin/sh\n# the doctor never retries a gate whose head moved after the approval was given\necho hi\n`);
+  fs.writeFileSync(path.join(repo, "sync.ps1"), `<# the sync script copies only the files named on the install list to the windows side #>\nWrite-Host hi\n`);
+  fs.writeFileSync(path.join(repo, "ci.yml"), `steps:\n  - run: ls  # every pull request needs its own break test before the inspector sees it\n`);
+  const bl = path.join(dir, "bl.txt");
+  assert.equal(py([path.join(KIT, "provenance.py"), "blocklist", "--repo", repo, "--out", bl]).status, 0);
+  const ask = (sentence: string) => traj({ messages: [{ role: "user", content: `Please explain: ${sentence}.` }, { role: "assistant", content: "Done." }] });
+  const input = path.join(dir, "t.jsonl");
+  const lines = [traj(), ask("the doctor never retries a gate whose head moved after the approval was given"), ask("the sync script copies only the files named on the install list to the windows side"), ask("every pull request needs its own break test before the inspector sees it"), traj({ messages: ["just a string", { role: "assistant", content: "x" }] })];
+  fs.writeFileSync(input, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const out = path.join(dir, "out");
+  const run = py([path.join(KIT, "tooluse_data.py"), "--trajectories", input, "--blocklist", bl, "--out", out]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const r = report(out);
+  assert.equal(r.kept, 1);
+  assert.equal(r.dropped.repeats_repo_text, 3, JSON.stringify(r.dropped));
+  assert.equal(r.dropped.bad_message, 1, JSON.stringify(r.dropped));
+});
+
+test("encode_example learns only the assistant turn: everything before it is masked, tool results included", () => {
+  const code = `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(KIT)})
+import train_lora
+class Tok:
+    def prompt_ids(self, msgs): return [1000 + i for i in range(sum(len(m["content"]) for m in msgs))]
+    def completion_ids(self, text): return [5000 + i for i in range(len(text))]
+msgs = [{"role": "user", "content": "fix it"}, {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "run_tests", "arguments": {}}}]}, {"role": "tool", "tool_name": "run_tests", "content": "{\\"passed\\": 1}"}, {"role": "assistant", "content": "done"}]
+rows = train_lora.encode_example(Tok(), msgs, 10000)
+print(json.dumps([[len([x for x in lab if x == -100]), len([x for x in lab if x != -100]), len(ids)] for ids, lab in rows]))
+`;
+  const r = py(["-c", code]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = JSON.parse(r.stdout.trim().split("\n").pop() as string) as number[][];
+  assert.equal(rows.length, 2);
+  for (const [masked, learned, total] of rows) {
+    assert.equal(masked + learned, total);
+    assert.ok(masked > 0 && learned > 0);
+  }
+  assert.ok(rows[1][0] > rows[0][0], "the second turn has more masked context (the first call and its tool result)");
+  assert.equal(rows[1][1], "done".length, "only the answer text is learned");
+});
+
 test("an empty repo blocklist is refused, so the gate cannot be run without its main check", () => {
   const { dir } = setup([traj()]);
   const empty = path.join(dir, "empty.txt");

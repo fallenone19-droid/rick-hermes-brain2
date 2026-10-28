@@ -43,6 +43,9 @@ def gram_hashes(text: str) -> set[str]:
     return {hashlib.sha1(" ".join(w[i : i + N]).encode()).hexdigest()[:16] for i in range(len(w) - N + 1)}
 
 
+PROSE_EXT = (".md", ".txt", ".py", ".ts", ".mts", ".tsx", ".js", ".mjs", ".ps1", ".sh", ".yml", ".yaml")
+
+
 def _py_prose(src: str) -> str:
     out: list[str] = []
     try:
@@ -63,6 +66,11 @@ def _c_prose(src: str) -> str:
     return "\n".join(re.findall(r"//\s?(.*)", src) + re.findall(r"/\*(.*?)\*/", src, re.S))
 
 
+def _hash_prose(src: str) -> str:
+    """Comments of shell, PowerShell and YAML files: # lines (also trailing) and PowerShell <# ... #> blocks."""
+    return "\n".join(re.findall(r"<#(.*?)#>", src, re.S) + re.findall(r"(?:^|\s)#\s?(.*)", src))
+
+
 def repo_prose(repo: str) -> list[str]:
     """Comments, docstrings, markdown/text files and commit messages of the repo, as separate texts."""
     try:
@@ -73,13 +81,13 @@ def repo_prose(repo: str) -> list[str]:
         files = [os.path.relpath(os.path.join(dp, f), repo) for dp, dn, fs in os.walk(repo) if ".git" not in dp.split(os.sep) for f in fs]
     texts: list[str] = []
     for rel in files:
-        if not rel or not rel.endswith((".md", ".txt", ".py", ".ts", ".mts", ".tsx", ".js", ".mjs")):
+        if not rel or not rel.endswith(PROSE_EXT):
             continue
         try:
             src = open(os.path.join(repo, rel), encoding="utf-8", errors="replace").read()
         except OSError:
             continue
-        texts.append(src if rel.endswith((".md", ".txt")) else _py_prose(src) if rel.endswith(".py") else _c_prose(src))
+        texts.append(src if rel.endswith((".md", ".txt")) else _py_prose(src) if rel.endswith(".py") else _hash_prose(src) if rel.endswith((".ps1", ".sh", ".yml", ".yaml")) else _c_prose(src))
     try:
         texts.append(subprocess.run(["git", "log", "--format=%B", "-n", "5000"], cwd=repo, capture_output=True, text=True, timeout=120).stdout)
     except Exception:
@@ -118,13 +126,15 @@ def check_example(ex: dict, blocklist: set[str]) -> tuple[bool, str]:
     # Every part needs its own allowed tag: a missing one is not "fine", it is unknown.
     src = ex.get("sources")
     if isinstance(src, dict):
-        needed = ["prompt", "assistant"] + (["tool_results"] if any(m.get("role") == "tool" for m in msgs) else [])
+        needed = ["prompt", "assistant"] + (["tool_results"] if any(isinstance(m, dict) and m.get("role") == "tool" for m in msgs) else [])
         if any(src.get(k) not in ALLOWED_SOURCES for k in needed):
             return False, "missing_part_tag"
     elif len(tags) != len(msgs):
         return False, "missing_part_tag"
     own: list[str] = []
     for m in msgs:
+        if not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant", "tool") or not (m.get("content") is None or isinstance(m.get("content"), str)):
+            return False, "bad_message"
         text = m.get("content") or ""
         if m.get("role") == "tool":
             try:
