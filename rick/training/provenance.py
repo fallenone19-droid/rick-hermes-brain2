@@ -115,6 +115,14 @@ def check_example(ex: dict, blocklist: set[str]) -> tuple[bool, str]:
     msgs = ex.get("messages")
     if not isinstance(msgs, list) or not msgs:
         return False, "no_messages"
+    # Every part needs its own allowed tag: a missing one is not "fine", it is unknown.
+    src = ex.get("sources")
+    if isinstance(src, dict):
+        needed = ["prompt", "assistant"] + (["tool_results"] if any(m.get("role") == "tool" for m in msgs) else [])
+        if any(src.get(k) not in ALLOWED_SOURCES for k in needed):
+            return False, "missing_part_tag"
+    elif len(tags) != len(msgs):
+        return False, "missing_part_tag"
     own: list[str] = []
     for m in msgs:
         text = m.get("content") or ""
@@ -126,11 +134,13 @@ def check_example(ex: dict, blocklist: set[str]) -> tuple[bool, str]:
                 return False, "tool_result_not_data"
         else:
             own.append(text)
+        parts = [text]
         if m.get("thinking"):
-            own.append(str(m["thinking"]))
+            parts.append(str(m["thinking"]))
         if m.get("tool_calls"):
-            own.append(json.dumps(m["tool_calls"]))
-        if _unsafe(text):
+            parts.append(json.dumps(m["tool_calls"]))
+        own.extend(parts[1:])
+        if any(_unsafe(t) for t in parts):   # a secret hides in thinking or tool-call arguments as easily as in content
             return False, "looks_like_secret_or_private_path"
     if blocklist and gram_hashes("\n".join(own)) & blocklist:
         return False, "repeats_repo_text"

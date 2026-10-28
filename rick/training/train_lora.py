@@ -175,6 +175,9 @@ def main(argv: list[str]) -> int:
         print(("LICENSE_OK " if ok else "LICENSE_REFUSED ") + why)
         if not ok:
             return 3
+        if a.critique_fix or a.dpo_weight > 0:   # the stamp covers sft.jsonl only: prefs.jsonl and critique_fix.jsonl are never gated, so a real run may not read them
+            print("TRAIN_REFUSED --critique-fix and --dpo-weight read files the provenance gate does not check; dry runs only")
+            return 3
         if a.check_license_only:
             return 0
     if not a.data or not a.out:

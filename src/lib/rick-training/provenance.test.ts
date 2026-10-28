@@ -74,6 +74,39 @@ test("each rule drops its own case and names the reason: unknown source, missing
   for (const c of cases) assert.equal(r.dropped[c.name], 1, `${c.name} in ${JSON.stringify(r.dropped)}`);
 });
 
+test("the gate fails closed: a missing part tag, a secret in tool-call arguments or in thinking, and a bare list of tags are all dropped", () => {
+  const key = ["sk", "abcdefghijklmnop123456"].join("-");
+  const calls = (args: Record<string, unknown>, extra: Record<string, unknown> = {}) => [
+    { role: "user", content: "Make the tests pass again." },
+    { role: "assistant", content: "", ...extra, tool_calls: [{ function: { name: "edit_file", arguments: args } }] },
+    { role: "tool", tool_name: "edit_file", content: JSON.stringify({ ok: true }) },
+    { role: "assistant", content: "Done." },
+  ];
+  const cases = [
+    { name: "missing_part_tag", t: traj({ sources: { prompt: "local-open-model", assistant: "local-open-model" } }) },
+    { name: "missing_part_tag", t: traj({ sources: ["local-open-model"] }) },
+    { name: "looks_like_secret_or_private_path", t: traj({ messages: calls({ path: "lib/a.py", new: `KEY = "${key}"` }) }) },
+    { name: "looks_like_secret_or_private_path", t: traj({ messages: calls({ path: "lib/a.py" }, { thinking: `I will paste ${key} into the file` }) }) },
+  ];
+  const { out, run } = setup([traj(), ...cases.map((c) => c.t)]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const r = report(out);
+  assert.equal(r.kept, 1);
+  assert.equal(r.dropped.missing_part_tag, 2, JSON.stringify(r.dropped));
+  assert.equal(r.dropped.looks_like_secret_or_private_path, 2, JSON.stringify(r.dropped));
+});
+
+test("a real training run refuses --critique-fix and --dpo-weight even on a stamped folder, because those files are never gated", () => {
+  const { out } = setup([traj()]);
+  fs.writeFileSync(path.join(out, "critique_fix.jsonl"), JSON.stringify({ messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }] }) + "\n");
+  const model = JSON.parse(fs.readFileSync(path.join(KIT, "BASE-MODELS.json"), "utf8")).models.find((m: { license: string }) => /apache|mit/i.test(m.license)).id;
+  for (const flag of [["--critique-fix"], ["--dpo-weight", "0.1"]]) {
+    const r = py([path.join(KIT, "train_lora.py"), "--base", model, "--data", out, "--out", path.join(tmp(), "o"), ...flag]);
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.match(r.stdout, /TRAIN_REFUSED --critique-fix and --dpo-weight read files the provenance gate does not check/);
+  }
+});
+
 test("an empty repo blocklist is refused, so the gate cannot be run without its main check", () => {
   const { dir } = setup([traj()]);
   const empty = path.join(dir, "empty.txt");
