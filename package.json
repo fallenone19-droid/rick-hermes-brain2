@@ -9,6 +9,7 @@
     "start": "next start --port 3847 --hostname 127.0.0.1",
     "lint": "eslint",
     "test:clean": "node scripts/with-test-tmp.mjs -- npx tsx --test",
+    "site-check": "npx tsx scripts/rick-site-check.mts",
     "test:app-lab": "npx tsx scripts/rick-app-test-lab.mts",
     "precheck": "npx tsx scripts/rick-precheck.mts",
     "test:app-lab:dry": "npx tsx scripts/rick-app-test-lab.mts --dry-run",

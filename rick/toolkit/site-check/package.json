@@ -1,0 +1,11 @@
+{
+  "name": "rick-site-check-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tools behind scripts/rick-site-check.mts: Lighthouse (Apache-2.0) for speed, accessibility, best practice and SEO scores, and Playwright (Apache-2.0) to open the pages in a real browser, take screenshots and read the page like a visitor would. Development tools for Michael's PC: not part of a sellable copy of Rick.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "lighthouse": "13.5.0",
+    "playwright": "1.55.1"
+  }
+}

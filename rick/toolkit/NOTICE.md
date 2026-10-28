@@ -18,5 +18,7 @@ Rick's wrappers are our own code. The engines below are used exactly as publishe
 | Phaser | 4.2.1 | MIT | Copyright (c) 2026 Richard Davey, Phaser Studio Inc., https://github.com/phaserjs/phaser (license copy: games/phaser-starter/PHASER-LICENSE.md) |
 | Godot Engine | 4.7.2-stable | MIT | Copyright (c) 2014-present Godot Engine contributors, (c) 2007-2014 Juan Linietsky, Ariel Manzur; third-party notices in games/godot-starter/licenses/COPYRIGHT.txt (must be kept) |
 | rife-ncnn-vulkan (RIFE frame interpolation) | 20221029 | MIT | Copyright (c) 2020 nihui, https://github.com/nihui/rife-ncnn-vulkan (license copy: upscale/licenses/); RIFE models by hzwer, https://github.com/hzwer/Practical-RIFE (MIT) |
+| Lighthouse (website checker) | 13.5.0 | Apache-2.0 | Copyright Google LLC / The Lighthouse Authors, https://github.com/GoogleChrome/lighthouse |
+| Playwright (npm, website checker) | 1.55.1 | Apache-2.0 | Microsoft, https://github.com/microsoft/playwright |
 
 More rows are added as each group installs.
