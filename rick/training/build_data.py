@@ -8,6 +8,7 @@ Writes into --out:
   prefs.jsonl        CONTRAST pairs (pairing: "contrast-same-job-type"): chosen = a usable good example's plan, rejected = a not-good plan of the same job type but a DIFFERENT task. They teach what a good answer looks like against a poor one, not a fix of the same attempt; the preference loss is off by default.
   critique_fix.jsonl the real fail-then-pass data as chat messages: for a pull request that failed the Inspector and later passed, the task plus the Inspector's critique of the failed try -> the plan that passed (SFT with --critique-fix)
   data-report.json   counts, and what was skipped and why
+DRY-RUN ONLY: this reads Claude Code / Cursor work and the Inspector's critiques, which may not be trained on (data rule of 2026-10-26). It never writes provenance.json, so train_lora.py refuses its output for a real run.
 The cases of the frozen TEST SET are held out of all three files, so a trained model is never scored on what it learned from.
 Fails closed: any line whose text still looks like a secret or private path is NOT written (and is counted).
 """
@@ -171,7 +172,7 @@ def main(argv: list[str]) -> int:
         with open(os.path.join(a.out, name), "w", encoding="utf-8") as fh:
             for r in rows:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-    report = {"sft": len(sft), "prefs": len(prefs), "critique_fix": len(fixes), "good_in": len(good), "negative_in": len(negative), "skipped": skipped, "unreadable": unreadable}
+    report = {"dry_run_only": True, "sft": len(sft), "prefs": len(prefs), "critique_fix": len(fixes), "good_in": len(good), "negative_in": len(negative), "skipped": skipped, "unreadable": unreadable}
     with open(os.path.join(a.out, "data-report.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
     print("BUILD_DATA " + json.dumps(report))

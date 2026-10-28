@@ -19,6 +19,9 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import provenance  # noqa: E402
+
 ALLOWED = {"mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc"}
 
 
@@ -100,6 +103,28 @@ def encode(tok, messages: list[dict], max_len: int) -> tuple[list[int], list[int
     return ids, labels
 
 
+def render(m: dict) -> dict:
+    """One message as plain role + text. An assistant turn that called tools shows its calls as JSON after its words; a tool result is shown to the model as a user turn (v1 teaches a plain JSON tool-call form)."""
+    text = m.get("content") or ""
+    if m.get("tool_calls"):
+        text = (text + "\n" if text else "") + json.dumps({"tool_calls": m["tool_calls"]})
+    if m.get("role") == "tool":
+        return {"role": "user", "content": "Tool result: " + text}
+    return {"role": m["role"], "content": text}
+
+
+def encode_example(tok, messages: list[dict], max_len: int) -> list[tuple[list[int], list[int]]]:
+    """One training row per ASSISTANT turn: everything before it is context (masked), only that turn is learned. A chat with one final answer gives the same single row as encode()."""
+    rows = []
+    for j, m in enumerate(messages):
+        if m.get("role") != "assistant":
+            continue
+        prompt = tok.prompt_ids([render(x) for x in messages[:j]])
+        answer = tok.completion_ids(render(m)["content"])
+        rows.append(((prompt + answer)[:max_len], ([-100] * len(prompt) + answer)[:max_len]))
+    return rows
+
+
 def pad_batch(rows: list[tuple[list[int], list[int]]], pad_id: int):
     import torch
 
@@ -156,6 +181,12 @@ def main(argv: list[str]) -> int:
         print("TRAIN_FAIL --data and --out are required")
         return 2
 
+    if not a.dry_run:
+        ok, why = provenance.verify_stamp(a.data)   # a real run reads only data the provenance gate stamped; build_data.py output is dry-run only
+        print(("PROVENANCE_OK " if ok else "TRAIN_REFUSED ") + why)
+        if not ok:
+            return 3
+
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model
 
@@ -207,7 +238,7 @@ def main(argv: list[str]) -> int:
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=a.lr)
     device = next(model.parameters()).device
-    encoded_all = [encode(tok, r["messages"], a.max_len) for r in sft]
+    encoded_all = [e for r in sft for e in encode_example(tok, r["messages"], a.max_len)]
     # an example whose prompt alone fills the window has no answer tokens left to learn from (its loss would be NaN): it is skipped and counted
     encoded = [e for e in encoded_all if any(x != -100 for x in e[1])]
     too_long = len(encoded_all) - len(encoded)
