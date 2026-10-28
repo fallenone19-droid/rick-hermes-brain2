@@ -107,6 +107,38 @@ test("a real training run refuses --critique-fix and --dpo-weight even on a stam
   }
 });
 
+test("a non-string tag and repo text inside a tool result are dropped per example, not a crash; the stamp records the blocklist hash", () => {
+  const readResult = JSON.stringify({ path: "NOTES.md", lines: [`${REPO_SENTENCE}. More text follows here.`] });
+  const messages = (toolContent: string) => [
+    { role: "user", content: "Please make the tests in this little project pass again." },
+    { role: "assistant", content: "", tool_calls: [{ function: { name: "read_file", arguments: { path: "NOTES.md" } } }] },
+    { role: "tool", tool_name: "read_file", content: toolContent },
+    { role: "assistant", content: "The suite passes now." },
+  ];
+  const { out, run } = setup([traj(), traj({ sources: { prompt: ["local-open-model"], assistant: "local-open-model", tool_results: "objective-test-result" } }), traj({ messages: messages(readResult) })]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const r = report(out);
+  assert.equal(r.kept, 1);
+  assert.equal(r.dropped.source_not_allowed, 1, JSON.stringify(r.dropped));
+  assert.equal(r.dropped.repeats_repo_text, 1, JSON.stringify(r.dropped));
+  assert.match(JSON.parse(fs.readFileSync(path.join(out, "provenance.json"), "utf8")).blocklist_sha256, /^[0-9a-f]{64}$/);
+});
+
+test("a line in the shape the 3090 practice loops really write (extra keys, no repo text) converts: kept, and only the training keys reach sft.jsonl", () => {
+  // Shape copied from a real out/track1 line of 2026-10-28 (trimmed): the loops add project, break, grade, test_runs and so on to the trajectory.
+  const real = traj({
+    project: "g4fd1a2c9", steps: 9, ended: "finish", edits: 2, fix_after_fail: true, seconds: 61, licence: "model-written", project_version: "generated",
+    break: { kind: "off_by_one", function: "union_ranges", line: 23, file: "lib/date_range.py" }, grade: { pass: true, passed: 31, failed: 0, errors: 0 },
+    test_runs: [{ passed: 28, failed: 3 }, { passed: 31, failed: 0 }],
+  });
+  const { out, run } = setup([real]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal(report(out).kept, 1);
+  const row = JSON.parse(fs.readFileSync(path.join(out, "sft.jsonl"), "utf8").trim().split("\n")[0]);
+  assert.deepEqual(Object.keys(row).sort(), ["id", "messages", "sources", "type"]);
+  assert.equal(row.messages.filter((m: { role: string }) => m.role === "assistant").length, 3);
+});
+
 test("an empty repo blocklist is refused, so the gate cannot be run without its main check", () => {
   const { dir } = setup([traj()]);
   const empty = path.join(dir, "empty.txt");

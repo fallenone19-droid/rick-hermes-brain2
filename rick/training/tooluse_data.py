@@ -9,6 +9,8 @@ Only status "pass" lines are read; the judge was the project's own tests or the 
   provenance.json  the gate's stamp (counts, what was dropped and why, the sha256 of sft.jsonl): a real training run refuses a folder without it
   tooluse-report.json
 Fails closed: an empty blocklist, or nothing kept, is an error.
+The input format is the one the 3090's practice loops write (out/track1/<day>.jsonl, out/track2/<day>.jsonl). The local workers' mini-swe-agent trajectory.json is NOT converted here:
+it has no tool role and no source tags, so it is not training data under the 2026-10-26 rules.
 """
 from __future__ import annotations
 
@@ -65,7 +67,7 @@ def main(argv: list[str]) -> int:
     with open(os.path.join(a.out, "sft.jsonl"), "w", encoding="utf-8") as fh:
         for ex in kept:
             fh.write(json.dumps(ex) + "\n")
-    provenance.stamp(a.out, report)
+    provenance.stamp(a.out, report, a.blocklist)
     with open(os.path.join(a.out, "tooluse-report.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
     print(f"TOOLUSE_OK kept={report['kept']} of {report['seen']} dropped={report['dropped']}")

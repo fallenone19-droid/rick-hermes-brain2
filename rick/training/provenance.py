@@ -110,7 +110,7 @@ def check_example(ex: dict, blocklist: set[str]) -> tuple[bool, str]:
     tags = _tags(ex)
     if tags is None:
         return False, "no_source_tags"
-    if any(t not in ALLOWED_SOURCES for t in tags):
+    if any(not isinstance(t, str) or t not in ALLOWED_SOURCES for t in tags):   # a list or dict as a tag is dropped, not a crash
         return False, "source_not_allowed"
     msgs = ex.get("messages")
     if not isinstance(msgs, list) or not msgs:
@@ -132,8 +132,7 @@ def check_example(ex: dict, blocklist: set[str]) -> tuple[bool, str]:
                     return False, "tool_result_not_data"
             except Exception:
                 return False, "tool_result_not_data"
-        else:
-            own.append(text)
+        own.append(text)   # tool results go through the repo-text check too: a read_file result must not carry Rick's own prose into training
         parts = [text]
         if m.get("thinking"):
             parts.append(str(m["thinking"]))
@@ -167,16 +166,19 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
-def stamp(data_dir: str, report: dict) -> None:
+def stamp(data_dir: str, report: dict, blocklist_path: str | None = None) -> None:
+    """The stamp is an INTEGRITY check (the folder is the one the gate wrote and has not been edited since), not a signature: anyone with file access could write one by hand.
+    It records the sha256 of the blocklist the gate used so a later reader can tell which repo text was checked against."""
+    extra = {"blocklist_sha256": sha256_file(blocklist_path)} if blocklist_path else {}
     with open(os.path.join(data_dir, "provenance.json"), "w", encoding="utf-8") as fh:
-        json.dump({**report, "sft_sha256": sha256_file(os.path.join(data_dir, "sft.jsonl"))}, fh, indent=1)
+        json.dump({**report, **extra, "sft_sha256": sha256_file(os.path.join(data_dir, "sft.jsonl"))}, fh, indent=1)
 
 
 def verify_stamp(data_dir: str) -> tuple[bool, str]:
     """A real run needs a stamp that matches the file as it is now (an edited or swapped sft.jsonl is refused)."""
     try:
         s = json.load(open(os.path.join(data_dir, "provenance.json"), encoding="utf-8"))
-        if s.get("gate") != GATE or not s.get("blocklist_size"):
+        if s.get("gate") != GATE or not s.get("blocklist_size") or len(str(s.get("blocklist_sha256", ""))) != 64:
             return False, "provenance.json is not from this gate or used no repo blocklist"
         if s.get("sft_sha256") != sha256_file(os.path.join(data_dir, "sft.jsonl")):
             return False, "sft.jsonl changed after the gate stamped it"
