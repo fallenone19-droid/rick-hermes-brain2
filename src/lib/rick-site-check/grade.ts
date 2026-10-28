@@ -14,13 +14,15 @@ export type BrowserFacts = {
   failedRequests: string[];
   screenshot: string;
   h1Text: string;
+  /** the first form on the page was filled and submitted (desktop width only); problems name what went wrong */
+  formCheck: { forms: number; submitted: number; problems: string[] };
 };
-export type LighthouseScores = { page: string; form: "mobile" | "desktop"; performance: number; accessibility: number; bestPractices: number; seo: number; totalBytes: number; lcpMs: number; cls: number; tbtMs: number };
+export type LighthouseScores = { page: string; form: "mobile" | "desktop"; performance: number; accessibility: number; bestPractices: number; seo: number; totalBytes: number; lcpMs: number; cls: number; tbtMs: number; contrastFailures: number };
 export type SiteCheck = { pages: PageFacts[]; broken: LinkProblem[]; browser: BrowserFacts[] | null; lighthouse: LighthouseScores[] | null; externalActions: string[] };
 export type Line = { id: string; level: "MUST" | "A"; text: string; status: "pass" | "fail" | "review"; evidence: string };
 export type Grade = { grade: "A-ready" | "B-ready" | "FAIL"; lines: Line[]; misses: string[] };
 
-export const THRESHOLDS = { lighthouse: 90, pageBytes: 1_000_000, minWords: 40, minHomeWords: 120, minTextPx: 12, titleMin: 10, titleMax: 70, descMin: 50, descMax: 165 };
+export const THRESHOLDS = { lighthouse: 90, pageBytes: 1_000_000, minWords: 40, minHomeWords: 120, minTextPx: 16, titleMin: 10, titleMax: 70, descMin: 50, descMax: 165 };
 
 const join = (xs: string[], n = 6) => (xs.length > n ? `${xs.slice(0, n).join("; ")}; and ${xs.length - n} more` : xs.join("; "));
 
@@ -66,7 +68,11 @@ export function gradeSite(c: SiteCheck, t = THRESHOLDS): Grade {
     if (b.consoleErrors.length) fails4.push(`${b.page} at ${b.width}px: console error: ${b.consoleErrors[0]!.slice(0, 100)}`);
     if (b.failedRequests.length) fails4.push(`${b.page} at ${b.width}px: failed request: ${b.failedRequests[0]!.slice(0, 100)}`);
   }
-  add("MUST 4", "MUST", "Title, description, contrast, links, images and form behaviour work.", !c.pages.length || fails4.length ? "fail" : "pass", fails4.length ? join(fails4, 10) : `${c.pages.length} page(s): titles, descriptions, one h1, lang, viewport, alt text, labels, links and images all fine; no console errors or failed requests`);
+  if (!c.browser) fails4.push("the browser did not run: console errors, failed requests and the form were not measured");
+  for (const b of c.browser ?? []) for (const pr of b.formCheck.problems) fails4.push(`${b.page} at ${b.width}px: form: ${pr}`);
+  if (!c.lighthouse) fails4.push("contrast not measured: Lighthouse did not run");
+  else for (const l of c.lighthouse) if (l.contrastFailures > 0) fails4.push(`${l.page} (${l.form}): ${l.contrastFailures} text element(s) below the WCAG AA contrast ratio`);
+  add("MUST 4", "MUST", "Title, description, contrast, links, images and form behaviour work.", !c.pages.length || fails4.length ? "fail" : "pass", fails4.length ? join(fails4, 10) : `${c.pages.length} page(s): titles, descriptions, one h1, lang, viewport, alt text, labels, links and images all fine; no console errors or failed requests; contrast measured by Lighthouse; the form submitted${c.browser?.some((b) => b.formCheck.submitted) ? " and landed on a working page" : " (no form, or a disabled demo form)"}`);
 
   // MUST 5: nothing real happens
   add("MUST 5", "MUST", "For a payment or sign-up flow nothing real happens (no charge, no account, no key).", c.externalActions.length ? "fail" : "pass", c.externalActions.length ? `a form or script reaches outside the site: ${join(c.externalActions)}` : "no form posts to another site and no payment script is loaded");

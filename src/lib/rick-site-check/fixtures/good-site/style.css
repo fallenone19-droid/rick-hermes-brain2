@@ -13,5 +13,5 @@ h2{font-size:1.35rem;margin:1.75rem 0 .5rem}
 input,textarea{width:100%;max-width:28rem;min-height:44px;padding:.5rem .6rem;font:inherit;border:1px solid #8a97a8;border-radius:6px}
 label{font-weight:600}
 img{max-width:100%;height:auto}
-footer{padding:1rem;border-top:1px solid #d6dde6;color:var(--muted);font-size:.95rem}
+footer{padding:1rem;border-top:1px solid #d6dde6;color:var(--muted);font-size:1rem}
 footer p{max-width:46rem;margin:0 auto}

@@ -5,8 +5,8 @@ import { gradeSite, type BrowserFacts, type LighthouseScores, type SiteCheck } f
 
 const WORDS = Array.from({ length: 130 }, (_, i) => `word${i}`).join(" ");
 const html = (body = "", title = "A fine page title here", desc = "A description of the page that is long enough to be a real description.") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"></head><body><h1>Heading</h1><p>${WORDS}</p>${body}</body></html>`;
-const shot = (page: string, width: number, o: Partial<BrowserFacts> = {}): BrowserFacts => ({ page, width, overflowX: false, smallestTextPx: 15, smallTapTargets: 0, consoleErrors: [], failedRequests: [], screenshot: `/tmp/${page}-${width}.png`, h1Text: "Heading", ...o });
-const lh = (page: string, form: "mobile" | "desktop", o: Partial<LighthouseScores> = {}): LighthouseScores => ({ page, form, performance: 99, accessibility: 100, bestPractices: 100, seo: 100, totalBytes: 40_000, lcpMs: 800, cls: 0, tbtMs: 0, ...o });
+const shot = (page: string, width: number, o: Partial<BrowserFacts> = {}): BrowserFacts => ({ page, width, overflowX: false, smallestTextPx: 16, smallTapTargets: 0, consoleErrors: [], failedRequests: [], screenshot: `/tmp/${page}-${width}.png`, h1Text: "Heading", formCheck: { forms: 0, submitted: 0, problems: [] }, ...o });
+const lh = (page: string, form: "mobile" | "desktop", o: Partial<LighthouseScores> = {}): LighthouseScores => ({ page, form, performance: 99, accessibility: 100, bestPractices: 100, seo: 100, totalBytes: 40_000, lcpMs: 800, cls: 0, tbtMs: 0, contrastFailures: 0, ...o });
 const good = (): SiteCheck => ({ pages: [analyzePage("index.html", html())], broken: [], browser: [shot("index.html", 390), shot("index.html", 1280)], lighthouse: [lh("index.html", "mobile"), lh("index.html", "desktop")], externalActions: [] });
 const status = (c: SiteCheck, id: string) => gradeSite(c).lines.find((l) => l.id === id)!;
 
@@ -27,7 +27,7 @@ test("MUST 2: placeholder copy or a thin home page fails with the exact page", (
   assert.equal(gradeSite(thin).grade, "FAIL");
 });
 
-test("MUST 3: a missing screenshot, sideways scroll on a phone, text under 12px, or a control under 44px fails; a desktop-only overflow does not", () => {
+test("MUST 3: a missing screenshot, sideways scroll on a phone, text under 16px, or a control under 44px fails; a desktop-only overflow does not", () => {
   const noDesktop = good();
   noDesktop.browser = [shot("index.html", 390)];
   assert.match(status(noDesktop, "MUST 3").evidence, /no phone and desktop screenshot of index\.html/);
@@ -44,6 +44,23 @@ test("MUST 3: a missing screenshot, sideways scroll on a phone, text under 12px,
   wide.browser = [shot("index.html", 390), shot("index.html", 1280, { overflowX: true })];
   assert.equal(status(wide, "MUST 3").status, "pass");
   assert.equal(status({ ...good(), browser: null }, "MUST 3").status, "fail");
+  const small = good();
+  small.browser = [shot("index.html", 390, { smallestTextPx: 15.2 }), shot("index.html", 1280)];
+  assert.match(status(small, "MUST 3").evidence, /text too small \(index\.html at 390px: 15\.2px\)/);
+});
+
+test("MUST 4: nothing unmeasured passes: no browser, no Lighthouse (contrast), a contrast failure, or a form that does nothing or leads to an error", () => {
+  assert.match(status({ ...good(), browser: null }, "MUST 4").evidence, /the browser did not run/);
+  assert.match(status({ ...good(), lighthouse: null }, "MUST 4").evidence, /contrast not measured/);
+  const contrast = good();
+  contrast.lighthouse = [lh("index.html", "mobile", { contrastFailures: 3 }), lh("index.html", "desktop")];
+  assert.match(status(contrast, "MUST 4").evidence, /index\.html \(mobile\): 3 text element\(s\) below the WCAG AA contrast ratio/);
+  const form = good();
+  form.browser = [shot("index.html", 390), shot("index.html", 1280, { formCheck: { forms: 1, submitted: 0, problems: ["submitting led to a 404 page"] } })];
+  assert.match(status(form, "MUST 4").evidence, /index\.html at 1280px: form: submitting led to a 404 page/);
+  const ok = good();
+  ok.browser = [shot("index.html", 390), shot("index.html", 1280, { formCheck: { forms: 1, submitted: 1, problems: [] } })];
+  assert.match(status(ok, "MUST 4").evidence, /the form submitted and landed on a working page/);
 });
 
 test("MUST 4: every basic is named when missing: title and description length, one h1, lang, viewport, alt, labels, broken links, console errors, failed requests", () => {
@@ -68,6 +85,6 @@ test("A 7: any Lighthouse score under 90 on phone or desktop, or a page over 1 M
   assert.match(status(c, "A 7").evidence, /index\.html \(mobile\): performance 71/);
   assert.match(status(c, "A 7").evidence, /index\.html \(desktop\): SEO 88/);
   assert.match(status(c, "A 7").evidence, /2500 kB/);
-  assert.equal(gradeSite({ ...good(), lighthouse: null }).grade, "B-ready");
+  assert.equal(gradeSite({ ...good(), lighthouse: null }).grade, "FAIL", "without Lighthouse the contrast is unmeasured, so a MUST fails");
   assert.equal(gradeSite({ ...good(), pages: [], browser: [], lighthouse: [] }).grade, "FAIL");
 });

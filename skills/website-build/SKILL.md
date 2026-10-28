@@ -7,7 +7,7 @@ Item type `website-build` (Michael's main goal: websites and web apps; the SaaS 
 3. **It works on a phone first:** 390 px wide: no sideways scroll, tap targets at least 44 px, text at least 16 px; then desktop.
 4. **Basics a buyer would check:** page title and description, readable contrast, working links, a form that really submits (or is clearly disabled in a demo), no broken images, fast (no huge assets), HTTPS-ready, accessibility basics (labels, alt text, keyboard).
 5. **For a SaaS slice:** the smallest flow that earns (sign up, one valuable action, pay); money and accounts stay behind RED gates: nothing real is charged, no account is created, no key is used until Michael approves.
-6. **Test the real thing:** load the page in a browser at both widths and look at screenshots; drive the form and the main flow with a test; run a link and console-error check.
+6. **Test the real thing:** load the page in a browser at both widths and look at screenshots; drive the form and the main flow with a test; run a link and console-error check. The tool does this: `npm run site-check -- <site folder>` (one-time setup in `rick/toolkit/site-check/README.md`) prints `SITE_CHECK=A-ready|B-ready|FAIL` and writes `site-check.md` with the exact misses; attach that report and its screenshots to the PR.
 7. **Profit thinking:** what the site or product sells for, what it costs to host and support, the margin; a Starter, Plus or Redesign package price from the vault (`websites.md` 2B) or marked provisional.
 
 ## What separates an A from a B (Rick Skills Program, 2026-10-21)

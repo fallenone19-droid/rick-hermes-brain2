@@ -79,6 +79,9 @@ test("THE REAL TOOLS: the good site grades A-ready (Lighthouse on phone and desk
     const good = await runSiteCheck({ dir: GOOD, outDir: path.join(out, "good"), pages: ["index.html", "contact.html"] });
     assert.equal(good.grade.grade, "A-ready", good.grade.misses.join(" | "));
     assert.equal(good.check.lighthouse!.length, 4);
+    const contact = good.check.browser!.find((b) => b.page === "contact.html" && b.width >= 1000)!;
+    assert.deepEqual(contact.formCheck, { forms: 1, submitted: 1, problems: [] }, "the contact form was filled, submitted and landed on thanks.html");
+    assert.ok(good.check.lighthouse!.every((l) => l.contrastFailures === 0));
     assert.ok(good.check.lighthouse!.every((l) => l.performance >= 90 && l.accessibility >= 90 && l.bestPractices >= 90 && l.seo >= 90));
     for (const b of good.check.browser!) {
       assert.ok(fs.statSync(b.screenshot).size > 2000, `${b.screenshot} is a real image`);

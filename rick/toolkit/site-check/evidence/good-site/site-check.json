@@ -1,0 +1,246 @@
+{
+ "check": {
+  "pages": [
+   {
+    "file": "index.html",
+    "title": "Harbor Plumbing Co. - Same-day plumbers in Springfield",
+    "description": "Harbor Plumbing fixes leaks, clogged drains and water heaters in Springfield, usually the same day. Call for a free quote.",
+    "lang": "en",
+    "hasViewport": true,
+    "h1Count": 1,
+    "words": 139,
+    "imgs": [
+     {
+      "src": "van.svg",
+      "alt": "A white Harbor Plumbing van parked outside a house"
+     }
+    ],
+    "links": [
+     {
+      "href": "index.html",
+      "text": "Harbor Plumbing Co."
+     },
+     {
+      "href": "index.html",
+      "text": "Home"
+     },
+     {
+      "href": "contact.html",
+      "text": "Contact"
+     },
+     {
+      "href": "contact.html",
+      "text": "Get a free quote"
+     }
+    ],
+    "formFieldsWithoutLabel": 0,
+    "placeholders": [],
+    "bytes": 1752
+   },
+   {
+    "file": "contact.html",
+    "title": "Contact Harbor Plumbing Co. - Get a free quote",
+    "description": "Tell Harbor Plumbing what needs fixing and we will call you back the same day with a fixed price. Springfield and nearby towns.",
+    "lang": "en",
+    "hasViewport": true,
+    "h1Count": 1,
+    "words": 90,
+    "imgs": [],
+    "links": [
+     {
+      "href": "index.html",
+      "text": "Harbor Plumbing Co."
+     },
+     {
+      "href": "index.html",
+      "text": "Home"
+     },
+     {
+      "href": "contact.html",
+      "text": "Contact"
+     }
+    ],
+    "formFieldsWithoutLabel": 0,
+    "placeholders": [],
+    "bytes": 1547
+   }
+  ],
+  "broken": [],
+  "browser": [
+   {
+    "page": "index.html",
+    "width": 390,
+    "overflowX": false,
+    "smallestTextPx": 16,
+    "smallTapTargets": 0,
+    "h1Text": "Leaking tap or blocked drain? We fix it today.",
+    "consoleErrors": [],
+    "failedRequests": [],
+    "screenshot": "rick/toolkit/site-check/evidence/good-site/screens/index-html-390.png",
+    "formCheck": {
+     "forms": 0,
+     "submitted": 0,
+     "problems": []
+    }
+   },
+   {
+    "page": "index.html",
+    "width": 1280,
+    "overflowX": false,
+    "smallestTextPx": 16,
+    "smallTapTargets": 0,
+    "h1Text": "Leaking tap or blocked drain? We fix it today.",
+    "consoleErrors": [],
+    "failedRequests": [],
+    "screenshot": "rick/toolkit/site-check/evidence/good-site/screens/index-html-1280.png",
+    "formCheck": {
+     "forms": 0,
+     "submitted": 0,
+     "problems": []
+    }
+   },
+   {
+    "page": "contact.html",
+    "width": 390,
+    "overflowX": false,
+    "smallestTextPx": 16,
+    "smallTapTargets": 0,
+    "h1Text": "Get a free quote",
+    "consoleErrors": [],
+    "failedRequests": [],
+    "screenshot": "rick/toolkit/site-check/evidence/good-site/screens/contact-html-390.png",
+    "formCheck": {
+     "forms": 0,
+     "submitted": 0,
+     "problems": []
+    }
+   },
+   {
+    "page": "contact.html",
+    "width": 1280,
+    "overflowX": false,
+    "smallestTextPx": 16,
+    "smallTapTargets": 0,
+    "h1Text": "Get a free quote",
+    "consoleErrors": [],
+    "failedRequests": [],
+    "screenshot": "rick/toolkit/site-check/evidence/good-site/screens/contact-html-1280.png",
+    "formCheck": {
+     "forms": 1,
+     "submitted": 1,
+     "problems": []
+    }
+   }
+  ],
+  "lighthouse": [
+   {
+    "page": "index.html",
+    "form": "mobile",
+    "performance": 100,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 100,
+    "totalBytes": 4135,
+    "lcpMs": 902,
+    "cls": 0,
+    "tbtMs": 0,
+    "contrastFailures": 0
+   },
+   {
+    "page": "index.html",
+    "form": "desktop",
+    "performance": 100,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 100,
+    "totalBytes": 4135,
+    "lcpMs": 243,
+    "cls": 0,
+    "tbtMs": 0,
+    "contrastFailures": 0
+   },
+   {
+    "page": "contact.html",
+    "form": "mobile",
+    "performance": 100,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 100,
+    "totalBytes": 3309,
+    "lcpMs": 752,
+    "cls": 0,
+    "tbtMs": 0,
+    "contrastFailures": 0
+   },
+   {
+    "page": "contact.html",
+    "form": "desktop",
+    "performance": 100,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 100,
+    "totalBytes": 3309,
+    "lcpMs": 203,
+    "cls": 0,
+    "tbtMs": 0,
+    "contrastFailures": 0
+   }
+  ],
+  "externalActions": []
+ },
+ "grade": {
+  "grade": "A-ready",
+  "lines": [
+   {
+    "id": "MUST 1",
+    "level": "MUST",
+    "text": "The visitor and the page's one job are stated; the page delivers it above the fold.",
+    "status": "review",
+    "evidence": "first page headings: index.html: \"Leaking tap or blocked drain? We fix it today.\"; contact.html: \"Get a free quote\""
+   },
+   {
+    "id": "MUST 2",
+    "level": "MUST",
+    "text": "Real copy and sections; no placeholder text.",
+    "status": "pass",
+    "evidence": "2 page(s), no placeholder text, the home page has at least 120 words and every other page at least 40"
+   },
+   {
+    "id": "MUST 3",
+    "level": "MUST",
+    "text": "Phone (390 px) and desktop both checked with screenshots; no sideways scroll; tap targets and text sizes met.",
+    "status": "pass",
+    "evidence": "2 phone and 2 desktop screenshot(s) saved; no sideways scroll; smallest text 16px; no control under 44px"
+   },
+   {
+    "id": "MUST 4",
+    "level": "MUST",
+    "text": "Title, description, contrast, links, images and form behaviour work.",
+    "status": "pass",
+    "evidence": "2 page(s): titles, descriptions, one h1, lang, viewport, alt text, labels, links and images all fine; no console errors or failed requests; contrast measured by Lighthouse; the form submitted and landed on a working page"
+   },
+   {
+    "id": "MUST 5",
+    "level": "MUST",
+    "text": "For a payment or sign-up flow nothing real happens (no charge, no account, no key).",
+    "status": "pass",
+    "evidence": "no form posts to another site and no payment script is loaded"
+   },
+   {
+    "id": "A 7",
+    "level": "A",
+    "text": "Lighthouse performance, accessibility, best practices and SEO are all at least 90, on phone and desktop, and no page is over 1000 kB.",
+    "status": "pass",
+    "evidence": "4 run(s); lowest score 100; heaviest page 4 kB"
+   },
+   {
+    "id": "A 8",
+    "level": "A",
+    "text": "Price, running cost and margin are shown; a competitor comparison for the offer.",
+    "status": "review",
+    "evidence": "not something a tool can judge: the Inspector reads the pull request's pricing and comparison"
+   }
+  ],
+  "misses": []
+ }
+}

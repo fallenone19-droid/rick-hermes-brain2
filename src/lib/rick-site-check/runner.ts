@@ -119,14 +119,14 @@ export async function runLighthouse(tools: string, url: string, page: string, fo
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "site-check-chrome-"));
   const args = [path.join(tools, "node_modules", "lighthouse", "cli", "index.js"), url, "--output=json", "--quiet", "--only-categories=performance,accessibility,best-practices,seo", `--chrome-flags=--headless=new --no-sandbox --user-data-dir=${profile}`, ...(form === "desktop" ? ["--preset=desktop"] : [])];
   const r = await run("node", args, { cwd: tools, env: { ...env, CHROME_PATH: chrome }, timeoutMs: 180_000 }).finally(() => fs.rmSync(profile, { recursive: true, force: true }));
-  let json: { categories?: Record<string, { score: number | null }>; audits?: Record<string, { numericValue?: number }> };
+  let json: { categories?: Record<string, { score: number | null }>; audits?: Record<string, { numericValue?: number; score?: number | null; details?: { items?: unknown[] } }> };
   try {
     json = JSON.parse(r.stdout);
   } catch {
     throw new Error(`Lighthouse did not answer for ${page} (${form}): ${(r.stderr || r.stdout).replace(/\s+/g, " ").slice(0, 200)}`);
   }
   const score = (k: string) => Math.round((json.categories?.[k]?.score ?? 0) * 100);
-  return { page, form, performance: score("performance"), accessibility: score("accessibility"), bestPractices: score("best-practices"), seo: score("seo"), totalBytes: Math.round(json.audits?.["total-byte-weight"]?.numericValue ?? 0), lcpMs: Math.round(json.audits?.["largest-contentful-paint"]?.numericValue ?? 0), cls: Math.round((json.audits?.["cumulative-layout-shift"]?.numericValue ?? 0) * 1000) / 1000, tbtMs: Math.round(json.audits?.["total-blocking-time"]?.numericValue ?? 0) };
+  return { page, form, performance: score("performance"), accessibility: score("accessibility"), bestPractices: score("best-practices"), seo: score("seo"), totalBytes: Math.round(json.audits?.["total-byte-weight"]?.numericValue ?? 0), lcpMs: Math.round(json.audits?.["largest-contentful-paint"]?.numericValue ?? 0), cls: Math.round((json.audits?.["cumulative-layout-shift"]?.numericValue ?? 0) * 1000) / 1000, tbtMs: Math.round(json.audits?.["total-blocking-time"]?.numericValue ?? 0), contrastFailures: json.audits?.["color-contrast"]?.score === 0 ? (json.audits["color-contrast"].details?.items?.length ?? 1) : 0 };
 }
 
 export type SiteCheckResult = { check: SiteCheck; grade: Grade; outDir: string };
