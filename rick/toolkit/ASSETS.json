@@ -285,7 +285,7 @@
       "assetId": "ast_tk_playwright_node",
       "kind": "software",
       "provenance": "licensed",
-      "displayName": "Playwright (npm) 1.53.2",
+      "displayName": "Playwright (npm) 1.55.1",
       "relPath": null,
       "licenseProofRelPath": null,
       "sourceUrl": "https://github.com/microsoft/playwright",

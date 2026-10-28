@@ -6,6 +6,6 @@
   "license": "UNLICENSED",
   "dependencies": {
     "lighthouse": "13.5.0",
-    "playwright": "1.53.2"
+    "playwright": "1.55.1"
   }
 }
