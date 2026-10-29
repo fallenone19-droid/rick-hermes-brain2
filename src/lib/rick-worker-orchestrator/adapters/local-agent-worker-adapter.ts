@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { readLocalWorkerConfig, localWorkersDir, type LocalWorkerConfig } from "@/lib/rick-local-worker/config";
 import { attemptsToday, canStart, gpuShare, taskIsLocal } from "@/lib/rick-local-worker/guards";
-import { readEscalations, readJobLog, runningNow } from "@/lib/rick-local-worker/joblog";
+import { closeOrphanRuns, readEscalations, readJobLog, runningNow } from "@/lib/rick-local-worker/joblog";
 import { modelServerReady } from "@/lib/rick-local-worker/model-ready";
 import { taskNeedsRealCoder } from "../cursor-model";
 import { resolveHermesHome, resolveWorkerLaunchRecordsDir } from "../hermes-fac-paths";
@@ -160,6 +160,7 @@ export function createLocalAgentWorkerAdapter(opts?: { env?: NodeJS.ProcessEnv; 
       const home = hermesHome(env);
       if (!home) return { ok: true as const };
       const cfg = readLocalWorkerConfig(home);
+      try { closeOrphanRuns(home, now()); } catch { /* a log that cannot be written must not stop the check */ }
       const rows = readJobLog(home);
       if (attemptsToday(rows, task.task_id, now(), cfg.timezone) >= cfg.maxAttemptsPerTaskPerDay) return { ok: false as const, reason: "TASK_ATTEMPTS_TODAY" };
       if (gpuShare(rows, now(), cfg.shareWindowMinutes) >= cfg.gpuSharePercent / 100) return { ok: false as const, reason: "GPU_SHARE" };

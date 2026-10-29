@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { appendEscalation, appendJobLog } from "@/lib/rick-local-worker/joblog";
+import { appendEscalation, appendJobLog, readJobLog, releaseLock, takeLock } from "@/lib/rick-local-worker/joblog";
 import { clearWorkerAdaptersForTests, registerWorkerAdapter, selectCompatibleAdapter } from "../worker-adapter";
 import type { LaunchRequest, WorkerJob } from "../types";
 import { LOCAL_AGENT_PREFIX, createLocalAgentWorkerAdapter, isLocalAgentId, localModelLabel, originCliEnv, localRouting, localRunForDoctor, localRunStatus, readRunnerOutcome, stopLocalRun } from "./local-agent-worker-adapter";
@@ -63,6 +63,23 @@ describe("who may take a task", () => {
     assert.deepEqual(a.taskReadiness!(t("rt_2")), { ok: true }, "another task is free");
     appendJobLog(home, { jobId: "long", taskId: "rt_3", startedAt: "2026-10-27T17:00:00Z", at: "2026-10-27T18:30:00Z", status: "PR_OPENED" } as never);
     assert.deepEqual(a.taskReadiness!(t("rt_2")), { ok: false, reason: "GPU_SHARE" }, "90 of the last 120 minutes");
+  });
+  it("a RUNNING row whose runner died (restart) no longer holds the lane at GPU_SHARE for ever; a job with a live lock still does", () => {
+    const { home, e } = env({ enabled: true });
+    const a = createLocalAgentWorkerAdapter({ env: e, now: () => NOON });
+    const t = { task_id: "rt_2", roadmap_item: "demo-site-x", title: "demo-site: x" };
+    appendJobLog(home, { jobId: "orphan", taskId: "rt_9", startedAt: "2026-10-27T10:00:00Z", status: "RUNNING" } as never);
+    assert.deepEqual(a.taskReadiness!(t), { ok: true }, "the dead job was closed, so it is not counted as busy");
+    const rows = readJobLog(home).filter((r) => r.jobId === "orphan");
+    assert.equal(rows.at(-1)!.status, "WAITING");
+    appendJobLog(home, { jobId: "alive", taskId: "rt_8", startedAt: "2026-10-27T16:00:00Z", status: "RUNNING" } as never);
+    assert.equal(takeLock(home, "alive"), true);
+    try {
+      assert.deepEqual(a.taskReadiness!(t), { ok: false, reason: "GPU_SHARE" }, "a job that holds a live lock really is using the GPU");
+      assert.equal(readJobLog(home).filter((r) => r.jobId === "alive").at(-1)!.status, "RUNNING");
+    } finally {
+      releaseLock(home);
+    }
   });
   it("is chosen by the task, never by fallback", async () => {
     const { e } = env();

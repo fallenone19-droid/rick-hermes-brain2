@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { localWorkersDir } from "./config";
-import type { JobLogRow } from "./guards";
+import { foldJobs, type JobLogRow } from "./guards";
 
 export type Escalation = { taskId: string; roadmapItem: string; title: string; at: string; failures: number; lastReason: string; handedTo: "claude-code" };
 
@@ -75,6 +75,39 @@ export function takeLock(hermesHome: string, jobId: string): boolean {
 }
 export function releaseLock(hermesHome: string): void {
   fs.rmSync(lockFile(hermesHome), { force: true });
+}
+
+/** A RUNNING row younger than this is never closed: the runner writes it right after taking the lock, and a start must not be mistaken for a death. */
+export const ORPHAN_GRACE_MS = 5 * 60_000;
+
+/** The job named by a lock whose process is alive, or null. */
+function liveLockJob(hermesHome: string): string | null {
+  try {
+    const lock = JSON.parse(fs.readFileSync(lockFile(hermesHome), "utf8")) as { pid?: number; jobId?: string };
+    if (!lock.pid) return null;
+    process.kill(lock.pid, 0);
+    return lock.jobId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A job writes RUNNING when it starts and a final row when it ends. A PC restart (or a killed runner) leaves RUNNING with no final row, and the lane then counts that job as
+ * busy up to now: GPU share reads 100% for ever and every task waits (WAITING_LOCAL_LIMIT). A RUNNING row older than the grace time whose job does not hold a live lock is closed with a
+ * WAITING row, which no rule counts as an attempt or a failure (a death by restart is not the task's fault). Returns the closed job ids; safe to call often (a closed job is not touched again).
+ */
+export function closeOrphanRuns(hermesHome: string, now: Date = new Date(), graceMs: number = ORPHAN_GRACE_MS): string[] {
+  const live = liveLockJob(hermesHome);
+  const closed: string[] = [];
+  for (const r of foldJobs(readJobLog(hermesHome))) {
+    if (r.status !== "RUNNING" || r.jobId === live) continue;
+    const started = Date.parse(r.startedAt);
+    if (!Number.isFinite(started) || now.getTime() - started < graceMs) continue;
+    appendJobLog(hermesHome, { jobId: r.jobId, taskId: r.taskId, startedAt: r.startedAt, at: now.toISOString(), status: "WAITING", note: "closed automatically: the runner is gone (restart or kill) and never wrote an end row; not counted as an attempt or a failure" });
+    closed.push(r.jobId);
+  }
+  return closed;
 }
 
 /** What one round of a job did: the agent's output, the patch it made, and what the pre-check said. */
