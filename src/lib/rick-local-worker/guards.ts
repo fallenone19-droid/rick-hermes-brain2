@@ -28,7 +28,7 @@ export function windowState(now: Date, timezone: string): WindowState {
 }
 
 /** One line of jobs.jsonl: a job writes RUNNING when it starts and its final status when it ends (same jobId). */
-export type JobLogRow = { jobId: string; taskId: string; startedAt: string; at?: string; status: string };
+export type JobLogRow = { jobId: string; taskId: string; startedAt: string; at?: string; status: string; note?: string };
 
 /** One entry per job: when it started and its LAST status. */
 export function foldJobs(rows: JobLogRow[]): JobLogRow[] {

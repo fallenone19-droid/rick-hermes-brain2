@@ -12,7 +12,7 @@ import type { AgentRunner } from "./agent";
 import { readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { modelServerReady, type Ready } from "./model-ready";
 import { canStart, consecutiveFailures, msUntilPause, windowState } from "./guards";
-import { appendEscalation, appendJobLog, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeJobLog, writeResult } from "./joblog";
+import { appendEscalation, appendJobLog, closeOrphanRuns, readEscalations, readJobLog, releaseLock, runningNow, takeLock, writeJobLog, writeResult } from "./joblog";
 import type { RoundLog } from "./joblog";
 import { buildAgentTask, buildFixTask } from "./prompt";
 import { boxedTestRunner, bwrapAvailable } from "./sandbox";
@@ -110,6 +110,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
     minutes: Math.round((now().getTime() - t0.getTime()) / 600) / 100, precheck: null, escalated: false, resultFile: null, ...extra,
   });
 
+  try { closeOrphanRuns(deps.hermesHome, now()); } catch { /* best effort */ }
   const rows = readJobLog(deps.hermesHome);
   const d = canStart({ cfg, hermesHome: deps.hermesHome, now: now(), rows, task, runningNow: runningNow(deps.hermesHome) });
   if (!d.ok) {

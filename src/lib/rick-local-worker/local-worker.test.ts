@@ -13,7 +13,7 @@ import { originPublisher } from "./publish";
 import { BOX_SOCKET, IN_BOX_RELAY, relayAllows, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { attemptsToday, canStart, consecutiveFailures, foldJobs, gpuShare, msUntilPause, pauseAllowsLocal, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
-import { appendJobLog, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
+import { ORPHAN_GRACE_MS, appendJobLog, closeOrphanRuns, lockFile, readEscalations, readJobLog, releaseLock, runningNow, takeLock } from "./joblog";
 import { buildAgentTask, buildFixTask, forbiddenForAgent } from "./prompt";
 import { renderEscalations } from "./report";
 import { runLocalJob, type JobTask, type Publisher } from "./runner";
@@ -688,5 +688,68 @@ describe("the model relay is the only way out", () => {
   });
   it("refuses a model address that is not plain http", async () => {
     await assert.rejects(startModelRelay("https://example.com"), /http/);
+  });
+});
+
+describe("orphaned RUNNING rows (the runner died and never wrote an end row)", () => {
+  const T0 = new Date("2026-10-28T20:17:00Z");
+  const later = (ms: number) => new Date(T0.getTime() + ms);
+  const run = (home: string, jobId: string, taskId = "rt_1") => appendJobLog(home, { jobId, taskId, startedAt: T0.toISOString(), status: "RUNNING" });
+
+  it("closes an old RUNNING row with no live lock as WAITING, which counts as neither an attempt nor a failure nor GPU time", () => {
+    const home = tmp("orphan-");
+    run(home, "wj_dead");
+    assert.deepEqual(closeOrphanRuns(home, later(ORPHAN_GRACE_MS + 1000)), ["wj_dead"]);
+    const rows = readJobLog(home);
+    assert.equal(foldJobs(rows)[0]!.status, "WAITING");
+    assert.match(String(foldJobs(rows)[0]!.note), /runner is gone/);
+    const now = later(10 * 3600_000);
+    assert.equal(gpuShare(rows, now, 120), 0);
+    assert.equal(attemptsToday(rows, "rt_1", now, "America/New_York"), 0);
+    assert.equal(consecutiveFailures(rows, "rt_1"), 0);
+  });
+  it("without the fix the dead row reads as 100% GPU share (the bug)", () => {
+    const home = tmp("orphan-");
+    run(home, "wj_dead");
+    assert.equal(gpuShare(readJobLog(home), later(10 * 3600_000), 120), 1);
+  });
+  it("leaves a young row alone, so a job that is just starting is never mistaken for a dead one", () => {
+    const home = tmp("orphan-");
+    run(home, "wj_new");
+    assert.deepEqual(closeOrphanRuns(home, later(ORPHAN_GRACE_MS - 1000)), []);
+    assert.equal(foldJobs(readJobLog(home))[0]!.status, "RUNNING");
+  });
+  it("leaves the job that holds a live lock alone, but closes a different RUNNING job while another holds the lock", () => {
+    const home = tmp("orphan-");
+    run(home, "wj_live", "rt_1");
+    run(home, "wj_old", "rt_2");
+    assert.equal(takeLock(home, "wj_live"), true);
+    try {
+      assert.deepEqual(closeOrphanRuns(home, later(3600_000)), ["wj_old"]);
+      const by = new Map(foldJobs(readJobLog(home)).map((r) => [r.jobId, r.status]));
+      assert.equal(by.get("wj_live"), "RUNNING");
+      assert.equal(by.get("wj_old"), "WAITING");
+    } finally {
+      releaseLock(home);
+    }
+  });
+  it("a lock whose process is gone does not protect its job, a finished job is never touched, and a second call changes nothing", () => {
+    const home = tmp("orphan-");
+    run(home, "wj_dead");
+    fs.mkdirSync(path.dirname(lockFile(home)), { recursive: true });
+    fs.writeFileSync(lockFile(home), JSON.stringify({ pid: 2 ** 22 + 12345, jobId: "wj_dead" }));
+    appendJobLog(home, { jobId: "wj_done", taskId: "rt_3", startedAt: T0.toISOString(), at: later(60_000).toISOString(), status: "PR_OPENED" });
+    assert.deepEqual(closeOrphanRuns(home, later(3600_000)), ["wj_dead"]);
+    const n = readJobLog(home).length;
+    assert.deepEqual(closeOrphanRuns(home, later(7200_000)), []);
+    assert.equal(readJobLog(home).length, n, "idempotent: nothing is appended twice");
+    assert.equal(foldJobs(readJobLog(home)).find((r) => r.jobId === "wj_done")!.status, "PR_OPENED");
+  });
+  it("a missing or half-written log is harmless", () => {
+    const home = tmp("orphan-");
+    assert.deepEqual(closeOrphanRuns(home, later(3600_000)), []);
+    fs.mkdirSync(path.dirname(lockFile(home)), { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(lockFile(home)), "jobs.jsonl"), '{"jobId":"x","taskId":"t","startedAt":"2026-10-28T20:17:00Z","status":"RUN');
+    assert.deepEqual(closeOrphanRuns(home, later(3600_000)), []);
   });
 });
