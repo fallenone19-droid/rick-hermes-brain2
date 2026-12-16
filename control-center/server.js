@@ -180,6 +180,7 @@ import {
   approvalsInboxPageHtml,
   projectsHubPageHtml,
   projectDetailPageHtml,
+  jobDetailPageHtml,
   reportsPageHtml,
   opportunitiesPageHtml,
   opportunityDetailPageHtml,
@@ -248,6 +249,19 @@ import {
   CHAT_THREAD_NOT_USER,
   CHAT_IDENTITY_TYPE_INVALID,
 } from "./lib/chat-threads.js";
+import {
+  createJob,
+  listJobs,
+  getJob,
+  addJobNote,
+  listJobNotes,
+  JOB_NAME_REQUIRED,
+  JOB_NAME_TOO_LONG,
+  JOB_NOT_FOUND,
+  JOB_TENANT_MISMATCH,
+  JOB_REPO_INIT_FAILED,
+  JOB_NOTE_REQUIRED,
+} from "./lib/chat-jobs.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -528,6 +542,7 @@ function chatPage(req, res, flash) {
       shelfCounts: shelfCounts(bind),
       tenantIsolationMode: chatTenantIsolationMode(bind),
       observationStorageScope: observationStorageScopeForBind(bind),
+      jobs: listJobs(bind),
     }),
   );
 }
@@ -562,6 +577,39 @@ function activityPage(req, res) {
       },
     }),
   );
+}
+
+/** Jobs sidebar — one job's repo path + note log. */
+function jobDetailPage(req, res, jobId, flash) {
+  const bind = resolveCallerTenantBindKey({
+    tenantContext: c5Context(req),
+    allowLegacyUnbound: c5AllowLegacy(req),
+  });
+  try {
+    const job = getJob(jobId, bind);
+    page(
+      req,
+      res,
+      job.name,
+      jobDetailPageHtml({
+        csrf: getCsrf(req),
+        flash,
+        job,
+        jobs: listJobs(bind),
+        notes: listJobNotes(jobId, bind),
+      }),
+    );
+  } catch (e) {
+    const status = e?.code === JOB_TENANT_MISMATCH ? 403 : 404;
+    send(res, status, layout({
+      title: "Job",
+      body: jobDetailPageHtml({ csrf: getCsrf(req), job: null }),
+      csrf: getCsrf(req),
+      authed: isBrowserAuthed(req),
+      flash: "",
+      pathName: `/chat/jobs/${jobId}`,
+    }));
+  }
 }
 
 /** Roadmap #9 Slice-1 — GET-only Evidence Browser list. */
@@ -3509,6 +3557,60 @@ const server = http.createServer(async (req, res) => {
       projectsHubPage(req, res, `Created ${p0.id}`);
     } catch (e) {
       projectsHubPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/chat/jobs" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      const job = createJob(bind, body.name, {
+        auditOpts: { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req), ip: clientIp(req) },
+      });
+      redirect(res, `/chat/jobs/${encodeURIComponent(job.jobId)}`);
+    } catch (e) {
+      const msg =
+        e?.code === JOB_NAME_REQUIRED
+          ? "Give the job a name."
+          : e?.code === JOB_NAME_TOO_LONG
+            ? "Job name is too long."
+            : e?.code === JOB_REPO_INIT_FAILED
+              ? "Could not create that job's repo — is git installed?"
+              : "Could not create that job.";
+      chatPage(req, res, msg);
+    }
+    return;
+  }
+  if (p.startsWith("/chat/jobs/") && method === "GET") {
+    const rest = p.slice("/chat/jobs/".length).split("/");
+    const jobId = decodeURIComponent(rest[0] || "");
+    if (jobId && rest.length === 1) return jobDetailPage(req, res, jobId);
+  }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/notes") && method === "POST") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/notes".length));
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      addJobNote(jobId, bind, body.content, {
+        auditOpts: { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req), ip: clientIp(req) },
+      });
+      redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+    } catch (e) {
+      const msg =
+        e?.code === JOB_NOTE_REQUIRED
+          ? "Write something in the note first."
+          : e?.code === JOB_NOT_FOUND || e?.code === JOB_TENANT_MISMATCH
+            ? "That job no longer exists."
+            : "Could not save that note.";
+      jobDetailPage(req, res, jobId, msg);
     }
     return;
   }

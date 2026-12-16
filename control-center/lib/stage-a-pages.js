@@ -162,6 +162,84 @@ function businessSubnav(active) {
   return businessSubnavHtml(active, escapeHtml);
 }
 
+/**
+ * Jobs rail: named, repo-backed lanes you can click between (chat page +
+ * job detail page both show it). `activeJobId` highlights the one you're on.
+ */
+function jobsRailHtml(jobs, csrf, activeJobId) {
+  const list = Array.isArray(jobs) ? jobs : [];
+  const jobItem = (j) => {
+    const active = j.jobId === activeJobId;
+    return `<li class="chat-session-item${active ? " chat-session-active" : ""}">
+      <a class="chat-session-row" href="/chat/jobs/${encodeURIComponent(j.jobId)}"><span class="chat-session-title" title="${escapeHtml(j.name)}">${escapeHtml(j.name)}</span></a>
+      <div class="chat-session-snippet"><code>${escapeHtml(j.repoPath)}</code></div>
+    </li>`;
+  };
+  return `<section class="dash-card" aria-label="Jobs">
+    <h2>Jobs</h2>
+    <form method="post" action="/chat/jobs" class="chat-session-search">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label class="sr-only" for="job-new-name">New job name</label>
+      <input id="job-new-name" type="text" name="name" maxlength="80" placeholder="New job name…" autocomplete="off" required/>
+      <button type="submit" class="primary chat-new-in-list">＋ New Job</button>
+    </form>
+    ${list.length ? `<ul class="chat-session-list">${list.map(jobItem).join("")}</ul>` : `<p class="empty-state">No jobs yet — each one gets its own git repo.</p>`}
+  </section>`;
+}
+
+/** Job detail page: repo path + this job's own note log (not routed through Rick's model yet). */
+export function jobDetailPageHtml(opts = {}) {
+  const job = opts.job;
+  const csrf = opts.csrf || "";
+  const flash = opts.flash ? `<div class="banner">${escapeHtml(opts.flash)}</div>` : "";
+  if (!job) {
+    return `<div class="page-shell">
+  <header class="page-hero"><h1>Job</h1></header>
+  ${emptyState("Job not found.")}
+  <p class="card-actions"><a href="/chat">Back to Chat</a></p>
+</div>`;
+  }
+  const notes = Array.isArray(opts.notes) ? opts.notes : [];
+  const notesHtml = notes.length
+    ? notes
+        .map((n) => {
+          const clock = chatClock(n.createdAt);
+          return `<div class="chat-bubble"><div class="note"><time datetime="${escapeHtml(n.createdAt)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(n.content)}</div></div>`;
+        })
+        .join("")
+    : `<p class="empty-state">No notes yet.</p>`;
+  return `<div class="page-shell">
+  ${flash}
+  <header class="page-hero chat-header">
+    <h1>${escapeHtml(job.name)}</h1>
+    <div class="chat-meta"><a class="secondary" href="/chat">Back to Chat</a></div>
+  </header>
+  <div class="chat-flagship">
+    <aside class="chat-history" aria-label="Jobs" id="chat-history">
+      ${jobsRailHtml(opts.jobs, csrf, job.jobId)}
+    </aside>
+    <div class="chat-layout">
+      <section class="dash-card">
+        <h2>Repo</h2>
+        <p class="note">This job has its own git repository on disk:</p>
+        <p><code>${escapeHtml(job.repoPath)}</code></p>
+        <p class="note">Open it in your editor or terminal from that path. Rick's live chat isn't wired into individual jobs yet — use Notes below to keep track while that's built.</p>
+      </section>
+      <section class="dash-card">
+        <h2>Notes</h2>
+        ${notesHtml}
+        <form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/notes">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <label class="sr-only" for="job-note-content">Add a note</label>
+          <textarea id="job-note-content" name="content" maxlength="4000" placeholder="Add a note for this job…" required></textarea>
+          <button type="submit" class="primary">Add note</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>`;
+}
+
 export function chatWithRickPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
   const conn = chatConnectionStatus();
@@ -310,6 +388,7 @@ export function chatWithRickPageHtml(opts = {}) {
         <h2>Chats</h2>
         ${sessionsHtml}
       </section>
+      ${jobsRailHtml(opts.jobs, csrf)}
     </aside>
     <div class="chat-layout">
       ${renderChatStatusStrip(strip)}

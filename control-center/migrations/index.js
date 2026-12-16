@@ -761,4 +761,43 @@ export const migrations = [
       `);
     },
   },
+
+  {
+    version: 14,
+    name: "014_chat_jobs",
+    up(db) {
+      // Jobs sidebar: a job is a named, repo-backed lane with its own thread
+      // and its own note log. Deliberately separate from chat_threads'
+      // USER/OPS ACTIVE-pointer lifecycle (never archived, never pointed at
+      // by chat_active_pointers) so switching jobs cannot trip the single
+      // active-thread guards that protect the USER chat.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_jobs (
+          job_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          name TEXT NOT NULL,
+          slug TEXT NOT NULL,
+          thread_id TEXT NOT NULL,
+          repo_path TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'OPEN',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_jobs_tenant
+          ON chat_jobs (tenant_bind_key, status, created_at);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_jobs_tenant_slug
+          ON chat_jobs (tenant_bind_key, slug);
+
+        CREATE TABLE IF NOT EXISTS chat_job_notes (
+          note_id TEXT PRIMARY KEY,
+          job_id TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'note',
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_job_notes_job
+          ON chat_job_notes (job_id, created_at);
+      `);
+    },
+  },
 ];

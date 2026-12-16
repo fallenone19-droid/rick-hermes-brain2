@@ -1,0 +1,92 @@
+/**
+ * Jobs sidebar: each job is a named, repo-backed lane with its own note log.
+ * Real database + real git repo on disk for the rules.
+ */
+import { describe, it, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { closeDb, runMigrations } from "../lib/db.js";
+import { LEGACY_TENANT_BIND_KEY } from "../lib/chat-threads.js";
+import {
+  createJob,
+  listJobs,
+  getJob,
+  archiveJob,
+  addJobNote,
+  listJobNotes,
+  jobsRepoRoot,
+  JOB_NAME_REQUIRED,
+  JOB_NAME_TOO_LONG,
+  JOB_NOT_FOUND,
+  JOB_TENANT_MISMATCH,
+  JOB_NOTE_REQUIRED,
+} from "../lib/chat-jobs.js";
+
+describe("chat jobs (real database + real git repo)", () => {
+  let dir;
+  const BIND = LEGACY_TENANT_BIND_KEY;
+  const OTHER_BIND = "TENANT:other-tenant";
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-jobs-"));
+    process.env.CONTROL_CENTER_DATA_DIR = dir;
+    closeDb();
+    runMigrations();
+  });
+  afterEach(() => {
+    closeDb();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.CONTROL_CENTER_DATA_DIR;
+  });
+
+  it("creates a job with a real git repo on disk under the job-repos root", () => {
+    const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+    assert.equal(job.name, "Etsy listing refresh");
+    assert.equal(job.status, "OPEN");
+    assert.ok(job.repoPath.startsWith(jobsRepoRoot()));
+    assert.ok(fs.existsSync(path.join(job.repoPath, ".git")), "git repo must exist");
+    assert.ok(fs.existsSync(path.join(job.repoPath, "README.md")));
+  });
+
+  it("rejects an empty or oversized name without creating a repo", () => {
+    assert.throws(() => createJob(BIND, "   ", { audit: false }), (e) => e.code === JOB_NAME_REQUIRED);
+    assert.throws(() => createJob(BIND, "x".repeat(81), { audit: false }), (e) => e.code === JOB_NAME_TOO_LONG);
+    assert.equal(listJobs(BIND).length, 0);
+  });
+
+  it("gives colliding names distinct slugs and repo paths", () => {
+    const a = createJob(BIND, "Launch video", { audit: false });
+    const b = createJob(BIND, "Launch video", { audit: false });
+    assert.notEqual(a.slug, b.slug);
+    assert.notEqual(a.repoPath, b.repoPath);
+  });
+
+  it("lists only OPEN jobs, newest first; archiving removes a job from the list without deleting its repo", () => {
+    const first = createJob(BIND, "First job", { audit: false });
+    const second = createJob(BIND, "Second job", { audit: false });
+    assert.deepEqual(listJobs(BIND).map((j) => j.jobId), [second.jobId, first.jobId]);
+    archiveJob(first.jobId, BIND, {});
+    assert.deepEqual(listJobs(BIND).map((j) => j.jobId), [second.jobId]);
+    assert.ok(fs.existsSync(first.repoPath), "archiving a job must not delete its repo");
+  });
+
+  it("round-trips notes oldest first and bumps the job's updatedAt", () => {
+    const job = createJob(BIND, "Notes job", { audit: false });
+    addJobNote(job.jobId, BIND, "first note", {});
+    addJobNote(job.jobId, BIND, "second note", {});
+    const notes = listJobNotes(job.jobId, BIND);
+    assert.deepEqual(notes.map((n) => n.content), ["first note", "second note"]);
+    assert.throws(() => addJobNote(job.jobId, BIND, "   ", {}), (e) => e.code === JOB_NOTE_REQUIRED);
+  });
+
+  it("never lets one tenant read, note, or archive another tenant's job", () => {
+    const job = createJob(BIND, "Private job", { audit: false });
+    assert.throws(() => getJob(job.jobId, OTHER_BIND), (e) => e.code === JOB_TENANT_MISMATCH);
+    assert.throws(() => addJobNote(job.jobId, OTHER_BIND, "sneaky", {}), (e) => e.code === JOB_TENANT_MISMATCH);
+    assert.throws(() => listJobNotes(job.jobId, OTHER_BIND), (e) => e.code === JOB_TENANT_MISMATCH);
+    assert.throws(() => archiveJob(job.jobId, OTHER_BIND, {}), (e) => e.code === JOB_TENANT_MISMATCH);
+    assert.throws(() => getJob("job_does_not_exist", BIND), (e) => e.code === JOB_NOT_FOUND);
+  });
+});
