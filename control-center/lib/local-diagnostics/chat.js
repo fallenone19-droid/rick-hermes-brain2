@@ -32,7 +32,30 @@ export function isLocalDiagnosticIntent(text) {
     /\bBRANCH\s*=/i.test(t) ||
     /WINDOWS_MANIFEST_COMMIT|HERMES_MANIFEST_COMMIT|WSL_MANIFEST_COMMIT/i.test(t) ||
     /DEPLOYED_CONTROL_CENTER_COMMIT|ALL_COMMITS_MATCH|PROBE_EVIDENCE/i.test(t) ||
-    /\bgit\.branch\b|\bjson\.read\b|\bruntime\.manifests\b/i.test(t)
+    /\bgit\.branch\b|\bjson\.read\b|\bruntime\.manifests\b/i.test(t) ||
+    // Natural-language questions about Rick's own live tool access / state.
+    // Each pattern requires a clear self-reference (your/you/rick + tools,
+    // access, status, connection, or diagnostic) so ordinary unrelated chat
+    // ("what can you check" with no qualifier, "what's running" alone)
+    // does not fire Stage 1 by accident.
+    /\b(see|have|get|give|grant|call|run|access|use)\b[^.?!]{0,25}\byour\s+(own\s+)?tools?\b/i.test(
+      t,
+    ) ||
+    /\btool\s+access\b/i.test(t) ||
+    /what\s+tools?\s+(do\s+you\s+have|can\s+you\s+(use|run|call|access))/i.test(t) ||
+    /\bgive\s+(you|rick)\s+(tool\s+)?access\b/i.test(t) ||
+    /\bdo\s+you\s+have\s+(tool|shell|diagnostic)\s+access\b/i.test(t) ||
+    /\bare\s+you\s+connected\s+to\b/i.test(t) ||
+    /\bcheck\s+your\s+(own\s+)?status\b/i.test(t) ||
+    /\b(can\s+you\s+)?run\s+a\s+diagnostic\b/i.test(t) ||
+    /what('?s|\s+is)\s+running\s+(right\s+now\s+)?on\s+(my\s+pc|your\s+(own\s+)?(end|side|machine)|rick-3090|the\s+gpu)/i.test(
+      t,
+    ) ||
+    /what\s+can\s+you\s+(check|see|verify)\s+(from\s+(this\s+)?chat|right\s+now|yourself)/i.test(
+      t,
+    ) ||
+    /\bcan\s+you\s+see\s+(your\s+)?tools?\b/i.test(t) ||
+    /\bsee\s+or\s+call\s+(any\s+)?tools?\b/i.test(t)
   );
 }
 
