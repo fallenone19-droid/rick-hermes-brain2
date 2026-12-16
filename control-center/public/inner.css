@@ -1481,16 +1481,20 @@ body.home-shell.auth-shell {
   flex: 0 0 auto;
 }
 
-/* Chats grows to fill whatever room Jobs (fixed below, its own list capped small)
-   doesn't need, with a floor so it never shrinks below room for 3 whole rows plus
-   its "TODAY"-style group label (Inspector PR 1216, round 4: a fixed 220px cap
-   clipped a chat's preview text; round 5: Jobs crowding it left less than one row,
-   cutting a group label in half). Its list scrolls within that, and fades at the
-   bottom edge when there's more below, so that edge reads as "scroll", not as a
-   row cut off mid-text. */
+/* Chats grows to fill whatever room Jobs (fixed below, kept small — see its own
+   rules) doesn't need. The floor belongs on the CARD, not the list: a flex
+   item can be shrunk by its parent down past its own min-height:0 regardless
+   of what a child inside it demands, so a min-height on the list alone let the
+   list overflow a card the flex algorithm had shrunk smaller — the actual bug
+   behind round 6's "+ New Job" ghosting on top of a chat row, found by
+   outlining the real boxes and measuring them, not by guessing another number.
+   430px is this card's own header + search box + tabs row (measured ~150px)
+   plus room for 3 full list rows (measured ~250px with its group label).
+   Round 4: a fixed 220px cap clipped a chat's preview text. Round 5: Jobs
+   crowding it left less than one row, cutting a group label in half. */
 .inner .chat-history .chat-threads-card {
   flex: 1 1 auto;
-  min-height: 260px;
+  min-height: 398px;
   display: flex;
   flex-direction: column;
 }
@@ -1499,12 +1503,38 @@ body.home-shell.auth-shell {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
 }
 
-.inner .chat-jobs-card {
+/* Jobs stays small and fully on screen, bottom border included, rather than
+   competing with Chats for the column's height (Inspector PR 1216, round 6:
+   the open name-entry form plus an uncapped list pushed Jobs' own bottom edge,
+   and its third row, off screen at both checked sizes). */
+.inner .chat-history .chat-jobs-card {
   flex: 0 0 auto;
+  padding: 8px;
+}
+
+.inner .chat-jobs-card h2 {
+  margin: 0 0 6px;
+}
+
+/* The "+ New Job" form starts collapsed behind a plain disclosure button (the
+   mockup's own look) and only takes its own room once Michael actually opens
+   it to type a name — before that it costs one row, not three (Inspector PR
+   1216, round 6 "Optional" fix, taken as the real one: this plus the list's
+   own cap below is what keeps Jobs' bottom border on screen). */
+.inner .chat-jobs-new summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.inner .chat-jobs-new summary::-webkit-details-marker,
+.inner .chat-jobs-new summary::marker {
+  display: none;
+}
+
+.inner .chat-jobs-new[open] summary {
+  margin-bottom: 6px;
 }
 
 /* Stacked, not side-by-side: at this column's width (200-280px) an input next to a
@@ -1521,11 +1551,17 @@ body.home-shell.auth-shell {
   min-width: 0;
 }
 
-/* Capped smaller than Chats' own list (about 2 rows): Jobs scrolls within itself
-   for more, leaving Chats its guaranteed 3-row floor above (Inspector PR 1216,
-   round 5: a 200px cap here was crowding Chats down to less than one row). */
+/* Capped at 1 row: at 1366x768 Chats' own 3-row floor (above) already claims
+   most of the column's height, leaving little room here — capping to 1 full
+   row (not 2) is what actually keeps this list's own clip boundary (not the
+   page edge) as the only place it's ever cut, so a visible row is always
+   whole. Jobs scrolls within itself for more (Inspector PR 1216, round 5: a
+   200px cap here crowded Chats; round 6: the card's total height — list plus
+   the open form — still ran past the bottom edge; this round: even a 2-row
+   cap left too little room, so the FIRST row's own label ran past the
+   viewport edge instead of this list's). */
 .inner .chat-jobs-card .chat-session-list {
-  max-height: 140px;
+  max-height: 62px;
   overflow-y: auto;
 }
 

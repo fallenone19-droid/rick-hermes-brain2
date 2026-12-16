@@ -177,12 +177,15 @@ function jobsRailHtml(jobs, csrf, activeJobId) {
   };
   return `<section class="dash-card chat-jobs-card" aria-label="Jobs">
     <h2>Jobs</h2>
-    <form method="post" action="/chat/jobs" class="chat-session-search">
-      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-      <label class="sr-only" for="job-new-name">New job name</label>
-      <input id="job-new-name" type="text" name="name" maxlength="80" placeholder="New job name…" autocomplete="off" required/>
-      <button type="submit" class="primary chat-new-in-list">＋ New Job</button>
-    </form>
+    <details class="chat-jobs-new">
+      <summary class="btn primary chat-new-in-list">＋ New Job</summary>
+      <form method="post" action="/chat/jobs" class="chat-session-search">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <label class="sr-only" for="job-new-name">New job name</label>
+        <input id="job-new-name" type="text" name="name" maxlength="80" placeholder="New job name…" autocomplete="off" required/>
+        <button type="submit" class="btn primary">Create</button>
+      </form>
+    </details>
     ${list.length ? `<ul class="chat-session-list">${list.map(jobItem).join("")}</ul>` : `<p class="empty-state">No jobs yet — each one gets its own git repo.</p>`}
   </section>`;
 }
