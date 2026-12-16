@@ -99,16 +99,18 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.throws(() => getJob("job_does_not_exist", BIND), (e) => e.code === JOB_NOT_FOUND);
   });
 
-  it("the chat page renders the Jobs rail with each job's name, repo path, and its /chat/jobs/:id link", () => {
+  it("the chat page renders the Jobs rail with each job's name, a short repo label, and its /chat/jobs/:id link — never the absolute disk path", () => {
     const job = createJob(BIND, "Etsy listing refresh", { audit: false });
     const html = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: listJobs(BIND) });
     assert.match(html, /Jobs</);
     assert.match(html, /Etsy listing refresh/);
     assert.match(html, new RegExp(`/chat/jobs/${job.jobId}`));
     assert.match(html, /action="\/chat\/jobs"/);
+    assert.match(html, new RegExp(`job-repos/${job.slug}`));
+    assert.doesNotMatch(html, new RegExp(jobsRepoRoot().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the chat page must never print the absolute job-repos root on disk");
   });
 
-  it("the chat page shows the Jobs empty state with no jobs, and jobDetailPageHtml renders a job's repo path and notes", () => {
+  it("the chat page shows the Jobs empty state with no jobs, and jobDetailPageHtml renders the full repo path and notes (full path is fine here, unlike the rail)", () => {
     const empty = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: [] });
     assert.match(empty, /No jobs yet/);
 

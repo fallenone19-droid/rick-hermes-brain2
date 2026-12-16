@@ -172,7 +172,7 @@ function jobsRailHtml(jobs, csrf, activeJobId) {
     const active = j.jobId === activeJobId;
     return `<li class="chat-session-item${active ? " chat-session-active" : ""}">
       <a class="chat-session-row" href="/chat/jobs/${encodeURIComponent(j.jobId)}"><span class="chat-session-title" title="${escapeHtml(j.name)}">${escapeHtml(j.name)}</span></a>
-      <div class="chat-session-snippet"><code>${escapeHtml(j.repoPath)}</code></div>
+      <div class="chat-session-snippet"><code>job-repos/${escapeHtml(j.slug)}</code></div>
     </li>`;
   };
   return `<section class="dash-card chat-jobs-card" aria-label="Jobs">

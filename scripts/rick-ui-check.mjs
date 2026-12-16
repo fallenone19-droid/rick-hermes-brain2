@@ -29,7 +29,7 @@ const ROOT = path.resolve(arg("repo", SELF_ROOT));
 const CC = path.join(ROOT, "control-center");
 const pr = arg("pr", "local");
 const mockup = arg("mockup");
-const pagePath = arg("path", "/chat");
+let pagePath = arg("path", "/chat");
 const seed = arg("seed", "chat");
 // A check without its mockup proves nothing: stop at once instead of starting a server and reporting success.
 if (!mockup || !fs.existsSync(mockup)) {
@@ -92,9 +92,10 @@ fs.writeFileSync(path.join(rickRoot, ".hermes/development/CURRENT_CHECKPOINT.jso
 // 1) password + setup, then the seed (chats shaped like Michael's real ones)
 const prep = `
   import { pathToFileURL } from 'node:url';
+  import nodeFs from 'node:fs';
   process.env.CONTROL_CENTER_DATA_DIR = ${JSON.stringify(dataDir)};
   const root = ${JSON.stringify(CC)};
-  const { runMigrations, settingSet, closeDb } = await import(pathToFileURL(root + '/lib/db.js').href);
+  const { runMigrations, settingSet, getDbInternal, closeDb } = await import(pathToFileURL(root + '/lib/db.js').href);
   const { hashPassword } = await import(pathToFileURL(root + '/lib/security.js').href);
   runMigrations();
   settingSet('dashboard_password_hash', hashPassword('test-password-ok'));
@@ -102,6 +103,11 @@ const prep = `
   settingSet('setup_state', 'READY');
   const seedFile = ${JSON.stringify(path.join(SELF_ROOT, "scripts", "ui-check-seeds", `${seed}.mjs`))};
   try { const m = await import(pathToFileURL(seedFile).href); await m.default({ root, pathToFileURL }); } catch (e) { console.error('seed failed: ' + (e && e.message)); process.exitCode = 3; }
+  // Best-effort: if the seed created any chat_jobs rows, drop the first one's id so --path can reference it via {{jobId}}.
+  try {
+    const row = getDbInternal().prepare('SELECT job_id FROM chat_jobs ORDER BY created_at ASC LIMIT 1').get();
+    if (row) nodeFs.writeFileSync(${JSON.stringify(path.join(dataDir, "_first_job_id.txt"))}, row.job_id);
+  } catch {}
   closeDb();
 `;
 const prepFile = path.join(dataDir, "_prep.mjs");
@@ -110,6 +116,15 @@ const pre = spawnSync(process.execPath, [prepFile], { cwd: ROOT, env: { ...proce
 if (pre.status !== 0) {
   console.error(pre.stderr || pre.stdout);
   process.exit(2);
+}
+// --path can reference "{{jobId}}", filled in with the first chat_jobs row the seed created (see the prep script above).
+if (pagePath.includes("{{jobId}}")) {
+  const idFile = path.join(dataDir, "_first_job_id.txt");
+  if (!fs.existsSync(idFile)) {
+    console.error("UI_CHECK_FAILED: --path used {{jobId}} but the seed did not create any job");
+    process.exit(2);
+  }
+  pagePath = pagePath.replace("{{jobId}}", fs.readFileSync(idFile, "utf8").trim());
 }
 
 const port = await freePort();
