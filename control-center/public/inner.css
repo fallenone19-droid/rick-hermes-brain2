@@ -1481,12 +1481,16 @@ body.home-shell.auth-shell {
   flex: 0 0 auto;
 }
 
-/* Chats grows to fill whatever room Jobs (fixed below) doesn't need, and its list
-   scrolls within that — never a fixed box height, so a row is never cut mid-text
-   (Inspector PR 1216, round 4: a fixed 220px cap clipped a chat's preview text). */
+/* Chats grows to fill whatever room Jobs (fixed below, its own list capped small)
+   doesn't need, with a floor so it never shrinks below room for 3 whole rows plus
+   its "TODAY"-style group label (Inspector PR 1216, round 4: a fixed 220px cap
+   clipped a chat's preview text; round 5: Jobs crowding it left less than one row,
+   cutting a group label in half). Its list scrolls within that, and fades at the
+   bottom edge when there's more below, so that edge reads as "scroll", not as a
+   row cut off mid-text. */
 .inner .chat-history .chat-threads-card {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 260px;
   display: flex;
   flex-direction: column;
 }
@@ -1495,6 +1499,8 @@ body.home-shell.auth-shell {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
 }
 
 .inner .chat-jobs-card {
@@ -1515,9 +1521,21 @@ body.home-shell.auth-shell {
   min-width: 0;
 }
 
+/* Capped smaller than Chats' own list (about 2 rows): Jobs scrolls within itself
+   for more, leaving Chats its guaranteed 3-row floor above (Inspector PR 1216,
+   round 5: a 200px cap here was crowding Chats down to less than one row). */
 .inner .chat-jobs-card .chat-session-list {
-  max-height: 200px;
+  max-height: 140px;
   overflow-y: auto;
+}
+
+/* The repo label is short, meaningful text (job-repos/<slug>) — it must be fully
+   readable, not cut with an ellipsis like a chat preview (Inspector PR 1216,
+   round 5: the third job's label was cut off at 1366x768). */
+.inner .chat-jobs-card .chat-session-snippet {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 
 .inner .chat-layout {

@@ -56,14 +56,8 @@ export function validateUiCheck(opts: { pr: number; changedFiles: readonly strin
   return { required: true, ok: true, dir };
 }
 
-/** A second page's evidence (scripts/rick-ui-check.mjs --extra-path), optional and all-or-nothing: no separate mockup,
- * judged only for clipping/legibility/leaked internals. Default label matches the script's default ("detail"). */
-function extraPageFiles(label = "detail"): readonly string[] {
-  return [`shot-${label}-1920x1080.png`, `shot-${label}-1366x768.png`, `shot-${label}-390x844.png`];
-}
-
 /** Copies the images into a temp folder the Inspector may read; returns the paths to name in its prompt. */
-export function stageUiCheck(dir: string, pr: number, opts: { extraLabel?: string } = {}): { dir: string; files: Record<string, string> } {
+export function stageUiCheck(dir: string, pr: number): { dir: string; files: Record<string, string> } {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), `rick-ui-check-${pr}-`));
   const files: Record<string, string> = {};
   for (const f of UI_CHECK_FILES) {
@@ -71,33 +65,16 @@ export function stageUiCheck(dir: string, pr: number, opts: { extraLabel?: strin
     fs.copyFileSync(path.join(dir, f), path.join(dest, f));
     files[f] = path.join(dest, f);
   }
-  const extra = extraPageFiles(opts.extraLabel);
-  if (extra.every((f) => fs.existsSync(path.join(dir, f)))) {
-    for (const f of extra) {
-      fs.copyFileSync(path.join(dir, f), path.join(dest, f));
-      files[f] = path.join(dest, f);
-    }
-  }
   return { dir: dest, files };
 }
 
-export function uiCheckPromptSection(files: Record<string, string>, opts: { extraLabel?: string } = {}): string {
-  const extra = new Set(extraPageFiles(opts.extraLabel));
-  const mainFiles = Object.entries(files).filter(([name]) => !extra.has(name));
-  const extraFiles = Object.entries(files).filter(([name]) => extra.has(name));
+export function uiCheckPromptSection(files: Record<string, string>): string {
   return [
     "UI CHECK (this pull request changes what Michael sees)",
     "Open these images with the Read tool and LOOK at them. They are real screenshots of the live page taken from this patch, next to the mockup Michael approved:",
-    ...mainFiles.map(([name, p]) => `- ${name}: ${p}`),
+    ...Object.entries(files).map(([name, p]) => `- ${name}: ${p}`),
     "Compare the live page with the mockup, at each size. Judge only what you can see, and name each difference (what the mockup shows, what the live page shows).",
     "Automatic FAIL (cap the grade at D): the live page's layout is visibly not the mockup's (missing or extra panels, wrong columns, empty areas the mockup uses); any text or control cut off, overlapping or running outside its box at any of the three sizes; developer wording, internal codes or raw timestamps visible to Michael; the screenshots look empty, an error page or a sign-in page.",
-    ...(extraFiles.length
-      ? [
-          "",
-          "A SECOND page is also attached, with no approved mockup of its own (nothing to compare it against) — judge it only for the same automatic-FAIL list above (clipping, cut-off text, leaked internal paths/codes, empty/error/sign-in screens), not for matching a mockup:",
-          ...extraFiles.map(([name, p]) => `- ${name}: ${p}`),
-        ]
-      : []),
     "If you cannot open the images, say so and fail: do not guess.",
   ].join("\n");
 }
