@@ -321,12 +321,15 @@ export function chatWithRickPageHtml(opts = {}) {
       .join("");
   })();
   const sessionsHtml = `<button type="button" class="primary chat-new-in-list" data-rick-chat-new="1">＋ New chat</button>
-    <form class="chat-session-search" method="get" action="/chat">
-      ${view !== "chats" ? `<input type="hidden" name="view" value="${escapeHtml(view)}"/>` : ""}
-      <label class="sr-only" for="chat-session-q">Search chats</label>
-      <input id="chat-session-q" type="search" name="q" value="${escapeHtml(searchText)}" placeholder="Search chats…" autocomplete="off"/>
-    </form>
-    <nav class="chat-view-links" aria-label="Chat lists">${viewLink("chats", "Chats", counts.chats)}${viewLink("archived", "Archived", counts.archived)}${viewLink("trash", "Trash", counts.trash)}</nav>
+    <details class="chat-search-toggle"${view !== "chats" || searchText ? " open" : ""}>
+      <summary>Search / filter chats</summary>
+      <form class="chat-session-search" method="get" action="/chat">
+        ${view !== "chats" ? `<input type="hidden" name="view" value="${escapeHtml(view)}"/>` : ""}
+        <label class="sr-only" for="chat-session-q">Search chats</label>
+        <input id="chat-session-q" type="search" name="q" value="${escapeHtml(searchText)}" placeholder="Search chats…" autocomplete="off"/>
+      </form>
+      <nav class="chat-view-links" aria-label="Chat lists">${viewLink("chats", "Chats", counts.chats)}${viewLink("archived", "Archived", counts.archived)}${viewLink("trash", "Trash", counts.trash)}</nav>
+    </details>
     ${
       sessions.length
         ? `<ul class="chat-session-list" data-rick-chat-sessions="1" data-chat-view="${escapeHtml(view)}">

@@ -1510,10 +1510,19 @@ body.home-shell.auth-shell {
   flex-direction: column;
 }
 
+/* This box's height is whatever the grid row leaves it, which is not a clean
+   multiple of any one row's height (rows themselves vary: a group label,
+   a pinned thread, a grouped one are all different heights) — so a partial
+   row at the bottom edge is unavoidable without the fixed-row-count trick
+   used for Jobs' list. The fade makes that edge read as "more below, keep
+   scrolling" instead of a hard, broken-looking cut (Inspector PR 1216,
+   round 8: "the second thread card is clipped"). */
 .inner .chat-threads-card .chat-session-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
 }
 
 /* Jobs sizes to its own content (the grid row above is "auto") rather than
@@ -1570,7 +1579,7 @@ body.home-shell.auth-shell {
    Jobs — so this cap only controls Jobs' own internal scroll once there are
    more than 3 jobs, not whether Jobs itself fits on screen. */
 .inner .chat-jobs-card .chat-session-list {
-  max-height: 150px;
+  max-height: 172px;
   overflow-y: auto;
 }
 
@@ -1867,8 +1876,15 @@ body.home-shell.auth-shell {
   }
 
   /* Cap only the Chats list, not the whole column — the Jobs card below it
-     must stay fully visible, not clipped inside a short fixed-height box. */
+     must stay fully visible, not clipped inside a short fixed-height box.
+     height:auto undoes the desktop split-pane's fixed height (round 7's
+     calc(100vh - 226px)) — without it, this column stayed pinned to that
+     fixed box even in the stacked single-column mobile layout, squeezing
+     the Chats list into a sliver instead of flowing with the page (round 8:
+     "At 390x844 the Chats list is cut off mid-card and only one job is
+     visible"). */
   .inner .chat-history {
+    height: auto;
     max-height: none;
   }
 
@@ -1891,7 +1907,28 @@ body.home-shell.auth-shell {
   margin-bottom: 8px;
 }
 
-/* TEMP DEBUG - remove before commit */
-.inner .chat-flagship { outline: 4px solid magenta !important; }
-.inner .chat-history { outline: 3px solid red !important; }
-.inner .chat-jobs-card { outline: 4px solid lime !important; }
+/* Collapsed by default (opens on its own when a search is already active or
+   a non-default view is showing) — the same reclaim-the-chrome move already
+   taken for "+ New Job": search and the Chats/Archived/Trash tabs are not
+   needed to just glance at or open an existing chat, and at this column's
+   width they alone were about 55px of the Chats card's ~170px of total
+   chrome, the main reason its own list had almost no room left even after
+   Jobs' sizing was fixed (Inspector PR 1216, round 8: "the Chats list
+   shrinks to about one and a half threads, and the second thread card is
+   clipped"). */
+.inner .chat-search-toggle summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.inner .chat-search-toggle summary::-webkit-details-marker,
+.inner .chat-search-toggle summary::marker {
+  display: none;
+}
+
+.inner .chat-search-toggle[open] summary {
+  margin-bottom: 8px;
+}
