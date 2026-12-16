@@ -33,6 +33,7 @@ describe("isLocalDiagnosticIntent — natural self-capability phrasing", () => {
       "what can you check from this chat",
       "no tools, can you see or call any tools now",
       "can you get your own tools working",
+      "do you have access to your tools",
     ];
     for (const phrase of positive) {
       assert.equal(
@@ -65,6 +66,16 @@ describe("isLocalDiagnosticIntent — natural self-capability phrasing", () => {
       "are you connected to Ollama",
       "are you connected to the internet",
       "what's running right now on the gpu",
+      // "access" only counts as a capability question about Rick's own
+      // tools/diagnostics/this chat — any other object is an ordinary task
+      // and must reach the model, not the canned Stage 1 tool list.
+      "do you have access to Gmail",
+      "do you have access to the shared drive",
+      "do you have access to the internet",
+      "you have access to Etsy right?",
+      // "your tools" followed by a task continuation is not a capability
+      // question either.
+      "can you use your tools to draft a listing",
     ];
     for (const phrase of negative) {
       assert.equal(

@@ -22,7 +22,14 @@ const NEGATED_CAPABILITY_REQUEST =
  * requires a clear self-reference AND a direct question shape, so ordinary
  * unrelated chat ("what can you see right now" alone, "give rick access to
  * my calendar", "the user should have tool access in the settings page",
- * "can you use your tools to check my email") does not fire Stage 1.
+ * "can you use your tools to check my email", "can you use your tools to
+ * draft a listing", "do you have access to Gmail / the shared drive / the
+ * internet") does not fire Stage 1. "access" only counts as a capability
+ * question when it is about Rick's own tools/diagnostics or the chat
+ * itself — any other object ("access to Gmail") is an ordinary task and
+ * must reach the model, not the canned tool list. "your tools" only
+ * counts when nothing follows it ("to <verb>" or "and <verb>" means it is
+ * a task continuation, not a capability question).
  *
  * Deliberately does NOT match connectivity questions Stage 1 cannot answer
  * (Ollama / internet / GPU) — those fall through to the ordinary LLM reply
@@ -37,11 +44,11 @@ export function isCapabilityPhrase(text) {
   if (!t) return false;
   if (NEGATED_CAPABILITY_REQUEST.test(t)) return false;
   return (
-    /\b(can\s+you\s+|do\s+you\s+)?(see|have|get|use|call|run|access)\b[^.?!]{0,20}\byour\s+(own\s+)?tools?\b(?!\s*(to|and)\s+(check|access|see|read|get|do)\s+(my|the\s+user'?s)\b)/i.test(
+    /\b(can\s+you\s+|do\s+you\s+)?(see|have|get|use|call|run|access)\b[^.?!]{0,20}\byour\s+(own\s+)?tools?\b(?!\s*(to|and)\s+\w+)/i.test(
       t,
     ) ||
     /what\s+tools?\s+(do\s+you\s+have|can\s+you\s+(use|run|call|access))\b/i.test(t) ||
-    /\b(do\s+you\s+have|you\s+have|give\s+(you|rick))\s+(tool\s+)?access\b(?!\s*to\s+(my|the\s+user'?s)\b)/i.test(
+    /\b(do\s+you\s+have|you\s+have|give\s+(you|rick))\s+(tool\s+)?access\b(?=\s*(from\s+(this\s+)?chat|now|\?|$|to\s+(your\s+)?(own\s+)?(tools?|diagnostics?))\b)/i.test(
       t,
     ) ||
     /\bdo\s+you\s+have\s+(tool|shell|diagnostic)\s+access\b/i.test(t) ||
