@@ -59,15 +59,20 @@ export function jobsRepoRoot() {
   return path.join(dataDir(), "job-repos");
 }
 
-function uniqueSlug(bind, name) {
+/**
+ * Slugs are unique across ALL tenants, not just the caller's own: the repo path
+ * (<data dir>/job-repos/<slug>) has no tenant segment, so two tenants naming a
+ * job the same thing must never land on the same folder. Also checks the
+ * folder itself (not just the database row) so a leftover directory from a
+ * deleted-row-but-undeleted-folder state can't be reused either.
+ */
+function uniqueSlug(name) {
   const db = getDbInternal();
   const base = slugify(name);
   let slug = base;
   let n = 2;
   const taken = (s) =>
-    !!db
-      .prepare("SELECT 1 FROM chat_jobs WHERE tenant_bind_key = ? AND slug = ?")
-      .get(bind, s);
+    !!db.prepare("SELECT 1 FROM chat_jobs WHERE slug = ?").get(s) || existsSync(path.join(jobsRepoRoot(), s));
   while (taken(slug)) {
     slug = `${base}-${n}`;
     n += 1;
@@ -120,7 +125,7 @@ export function createJob(tenantBindKey, name, opts = {}) {
   if (!trimmed) throw fail(JOB_NAME_REQUIRED);
   if (trimmed.length > JOB_NAME_MAX) throw fail(JOB_NAME_TOO_LONG);
 
-  const slug = uniqueSlug(bind, trimmed);
+  const slug = uniqueSlug(trimmed);
   const jobId = newId("job");
   const threadId = newId("job_thr");
   const repoPath = path.join(jobsRepoRoot(), slug);

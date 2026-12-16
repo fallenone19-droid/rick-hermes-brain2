@@ -23,6 +23,7 @@ import {
   JOB_TENANT_MISMATCH,
   JOB_NOTE_REQUIRED,
 } from "../lib/chat-jobs.js";
+import { chatWithRickPageHtml, jobDetailPageHtml } from "../lib/stage-a-pages.js";
 
 describe("chat jobs (real database + real git repo)", () => {
   let dir;
@@ -63,6 +64,14 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.notEqual(a.repoPath, b.repoPath);
   });
 
+  it("two different tenants naming a job the same thing never share a repo folder", () => {
+    const a = createJob(BIND, "Etsy listing refresh", { audit: false });
+    const b = createJob(OTHER_BIND, "Etsy listing refresh", { audit: false });
+    assert.notEqual(a.slug, b.slug, "slugs must differ across tenants, not just within one");
+    assert.notEqual(a.repoPath, b.repoPath);
+    assert.ok(fs.existsSync(a.repoPath) && fs.existsSync(b.repoPath), "both repos must actually exist, not overwrite one another");
+  });
+
   it("lists only OPEN jobs, newest first; archiving removes a job from the list without deleting its repo", () => {
     const first = createJob(BIND, "First job", { audit: false });
     const second = createJob(BIND, "Second job", { audit: false });
@@ -88,5 +97,32 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.throws(() => listJobNotes(job.jobId, OTHER_BIND), (e) => e.code === JOB_TENANT_MISMATCH);
     assert.throws(() => archiveJob(job.jobId, OTHER_BIND, {}), (e) => e.code === JOB_TENANT_MISMATCH);
     assert.throws(() => getJob("job_does_not_exist", BIND), (e) => e.code === JOB_NOT_FOUND);
+  });
+
+  it("the chat page renders the Jobs rail with each job's name, repo path, and its /chat/jobs/:id link", () => {
+    const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+    const html = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: listJobs(BIND) });
+    assert.match(html, /Jobs</);
+    assert.match(html, /Etsy listing refresh/);
+    assert.match(html, new RegExp(`/chat/jobs/${job.jobId}`));
+    assert.match(html, /action="\/chat\/jobs"/);
+  });
+
+  it("the chat page shows the Jobs empty state with no jobs, and jobDetailPageHtml renders a job's repo path and notes", () => {
+    const empty = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: [] });
+    assert.match(empty, /No jobs yet/);
+
+    const job = createJob(BIND, "Launch video cut", { audit: false });
+    addJobNote(job.jobId, BIND, "cut the intro down to 8 seconds", {});
+    const html = jobDetailPageHtml({
+      csrf: "test",
+      job,
+      jobs: listJobs(BIND),
+      notes: listJobNotes(job.jobId, BIND),
+    });
+    assert.match(html, /Launch video cut/);
+    assert.match(html, new RegExp(job.repoPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(html, /cut the intro down to 8 seconds/);
+    assert.match(html, new RegExp(`action="/chat/jobs/${job.jobId}/notes"`));
   });
 });

@@ -175,7 +175,7 @@ function jobsRailHtml(jobs, csrf, activeJobId) {
       <div class="chat-session-snippet"><code>${escapeHtml(j.repoPath)}</code></div>
     </li>`;
   };
-  return `<section class="dash-card" aria-label="Jobs">
+  return `<section class="dash-card chat-jobs-card" aria-label="Jobs">
     <h2>Jobs</h2>
     <form method="post" action="/chat/jobs" class="chat-session-search">
       <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
@@ -384,7 +384,7 @@ export function chatWithRickPageHtml(opts = {}) {
   }
   <div class="chat-flagship">
     <aside class="chat-history" aria-label="Chats" id="chat-history">
-      <section class="dash-card">
+      <section class="dash-card chat-threads-card">
         <h2>Chats</h2>
         ${sessionsHtml}
       </section>

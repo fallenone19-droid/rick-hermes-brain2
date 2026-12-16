@@ -1455,7 +1455,6 @@ body.home-shell.auth-shell {
   align-items: stretch;
 }
 
-.inner .chat-history,
 .inner .chat-side {
   min-width: 0;
   min-height: 0;
@@ -1463,8 +1462,41 @@ body.home-shell.auth-shell {
   align-content: start;
 }
 
+/* The Chats card scrolls its own list; the Jobs card below it is sized to its own
+   content and never clipped by the column's outer bounds (Inspector PR 1216). */
+.inner .chat-history {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
 .inner .chat-history .dash-card {
   padding: 12px;
+}
+
+.inner .chat-threads-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.inner .chat-threads-card .chat-session-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.inner .chat-jobs-card {
+  flex: 0 0 auto;
+}
+
+.inner .chat-jobs-card .chat-session-list {
+  max-height: 180px;
+  overflow-y: auto;
 }
 
 .inner .chat-layout {
@@ -1750,7 +1782,13 @@ body.home-shell.auth-shell {
     height: auto;
   }
 
+  /* Cap only the Chats list, not the whole column — the Jobs card below it
+     must stay fully visible, not clipped inside a short fixed-height box. */
   .inner .chat-history {
+    max-height: none;
+  }
+
+  .inner .chat-threads-card .chat-session-list {
     max-height: 240px;
   }
 
