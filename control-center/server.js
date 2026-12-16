@@ -606,7 +606,7 @@ function jobDetailPage(req, res, jobId, flash) {
       body: jobDetailPageHtml({ csrf: getCsrf(req), job: null }),
       csrf: getCsrf(req),
       authed: isBrowserAuthed(req),
-      flash: "",
+      flash: flash || "",
       pathName: `/chat/jobs/${jobId}`,
     }));
   }
