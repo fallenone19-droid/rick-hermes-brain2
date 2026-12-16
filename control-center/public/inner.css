@@ -1462,39 +1462,50 @@ body.home-shell.auth-shell {
   align-content: start;
 }
 
-/* Two cards share this column. Neither is forced to fit a fixed box: each list
-   scrolls on its own at a height that actually shows several rows, and if both
-   cards together still exceed the column's height, the column itself scrolls —
-   nothing is ever clipped (Inspector PR 1216, rounds 2-3: a fixed split between
-   the two cards clipped whichever one lost the trade-off; this does not). */
+/* Two cards share this column, and they are not equal: Jobs' own bottom border
+   must always be fully on screen (Inspector PR 1216, round 6), so Jobs gets a
+   grid row sized to its real content ("auto") and Chats gets whatever is left
+   ("minmax(0,1fr)") — a row that can shrink to 0 rather than push its sibling
+   off screen. Flexbox could not hold this: a flex item can be shrunk by its
+   parent down past its own min-height:0 regardless of what a child inside it
+   demands (round 6's actual bug — Chats' list overflowed a card the flex
+   algorithm had shrunk smaller, ghosting on top of Jobs), and rounds 4-7 spent
+   tuning fixed pixel numbers (220px, 398px, 62px...) around that same flaw
+   instead of fixing it. Grid's row tracks do not have this failure mode: Jobs'
+   "auto" row is always exactly its content's height, never shrunk by a
+   sibling's demands, and Chats' own list scrolls inside whatever the 1fr row
+   leaves it (Inspector PR 1216, rounds 2-3: a fixed split between the two
+   cards clipped whichever one lost the trade-off; this does not). */
+/* height (not just max-height) is deliberate: .chat-flagship's own box can be
+   blown taller than its intended budget by its OTHER column (.chat-layout's
+   .chat-thread has its own 380px min-height, which plus the composer can
+   exceed that budget on its own), and align-items:stretch would otherwise
+   drag this column down to match — exactly the bug behind round 7's "Jobs
+   card off screen" even after Jobs' own sizing was fixed: the real overflow
+   wasn't coming from Chats or Jobs at all. An explicit height here decouples
+   this column from a sibling's blowout; it scrolls on its own if it still
+   doesn't fit, same as that sibling does. 226px (not .chat-flagship's own
+   210px) is this column's real measured top offset (216px, read live via
+   getBoundingClientRect, not assumed) plus a small buffer — reusing
+   flagship's own constant left Jobs' bottom border 6px past window.innerHeight
+   even once this column's own box stopped blowing out, because that constant
+   was never actually this column's true top offset. */
 .inner .chat-history {
   min-width: 0;
   min-height: 0;
+  height: calc(100vh - 226px);
   max-height: 100%;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow-y: auto;
 }
 
 .inner .chat-history .dash-card {
   padding: 12px;
-  flex: 0 0 auto;
 }
 
-/* Chats grows to fill whatever room Jobs (fixed below, kept small — see its own
-   rules) doesn't need. The floor belongs on the CARD, not the list: a flex
-   item can be shrunk by its parent down past its own min-height:0 regardless
-   of what a child inside it demands, so a min-height on the list alone let the
-   list overflow a card the flex algorithm had shrunk smaller — the actual bug
-   behind round 6's "+ New Job" ghosting on top of a chat row, found by
-   outlining the real boxes and measuring them, not by guessing another number.
-   430px is this card's own header + search box + tabs row (measured ~150px)
-   plus room for 3 full list rows (measured ~250px with its group label).
-   Round 4: a fixed 220px cap clipped a chat's preview text. Round 5: Jobs
-   crowding it left less than one row, cutting a group label in half. */
 .inner .chat-history .chat-threads-card {
-  flex: 1 1 auto;
-  min-height: 398px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1505,13 +1516,13 @@ body.home-shell.auth-shell {
   overflow-y: auto;
 }
 
-/* Jobs stays small and fully on screen, bottom border included, rather than
-   competing with Chats for the column's height (Inspector PR 1216, round 6:
-   the open name-entry form plus an uncapped list pushed Jobs' own bottom edge,
-   and its third row, off screen at both checked sizes). */
+/* Jobs sizes to its own content (the grid row above is "auto") rather than
+   competing with Chats for the column's height, and align-self:start keeps it
+   at that natural height even on the job-detail page, where it is the only
+   card in this column and would otherwise stretch to fill the 1fr row. */
 .inner .chat-history .chat-jobs-card {
-  flex: 0 0 auto;
   padding: 8px;
+  align-self: start;
 }
 
 .inner .chat-jobs-card h2 {
@@ -1551,17 +1562,15 @@ body.home-shell.auth-shell {
   min-width: 0;
 }
 
-/* Capped at 1 row: at 1366x768 Chats' own 3-row floor (above) already claims
-   most of the column's height, leaving little room here — capping to 1 full
-   row (not 2) is what actually keeps this list's own clip boundary (not the
-   page edge) as the only place it's ever cut, so a visible row is always
-   whole. Jobs scrolls within itself for more (Inspector PR 1216, round 5: a
-   200px cap here crowded Chats; round 6: the card's total height — list plus
-   the open form — still ran past the bottom edge; this round: even a 2-row
-   cap left too little room, so the FIRST row's own label ran past the
-   viewport edge instead of this list's). */
+/* Capped at 3 rows (the mockup shows all 3 seeded jobs at once; switching
+   jobs is the core of the request, and a box one row tall made that mean
+   scrolling — Inspector PR 1216, round 7). This is safe to size by content
+   now: Jobs' grid row (above) is "auto", sized to this card's real height,
+   and Chats is the one that gives up room if the column is tight, never
+   Jobs — so this cap only controls Jobs' own internal scroll once there are
+   more than 3 jobs, not whether Jobs itself fits on screen. */
 .inner .chat-jobs-card .chat-session-list {
-  max-height: 62px;
+  max-height: 150px;
   overflow-y: auto;
 }
 
@@ -1881,3 +1890,8 @@ body.home-shell.auth-shell {
   width: 100%;
   margin-bottom: 8px;
 }
+
+/* TEMP DEBUG - remove before commit */
+.inner .chat-flagship { outline: 4px solid magenta !important; }
+.inner .chat-history { outline: 3px solid red !important; }
+.inner .chat-jobs-card { outline: 4px solid lime !important; }
