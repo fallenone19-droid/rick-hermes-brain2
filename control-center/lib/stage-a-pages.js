@@ -221,9 +221,9 @@ export function jobDetailPageHtml(opts = {}) {
     <div class="chat-layout">
       <section class="dash-card">
         <h2>Repo</h2>
-        <p class="note">This job has its own git repository on disk:</p>
-        <p><code>${escapeHtml(job.repoPath)}</code></p>
-        <p class="note">Open it in your editor or terminal from that path. Rick's live chat isn't wired into individual jobs yet — use Notes below to keep track while that's built.</p>
+        <p class="note">This job has its own git repository:</p>
+        <p><code>job-repos/${escapeHtml(job.slug)}</code></p>
+        <p class="note">Rick's live chat isn't wired into individual jobs yet — use Notes below to keep track while that's built.</p>
       </section>
       <section class="dash-card">
         <h2>Notes</h2>
