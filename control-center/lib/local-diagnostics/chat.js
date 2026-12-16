@@ -10,6 +10,57 @@
 import { invokeLocalDiagnosticTool, localDiagnosticsCapabilitySummary } from "./index.js";
 
 /**
+ * A negation shortly before the action phrase cancels the intent — "I don't
+ * want you to run a diagnostic" must not fire Stage 1.
+ */
+const NEGATED_CAPABILITY_REQUEST =
+  /\b(don'?t|do\s+not|never|stop|shouldn'?t|should\s+not|won'?t|will\s+not)\b[^.?!]{0,25}\b(run\s+a\s+diagnostic|check\s+(your|my)\s+(own\s+)?status|see\s+(your\s+)?tools?|use\s+(your\s+)?tools?|tool\s+access)\b/i;
+
+/**
+ * Natural-language questions asking whether Rick has live tool access, as
+ * opposed to a specific canonical-repo/manifest field request. Each pattern
+ * requires a clear self-reference AND a direct question shape, so ordinary
+ * unrelated chat ("what can you see right now" alone, "give rick access to
+ * my calendar", "the user should have tool access in the settings page",
+ * "can you use your tools to check my email") does not fire Stage 1.
+ *
+ * Deliberately does NOT match connectivity questions Stage 1 cannot answer
+ * (Ollama / internet / GPU) — those fall through to the ordinary LLM reply
+ * with `diagnosticToolsSystemHint()`, not a canonical-repo git report.
+ * "Connected to" is scoped to rick-3090 only, the one target Stage 1's
+ * runtime manifests can actually speak to.
+ *
+ * @param {string} text
+ */
+export function isCapabilityPhrase(text) {
+  const t = String(text || "").trim();
+  if (!t) return false;
+  if (NEGATED_CAPABILITY_REQUEST.test(t)) return false;
+  return (
+    /\b(can\s+you\s+|do\s+you\s+)?(see|have|get|use|call|run|access)\b[^.?!]{0,20}\byour\s+(own\s+)?tools?\b(?!\s*(to|and)\s+(check|access|see|read|get|do)\s+(my|the\s+user'?s)\b)/i.test(
+      t,
+    ) ||
+    /what\s+tools?\s+(do\s+you\s+have|can\s+you\s+(use|run|call|access))\b/i.test(t) ||
+    /\b(do\s+you\s+have|you\s+have|give\s+(you|rick))\s+(tool\s+)?access\b(?!\s*to\s+(my|the\s+user'?s)\b)/i.test(
+      t,
+    ) ||
+    /\bdo\s+you\s+have\s+(tool|shell|diagnostic)\s+access\b/i.test(t) ||
+    /\bcheck\s+your\s+(own\s+)?status\b/i.test(t) ||
+    /\b(can\s+you\s+)?run\s+a\s+diagnostic\b/i.test(t) ||
+    /\bare\s+you\s+connected\s+to\s+rick-3090\b/i.test(t) ||
+    /what('?s|\s+is)\s+running\s+(right\s+now\s+)?on\s+(my\s+pc|your\s+(own\s+)?(end|side|machine)|rick-3090)\b/i.test(
+      t,
+    ) ||
+    /what\s+can\s+you\s+(check|see|verify)\s+from\s+(this\s+)?chat\b/i.test(t) ||
+    /what\s+can\s+you\s+(check|see|verify)\s+(right\s+now|yourself)\b[^.?!]{0,20}\b(tool|diagnostic|pc|machine|system)/i.test(
+      t,
+    ) ||
+    /\bcan\s+you\s+see\s+(your\s+)?tools?\b/i.test(t) ||
+    /\bsee\s+or\s+call\s+(any\s+)?tools?\b/i.test(t)
+  );
+}
+
+/**
  * Detect diagnostic / self-health intent from chat text.
  * @param {string} text
  */
@@ -33,29 +84,7 @@ export function isLocalDiagnosticIntent(text) {
     /WINDOWS_MANIFEST_COMMIT|HERMES_MANIFEST_COMMIT|WSL_MANIFEST_COMMIT/i.test(t) ||
     /DEPLOYED_CONTROL_CENTER_COMMIT|ALL_COMMITS_MATCH|PROBE_EVIDENCE/i.test(t) ||
     /\bgit\.branch\b|\bjson\.read\b|\bruntime\.manifests\b/i.test(t) ||
-    // Natural-language questions about Rick's own live tool access / state.
-    // Each pattern requires a clear self-reference (your/you/rick + tools,
-    // access, status, connection, or diagnostic) so ordinary unrelated chat
-    // ("what can you check" with no qualifier, "what's running" alone)
-    // does not fire Stage 1 by accident.
-    /\b(see|have|get|give|grant|call|run|access|use)\b[^.?!]{0,25}\byour\s+(own\s+)?tools?\b/i.test(
-      t,
-    ) ||
-    /\btool\s+access\b/i.test(t) ||
-    /what\s+tools?\s+(do\s+you\s+have|can\s+you\s+(use|run|call|access))/i.test(t) ||
-    /\bgive\s+(you|rick)\s+(tool\s+)?access\b/i.test(t) ||
-    /\bdo\s+you\s+have\s+(tool|shell|diagnostic)\s+access\b/i.test(t) ||
-    /\bare\s+you\s+connected\s+to\b/i.test(t) ||
-    /\bcheck\s+your\s+(own\s+)?status\b/i.test(t) ||
-    /\b(can\s+you\s+)?run\s+a\s+diagnostic\b/i.test(t) ||
-    /what('?s|\s+is)\s+running\s+(right\s+now\s+)?on\s+(my\s+pc|your\s+(own\s+)?(end|side|machine)|rick-3090|the\s+gpu)/i.test(
-      t,
-    ) ||
-    /what\s+can\s+you\s+(check|see|verify)\s+(from\s+(this\s+)?chat|right\s+now|yourself)/i.test(
-      t,
-    ) ||
-    /\bcan\s+you\s+see\s+(your\s+)?tools?\b/i.test(t) ||
-    /\bsee\s+or\s+call\s+(any\s+)?tools?\b/i.test(t)
+    isCapabilityPhrase(t)
   );
 }
 
@@ -87,6 +116,7 @@ export function planLocalDiagnosticProbes(text) {
     diagnostician: false,
     fieldReport: false,
     genericAcceptance: false,
+    capabilityCheck: false,
     gitBranch: false,
     gitHead: false,
     gitOriginMain: false,
@@ -97,6 +127,15 @@ export function planLocalDiagnosticProbes(text) {
   if (/diagnostician/i.test(t) && /diagnos|check|probe|inspect/i.test(t)) {
     plan.diagnostician = true;
     plan.tools = [];
+    return plan;
+  }
+
+  // "Can you see your tools" style questions are about Rick's own live
+  // capability, not a canonical-repo/manifest field — answer with the
+  // capability summary plus one live probe, never the bare git dump.
+  if (isCapabilityPhrase(t)) {
+    plan.capabilityCheck = true;
+    plan.tools = ["process.status"];
     return plan;
   }
 
@@ -765,8 +804,43 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
     return formatStructuredFieldReply(report, text);
   }
 
+  if (plan.capabilityCheck) {
+    const cap = localDiagnosticsCapabilitySummary();
+    const live = await invokeLocalDiagnosticTool({
+      sessionId: opts.sessionId,
+      chatSessionId: opts.chatSessionId,
+      chatRequestId: opts.chatRequestId,
+      clientRequestId: opts.clientRequestId,
+      extraRoots: opts.extraRoots,
+      aliasOverrides: opts.aliasOverrides,
+      pathConfig: opts.pathConfig,
+      auditFile: opts.auditFile,
+      tool: "process.status",
+      input: { known_process_id: "control_center" },
+    });
+    return formatCapabilityCheckReply(cap, live);
+  }
+
   const probe = await runCanonicalRepoAcceptanceProbe(opts);
   return formatCanonicalProbeReply(probe);
+}
+
+/**
+ * Format a reply to "can you see your tools" style questions: the real
+ * Stage 1 capability list plus one live probe result (never a bare
+ * no-tools disclaimer, never the unrelated canonical-repo git dump).
+ */
+export function formatCapabilityCheckReply(cap, live) {
+  const running = live.epistemology === "OBSERVED" ? (live.running ? "yes" : "no") : "UNKNOWN";
+  const lines = [
+    "Local read-only diagnostics (Stage 1) just ran for this question — real structured tools, executed now, not just described.",
+    `Tools: ${cap.tools.join(", ")}`,
+    `Aliases: ${cap.aliases.join(", ")}`,
+    line(live.epistemology || "UNKNOWN", "control_center running", running),
+    `Probe proof (request id): ${live.requestId || "none"}`,
+    "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
+  ];
+  return lines.join("\n");
 }
 
 export function diagnosticToolsSystemHint() {
