@@ -110,7 +110,7 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.doesNotMatch(html, new RegExp(jobsRepoRoot().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the chat page must never print the absolute job-repos root on disk");
   });
 
-  it("the chat page shows the Jobs empty state with no jobs, and jobDetailPageHtml renders a plain-English repo note and notes — never a code-styled path or the absolute disk path", () => {
+  it("the chat page shows the Jobs empty state with no jobs, and jobDetailPageHtml renders the repo's short relative path, in a plain sentence, and notes — never the absolute disk path", () => {
     const empty = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: [] });
     assert.match(empty, /No jobs yet/);
 
@@ -124,7 +124,7 @@ describe("chat jobs (real database + real git repo)", () => {
     });
     assert.match(html, /Launch video cut/);
     assert.match(html, /own project folder/i);
-    assert.doesNotMatch(html, new RegExp(`job-repos/${job.slug}`), "the detail page must not show the internal repo folder name — not plain English for Michael");
+    assert.match(html, new RegExp(`job-repos/${job.slug}`), "Michael must be able to find the job's repo location, not just be told it exists");
     assert.doesNotMatch(html, new RegExp(jobsRepoRoot().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the detail page must never print the absolute job-repos root on disk");
     assert.match(html, /cut the intro down to 8 seconds/);
     assert.match(html, new RegExp(`action="/chat/jobs/${job.jobId}/notes"`));

@@ -26,6 +26,7 @@ describe("chat jobs routes (real server)", () => {
       assert.equal(detail.status, 200);
       assert.match(detail.body, /Etsy listing refresh/);
       assert.match(detail.body, /own project folder/i);
+      assert.match(detail.body, /job-repos\//);
       assert.match(detail.body, /No notes yet/);
 
       const detailCsrf = extractCsrf(detail.body);

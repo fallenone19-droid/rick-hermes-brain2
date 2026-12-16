@@ -29,7 +29,7 @@ const ROOT = path.resolve(arg("repo", SELF_ROOT));
 const CC = path.join(ROOT, "control-center");
 const pr = arg("pr", "local");
 const mockup = arg("mockup");
-const pagePath = arg("path", "/chat");
+let pagePath = arg("path", "/chat");
 const seed = arg("seed", "chat");
 // A check without its mockup proves nothing: stop at once instead of starting a server and reporting success.
 if (!mockup || !fs.existsSync(mockup)) {
@@ -101,7 +101,14 @@ const prep = `
   settingSet('session_secret', 'session_secret_test_value_32chars!!');
   settingSet('setup_state', 'READY');
   const seedFile = ${JSON.stringify(path.join(SELF_ROOT, "scripts", "ui-check-seeds", `${seed}.mjs`))};
-  try { const m = await import(pathToFileURL(seedFile).href); await m.default({ root, pathToFileURL }); } catch (e) { console.error('seed failed: ' + (e && e.message)); process.exitCode = 3; }
+  try {
+    const m = await import(pathToFileURL(seedFile).href);
+    const result = await m.default({ root, pathToFileURL });
+    if (result && typeof result === 'object') {
+      const fs2 = await import('node:fs');
+      fs2.writeFileSync(${JSON.stringify(path.join(dataDir, "_seed-result.json"))}, JSON.stringify(result));
+    }
+  } catch (e) { console.error('seed failed: ' + (e && e.message)); process.exitCode = 3; }
   closeDb();
 `;
 const prepFile = path.join(dataDir, "_prep.mjs");
@@ -110,6 +117,15 @@ const pre = spawnSync(process.execPath, [prepFile], { cwd: ROOT, env: { ...proce
 if (pre.status !== 0) {
   console.error(pre.stderr || pre.stdout);
   process.exit(2);
+}
+// A seed may return values (e.g. { jobId }) for --path to reference as {{jobId}},
+// so a check can land on a page keyed to something the seed just created.
+const seedResultFile = path.join(dataDir, "_seed-result.json");
+if (fs.existsSync(seedResultFile)) {
+  const seedResult = JSON.parse(fs.readFileSync(seedResultFile, "utf8"));
+  for (const [k, v] of Object.entries(seedResult)) {
+    pagePath = pagePath.split(`{{${k}}}`).join(String(v));
+  }
 }
 
 const port = await freePort();
