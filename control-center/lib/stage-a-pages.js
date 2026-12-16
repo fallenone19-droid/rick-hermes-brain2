@@ -172,7 +172,6 @@ function jobsRailHtml(jobs, csrf, activeJobId) {
     const active = j.jobId === activeJobId;
     return `<li class="chat-session-item${active ? " chat-session-active" : ""}">
       <a class="chat-session-row" href="/chat/jobs/${encodeURIComponent(j.jobId)}"><span class="chat-session-title" title="${escapeHtml(j.name)}">${escapeHtml(j.name)}</span></a>
-      <div class="chat-session-snippet"><code>job-repos/${escapeHtml(j.slug)}</code></div>
     </li>`;
   };
   return `<section class="dash-card chat-jobs-card" aria-label="Jobs">
@@ -224,8 +223,7 @@ export function jobDetailPageHtml(opts = {}) {
     <div class="chat-layout">
       <section class="dash-card">
         <h2>Repo</h2>
-        <p class="note">This job has its own git repository:</p>
-        <p><code>job-repos/${escapeHtml(job.slug)}</code></p>
+        <p class="note">This job has its own project folder, kept separate from the others.</p>
         <p class="note">Rick's live chat isn't wired into individual jobs yet — use Notes below to keep track while that's built.</p>
       </section>
       <section class="dash-card">

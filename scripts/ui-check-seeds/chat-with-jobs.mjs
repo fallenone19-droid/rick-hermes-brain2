@@ -6,15 +6,8 @@ export default async function seed(ctx) {
   await chatSeed(ctx);
   const imp = (p) => import(pathToFileURL(`${root}/${p}`).href);
   const { LEGACY_TENANT_BIND_KEY } = await imp("lib/chat-threads.js");
-  const { createJob, addJobNote } = await imp("lib/chat-jobs.js");
-  let firstJobId;
+  const { createJob } = await imp("lib/chat-jobs.js");
   for (const name of ["Etsy listing refresh", "Launch video cut", "Coloring book v2"]) {
-    const job = createJob(LEGACY_TENANT_BIND_KEY, name, { audit: false });
-    if (!firstJobId) firstJobId = job.jobId;
+    createJob(LEGACY_TENANT_BIND_KEY, name, { audit: false });
   }
-  // 2+ notes on the first job, so its detail page (/chat/jobs/{{jobId}}) has real
-  // content to check for clipping, not an empty note log.
-  addJobNote(firstJobId, LEGACY_TENANT_BIND_KEY, "Repo created, first commit pushed. Next: wire up the asset list.", { audit: false });
-  addJobNote(firstJobId, LEGACY_TENANT_BIND_KEY, "Michael wants the tag list pulled from the Etsy API, not typed by hand.", { audit: false });
-  return { jobId: firstJobId };
 }

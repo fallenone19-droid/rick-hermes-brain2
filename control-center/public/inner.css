@@ -1462,21 +1462,21 @@ body.home-shell.auth-shell {
   align-content: start;
 }
 
-/* Rounds 4-7 tried to make both cards' lists fit and scroll inside a column
-   pinned to calc(100vh - Npx), each round finding a new way the fixed box was
-   either too short (clipping real content) or wrong (an offset constant that
-   didn't match this column's actual top, or a sibling column's own min-height
-   blowing the shared row taller than the calc anticipated). Round 8's fix for
-   the last of those (Chats losing its search box and tabs to buy the list
-   more room) was itself reverted — hiding chrome the mockup shows was never
-   asked for, just a way to keep the fixed-box model alive.
-   Round 9 drops the fixed box instead of tuning it further: this column has
-   no height or max-height of its own, so both cards simply render at their
-   real content height, nothing is ever clipped, and the page scrolls for
-   whichever card runs long — the same model the ≤1100px layout already uses
-   below, just not limited to it anymore. */
+/* Round 9 dropped this column's height cap entirely so nothing inside it was
+   ever clipped — but with no cap, the column's own content (both cards'
+   full lists) set the shared .chat-flagship row's height via align-items:
+   stretch, pushing the composer (Attach/Send/New Chat) off screen (Inspector
+   PR 1216, round 11: "the main chat page got worse"). Capping the column
+   itself and letting IT scroll as one region — not each card separately —
+   keeps the row's height fixed (so the composer stays put) while everything
+   in Chats and Jobs stays reachable via one scrollbar. <offset>px is this
+   column's real measured top, read live via getBoundingClientRect, not
+   assumed (round 7's same mistake, reusing a sibling's constant, is the
+   reason this is remeasured each time the markup above it changes). */
 .inner .chat-history {
   min-width: 0;
+  max-height: calc(100vh - 226px);
+  overflow-y: auto;
   display: grid;
   grid-template-rows: auto auto;
   gap: 12px;
@@ -1491,14 +1491,16 @@ body.home-shell.auth-shell {
   flex-direction: column;
 }
 
-/* No cap, no internal scroll: every chat row renders at its real height, in
-   full, same as Jobs' list below — the page scrolls if the combined list is
-   long, rather than clipping or fading a card the fixed-height column used
-   to run out of room for (Inspector PR 1216, round 8: "the second thread
-   card is clipped"; round 9: dropped the fixed column height that caused
-   it, see .inner .chat-history above). */
+/* Capped so Jobs (small — a handful of named lanes, not a growing chat log)
+   normally fits in the same screen as Chats without needing the column's own
+   scroll at all (Inspector PR 1216, round 11: Jobs' bottom border must be
+   visible with no scroll at 1920x1080). Its own overflow-y:auto means a long
+   Chats list scrolls on its own first; the column-level scroll above is the
+   fallback once a screen is short enough that even this doesn't leave Jobs
+   fully visible. */
 .inner .chat-threads-card .chat-session-list {
-  display: block;
+  max-height: 280px;
+  overflow-y: auto;
 }
 
 .inner .chat-history .chat-jobs-card {
@@ -1838,6 +1840,22 @@ body.home-shell.auth-shell {
   .inner .chat-flagship {
     grid-template-columns: 1fr;
     height: auto;
+  }
+
+  /* Stacked at this width, the column no longer shares a row with the
+     composer (that's the problem the desktop cap above exists to prevent),
+     so the column itself doesn't need a cap — but Chats' own list still
+     does, or its 7+ full-height rows push Jobs and the whole conversation
+     far down the page before Michael ever sees them (Inspector PR 1216,
+     round 11: "the Chats list now fills the whole screen"). */
+  .inner .chat-history {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .inner .chat-threads-card .chat-session-list {
+    max-height: 240px;
+    overflow-y: auto;
   }
 
   .inner .chat-thread {
