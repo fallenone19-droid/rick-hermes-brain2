@@ -21,6 +21,12 @@ export type SandboxOptions = {
   venvDir?: string;
   /** Extra read-only folders, for example the repo's node_modules. */
   roBinds?: string[];
+  /**
+   * Read-only binds applied AFTER workdir, so a path nested inside a read-write workdir can still be carved out
+   * read-only (bwrap applies mounts in argument order; a later bind at the same or a nested path wins). Used to
+   * keep an agent with an otherwise read-write workdir from touching its own .git.
+   */
+  roBindsAfterWorkdir?: string[];
   /** Extra read-write files or folders [source, destination], for example the model relay socket. */
   binds?: Array<[string, string]>;
   /** No network at all. Always on for the local workers. */
@@ -75,6 +81,7 @@ export function sandboxArgs(o: SandboxOptions): string[] {
   for (const b of ro) args.push("--ro-bind", b, b);
   for (const [target, link] of chain.symlinks) args.push("--symlink", target, link);
   args.push(o.workdirMode === "ro" ? "--ro-bind" : "--bind", o.workdir, o.workdir);
+  for (const b of o.roBindsAfterWorkdir ?? []) args.push("--ro-bind", b, b);
   if (o.homeDir) args.push("--bind", o.homeDir, o.homeDir);
   for (const [src, dest] of o.binds ?? []) args.push("--bind", src, dest);
   args.push("--chdir", o.workdir, "--clearenv");

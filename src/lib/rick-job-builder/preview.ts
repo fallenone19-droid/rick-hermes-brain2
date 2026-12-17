@@ -36,7 +36,7 @@ export function nodeRuntimeRoot(): string {
   return path.dirname(path.dirname(real));
 }
 
-export const BOX_PREVIEW_SOCKET = "/run/preview.sock";
+export const BOX_PREVIEW_SOCKET_DIR = "/run/preview";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -73,7 +73,7 @@ const server = http.createServer((req, res) => {
     res.end(req.method === "HEAD" ? undefined : data);
   });
 });
-server.listen("${BOX_PREVIEW_SOCKET}");
+server.listen("${BOX_PREVIEW_SOCKET_DIR}/p.sock");
 `;
 
 export type LaunchedPreview = { proc: ChildProcess; hostSocketPath: string; cleanup: () => void };
@@ -83,6 +83,10 @@ export function launchPreview(opts: { repoPath: string; jobsRepoRoot: string }):
   if (!bwrapAvailable()) throw new Error("the sandbox (bubblewrap) is not available on this machine");
   const repoPath = assertContainedJobRepo(opts.repoPath, opts.jobsRepoRoot);
 
+  // bwrap's --bind requires its source to already exist, and the socket file itself does not until the in-box
+  // server creates it — so the HOST directory (which does exist) is what gets bound in, not the not-yet-existing
+  // socket path. The in-box server then creates the actual socket file inside that shared, bind-mounted directory,
+  // where the host can see and connect to it too (same directory, not a copy).
   const socketDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-preview-"));
   const hostSocketPath = path.join(socketDir, "p.sock");
   const cleanup = () => fs.rmSync(socketDir, { recursive: true, force: true });
@@ -91,7 +95,7 @@ export function launchPreview(opts: { repoPath: string; jobsRepoRoot: string }):
     workdir: repoPath,
     workdirMode: "ro",
     roBinds: [nodeRuntimeRoot()],
-    binds: [[hostSocketPath, BOX_PREVIEW_SOCKET]],
+    binds: [[socketDir, BOX_PREVIEW_SOCKET_DIR]],
     env: checkEnv({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8", TERM: "dumb" }),
   });
   // Not detached: bwrap's own --die-with-parent (baked into sandboxArgs) ties its life to THIS process, which the

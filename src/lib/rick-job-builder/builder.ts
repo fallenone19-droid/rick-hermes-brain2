@@ -62,9 +62,23 @@ export function snapshotGitConfig(repoPath: string): string {
   return fs.readFileSync(path.join(repoPath, ".git", "config"), "utf8");
 }
 
-/** The agent had write access to the whole repo, .git included — restore .git/config before any host git call trusts it. Exported for tests. */
+/**
+ * Puts .git/config back before any host git call trusts it — defense in depth on top of .git being ro-bound in
+ * the box below (so the agent should never be able to touch it in the first place). Never follows a symlink: if
+ * the path is anything other than a plain file (including a symlink pointed outside the repo), it is removed
+ * first, so the write always creates a fresh regular file rather than clobbering whatever a symlink points at.
+ * Exported for tests.
+ */
 export function restoreGitConfig(repoPath: string, snapshot: string): void {
-  fs.writeFileSync(path.join(repoPath, ".git", "config"), snapshot, "utf8");
+  const configPath = path.join(repoPath, ".git", "config");
+  let isPlainFile = false;
+  try {
+    isPlainFile = fs.lstatSync(configPath).isFile();
+  } catch {
+    isPlainFile = false;
+  }
+  if (!isPlainFile) fs.rmSync(configPath, { force: true });
+  fs.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
 }
 
 export type RunBuildTurnOpts = {
@@ -113,6 +127,9 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
       runResult = await runInSandbox({
         workdir: repoPath,
         workdirMode: "rw",
+        // .git is carved out read-only even though the rest of the repo is read-write: the agent must never be
+        // able to write a hook, a config-based command trigger, or turn .git itself into a symlink (L-009 follow-up).
+        roBindsAfterWorkdir: [path.join(repoPath, ".git")],
         homeDir,
         venvDir: JOB_BUILDER_VENV_DIR,
         unshareNet: true,
@@ -128,44 +145,63 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
       relay.close();
     }
 
-    // The agent had write access to .git too; undo anything it put in .git/config before any host git call below trusts it.
-    restoreGitConfig(repoPath, gitConfigSnapshot);
-
-    git(repoPath, ["add", "-A"]);
-    const files = git(repoPath, ["diff", "--cached", "--name-status", "--no-renames", baseSha])
-      .stdout.split("\n")
-      .filter(Boolean)
-      .map((l) => {
-        const [status, ...rest] = l.split("\t");
-        return { status: status![0]!, path: rest.join("\t") };
-      });
-    const addedLines = git(repoPath, ["diff", "--cached", "--numstat", "--no-renames", baseSha])
-      .stdout.split("\n")
-      .filter(Boolean)
-      .reduce((sum, l) => sum + (Number(l.split("\t")[0]) || 0), 0);
-
-    if (addedLines > JOB_BUILDER_MAX_ADDED_LINES) {
-      git(repoPath, ["reset", "-q", "--hard", baseSha]);
-      git(repoPath, ["clean", "-q", "-fd"]);
-      return { ok: false, refusalReason: "change_too_large", detail: `this turn added ${addedLines} lines (limit ${JOB_BUILDER_MAX_ADDED_LINES}); discarded, nothing was kept` };
-    }
-
-    let commitSha: string | null = null;
-    if (files.length > 0) {
-      const commit = git(repoPath, ["-c", "user.email=rick@localhost", "-c", "user.name=Rick (Level 2)", "commit", "-q", "-m", `Rick: ${instruction.slice(0, 72)}`]);
-      commitSha = commit.status === 0 ? git(repoPath, ["rev-parse", "HEAD"]).stdout.trim() : null;
-    }
-
-    return {
-      ok: true,
-      exitCode: runResult.exitCode,
-      timedOut: runResult.timedOut,
-      filesChanged: files,
-      addedLines,
-      tail: runResult.out.slice(-1500),
-      commitSha,
-    };
+    return finalizeBuildTurn({ repoPath, baseSha, instruction, gitConfigSnapshot, runResult });
   } finally {
     fs.rmSync(homeDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Everything that happens to the repo after the sandboxed agent exits: restore .git/config, see what changed,
+ * discard an over-large turn, commit a kept one. Pulled out of runBuildTurn so it can be tested directly against a
+ * real git repo without needing a sandbox, a model key or a network call — only the agent step itself needs those.
+ * Exported for tests.
+ */
+export function finalizeBuildTurn(opts: {
+  repoPath: string;
+  baseSha: string;
+  instruction: string;
+  gitConfigSnapshot: string;
+  runResult: { exitCode: number | null; timedOut: boolean; out: string };
+}): BuildTurnResult {
+  const { repoPath, baseSha, instruction, gitConfigSnapshot, runResult } = opts;
+
+  // The agent had write access to .git too (belt-and-suspenders: it is also ro-bound in the box) — undo anything
+  // it put in .git/config before any host git call below trusts it.
+  restoreGitConfig(repoPath, gitConfigSnapshot);
+
+  git(repoPath, ["add", "-A"]);
+  const files = git(repoPath, ["diff", "--cached", "--name-status", "--no-renames", baseSha])
+    .stdout.split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const [status, ...rest] = l.split("\t");
+      return { status: status![0]!, path: rest.join("\t") };
+    });
+  const addedLines = git(repoPath, ["diff", "--cached", "--numstat", "--no-renames", baseSha])
+    .stdout.split("\n")
+    .filter(Boolean)
+    .reduce((sum, l) => sum + (Number(l.split("\t")[0]) || 0), 0);
+
+  if (addedLines > JOB_BUILDER_MAX_ADDED_LINES) {
+    git(repoPath, ["reset", "-q", "--hard", baseSha]);
+    git(repoPath, ["clean", "-q", "-fd"]);
+    return { ok: false, refusalReason: "change_too_large", detail: `this turn added ${addedLines} lines (limit ${JOB_BUILDER_MAX_ADDED_LINES}); discarded, nothing was kept` };
+  }
+
+  let commitSha: string | null = null;
+  if (files.length > 0) {
+    const commit = git(repoPath, ["-c", "user.email=rick@localhost", "-c", "user.name=Rick (Level 2)", "commit", "-q", "-m", `Rick: ${instruction.slice(0, 72)}`]);
+    commitSha = commit.status === 0 ? git(repoPath, ["rev-parse", "HEAD"]).stdout.trim() : null;
+  }
+
+  return {
+    ok: true,
+    exitCode: runResult.exitCode,
+    timedOut: runResult.timedOut,
+    filesChanged: files,
+    addedLines,
+    tail: runResult.out.slice(-1500),
+    commitSha,
+  };
 }
