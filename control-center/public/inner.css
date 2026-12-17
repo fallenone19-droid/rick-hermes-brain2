@@ -1455,7 +1455,6 @@ body.home-shell.auth-shell {
   align-items: stretch;
 }
 
-.inner .chat-history,
 .inner .chat-side {
   min-width: 0;
   min-height: 0;
@@ -1463,8 +1462,106 @@ body.home-shell.auth-shell {
   align-content: start;
 }
 
+/* Round 9 dropped this column's height cap entirely, stretching the shared
+   .chat-flagship row and pushing the composer off screen (round 11's fix:
+   capped this whole column instead). Round 11's column-level scroll then
+   itself cut Jobs — the one thing this PR adds — off inside its OWN scroll
+   box at 1366x768, with a second, nested scrollbar around Chats' own list
+   (Inspector PR 1216, round 12: "two scrollbars inside each other").
+   Dropping this column's own height/overflow for good: Jobs (small, a
+   handful of named lanes) is never capped and never scrolls, so it is
+   always fully visible below Chats; only Chats' own list (below) is capped,
+   and it shrinks *with* the screen so there's always room left for Jobs
+   under it, rather than the two competing for one shared scroll region. */
+/* align-self:start: .chat-flagship stretches its columns by default, which
+   would otherwise pad this column out to match its row's height even though
+   Jobs' own content (small, a handful of named lanes) is shorter than that —
+   pushing Jobs' bottom border further down than its real content needs to
+   (Inspector PR 1216, round 12: Jobs' bottom border must be on screen with
+   no scroll at 1366x768). Without the stretch, this column is only as tall
+   as Chats' capped list plus Jobs' real content, nothing more. */
+.inner .chat-history {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 12px;
+  align-self: start;
+}
+
 .inner .chat-history .dash-card {
   padding: 12px;
+}
+
+.inner .chat-history .chat-threads-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scales with the screen instead of a fixed cap, so Chats gives up room
+   first on a short screen and Jobs' bottom border still ends up on screen
+   (Inspector PR 1216, round 12: at 1366x768 Jobs must be visible with no
+   scrolling at all). 590px is measured live (getBoundingClientRect), not
+   guessed: .chat-history's real top (226px, the same constant rounds 7 and
+   11 already confirmed) plus this card's own chrome, Jobs' real height at
+   3 jobs, and the gap between them — tuned until Jobs' own bottom border
+   landed exactly on innerHeight at 1366x768. 80px keeps Chats' list from
+   disappearing to nothing on a very short screen. The bottom-edge fade (not
+   a cap that's a clean multiple of row height — rows vary: a group label, a
+   pinned thread, a grouped one are all different heights) reads a partial
+   row as "more below, scroll for it" instead of a hard cut (Inspector PR
+   1216, round 12: "a chat card is cut off partway down"). */
+.inner .chat-threads-card .chat-session-list {
+  max-height: max(80px, calc(100vh - 590px));
+  overflow-y: auto;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+}
+
+.inner .chat-history .chat-jobs-card {
+  padding: 8px;
+}
+
+.inner .chat-jobs-card h2 {
+  margin: 0 0 6px;
+}
+
+/* The "+ New Job" form starts collapsed behind a plain disclosure button (the
+   mockup's own look) and only takes its own room once Michael actually opens
+   it to type a name — before that it costs one row, not three (Inspector PR
+   1216, round 6 "Optional" fix, taken as the real one: this plus the list's
+   own cap below is what keeps Jobs' bottom border on screen). */
+.inner .chat-jobs-new summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.inner .chat-jobs-new summary::-webkit-details-marker,
+.inner .chat-jobs-new summary::marker {
+  display: none;
+}
+
+.inner .chat-jobs-new[open] summary {
+  margin-bottom: 6px;
+}
+
+/* Stacked, not side-by-side: at this column's width (200-280px) an input next to a
+   button leaves too little room for the placeholder text, which clipped (Inspector
+   PR 1216, round 3). The input gets the card's full width; the button sits below it. */
+.inner .chat-jobs-card .chat-session-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inner .chat-jobs-card .chat-session-search input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* No cap: every job renders in full, same as Chats' list above (round 9
+   dropped the fixed column height both lists used to compete for). */
+.inner .chat-jobs-card .chat-session-list {
+  display: block;
 }
 
 .inner .chat-layout {
@@ -1750,7 +1847,13 @@ body.home-shell.auth-shell {
     height: auto;
   }
 
-  .inner .chat-history {
+  /* A fixed cap here, not the desktop formula above: Chats' own list still
+     needs one (its 7+ full-height rows would otherwise push Jobs and the
+     whole conversation far down the page — Inspector PR 1216, round 11:
+     "the Chats list now fills the whole screen"), but at this width the
+     column is stacked, not sharing a row with the composer, so a plain
+     fixed value is enough. */
+  .inner .chat-threads-card .chat-session-list {
     max-height: 240px;
   }
 
@@ -1768,3 +1871,4 @@ body.home-shell.auth-shell {
   width: 100%;
   margin-bottom: 8px;
 }
+
