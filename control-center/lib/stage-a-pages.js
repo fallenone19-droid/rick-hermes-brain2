@@ -373,7 +373,7 @@ export function chatWithRickPageHtml(opts = {}) {
     ? recentTasks
         .map(
           (t) =>
-            `<li><a href="/tasks#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a> <span class="badge">${escapeHtml(t.workflowState)}</span></li>`,
+            `<li><a href="/tasks#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a> <span class="badge">${escapeHtml(plainCode(t.workflowState))}</span></li>`,
         )
         .join("")
     : `<li class="empty-state">No active tasks</li>`;
@@ -381,7 +381,7 @@ export function chatWithRickPageHtml(opts = {}) {
     ? projects
         .map((p) => {
           const href = `/projects/${encodeURIComponent(p.projectKey || p.projectId || "")}`;
-          return `<li><a href="${href}">${escapeHtml(p.projectName)}</a> <span class="badge">${escapeHtml(p.status)}</span></li>`;
+          return `<li><a href="${href}">${escapeHtml(p.projectName)}</a> <span class="badge">${escapeHtml(plainCode(p.status))}</span></li>`;
         })
         .join("")
     : `<li class="empty-state">No projects</li>`;

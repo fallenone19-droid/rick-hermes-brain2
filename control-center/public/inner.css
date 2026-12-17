@@ -1660,8 +1660,12 @@ body.home-shell.auth-shell {
 }
 
 .inner .chat-bubble {
+  /* No character cap at all: Michael's actual complaint was "I can see more than a few words" —
+     a fixed ch width still wrapped Rick's replies (and the code blocks inside them) well short of
+     the column's real width. A user bubble stays pill-sized regardless: its own
+     .chat-bubble-body is display:inline-block, so it only ever grows to fit its own text. */
   display: block;
-  max-width: 90ch;
+  max-width: none;
   margin: 0 0 14px;
   padding: 0;
   border: 0;
@@ -1883,6 +1887,16 @@ body.home-shell.auth-shell {
   .inner .chat-flagship {
     grid-template-columns: 1fr;
     height: auto;
+  }
+
+  /* Stacked at this width, the conversation itself — the thing Michael actually opened the page
+     to read and type into — used to render LAST, below the full Chats list and the Jobs rail; on
+     a phone that pushed it off the first screen entirely (Inspector PR 1221: "the 390 shot never
+     shows the conversation or the composer"). order: -1 puts .chat-layout first in the stack
+     without touching the DOM/tab order (chat-history and chat-side keep their source order and
+     keyboard-navigation position; only the visual stacking position changes). */
+  .inner .chat-layout {
+    order: -1;
   }
 
   /* A fixed cap here, not the desktop formula above: Chats' own list still
