@@ -85,6 +85,16 @@
   box-shadow: inset 0 0 24px color-mix(in srgb, var(--accent2) 6%, transparent);
 }
 
+.inner .job-preview-frame {
+  display: block;
+  width: 100%;
+  height: 480px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
 .inner .dash-card > h2:first-child,
 .inner .dash-card > h3:first-child {
   margin-top: 0;
