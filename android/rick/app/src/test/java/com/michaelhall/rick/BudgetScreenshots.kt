@@ -83,11 +83,11 @@ class BudgetScreenshots {
         compose.onNodeWithTextExact("PLANS (FLAT MONTHLY)")
         compose.onNodeWithTextExact("PAY AS YOU GO")
         compose.onNodeWithTextExact("Display only: Rick does not stop or limit anything because of these numbers.")
-        // The only things on the screen that can be tapped are "Update reading" buttons and the four bottom tabs: no cap, no limit, no switch.
+        // The only things on the screen that can be tapped are "Update reading" buttons and the five bottom tabs: no cap, no limit, no switch.
         val tappable = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().flatMap { n ->
             n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.map { it.text } ?: emptyList()
         }.toSet()
-        assertEquals(setOf("Update reading", "Home", "Approvals", "Chat", "Alerts"), tappable)
+        assertEquals(setOf("Update reading", "Home", "Approvals", "Chat", "Jobs", "Alerts"), tappable)
     }
 
     /** A stand-in for the PC: fails the first `failures` loads with a 404, then answers with the real budget view; records every save, and can refuse them. */

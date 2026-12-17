@@ -297,3 +297,47 @@ test("the phone's pause and stop endpoints need a session, change the right swit
     void dataDir;
   });
 });
+
+test("app chat: a build request starts a Job lane the app's Jobs list and detail can both read back", async () => {
+  await withTestServer(async ({ base }) => {
+    const denied = await httpRequest(base, "GET", "/api/app/v1/jobs");
+    assert.equal(denied.status, 401);
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+      headers: { "content-type": "application/json" },
+      body: { password: "test-password-ok" },
+    });
+    const auth = { authorization: `Bearer ${login.json.token}`, "content-type": "application/json" };
+
+    const chat = await httpRequest(base, "POST", "/api/app/v1/chat", { headers: auth, body: { message: "build me a landing page" } });
+    assert.equal(chat.status, 200);
+    assert.equal(chat.json.ok, true);
+    assert.equal(typeof chat.json.jobCreated, "string");
+    assert.ok(chat.json.jobCreated.length > 0);
+
+    // Messages the auto-lane just wrote carry an id and a real timestamp (not a joined-together transcript string).
+    const messages = await httpRequest(base, "GET", "/api/app/v1/chat", { headers: auth });
+    assert.equal(messages.status, 200);
+    const last = messages.json.messages.at(-1);
+    assert.equal(typeof last.messageId, "string");
+    assert.match(last.createdAt, /^\d{4}-/);
+
+    const list = await httpRequest(base, "GET", "/api/app/v1/jobs", { headers: auth });
+    assert.equal(list.status, 200);
+    assert.equal(Array.isArray(list.json.jobs), true);
+    const found = list.json.jobs.find((j) => j.jobId === chat.json.jobCreated);
+    assert.ok(found, "the job the chat auto-lane created must appear in the jobs list");
+    assert.equal(found.name, "Landing page");
+    assert.equal(found.status, "OPEN");
+
+    const detail = await httpRequest(base, "GET", `/api/app/v1/jobs/${chat.json.jobCreated}`, { headers: auth });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.json.job.jobId, chat.json.jobCreated);
+    assert.equal(detail.json.job.name, "Landing page");
+    assert.ok(Array.isArray(detail.json.notes));
+    assert.ok(detail.json.notes.length >= 1, "the chat request itself is pinned as the job's first note");
+    assert.equal(detail.json.notes[0].role, "build-request");
+
+    const missing = await httpRequest(base, "GET", "/api/app/v1/jobs/job_does_not_exist", { headers: auth });
+    assert.equal(missing.status, 404);
+  });
+});
