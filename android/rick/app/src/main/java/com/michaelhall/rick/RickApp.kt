@@ -1,22 +1,27 @@
 package com.michaelhall.rick
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -136,6 +142,7 @@ fun RickApp(activity: MainActivity) {
                             "Budget" -> BudgetScreen(api, guard, resumeTick)
                             "Approvals" -> ApprovalsScreen(api, guard, resumeTick)
                             "Chat" -> ChatScreen(api, guard)
+                            "Jobs" -> JobsScreen(api, guard, resumeTick)
                             else -> AlertsScreen(api, activity, guard, resumeTick)
                         }
                     }
@@ -149,7 +156,7 @@ fun RickApp(activity: MainActivity) {
 @Composable
 internal fun RickBottomBar(selected: String, onSelect: (String) -> Unit) {
     NavigationBar(containerColor = Color(0xFF050A0F)) {
-        listOf("Home", "Approvals", "Chat", "Alerts").forEach { name ->
+        listOf("Home", "Approvals", "Chat", "Jobs", "Alerts").forEach { name ->
             NavigationBarItem(
                 selected = selected == name,
                 onClick = { onSelect(name) },
@@ -527,30 +534,158 @@ private fun ApprovalsScreen(api: RickApi, guard: Guard, resumeTick: Int) {
 }
 
 @Composable
-private fun ChatScreen(api: RickApi, guard: Guard) {
+internal fun ChatScreen(api: ChatSource, guard: Guard) {
+    var messages by remember { mutableStateOf(listOf<JSONObject>()) }
+    var loaded by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
-    var transcript by remember { mutableStateOf("Ask Rick. Chat does not spend money or merge anything.") }
+    var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Chat", style = MaterialTheme.typography.headlineMedium, color = Ink)
-        Text(transcript, color = Ink)
-        OutlinedTextField(draft, { draft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message") })
-        Button(enabled = !busy && draft.isNotBlank(), onClick = {
-            val message = draft
-            scope.launch {
-                busy = true
-                val text = guard.attempt("send a chat message", { transcript = it }) {
-                    api.sendChat(message)
-                    jsonList(api.chat().optJSONArray("messages")).joinToString("\n\n") { "${it.optString("role")}: ${it.optString("text")}" }
+    val listState = rememberLazyListState()
+
+    suspend fun refresh() {
+        val loadedMessages = guard.attempt("load Chat", { note = it }) { jsonList(api.chat().optJSONArray("messages")) }
+        if (loadedMessages != null) {
+            messages = loadedMessages
+            loaded = true
+        }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.scrollToItem(messages.size - 1) }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Chat with Rick", style = MaterialTheme.typography.headlineMedium, color = Ink)
+        if (note.isNotEmpty()) Text(note, color = Warn)
+        // One bordered panel holds the conversation and the composer -- not two separate boxes.
+        Card(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            colors = CardDefaults.cardColors(containerColor = CardBg),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CardLine),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                when {
+                    !loaded -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        item { Text("Loading.", color = DimText, modifier = Modifier.padding(16.dp)) }
+                    }
+                    messages.isEmpty() -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        item {
+                            Text("Ask Rick. Chat does not spend money or merge anything.", color = DimText, modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(messages, key = { it.optString("messageId", it.toString()) }) { message -> ChatBubble(message) }
+                    }
                 }
-                if (text != null) {
-                    transcript = text.ifBlank { "Rick got that." }
-                    draft = ""
+                HorizontalDivider(color = CardLine)
+                Row(
+                    Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Rick") })
+                    Button(enabled = !busy && draft.isNotBlank(), onClick = {
+                        val message = draft
+                        draft = ""
+                        scope.launch {
+                            busy = true
+                            val sent = guard.attempt("send a chat message", { note = it }) {
+                                api.sendChat(message)
+                                true
+                            }
+                            if (sent == true) refresh() else draft = message
+                            busy = false
+                        }
+                    }) { Text(if (busy) "..." else "Send") }
                 }
-                busy = false
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Sending" else "Send") }
+        }
+    }
+}
+
+/** One message: "You" bubbles lean right in the accent tint, "Rick" bubbles lean left. */
+@Composable
+private fun ChatBubble(message: JSONObject) {
+    val fromYou = message.optString("role") == "you"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromYou) Arrangement.End else Arrangement.Start) {
+        Box(
+            Modifier
+                .widthIn(max = 320.dp)
+                .background(if (fromYou) Color(0xFF123447) else Color(0xFF0E1A22), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .padding(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (fromYou) "You" else "Rick", color = if (fromYou) Cyan else Accent, style = MaterialTheme.typography.labelSmall)
+                Text(message.optString("text", ""), color = Ink)
+            }
+        }
+    }
+}
+
+/**
+ * Open jobs, newest first; tap one for its name, status and note log. A job started itself here when a chat
+ * message like "build me a ..." triggered the Chat → Jobs auto-lane (see ChatScreen / RickApi.sendChat).
+ */
+@Composable
+internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
+    var jobs by remember { mutableStateOf(listOf<JSONObject>()) }
+    var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var notes by remember { mutableStateOf(listOf<JSONObject>()) }
+    var note by remember { mutableStateOf("Loading.") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun loadJobs() {
+        val loadedJobs = guard.attempt("load Jobs", { note = it }) { jsonList(api.jobs().optJSONArray("jobs")) }
+        if (loadedJobs != null) {
+            jobs = loadedJobs
+            note = if (loadedJobs.isEmpty()) "No open jobs." else ""
+        }
+    }
+    suspend fun openJob(jobId: String) {
+        val detail = guard.attempt("open a Job", { note = it }) { api.job(jobId) }
+        if (detail != null) {
+            selected = detail.optJSONObject("job")
+            notes = jsonList(detail.optJSONArray("notes"))
+        }
+    }
+    LaunchedEffect(resumeTick) { loadJobs() }
+
+    val job = selected
+    if (job == null) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Jobs", style = MaterialTheme.typography.headlineMedium, color = Ink)
+            Button(enabled = !busy, onClick = { scope.launch { busy = true; loadJobs(); busy = false } }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "Loading" else "Refresh")
+            }
+            if (note.isNotEmpty()) Text(note, color = if (jobs.isEmpty() && note != "No open jobs.") Warn else DimText)
+            jobs.forEach { j ->
+                Box(Modifier.clickable(onClickLabel = j.optString("name")) { scope.launch { busy = true; openJob(j.optString("jobId")); busy = false } }) {
+                    HomeCard(j.optString("status", "")) {
+                        Text(j.optString("name", "Job"), color = Ink, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
+    } else {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = { selected = null; notes = emptyList() }) { Text("‹ Jobs") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(job.optString("name", "Job"), style = MaterialTheme.typography.headlineMedium, color = Ink)
+                Text(job.optString("status", ""), color = DimText)
+            }
+            if (note.isNotEmpty()) Text(note, color = Warn)
+            if (notes.isEmpty()) Text("No notes yet.", color = DimText)
+            notes.forEach { n ->
+                HomeCard(n.optString("role", "note")) {
+                    Text(n.optString("content", ""), color = Ink)
+                }
+            }
+        }
     }
 }
 

@@ -23,7 +23,8 @@ import { approveNightShiftBulk, currentNightShiftReport } from "./night-shift-ba
 import { readKillSwitch, killSwitchSince, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
-import { resolveActiveUserThread } from "./chat-threads.js";
+import { resolveActiveUserThread, LEGACY_TENANT_BIND_KEY } from "./chat-threads.js";
+import { listJobs, getJob, listJobNotes } from "./chat-jobs.js";
 import { gateIdInAlert, readAppAlertRows, readPushState, shapeAppAlert, writePushState } from "./app-alerts.js";
 import { applyPushPolicy } from "./phone-push.js";
 import { queueTestAlert, recordPhoneSeen, saveAppReport } from "./app-reports.js";
@@ -423,8 +424,10 @@ export async function handleAppApi(req, res, ctx) {
   if (p === "/api/app/v1/chat" && method === "GET") {
     const thread = resolveActiveUserThread();
     const messages = listChatMessages(thread?.thread_id).slice(-40).map((row) => ({
+      messageId: row.message_id,
       role: row.role === "user" ? "you" : "rick",
       text: String(row.content || ""),
+      createdAt: row.created_at,
     }));
     json(res, 200, { version: APP_API_VERSION, messages });
     return true;
@@ -445,9 +448,41 @@ export async function handleAppApi(req, res, ctx) {
       json(res, 200, {
         ok: true,
         reply: String(result?.reply?.content || "Rick got that."),
+        jobCreated: result?.jobCreated || null,
       });
     } catch {
       json(res, 400, { ok: false, reason: "Rick could not take that message." });
+    }
+    return true;
+  }
+  if (p === "/api/app/v1/jobs" && method === "GET") {
+    const jobs = listJobs(LEGACY_TENANT_BIND_KEY).map((job) => ({
+      jobId: job.jobId,
+      name: job.name,
+      status: job.status,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+    }));
+    json(res, 200, { version: APP_API_VERSION, jobs });
+    return true;
+  }
+  const jobMatch = p.match(/^\/api\/app\/v1\/jobs\/([A-Za-z0-9_]+)$/);
+  if (jobMatch && method === "GET") {
+    try {
+      const job = getJob(jobMatch[1], LEGACY_TENANT_BIND_KEY);
+      const notes = listJobNotes(jobMatch[1], LEGACY_TENANT_BIND_KEY).map((n) => ({
+        noteId: n.noteId,
+        role: n.role,
+        content: n.content,
+        createdAt: n.createdAt,
+      }));
+      json(res, 200, {
+        version: APP_API_VERSION,
+        job: { jobId: job.jobId, name: job.name, status: job.status, createdAt: job.createdAt, updatedAt: job.updatedAt },
+        notes,
+      });
+    } catch {
+      json(res, 404, { ok: false, reason: "That job was not found." });
     }
     return true;
   }

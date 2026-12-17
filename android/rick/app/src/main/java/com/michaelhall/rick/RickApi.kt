@@ -32,7 +32,19 @@ interface BudgetSource {
     fun saveBudgetReading(service: String, values: Map<String, String>): JSONObject
 }
 
-class RickApi(private val token: String?) : BudgetSource, HomeActions {
+/** What the Chat screen needs from the PC: lets a test stand in for the network. */
+interface ChatSource {
+    fun chat(): JSONObject
+    fun sendChat(message: String): JSONObject
+}
+
+/** What the Jobs screen needs from the PC: lets a test stand in for the network. */
+interface JobsSource {
+    fun jobs(): JSONObject
+    fun job(jobId: String): JSONObject
+}
+
+class RickApi(private val token: String?) : BudgetSource, HomeActions, ChatSource, JobsSource {
     fun login(password: String): String {
         val body = JSONObject().put("password", password).toString()
         val request = Request.Builder()
@@ -51,7 +63,7 @@ class RickApi(private val token: String?) : BudgetSource, HomeActions {
     override fun home(): JSONObject = get("/api/app/v1/home")
     fun approvals(): JSONObject = get("/api/app/v1/approvals")
     fun killSwitch(): JSONObject = get("/api/app/v1/kill-switch")
-    fun chat(): JSONObject = get("/api/app/v1/chat")
+    override fun chat(): JSONObject = get("/api/app/v1/chat")
     override fun update(versionCode: Int): JSONObject = get("/api/app/v1/update?versionCode=$versionCode")
 
     /** `via` says who is asking (service, job, app); the PC shows it on the Health page as the phone's last check-in. */
@@ -81,10 +93,14 @@ class RickApi(private val token: String?) : BudgetSource, HomeActions {
         return call("POST", "/api/app/v1/kill-switch", body)
     }
 
-    fun sendChat(message: String): JSONObject {
+    override fun sendChat(message: String): JSONObject {
         val body = JSONObject().put("message", message).toString()
         return call("POST", "/api/app/v1/chat", body)
     }
+
+    override fun jobs(): JSONObject = get("/api/app/v1/jobs")
+
+    override fun job(jobId: String): JSONObject = get("/api/app/v1/jobs/$jobId")
 
     /** Sends a crash report or a "Report a problem" note to the PC (Command Center Health page and the doctor log). */
     fun uploadCrash(report: String) {
