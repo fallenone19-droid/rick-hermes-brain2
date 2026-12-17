@@ -630,6 +630,20 @@ private fun ChatBubble(message: JSONObject) {
  * Open jobs, newest first; tap one for its name, status and note log. A job started itself here when a chat
  * message like "build me a ..." triggered the Chat → Jobs auto-lane (see ChatScreen / RickApi.sendChat).
  */
+/** Plain words for a job's raw status code; Michael never sees "OPEN" or "ARCHIVED". */
+private fun plainJobStatus(status: String): String = when (status) {
+    "OPEN" -> "Working on it"
+    "ARCHIVED" -> "Finished"
+    else -> status
+}
+
+/** Plain words for a job note's raw role; Michael never sees "build-request" or "build-result". */
+private fun plainNoteRole(role: String): String = when (role) {
+    "build-request" -> "You asked for this"
+    "build-result" -> "Rick's result"
+    else -> "Note"
+}
+
 @Composable
 internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
     var jobs by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -665,7 +679,7 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
             if (note.isNotEmpty()) Text(note, color = if (jobs.isEmpty() && note != "No open jobs.") Warn else DimText)
             jobs.forEach { j ->
                 Box(Modifier.clickable(onClickLabel = j.optString("name")) { scope.launch { busy = true; openJob(j.optString("jobId")); busy = false } }) {
-                    HomeCard(j.optString("status", "")) {
+                    HomeCard(plainJobStatus(j.optString("status", ""))) {
                         Text(j.optString("name", "Job"), color = Ink, style = MaterialTheme.typography.titleSmall)
                     }
                 }
@@ -676,12 +690,12 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
             TextButton(onClick = { selected = null; notes = emptyList() }) { Text("‹ Jobs") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(job.optString("name", "Job"), style = MaterialTheme.typography.headlineMedium, color = Ink)
-                Text(job.optString("status", ""), color = DimText)
+                Text(plainJobStatus(job.optString("status", "")), color = DimText)
             }
             if (note.isNotEmpty()) Text(note, color = Warn)
             if (notes.isEmpty()) Text("No notes yet.", color = DimText)
             notes.forEach { n ->
-                HomeCard(n.optString("role", "note")) {
+                HomeCard(plainNoteRole(n.optString("role", "note"))) {
                     Text(n.optString("content", ""), color = Ink)
                 }
             }

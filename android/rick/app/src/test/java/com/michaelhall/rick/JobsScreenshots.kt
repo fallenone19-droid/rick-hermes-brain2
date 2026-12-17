@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,7 +79,8 @@ class JobsScreenshots {
         compose.waitForIdle()
         compose.onNodeWithText("Etsy listing refresh").assertExists()
         compose.onNodeWithText("Launch video cut").assertExists()
-        compose.onAllNodesWithTextExact("OPEN").assertCountEquals(2)
+        compose.onAllNodesWithTextExact("WORKING ON IT").assertCountEquals(2)
+        assertTrue("no raw status code on screen", compose.onAllNodesWithTextExact("OPEN").fetchSemanticsNodes().isEmpty())
         shoot("6-jobs-list")
     }
 
@@ -98,6 +101,10 @@ class JobsScreenshots {
         compose.onNodeWithText("Etsy listing refresh").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Started from chat: build me an Etsy refresh").assertExists()
+        compose.onNodeWithText("YOU ASKED FOR THIS").assertExists()
+        compose.onAllNodesWithTextExact("Working on it").assertCountEquals(1)
+        assertTrue("no raw note role on screen", compose.onAllNodesWithText("BUILD-REQUEST", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("no raw status code on screen", compose.onAllNodesWithTextExact("OPEN").fetchSemanticsNodes().isEmpty())
         shoot("6b-job-detail")
         compose.onNodeWithText("‹ Jobs").performClick()
         compose.waitForIdle()
