@@ -67,6 +67,10 @@ const server = http.createServer((req, res) => {
   if (p.endsWith("/")) p += "index.html";
   const real = path.normalize(path.join(root, p));
   if (real !== root && !real.startsWith(root + path.sep)) { res.writeHead(403); res.end("forbidden"); return; }
+  const rel = path.relative(root, real);
+  // The job's repo is a real git working tree; Rick's build output is never meant to include it, so refuse .git
+  // (and any other dotfile/dotfolder, as the same defense-in-depth) rather than serve it back through the preview.
+  if (rel.split(path.sep).some((seg) => seg.startsWith("."))) { res.writeHead(404); res.end("not found"); return; }
   fs.readFile(real, (err, data) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
     res.writeHead(200, { "content-type": types[path.extname(real).toLowerCase()] || "application/octet-stream" });

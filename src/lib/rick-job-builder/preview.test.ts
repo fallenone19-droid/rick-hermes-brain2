@@ -58,6 +58,33 @@ test(
   },
 );
 
+test(
+  "the sandboxed static server refuses .git (and any other dotfile) rather than serve it back through the preview",
+  { skip: !bwrapAvailable() },
+  async () => {
+    const jobsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "jb-preview-jobs-"));
+    const repoPath = jobRepo(jobsRoot, "demo-job");
+    const launched = launchPreview({ repoPath, jobsRepoRoot: jobsRoot });
+    try {
+      let lastErr: unknown;
+      let got: { status: number; body: string } | null = null;
+      for (let i = 0; i < 40 && !got; i++) {
+        try {
+          got = await getViaSocket(launched.hostSocketPath, "/.git/config");
+        } catch (e) {
+          lastErr = e;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      assert.ok(got, `never got a response from the sandboxed server: ${String(lastErr)}`);
+      assert.equal(got!.status, 404, "the job's own .git/config must never be servable through the preview");
+    } finally {
+      launched.proc.kill("SIGKILL");
+      launched.cleanup();
+    }
+  },
+);
+
 test("launchPreview refuses a repo path outside the jobs root (containment)", () => {
   const jobsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "jb-preview-jobs-"));
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "jb-preview-outside-"));

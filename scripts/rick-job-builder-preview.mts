@@ -8,9 +8,23 @@
  * Prints one JSON line ({ok:true, hostSocketPath} or {ok:false, detail}) then blocks until the sandboxed server
  * exits or 30 minutes pass, whichever comes first.
  */
+import fs from "node:fs";
 import { launchPreview } from "../src/lib/rick-job-builder/preview";
 
 const PREVIEW_MAX_LIFETIME_MS = 30 * 60_000;
+const SOCKET_READY_TIMEOUT_MS = 5_000;
+const SOCKET_READY_POLL_MS = 50;
+
+/** The in-box server creates its own socket file asynchronously after bwrap starts; wait for it before telling
+ * the caller the preview is ready, so the first iframe load never races a 502 against a socket that doesn't exist yet. */
+async function waitForSocket(socketPath: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(socketPath)) return true;
+    await new Promise((r) => setTimeout(r, SOCKET_READY_POLL_MS));
+  }
+  return fs.existsSync(socketPath);
+}
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -27,6 +41,17 @@ if (!repoPath || !jobsRepoRoot) {
 
 try {
   const preview = launchPreview({ repoPath, jobsRepoRoot });
+  const ready = await waitForSocket(preview.hostSocketPath, SOCKET_READY_TIMEOUT_MS);
+  if (!ready) {
+    try {
+      preview.proc.kill("SIGKILL");
+    } catch {
+      /* already gone */
+    }
+    preview.cleanup();
+    console.log(JSON.stringify({ ok: false, detail: "the sandboxed preview server never created its socket" }));
+    process.exit(1);
+  }
   console.log(JSON.stringify({ ok: true, hostSocketPath: preview.hostSocketPath }));
   const timer = setTimeout(() => {
     try {

@@ -133,7 +133,9 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.equal(seenRequestHeaders.accept, "text/html", "an allowlisted header must still cross");
       assert.equal(res.headers.get("set-cookie"), null, "a cookie the sandboxed page tried to set must never reach Michael's browser");
       assert.equal(res.headers.get("x-made-up"), null, "only the response header allowlist may cross");
-      assert.equal(res.headers.get("content-security-policy"), "sandbox", "every proxied response must carry the sandboxing CSP");
+      const csp = res.headers.get("content-security-policy");
+      assert.equal(csp, "sandbox allow-scripts", "the CSP must match the iframe's own sandbox=\"allow-scripts\" attribute exactly");
+      assert.ok(!csp.includes("allow-same-origin"), "allow-same-origin must never be added — it would let the sandboxed content break out of its opaque origin");
       assert.equal(await res.text(), "<h1>built page</h1>");
     });
 

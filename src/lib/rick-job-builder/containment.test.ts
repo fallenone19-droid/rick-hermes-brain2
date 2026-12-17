@@ -43,6 +43,15 @@ test("refuses a deeper path even when the top segment is a real job folder (no e
   assert.throws(() => assertContainedJobRepo(path.join(job, "nested"), root), JobBuilderContainmentError);
 });
 
+test("refuses the jobs root's own parent directory (a single-segment '..' escape the 'direct child' check alone would miss)", () => {
+  const root = tmp("jb-root-");
+  const parent = path.dirname(fs.realpathSync(root));
+  // path.relative(root, parent) is exactly "..": one path segment, no path.sep in it. If the '..'/absolute check
+  // were ever deleted, the later "exactly one segment under the root" check would NOT catch this on its own,
+  // since rel.includes(path.sep) is false for a bare "..". This proves the '..' check is doing real work.
+  assert.throws(() => assertContainedJobRepo(parent, root), JobBuilderContainmentError);
+});
+
 test("refuses a path that does not exist", () => {
   const root = tmp("jb-root-");
   assert.throws(() => assertContainedJobRepo(path.join(root, "nope"), root), JobBuilderContainmentError);

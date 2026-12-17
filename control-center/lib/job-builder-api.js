@@ -199,8 +199,10 @@ export function stopJobPreview(jobId, tenantBindKey) {
  * The host side of the preview bridge: forwards one request to the job's sandboxed static server. The sandboxed
  * server runs Rick-written code served from Control Center's own origin, so it is further isolated by the iframe's
  * own `sandbox="allow-scripts"` (stage-a-pages.js) and by never letting Michael's session cross this boundary in
- * either direction: only a narrow header allowlist crosses, and a CSP sandbox header is added to every response,
- * which forces the content into an opaque origin regardless of how it is embedded.
+ * either direction: only a narrow header allowlist crosses, and a matching `content-security-policy: sandbox
+ * allow-scripts` is added to every response (the same token as the iframe attribute — omitting it would make the
+ * CSP MORE restrictive than the iframe and silently block every script the preview needs to actually run), which
+ * forces the content into an opaque origin regardless of how it is embedded, while still allowing scripts to run.
  */
 export function proxyJobPreview(jobId, tenantBindKey, subPath, req, res) {
   try {
@@ -222,7 +224,7 @@ export function proxyJobPreview(jobId, tenantBindKey, subPath, req, res) {
   const up = http.request(
     { socketPath: activePreview.hostSocketPath, path: subPath || "/", method: req.method, headers: forwardHeaders },
     (r) => {
-      const headers = { "content-security-policy": "sandbox" };
+      const headers = { "content-security-policy": "sandbox allow-scripts" };
       for (const [k, v] of Object.entries(r.headers)) {
         if (PREVIEW_RESPONSE_HEADER_ALLOWLIST.has(k.toLowerCase())) headers[k] = v;
       }
@@ -231,7 +233,7 @@ export function proxyJobPreview(jobId, tenantBindKey, subPath, req, res) {
     },
   );
   up.on("error", () => {
-    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain", "content-security-policy": "sandbox" });
+    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain", "content-security-policy": "sandbox allow-scripts" });
     res.end("preview server error");
   });
   req.pipe(up);
