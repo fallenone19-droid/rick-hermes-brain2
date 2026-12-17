@@ -129,4 +129,19 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.match(html, /cut the intro down to 8 seconds/);
     assert.match(html, new RegExp(`action="/chat/jobs/${job.jobId}/notes"`));
   });
+
+  it("the running preview's iframe is sandboxed — scripts Rick wrote must never share Michael's session, so allow-same-origin is never present", () => {
+    const job = createJob(BIND, "Launch video cut", { audit: false });
+    const html = jobDetailPageHtml({
+      csrf: "test",
+      job,
+      jobs: listJobs(BIND),
+      notes: [],
+      previewRunning: true,
+    });
+    const iframe = html.match(/<iframe[^>]*class="job-preview-frame"[^>]*>/)?.[0];
+    assert.ok(iframe, "expected a preview iframe while previewRunning is true");
+    assert.match(iframe, /sandbox="allow-scripts"/);
+    assert.doesNotMatch(iframe, /allow-same-origin/, "allow-same-origin would let Rick's preview read Michael's cookies/DOM for this origin");
+  });
 });

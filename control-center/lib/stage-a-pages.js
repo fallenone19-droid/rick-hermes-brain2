@@ -245,7 +245,7 @@ export function jobDetailPageHtml(opts = {}) {
         ${
           previewRunning
             ? `<form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/stop"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/><button type="submit" class="secondary">Stop preview</button></form>
-        <iframe class="job-preview-frame" src="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/" title="Preview of ${escapeHtml(job.name)}"></iframe>`
+        <iframe class="job-preview-frame" sandbox="allow-scripts" src="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/" title="Preview of ${escapeHtml(job.name)}"></iframe>`
             : `<form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/start"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/><button type="submit" class="primary">Start preview</button></form>
         <p class="note">Starts what Rick built in a sandbox so you can click into it here. Static pages only for now; stops on its own after 30 minutes.</p>`
         }

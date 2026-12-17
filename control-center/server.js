@@ -3605,7 +3605,11 @@ const server = http.createServer(async (req, res) => {
     const jobId = decodeURIComponent(afterJobs.slice(0, marker));
     const subPath = afterJobs.slice(marker + "/preview".length) || "/";
     if (jobId && subPath !== "/start" && subPath !== "/stop") {
-      return proxyJobPreview(jobId, subPath, req, res);
+      const bind = resolveCallerTenantBindKey({
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      return proxyJobPreview(jobId, bind, subPath, req, res);
     }
   }
   if (p.startsWith("/chat/jobs/") && method === "GET") {
@@ -3668,8 +3672,17 @@ const server = http.createServer(async (req, res) => {
     const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/preview/stop".length));
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    stopJobPreview(jobId);
-    redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      stopJobPreview(jobId, bind);
+      redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+    } catch (e) {
+      const status = e?.code === JOB_TENANT_MISMATCH ? 403 : 404;
+      send(res, status, "that job no longer exists");
+    }
     return;
   }
   if (p.startsWith("/chat/jobs/") && p.endsWith("/notes") && method === "POST") {

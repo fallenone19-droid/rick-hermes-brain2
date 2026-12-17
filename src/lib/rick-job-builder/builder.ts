@@ -40,8 +40,31 @@ export type BuildTurnResult =
   | { ok: true; exitCode: number | null; timedOut: boolean; filesChanged: Array<{ status: string; path: string }>; addedLines: number; tail: string; commitSha: string | null }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
+const GIT_HOST_TIMEOUT_MS = 60_000;
+
+/**
+ * Every host-side git call on a job repo the sandboxed agent just had write access to. `-c core.hooksPath`/`core.fsmonitor`
+ * are belt-and-suspenders; the real wall is `restoreGitConfig` below, which wipes anything the agent wrote into
+ * .git/config (a hook path, a diff/merge driver, core.pager, core.fsmonitor — all ways .git/config can make a plain
+ * `git add`/`git diff`/`git commit` run an arbitrary command) before any of these run.
+ */
 function git(cwd: string, args: string[]) {
-  return spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: GIT_HOST_TIMEOUT_MS,
+  });
+}
+
+/** Snapshots .git/config so it can be put back exactly as it was before the sandboxed agent touched the repo. Exported for tests. */
+export function snapshotGitConfig(repoPath: string): string {
+  return fs.readFileSync(path.join(repoPath, ".git", "config"), "utf8");
+}
+
+/** The agent had write access to the whole repo, .git included — restore .git/config before any host git call trusts it. Exported for tests. */
+export function restoreGitConfig(repoPath: string, snapshot: string): void {
+  fs.writeFileSync(path.join(repoPath, ".git", "config"), snapshot, "utf8");
 }
 
 export type RunBuildTurnOpts = {
@@ -70,7 +93,9 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
 
   // Hooks off, persistently: a hook in a job's repo would be code Rick's own sandboxed agent wrote.
   git(repoPath, ["config", "core.hooksPath", "/dev/null"]);
+  git(repoPath, ["config", "core.fsmonitor", "false"]);
   const baseSha = git(repoPath, ["rev-parse", "HEAD"]).stdout.trim();
+  const gitConfigSnapshot = snapshotGitConfig(repoPath);
 
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
@@ -102,6 +127,9 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
     } finally {
       relay.close();
     }
+
+    // The agent had write access to .git too; undo anything it put in .git/config before any host git call below trusts it.
+    restoreGitConfig(repoPath, gitConfigSnapshot);
 
     git(repoPath, ["add", "-A"]);
     const files = git(repoPath, ["diff", "--cached", "--name-status", "--no-renames", baseSha])

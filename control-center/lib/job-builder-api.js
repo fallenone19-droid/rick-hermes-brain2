@@ -19,6 +19,11 @@ const REPO_ROOT = path.dirname(appRoot());
 const TSX_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
 const BUILD_SCRIPT = path.join(REPO_ROOT, "scripts", "rick-job-builder-run.mts");
 const PREVIEW_SCRIPT = path.join(REPO_ROOT, "scripts", "rick-job-builder-preview.mts");
+/** builder.ts's own sandbox timeout is 10 minutes; this is the outer kill timer on the wrapper process itself (L-009). */
+const BUILD_CHILD_KILL_MS = 12 * 60_000;
+/** Only these ever cross the preview proxy — never cookie/authorization (Michael's session) in either direction. */
+const PREVIEW_REQUEST_HEADER_ALLOWLIST = new Set(["accept", "accept-encoding", "range", "if-none-match", "if-modified-since"]);
+const PREVIEW_RESPONSE_HEADER_ALLOWLIST = new Set(["content-type", "content-length", "etag", "last-modified", "cache-control"]);
 
 export const JOB_BUILD_INSTRUCTION_REQUIRED = "JOB_BUILD_INSTRUCTION_REQUIRED";
 export const JOB_BUILD_STOPPED = "JOB_BUILD_STOPPED";
@@ -57,9 +62,17 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
   );
   let out = "";
   let settled = false;
+  const killTimer = setTimeout(() => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }, BUILD_CHILD_KILL_MS);
   const finish = (content) => {
     if (settled) return; // 'error' and 'close' can both fire for one failed spawn — only one note per turn
     settled = true;
+    clearTimeout(killTimer);
     buildsInFlight.delete(jobId);
     try {
       addJobNote(jobId, tenantBindKey, content, { role: "build-result", auditOpts });
@@ -82,15 +95,22 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
   return { started: true };
 }
 
-function summarizeBuildResult(result) {
+/** Plain-English for every refusalReason builder.ts can return — Michael never sees a raw internal code. */
+const BUILD_REFUSAL_MESSAGES = {
+  bwrap_unavailable: "Rick's sandbox isn't available on this machine, so nothing ran — ask Michael's setup to check it.",
+  ollama_api_key_not_configured: "Rick's model key isn't set up yet, so nothing ran.",
+  instruction_required: "Tell Rick what to build first.",
+  change_too_large: "Rick's turn changed too much at once, so it was thrown away — try a smaller step.",
+};
+
+export function summarizeBuildResult(result) {
   if (result.ok) {
     const n = Array.isArray(result.filesChanged) ? result.filesChanged.length : 0;
     if (n === 0) return "Rick ran that turn but didn't change any files.";
     const names = result.filesChanged.slice(0, 8).map((f) => f.path).join(", ");
     return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.`;
   }
-  const reason = result.refusalReason || "error";
-  return `Rick couldn't do that: ${reason} — ${result.detail || "no further detail"}.`;
+  return BUILD_REFUSAL_MESSAGES[result.refusalReason] || "Rick couldn't finish that build turn.";
 }
 
 /** jobId -> { proc, hostSocketPath }. At most one job's preview runs at a time. */
@@ -109,8 +129,11 @@ export function startJobPreview(jobId, tenantBindKey) {
   if (activePreview && activePreview.jobId === jobId) return { started: true, alreadyRunning: true };
 
   return new Promise((resolve) => {
+    // detached: a real process group of its own, so stopJobPreview can kill the whole group (bwrap included) at
+    // once rather than trust bwrap's --die-with-parent alone to tear everything down.
     const child = spawn(TSX_BIN, [PREVIEW_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot()], {
       stdio: ["ignore", "pipe", "ignore"],
+      detached: true,
     });
     let settled = false;
     let out = "";
@@ -149,39 +172,79 @@ export function startJobPreview(jobId, tenantBindKey) {
   });
 }
 
-export function stopJobPreview(jobId) {
-  if (!activePreview || activePreview.jobId !== jobId) return { stopped: false };
+function killActivePreviewProcess() {
+  const pid = activePreview.proc.pid;
   try {
-    activePreview.proc.kill("SIGKILL");
+    process.kill(-pid, "SIGKILL"); // the whole process group: the tsx wrapper and bwrap under it, together
   } catch {
-    /* already gone */
+    try {
+      activePreview.proc.kill("SIGKILL"); // not a group leader for some reason — still kill what we can
+    } catch {
+      /* already gone */
+    }
   }
   activePreview = null;
   return { stopped: true };
 }
 
-/** The host side of the preview bridge: forwards one request to the job's sandboxed static server. */
-export function proxyJobPreview(jobId, subPath, req, res) {
+export function stopJobPreview(jobId, tenantBindKey) {
+  getJob(jobId, tenantBindKey); // tenant + existence check — never stop (or leak the existence of) another tenant's preview
+  if (!activePreview || activePreview.jobId !== jobId) return { stopped: false };
+  return killActivePreviewProcess();
+}
+
+/**
+ * The host side of the preview bridge: forwards one request to the job's sandboxed static server. The sandboxed
+ * server runs Rick-written code served from Control Center's own origin, so it is further isolated by the iframe's
+ * own `sandbox="allow-scripts"` (stage-a-pages.js) and by never letting Michael's session cross this boundary in
+ * either direction: only a narrow header allowlist crosses, and a CSP sandbox header is added to every response,
+ * which forces the content into an opaque origin regardless of how it is embedded.
+ */
+export function proxyJobPreview(jobId, tenantBindKey, subPath, req, res) {
+  try {
+    getJob(jobId, tenantBindKey); // tenant + existence check — a wrong-tenant caller gets the same 404 as a job that doesn't exist
+  } catch {
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("no preview is running for this job");
+    return;
+  }
   if (!activePreview || activePreview.jobId !== jobId) {
     res.writeHead(404, { "content-type": "text/plain" });
     res.end("no preview is running for this job");
     return;
   }
+  const forwardHeaders = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (PREVIEW_REQUEST_HEADER_ALLOWLIST.has(k.toLowerCase())) forwardHeaders[k] = v;
+  }
   const up = http.request(
-    { socketPath: activePreview.hostSocketPath, path: subPath || "/", method: req.method, headers: req.headers },
+    { socketPath: activePreview.hostSocketPath, path: subPath || "/", method: req.method, headers: forwardHeaders },
     (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
+      const headers = { "content-security-policy": "sandbox" };
+      for (const [k, v] of Object.entries(r.headers)) {
+        if (PREVIEW_RESPONSE_HEADER_ALLOWLIST.has(k.toLowerCase())) headers[k] = v;
+      }
+      res.writeHead(r.statusCode ?? 502, headers);
       r.pipe(res);
     },
   );
   up.on("error", () => {
-    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
+    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain", "content-security-policy": "sandbox" });
     res.end("preview server error");
   });
   req.pipe(up);
 }
 
-/** For a clean server shutdown / tests. */
+/** For a clean server shutdown / tests — no tenant to check against, so this kills whatever is running outright. */
 export function stopAllJobPreviews() {
-  if (activePreview) stopJobPreview(activePreview.jobId);
+  if (activePreview) killActivePreviewProcess();
+}
+
+/**
+ * Test-only seam: lets a test stand in a fake unix-socket server for `activePreview` without spawning the real
+ * bwrap/tsx pipeline, so proxyJobPreview's header-filtering wall can be tested deterministically. Never called
+ * from production code.
+ */
+export function __setActivePreviewForTest(value) {
+  activePreview = value;
 }
