@@ -634,7 +634,7 @@ private fun ChatBubble(message: JSONObject) {
 private fun plainJobStatus(status: String): String = when (status) {
     "OPEN" -> "Working on it"
     "ARCHIVED" -> "Finished"
-    else -> status
+    else -> "Status unknown"
 }
 
 /** Plain words for a job note's raw role; Michael never sees "build-request" or "build-result". */
