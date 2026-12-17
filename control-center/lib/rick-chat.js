@@ -155,6 +155,8 @@ export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
   "https://ollama.com/v1/chat/completions (control-center/lib/rick-chat.js)";
 export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
 export const RICK_CHAT_MODEL = "glm-5.3";
+/** Used instead of RICK_CHAT_MODEL only for a request whose history actually carries a real image part. */
+export const RICK_CHAT_VISION_MODEL = "glm-5.3-flash";
 export const RICK_CHAT_CONTEXT_SOURCE =
   "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities/canonical permanent-agent registry) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
@@ -414,8 +416,14 @@ export function buildProviderChatHistory(
   // (Expanding first would give the saved copy and the current text two different random fences and send the message twice.)
   const final = ensureCurrentUserMessageFinal(history, currentUserText);
   // Attached files: the model gets the fenced text of text files (data, never instructions), owner's files only.
+  // A small enough image becomes a real image content part (expandFileTokensForModel), not just a description.
   const bind = getChatThreadById(threadId)?.tenant_bind_key;
   return final.map((m) => (m.role === "user" && typeof m.content === "string" && m.content.includes("[[file:") ? { ...m, content: expandFileTokensForModel(m.content, bind) } : m));
+}
+
+/** True when any message's content is an array carrying a real image_url part (expandFileTokensForModel's multimodal shape). */
+export function chatHistoryHasImage(history) {
+  return (history || []).some((m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url"));
 }
 
 /**
@@ -1783,8 +1791,9 @@ async function executeRickChatRoutes(ctx) {
       text,
       RICK_PROVIDER_HISTORY_LIMIT,
     );
+    const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
     const body = {
-      model: RICK_CHAT_MODEL,
+      model: effectiveModel,
       messages: [
         { role: "system", content: buildContextSystem() },
         ...history.filter((m) => m.role !== "system"),
@@ -1843,7 +1852,7 @@ async function executeRickChatRoutes(ctx) {
       const spoken = scrubNonPendingGateCitations(provenance.content, liveFacts.pending);
       if (provenance.blocked) {
         const msg = insertAssistantReply( spoken, {
-          model: RICK_CHAT_MODEL,
+          model: effectiveModel,
           provider: RICK_CHAT_PROVIDER,
           grantsAuthority: false,
           provenanceBlock: true,
@@ -1871,7 +1880,7 @@ async function executeRickChatRoutes(ctx) {
         };
       }
       const msg = insertAssistantReply( spoken, {
-        model: RICK_CHAT_MODEL,
+        model: effectiveModel,
         provider: RICK_CHAT_PROVIDER,
         grantsAuthority: false,
         chatRequestId: lifecycleCtx.chatRequestId,

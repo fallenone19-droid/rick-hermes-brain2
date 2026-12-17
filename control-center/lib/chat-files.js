@@ -246,22 +246,65 @@ export function fileTextForModel(fileId, tenantBindKey, maxChars = MODEL_TEXT_MA
 export const FILE_TOKEN_RE = /\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]{1,120})\]\]/g;
 export const MAX_FILES_PER_MESSAGE = 5;
 
+/** Max image bytes actually sent to a vision-capable model; above this we fall back to a text notice instead. */
+export const MAX_IMAGE_BYTES_FOR_MODEL = 8 * 1024 * 1024;
+
 /**
- * Replace file references in a message with what the model may see: the fenced text of a text file, a description of
- * any other kind, or a plain "not available" line for a file that is not this person's. Never throws.
+ * One content part for an owned image file: a real OpenAI-style image_url data URL when it is small enough to
+ * send to a vision model, otherwise a text part explaining why not (too big, not an image, not found/owned).
+ * Never throws.
+ */
+function imageContentPartForModel(fileId, tenantBindKey, name) {
+  let got;
+  try {
+    got = readChatFileBytes(fileId, tenantBindKey);
+  } catch {
+    got = null;
+  }
+  if (!got) return { type: "text", text: `[Attachment "${name}" is not available]` };
+  const { row, bytes } = got;
+  if (row.kind !== "image") {
+    return { type: "text", text: fileTextForModel(fileId, tenantBindKey) || `[Attachment "${name}" is not available]` };
+  }
+  if (bytes.length > MAX_IMAGE_BYTES_FOR_MODEL) {
+    return {
+      type: "text",
+      text: `[Attached image "${row.name}" (${row.size_bytes} bytes) is too large to send to the vision model (max ${MAX_IMAGE_BYTES_FOR_MODEL} bytes); ask the person to resize it or describe it.]`,
+    };
+  }
+  return { type: "image_url", image_url: { url: `data:${row.mime};base64,${bytes.toString("base64")}` } };
+}
+
+/**
+ * Replace file references in a message with what the model may see: an image small enough to send becomes a real
+ * image content part so a vision-capable model actually sees it; a text file becomes its fenced text; any other
+ * kind (or an oversized image) becomes a description; a file that is not this person's becomes a plain
+ * "not available" line. Returns a plain string when nothing in the message resolved to a real image (the simple,
+ * original shape) — returns an ordered array of content parts ({type:"text"} / {type:"image_url"}) the moment at
+ * least one image is actually attached, so the caller can build a multimodal request. Never throws.
  */
 export function expandFileTokensForModel(text, tenantBindKey) {
   const src = String(text ?? "");
+  const parts = [];
+  let lastIndex = 0;
   let count = 0;
-  return src.replace(FILE_TOKEN_RE, (_m, id, name) => {
+  let sawImage = false;
+  FILE_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = FILE_TOKEN_RE.exec(src))) {
+    const [whole, id, name] = m;
+    if (m.index > lastIndex) parts.push({ type: "text", text: src.slice(lastIndex, m.index) });
+    lastIndex = m.index + whole.length;
     count += 1;
-    if (count > MAX_FILES_PER_MESSAGE) return "[more attachments not shown]";
-    let out = null;
-    try {
-      out = fileTextForModel(id, tenantBindKey);
-    } catch {
-      out = null;
+    if (count > MAX_FILES_PER_MESSAGE) {
+      parts.push({ type: "text", text: "[more attachments not shown]" });
+      continue;
     }
-    return out || `[Attachment "${name}" is not available]`;
-  });
+    const part = imageContentPartForModel(id, tenantBindKey, name);
+    if (part.type === "image_url") sawImage = true;
+    parts.push(part);
+  }
+  if (lastIndex < src.length) parts.push({ type: "text", text: src.slice(lastIndex) });
+  if (!sawImage) return parts.map((p) => p.text).join("");
+  return parts;
 }
