@@ -124,7 +124,9 @@ export function startJobPreview(jobId, tenantBindKey) {
   const job = getJob(jobId, tenantBindKey); // tenant + existence check
   if (readKillSwitch()) throw fail(JOB_PREVIEW_STOPPED);
   if (activePreview && activePreview.jobId !== jobId) {
-    stopJobPreview(activePreview.jobId);
+    // Only one preview runs at a time, globally — replacing another job's (possibly another tenant's) running
+    // preview is an internal bookkeeping move, not an action taken on that job's behalf, so no tenant check here.
+    killActivePreviewProcess();
   }
   if (activePreview && activePreview.jobId === jobId) return { started: true, alreadyRunning: true };
 
