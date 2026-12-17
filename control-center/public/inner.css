@@ -1458,7 +1458,10 @@ body.home-shell.auth-shell {
 }
 
 .inner .chat-flagship {
-  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  /* Narrower side rails than the original 280/320 so the conversation itself — what Michael is
+     actually reading — gets most of the screen, the same complaint this round fixes ("I can see
+     more than a few words" at a time). */
+  grid-template-columns: 240px minmax(0, 1fr) 280px;
   gap: 12px;
   height: calc(100vh - 210px);
   min-height: 520px;
@@ -1630,21 +1633,42 @@ body.home-shell.auth-shell {
   color: var(--bad);
 }
 
+/* One window, not two boxes: chat-thread, chat-working and the composer form all live inside this
+   single bordered/rounded panel (same look Claude's own chat uses) instead of each drawing its own
+   separate box — the exact thing Michael asked to fix. Its own children drop their individual
+   border/background below and this container owns the one visible edge instead. overflow:hidden
+   keeps the scrolling thread's content from poking past the shared rounded corners. */
+.inner .chat-window {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  overflow: hidden;
+}
+
 .inner .chat-thread {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
   padding: 14px 20px;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .inner .chat-bubble {
   display: block;
-  max-width: 78ch;
+  max-width: 90ch;
   margin: 0 0 14px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .inner .chat-bubble.user {
@@ -1697,7 +1721,11 @@ body.home-shell.auth-shell {
 
 .inner .chat-composer {
   flex: 0 0 auto;
-  padding: 10px;
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
 }
 
 .inner .chat-composer textarea {
@@ -1847,7 +1875,7 @@ body.home-shell.auth-shell {
 
 @media (max-width: 1400px) {
   .inner .chat-flagship {
-    grid-template-columns: 250px minmax(0, 1fr) 280px;
+    grid-template-columns: 220px minmax(0, 1fr) 250px;
   }
 }
 

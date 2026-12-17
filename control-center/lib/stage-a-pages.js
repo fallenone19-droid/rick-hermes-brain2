@@ -426,44 +426,46 @@ export function chatWithRickPageHtml(opts = {}) {
         role="status"
         data-rick-chat-view-banner="1"
       ></div>
-      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" data-active-thread-id="${escapeHtml(activeThreadId || "")}" data-viewing-thread-id="" tabindex="-1">${bubbles}</div>
-      <div
-        class="chat-working"
-        id="chat-working"
-        hidden
-        aria-live="polite"
-        aria-atomic="true"
-        data-rick-chat-working="1"
-      >
-        <span class="chat-working-pulse" aria-hidden="true"></span>
-        <span class="chat-working-text" id="chat-working-text">Rick is working…</span>
-      </div>
-      <form
-        class="chat-composer form"
-        id="rick-chat-form"
-        method="post"
-        action="/chat"
-        data-rick-chat-async="1"
-        data-rick-chat-endpoint="/api/chat"
-        data-rick-chat-session-open="/api/chat/session-open"
-        data-rick-chat-new="/api/chat/new"
-        data-rick-chat-ensure="/api/chat/ensure-active"
-        data-rick-chat-threads="/api/chat/threads"
-        data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
-      >
-        <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
-        <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>
-        <div class="chat-attach-chips" id="chat-attach-chips" aria-live="polite"></div>
-        <label class="sr-only" for="chat-input">Message</label>
-        <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
-        <div class="chat-composer-actions">
-          <button type="button" class="secondary" id="chat-attach-btn" title="Attach screenshots, PDFs, audio, video or text files">📎 Attach</button>
-          <input type="file" id="chat-file-input" class="sr-only" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.json,.log,.mp3,.m4a,.wav,.ogg,.mp4,.webm" tabindex="-1"/>
-          <button class="primary" type="submit" id="chat-send-btn">Send</button>
-          <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
-          <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
+      <div class="chat-window">
+        <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" data-active-thread-id="${escapeHtml(activeThreadId || "")}" data-viewing-thread-id="" tabindex="-1">${bubbles}</div>
+        <div
+          class="chat-working"
+          id="chat-working"
+          hidden
+          aria-live="polite"
+          aria-atomic="true"
+          data-rick-chat-working="1"
+        >
+          <span class="chat-working-pulse" aria-hidden="true"></span>
+          <span class="chat-working-text" id="chat-working-text">Rick is working…</span>
         </div>
-      </form>
+        <form
+          class="chat-composer form"
+          id="rick-chat-form"
+          method="post"
+          action="/chat"
+          data-rick-chat-async="1"
+          data-rick-chat-endpoint="/api/chat"
+          data-rick-chat-session-open="/api/chat/session-open"
+          data-rick-chat-new="/api/chat/new"
+          data-rick-chat-ensure="/api/chat/ensure-active"
+          data-rick-chat-threads="/api/chat/threads"
+          data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
+        >
+          <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
+          <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>
+          <div class="chat-attach-chips" id="chat-attach-chips" aria-live="polite"></div>
+          <label class="sr-only" for="chat-input">Message</label>
+          <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
+          <div class="chat-composer-actions">
+            <button type="button" class="secondary" id="chat-attach-btn" title="Attach screenshots, PDFs, audio, video or text files">📎 Attach</button>
+            <input type="file" id="chat-file-input" class="sr-only" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.json,.log,.mp3,.m4a,.wav,.ogg,.mp4,.webm" tabindex="-1"/>
+            <button class="primary" type="submit" id="chat-send-btn">Send</button>
+            <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
+            <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
+          </div>
+        </form>
+      </div>
     </div>
     <div class="chat-drop" id="chat-drop" hidden><div>⬇ Drop files to attach<small>screenshots, PDFs, audio, video, text</small></div></div>
     <aside class="chat-side" id="chat-panel" aria-label="Rick status">
