@@ -21,7 +21,7 @@ import { newId } from "./security.js";
 import { writeAudit } from "./audit.js";
 import { normalizeTenantBindKey } from "./chat-threads.js";
 
-export const JOBS_SCHEMA_VERSION = 14;
+export const JOBS_SCHEMA_VERSION = 15;
 export const JOB_NAME_REQUIRED = "JOB_NAME_REQUIRED";
 export const JOB_NAME_TOO_LONG = "JOB_NAME_TOO_LONG";
 export const JOB_NOT_FOUND = "JOB_NOT_FOUND";
@@ -110,6 +110,7 @@ function row(r) {
     status: r.status,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    sourceChatThreadId: r.source_chat_thread_id || null,
   };
 }
 
@@ -117,6 +118,11 @@ function row(r) {
  * Create a job: validate the name, mint a slug + thread id, create a real
  * git repo on disk, and record it. Atomic enough for Stage 1 (single-writer
  * SQLite; a failed git init leaves no row behind).
+ *
+ * `opts.sourceChatThreadId`: the main chat thread this job was auto-started from (Chat → Jobs auto-lane), or
+ * omitted/null for a job made directly from the Jobs page's own "+ New Job" form. Never reused to find-or-update
+ * an existing job for that thread — a second build request from the same chat always gets its own new lane
+ * (see findLatestJobForSourceThread for "which job does this chat currently point at").
  */
 export function createJob(tenantBindKey, name, opts = {}) {
   ensureSchema();
@@ -129,16 +135,17 @@ export function createJob(tenantBindKey, name, opts = {}) {
   const jobId = newId("job");
   const threadId = newId("job_thr");
   const repoPath = path.join(jobsRepoRoot(), slug);
+  const sourceChatThreadId = typeof opts.sourceChatThreadId === "string" && opts.sourceChatThreadId ? opts.sourceChatThreadId : null;
   initRepo(repoPath, trimmed);
 
   const now = new Date().toISOString();
   getDbInternal()
     .prepare(
       `INSERT INTO chat_jobs (
-         job_id, tenant_bind_key, name, slug, thread_id, repo_path, status, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)`,
+         job_id, tenant_bind_key, name, slug, thread_id, repo_path, status, created_at, updated_at, source_chat_thread_id
+       ) VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)`,
     )
-    .run(jobId, bind, trimmed, slug, threadId, repoPath, now, now);
+    .run(jobId, bind, trimmed, slug, threadId, repoPath, now, now, sourceChatThreadId);
 
   if (opts.audit !== false) {
     writeAudit({
@@ -164,6 +171,23 @@ export function listJobs(tenantBindKey) {
     )
     .all(bind)
     .map(row);
+}
+
+/**
+ * The job a main chat thread currently points at: the newest OPEN job whose sourceChatThreadId is this thread,
+ * or null if this chat never auto-started one (or every job it started is archived). Read-only — never creates
+ * or reuses a job; a new build request from the same chat always gets its own fresh lane via createJob.
+ */
+export function findLatestJobForSourceThread(sourceChatThreadId, tenantBindKey) {
+  ensureSchema();
+  if (typeof sourceChatThreadId !== "string" || !sourceChatThreadId) return null;
+  const bind = normalizeTenantBindKey(tenantBindKey);
+  const r = getDbInternal()
+    .prepare(
+      "SELECT * FROM chat_jobs WHERE source_chat_thread_id = ? AND tenant_bind_key = ? AND status = 'OPEN' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    )
+    .get(sourceChatThreadId, bind);
+  return row(r);
 }
 
 /** One job the caller's tenant owns, or throws JOB_NOT_FOUND / JOB_TENANT_MISMATCH. */

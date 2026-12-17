@@ -17,6 +17,7 @@ import {
   addJobNote,
   listJobNotes,
   jobsRepoRoot,
+  findLatestJobForSourceThread,
   JOB_NAME_REQUIRED,
   JOB_NAME_TOO_LONG,
   JOB_NOT_FOUND,
@@ -143,5 +144,56 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.ok(iframe, "expected a preview iframe while previewRunning is true");
     assert.match(iframe, /sandbox="allow-scripts"/);
     assert.doesNotMatch(iframe, /allow-same-origin/, "allow-same-origin would let Rick's preview read Michael's cookies/DOM for this origin");
+  });
+
+  describe("Chat → Jobs auto-lane: source thread link", () => {
+    it("a job created without a source thread has sourceChatThreadId null; one created with it is findable by findLatestJobForSourceThread", () => {
+      const plain = createJob(BIND, "Made from the Jobs page", { audit: false });
+      assert.equal(plain.sourceChatThreadId, null);
+      assert.equal(findLatestJobForSourceThread("thread_abc", BIND), null);
+
+      const fromChat = createJob(BIND, "Calculator app", { audit: false, sourceChatThreadId: "thread_abc" });
+      assert.equal(fromChat.sourceChatThreadId, "thread_abc");
+      const found = findLatestJobForSourceThread("thread_abc", BIND);
+      assert.equal(found.jobId, fromChat.jobId);
+    });
+
+    it("a second job from the same thread never reuses the first — findLatestJobForSourceThread returns the newest, and the older one still exists untouched", () => {
+      const first = createJob(BIND, "Calculator app", { audit: false, sourceChatThreadId: "thread_abc" });
+      const second = createJob(BIND, "Todo list app", { audit: false, sourceChatThreadId: "thread_abc" });
+      assert.notEqual(first.jobId, second.jobId);
+      const found = findLatestJobForSourceThread("thread_abc", BIND);
+      assert.equal(found.jobId, second.jobId, "the newest job for this thread wins the display link");
+      assert.equal(getJob(first.jobId, BIND).status, "OPEN", "the older job is never archived or overwritten by starting a new one");
+    });
+
+    it("findLatestJobForSourceThread only returns OPEN jobs, and never another tenant's job for the same thread id", () => {
+      const job = createJob(BIND, "Calculator app", { audit: false, sourceChatThreadId: "thread_abc" });
+      archiveJob(job.jobId, BIND, {});
+      assert.equal(findLatestJobForSourceThread("thread_abc", BIND), null, "an archived job no longer shows as this chat's current job");
+
+      createJob(OTHER_BIND, "Someone else's build", { audit: false, sourceChatThreadId: "thread_abc" });
+      assert.equal(findLatestJobForSourceThread("thread_abc", BIND), null, "a different tenant's job for the same thread id must never leak across tenants");
+    });
+
+    it("the chat page shows a Job: <name> link when a job is linked to this chat, and nothing when there isn't one", () => {
+      const job = createJob(BIND, "Calculator app", { audit: false, sourceChatThreadId: "thread_abc" });
+      const withJob = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: listJobs(BIND), currentJobForChat: job });
+      assert.match(withJob, /Job: Calculator app/);
+      assert.match(withJob, new RegExp(`href="/chat/jobs/${job.jobId}"`));
+
+      const without = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: listJobs(BIND), currentJobForChat: null });
+      assert.doesNotMatch(without, /Job: /);
+    });
+
+    it("the job detail page says the job started from chat only when it actually did", () => {
+      const fromChat = createJob(BIND, "Calculator app", { audit: false, sourceChatThreadId: "thread_abc" });
+      const withLink = jobDetailPageHtml({ csrf: "test", job: fromChat, jobs: listJobs(BIND), notes: [] });
+      assert.match(withLink, /Started from your chat conversation/);
+
+      const plain = createJob(BIND, "Made from the Jobs page", { audit: false });
+      const without = jobDetailPageHtml({ csrf: "test", job: plain, jobs: listJobs(BIND), notes: [] });
+      assert.doesNotMatch(without, /Started from your chat conversation/);
+    });
   });
 });

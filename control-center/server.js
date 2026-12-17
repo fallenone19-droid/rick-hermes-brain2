@@ -255,6 +255,7 @@ import {
   getJob,
   addJobNote,
   listJobNotes,
+  findLatestJobForSourceThread,
   JOB_NAME_REQUIRED,
   JOB_NAME_TOO_LONG,
   JOB_NOT_FOUND,
@@ -555,6 +556,7 @@ function chatPage(req, res, flash) {
       tenantIsolationMode: chatTenantIsolationMode(bind),
       observationStorageScope: observationStorageScopeForBind(bind),
       jobs: listJobs(bind),
+      currentJobForChat: findLatestJobForSourceThread(active.thread_id, bind),
     }),
   );
 }

@@ -800,4 +800,20 @@ export const migrations = [
       `);
     },
   },
+
+  {
+    version: 15,
+    name: "015_chat_jobs_source_thread",
+    up(db) {
+      // Chat → Jobs auto-lane: which main chat thread (if any) a job was started from, so the chat can show
+      // "Job: <name>" and the job can show "started from your chat conversation". Nullable: a job made from the
+      // Jobs page's own "+ New Job" form (or any job created before this migration) has no source thread.
+      // Additive only; never reuses/overwrites an older job for the same thread (see findLatestJobForSourceThread).
+      db.exec(`
+        ALTER TABLE chat_jobs ADD COLUMN source_chat_thread_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_chat_jobs_source_thread
+          ON chat_jobs (source_chat_thread_id, created_at);
+      `);
+    },
+  },
 ];

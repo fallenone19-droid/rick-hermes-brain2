@@ -27,6 +27,7 @@ import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
+import { createJob as createChatJob, addJobNote, JOB_NAME_MAX } from "./chat-jobs.js";
 import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -936,6 +937,54 @@ export function createTaskFromChat(text, tenantOpts = {}) {
   return { task, sensitive: false, authorityBypass: false };
 }
 
+/** A title starting with one of these is a pronoun/article standing in for a real name, not an app idea. */
+const BUILD_TITLE_LEADING_REJECT = /^(it|that|this|these|those|them|him|her|me|us|you|they|i|we|he|she|the)\b/i;
+
+/**
+ * Detect "build me a/an X" style intent from the MAIN chat (Chat → Jobs auto-lane). Deliberately narrow and
+ * literal, the same spirit as parseChatTaskIntent: the message must open with "build" or "please build",
+ * immediately followed by "me"? and a REQUIRED article ("a"/"an"). The article is load-bearing, not
+ * decorative: without it, "build it", "build status?", "build failed?", "build trust first" and "build the
+ * installer" would all match (none of those actually names a thing to build). "make ..." is intentionally
+ * excluded here — parseStudioRequest already claims "make an image/video of ..." earlier in the route, and
+ * parseChatTaskIntent already claims "make a task ..." right after this check.
+ * Beyond the article, the captured title is rejected if it ends in "?" (a question, not a request), is under
+ * two words (too vague to be a real job name), or opens with a pronoun or "the" (same "not actually a name"
+ * problem the article check exists for, one layer further in).
+ * @returns {{ title: string }|null}
+ */
+export function parseChatBuildIntent(text) {
+  const t = String(text || "").trim();
+  const m = t.match(/^please\s+build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i) || t.match(/^build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i);
+  if (!m) return null;
+  const body = m[1].trim();
+  if (!body) return null;
+  if (/\?$/.test(body)) return null;
+  if (BUILD_TITLE_LEADING_REJECT.test(body)) return null;
+  if (body.split(/\s+/).filter(Boolean).length < 2) return null;
+  const title = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, JOB_NAME_MAX);
+  return { title };
+}
+
+/**
+ * Create a Job lane from a chat build request: a real job (own repo, own note log), tagged with the thread it
+ * came from, with the original request pinned as its first note. Never reuses an existing job for this thread —
+ * "starting a different job in the same chat spawns a new lane" (findLatestJobForSourceThread in chat-jobs.js
+ * is how the chat/job pages find "the current one" for display; this always creates a fresh one). Sensitive
+ * text (spend/publish-adjacent) is not auto-acted on from free text — returns null so the message falls
+ * through to an ordinary model reply instead, same fail-closed default as createTaskFromChat.
+ */
+export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
+  const intent = parseChatBuildIntent(text);
+  if (!intent) return null;
+  const sens = classifySensitivity(intent.title);
+  if (sens.sensitivity === "sensitive") return null;
+  const bind = resolveCallerTenantBindKey(tenantOpts || {});
+  const job = createChatJob(bind, intent.title, { sourceChatThreadId: threadId || null });
+  addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 500)}`, { role: "build-request" });
+  return { job };
+}
+
 /**
  * @param {{
  *   message: string,
@@ -1420,6 +1469,31 @@ async function executeRickChatRoutes(ctx) {
       grantsSensitiveAuthority: false,
       localAction: true,
     });
+  }
+
+  // Chat → Jobs auto-lane: "build me a ..." starts (or, for a second such request in the same chat, re-starts
+  // into a fresh) Job lane, linked back to this thread. Checked before the task-intent match below since both
+  // can plausibly start with imperative chat text; "build" vs. "add/create/make ... task" do not overlap.
+  const buildIntent = parseChatBuildIntent(text);
+  if (buildIntent) {
+    const created = createJobFromChatBuild(text, threadId, tenantOpts);
+    if (created?.job) {
+      const reply = `Started job lane "${created.job.name}" for this — open it from the Jobs list in the sidebar to ask Rick to build it. This chat is linked to it.`;
+      const msg = insertAssistantReply(reply, {
+        jobId: created.job.jobId,
+        grantsAuthority: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
+      });
+      recordActivity({ kind: "chat_job_auto_lane", summary: `Rick started Job lane "${created.job.name}" from chat (${created.job.jobId}).` });
+      return completeOk({
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        jobCreated: created.job.jobId,
+      });
+    }
   }
 
   // Chat → canonical task store (ordinary)

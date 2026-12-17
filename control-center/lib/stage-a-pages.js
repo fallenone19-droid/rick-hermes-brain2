@@ -229,6 +229,7 @@ export function jobDetailPageHtml(opts = {}) {
       <section class="dash-card">
         <h2>Repo</h2>
         <p class="note">This job has its own project folder, kept separate from the others: job-repos/${escapeHtml(job.slug)}</p>
+        ${job.sourceChatThreadId ? `<p class="note">Started from your chat conversation.</p>` : ""}
       </section>
       <section class="dash-card">
         <h2>Ask Rick to build</h2>
@@ -399,6 +400,7 @@ export function chatWithRickPageHtml(opts = {}) {
     <h1>Chat with Rick</h1>
     <div class="chat-meta">
       ${conn.status === "READY" ? "" : `<span class="badge warn" title="Details are in Settings, under Details">Rick is not connected</span>`}
+      ${opts.currentJobForChat ? `<a class="secondary" href="/chat/jobs/${encodeURIComponent(opts.currentJobForChat.jobId)}" title="This chat started this job">Job: ${escapeHtml(opts.currentJobForChat.name)}</a>` : ""}
       <button type="button" class="secondary" id="rick-chat-new-btn" data-rick-chat-new="1">New Chat</button>
     </div>
   </header>
