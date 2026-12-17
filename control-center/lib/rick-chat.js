@@ -418,12 +418,55 @@ export function buildProviderChatHistory(
   // Attached files: the model gets the fenced text of text files (data, never instructions), owner's files only.
   // A small enough image becomes a real image content part (expandFileTokensForModel), not just a description.
   const bind = getChatThreadById(threadId)?.tenant_bind_key;
-  return final.map((m) => (m.role === "user" && typeof m.content === "string" && m.content.includes("[[file:") ? { ...m, content: expandFileTokensForModel(m.content, bind) } : m));
+  const expanded = final.map((m) => (m.role === "user" && typeof m.content === "string" && m.content.includes("[[file:") ? { ...m, content: expandFileTokensForModel(m.content, bind) } : m));
+  return capTotalImageBytes(expanded);
 }
 
 /** True when any message's content is an array carrying a real image_url part (expandFileTokensForModel's multimodal shape). */
 export function chatHistoryHasImage(history) {
   return (history || []).some((m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url"));
+}
+
+/** Decoded byte length of a data: URL's payload, without the overhead of actually keeping the decoded buffer around. */
+function dataUrlByteLength(url) {
+  const comma = String(url ?? "").indexOf(",");
+  if (comma < 0) return 0;
+  return Buffer.from(url.slice(comma + 1), "base64").length;
+}
+
+/**
+ * Total image bytes actually sent to the model across one whole request. A 24-message history can carry up to
+ * 5 images per message at 8MB each; left uncapped, one request could re-send tens of megabytes of base64 every
+ * turn. Caps at MAX_TOTAL_IMAGE_BYTES_PER_REQUEST, walking newest message to oldest so the newest image(s)
+ * always survive; once the budget is used, every older image_url part (including the rest of the message it
+ * trips on) becomes a short text notice instead of being dropped silently.
+ */
+export const MAX_TOTAL_IMAGE_BYTES_PER_REQUEST = 16 * 1024 * 1024;
+
+export function capTotalImageBytes(history, maxBytes = MAX_TOTAL_IMAGE_BYTES_PER_REQUEST) {
+  let total = 0;
+  let capped = false;
+  const out = new Array(history.length);
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (!Array.isArray(m.content)) {
+      out[i] = m;
+      continue;
+    }
+    const content = m.content.map((p) => {
+      if (!p || p.type !== "image_url") return p;
+      if (capped) return { type: "text", text: "(an older image was dropped here: this request's image budget was already used by newer images)" };
+      const bytes = dataUrlByteLength(p.image_url?.url);
+      if (total + bytes > maxBytes) {
+        capped = true;
+        return { type: "text", text: "(an older image was dropped here: this request's image budget was already used by newer images)" };
+      }
+      total += bytes;
+      return p;
+    });
+    out[i] = { ...m, content };
+  }
+  return out;
 }
 
 /**

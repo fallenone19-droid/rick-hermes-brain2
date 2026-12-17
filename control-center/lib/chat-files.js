@@ -250,29 +250,35 @@ export const MAX_FILES_PER_MESSAGE = 5;
 export const MAX_IMAGE_BYTES_FOR_MODEL = 8 * 1024 * 1024;
 
 /**
- * One content part for an owned image file: a real OpenAI-style image_url data URL when it is small enough to
- * send to a vision model, otherwise a text part explaining why not (too big, not an image, not found/owned).
- * Never throws.
+ * One or two content parts for an owned image file: a real image is a text part naming the file (so the model
+ * can tell several images in one message apart) followed by the OpenAI-style image_url data URL part; anything
+ * else (too big, not an image, not found/owned) is a single text part explaining why not. Always returns an
+ * array. Never throws.
  */
-function imageContentPartForModel(fileId, tenantBindKey, name) {
+function imageContentPartsForModel(fileId, tenantBindKey, name) {
   let got;
   try {
     got = readChatFileBytes(fileId, tenantBindKey);
   } catch {
     got = null;
   }
-  if (!got) return { type: "text", text: `[Attachment "${name}" is not available]` };
+  if (!got) return [{ type: "text", text: `[Attachment "${name}" is not available]` }];
   const { row, bytes } = got;
   if (row.kind !== "image") {
-    return { type: "text", text: fileTextForModel(fileId, tenantBindKey) || `[Attachment "${name}" is not available]` };
+    return [{ type: "text", text: fileTextForModel(fileId, tenantBindKey) || `[Attachment "${name}" is not available]` }];
   }
   if (bytes.length > MAX_IMAGE_BYTES_FOR_MODEL) {
-    return {
-      type: "text",
-      text: `[Attached image "${row.name}" (${row.size_bytes} bytes) is too large to send to the vision model (max ${MAX_IMAGE_BYTES_FOR_MODEL} bytes); ask the person to resize it or describe it.]`,
-    };
+    return [
+      {
+        type: "text",
+        text: `[Attached image "${row.name}" (${row.size_bytes} bytes) is too large to send to the vision model (max ${MAX_IMAGE_BYTES_FOR_MODEL} bytes); ask the person to resize it or describe it.]`,
+      },
+    ];
   }
-  return { type: "image_url", image_url: { url: `data:${row.mime};base64,${bytes.toString("base64")}` } };
+  return [
+    { type: "text", text: `[Attached image "${row.name}"]` },
+    { type: "image_url", image_url: { url: `data:${row.mime};base64,${bytes.toString("base64")}` } },
+  ];
 }
 
 /**
@@ -300,9 +306,9 @@ export function expandFileTokensForModel(text, tenantBindKey) {
       parts.push({ type: "text", text: "[more attachments not shown]" });
       continue;
     }
-    const part = imageContentPartForModel(id, tenantBindKey, name);
-    if (part.type === "image_url") sawImage = true;
-    parts.push(part);
+    const imgParts = imageContentPartsForModel(id, tenantBindKey, name);
+    if (imgParts.some((p) => p.type === "image_url")) sawImage = true;
+    parts.push(...imgParts);
   }
   if (lastIndex < src.length) parts.push({ type: "text", text: src.slice(lastIndex) });
   if (!sawImage) return parts.map((p) => p.text).join("");

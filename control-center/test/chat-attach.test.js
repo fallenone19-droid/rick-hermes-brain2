@@ -70,10 +70,29 @@ describe("what the model is given", () => {
     assert.equal(sent.model, "glm-5.3-flash", "a request that actually carries an image must use the vision-capable model");
     const last = sent.messages.at(-1).content;
     assert.ok(Array.isArray(last), "the final user message becomes a multimodal parts array");
-    const image = last.find((p) => p.type === "image_url");
-    assert.ok(image, "the model receives a real image_url part");
+    const imageIndex = last.findIndex((p) => p.type === "image_url");
+    assert.ok(imageIndex > 0, "the model receives a real image_url part");
+    const image = last[imageIndex];
     assert.equal(Buffer.from(image.image_url.url.split(",")[1], "base64").equals(PNG), true);
     assert.ok(last.some((p) => p.type === "text" && /what is this\?/.test(p.text)));
+    assert.match(last[imageIndex - 1].text, /"shot\.png"/, "a text part naming the file comes right before its image_url part");
+  });
+
+  it("two images in one message each get their own name label, so the model can tell them apart", async () => {
+    const a = saveChatFile({ tenantBindKey: BIND, name: "before.png", buffer: PNG });
+    const b = saveChatFile({ tenantBindKey: BIND, name: "after.png", buffer: PNG });
+    let sent = null;
+    globalThis.fetch = async (_u, init) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, text: async () => "", json: async () => ({ choices: [{ message: { content: "ok" } }] }) };
+    };
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    await sendRickChat({ message: `compare\n${tok(a)}\n${tok(b)}`, clientRequestId: `creq_two_img_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+    const last = sent.messages.at(-1).content;
+    const imageIdxs = last.map((p, i) => (p.type === "image_url" ? i : -1)).filter((i) => i >= 0);
+    assert.equal(imageIdxs.length, 2);
+    assert.match(last[imageIdxs[0] - 1].text, /"before\.png"/);
+    assert.match(last[imageIdxs[1] - 1].text, /"after\.png"/);
   });
 
   it("an earlier message's file is expanded in history too; a small image becomes a real image part", () => {
@@ -91,6 +110,25 @@ describe("what the model is given", () => {
     assert.ok(image, "the small PNG becomes a real image_url part, not just a description");
     assert.match(image.image_url.url, /^data:image\/png;base64,/);
     assert.equal(Buffer.from(image.image_url.url.split(",")[1], "base64").equals(PNG), true, "the exact bytes reach the model");
+  });
+
+  it("three 7MB images across history stay under the total image-bytes cap, and the newest is kept", () => {
+    const sevenMb = (name) => saveChatFile({ tenantBindKey: BIND, name, buffer: Buffer.concat([PNG, Buffer.alloc(7 * 1024 * 1024)]) });
+    const img1 = sevenMb("one.png");
+    const img2 = sevenMb("two.png");
+    const img3 = sevenMb("three.png");
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    insertChatMessage(thread, "user", `first ${tok(img1)}`);
+    insertChatMessage(thread, "assistant", "ok");
+    insertChatMessage(thread, "user", `second ${tok(img2)}`);
+    insertChatMessage(thread, "assistant", "ok");
+    const hist = buildProviderChatHistory(thread, `third ${tok(img3)}`);
+    const totalImages = hist.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter((p) => p.type === "image_url").length : 0), 0);
+    assert.equal(totalImages, 2, "only 2 of the 3 seven-megabyte images fit under the 16MB total image-bytes cap");
+    const last = hist.at(-1).content;
+    assert.ok(Array.isArray(last) && last.some((p) => p.type === "image_url"), "the newest image is still sent");
+    const first = hist[0].content;
+    assert.ok(Array.isArray(first) && first.some((p) => p.type === "text" && /dropped/.test(p.text)), "the oldest image becomes a text notice instead of being silently lost");
   });
 
   it("an image too big for the vision model is described, not sent, and the next message is not promoted to vision", async () => {

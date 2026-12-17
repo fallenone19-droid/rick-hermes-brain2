@@ -46,6 +46,8 @@ describe("Rick's current setup in his chat context", () => {
     assert.match(all, /GPT-5\.6 Sol/);
     assert.match(all, /3 tries/);
     assert.match(all, /TRUST LADDER \(Level 1\)/);
+    assert.match(all, /glm-5\.3-flash/);
+    assert.match(all, /image|vision/i);
     assert.match(CURRENT_SETUP_UPDATED, /^\d{4}-\d\d-\d\d$/);
   });
 
