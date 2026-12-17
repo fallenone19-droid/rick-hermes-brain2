@@ -262,6 +262,18 @@ import {
   JOB_REPO_INIT_FAILED,
   JOB_NOTE_REQUIRED,
 } from "./lib/chat-jobs.js";
+import {
+  startBuildTurn,
+  jobBuildInFlight,
+  startJobPreview,
+  stopJobPreview,
+  previewStatusFor,
+  proxyJobPreview,
+  JOB_BUILD_INSTRUCTION_REQUIRED,
+  JOB_BUILD_STOPPED,
+  JOB_BUILD_ALREADY_RUNNING,
+  JOB_PREVIEW_STOPPED,
+} from "./lib/job-builder-api.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -597,6 +609,8 @@ function jobDetailPage(req, res, jobId, flash) {
         job,
         jobs: listJobs(bind),
         notes: listJobNotes(jobId, bind),
+        buildInFlight: jobBuildInFlight(jobId),
+        previewRunning: previewStatusFor(jobId).running,
       }),
     );
   } catch (e) {
@@ -3585,10 +3599,91 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
+  if (p.startsWith("/chat/jobs/") && p.includes("/preview") && (method === "GET" || method === "HEAD")) {
+    const afterJobs = p.slice("/chat/jobs/".length);
+    const marker = afterJobs.indexOf("/preview");
+    const jobId = decodeURIComponent(afterJobs.slice(0, marker));
+    const subPath = afterJobs.slice(marker + "/preview".length) || "/";
+    if (jobId && subPath !== "/start" && subPath !== "/stop") {
+      const bind = resolveCallerTenantBindKey({
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      return proxyJobPreview(jobId, bind, subPath, req, res);
+    }
+  }
   if (p.startsWith("/chat/jobs/") && method === "GET") {
     const rest = p.slice("/chat/jobs/".length).split("/");
     const jobId = decodeURIComponent(rest[0] || "");
     if (jobId && rest.length === 1) return jobDetailPage(req, res, jobId);
+  }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/build") && method === "POST") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/build".length));
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      startBuildTurn(jobId, bind, body.instruction, {
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+        ip: clientIp(req),
+      });
+      redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+    } catch (e) {
+      const msg =
+        e?.code === JOB_BUILD_INSTRUCTION_REQUIRED
+          ? "Tell Rick what to build first."
+          : e?.code === JOB_BUILD_STOPPED
+            ? "Rick is stopped (the kill switch is on) — nothing will build until you turn it back on."
+            : e?.code === JOB_BUILD_ALREADY_RUNNING
+              ? "Rick is already working on this job — wait for that to finish."
+              : e?.code === JOB_NOT_FOUND || e?.code === JOB_TENANT_MISMATCH
+                ? "That job no longer exists."
+                : "Could not start that build.";
+      jobDetailPage(req, res, jobId, msg);
+    }
+    return;
+  }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/preview/start") && method === "POST") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/preview/start".length));
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      const result = await startJobPreview(jobId, bind);
+      if (result.started) {
+        redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+      } else {
+        jobDetailPage(req, res, jobId, `Could not start the preview: ${result.detail || "unknown error"}`);
+      }
+    } catch (e) {
+      const msg = e?.code === JOB_PREVIEW_STOPPED ? "Rick is stopped (the kill switch is on)." : "Could not start the preview.";
+      jobDetailPage(req, res, jobId, msg);
+    }
+    return;
+  }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/preview/stop") && method === "POST") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/preview/stop".length));
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      stopJobPreview(jobId, bind);
+      redirect(res, `/chat/jobs/${encodeURIComponent(jobId)}`);
+    } catch (e) {
+      const status = e?.code === JOB_TENANT_MISMATCH ? 403 : 404;
+      send(res, status, "that job no longer exists");
+    }
+    return;
   }
   if (p.startsWith("/chat/jobs/") && p.endsWith("/notes") && method === "POST") {
     const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/notes".length));

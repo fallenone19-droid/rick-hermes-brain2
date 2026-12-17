@@ -194,19 +194,23 @@ export function archiveJob(jobId, tenantBindKey, opts = {}) {
   });
 }
 
-/** Append a note to a job's log (not routed through Rick's model — see module doc). */
+/** Roles a note may carry. "note" (Michael's own, the default) plus the two Level 2 build-turn transcript rows. */
+export const JOB_NOTE_ROLES = new Set(["note", "build-request", "build-result"]);
+
+/** Append a note to a job's log. `opts.role` defaults to "note" (a Michael-written note); see JOB_NOTE_ROLES. */
 export function addJobNote(jobId, tenantBindKey, content, opts = {}) {
   ensureSchema();
   getJob(jobId, tenantBindKey); // tenant + existence check
   const trimmed = String(content || "").trim();
   if (!trimmed) throw fail(JOB_NOTE_REQUIRED);
+  const role = JOB_NOTE_ROLES.has(opts.role) ? opts.role : "note";
   const noteId = newId("job_note");
   const now = new Date().toISOString();
   getDbInternal()
     .prepare(
-      `INSERT INTO chat_job_notes (note_id, job_id, role, content, created_at) VALUES (?, ?, 'note', ?, ?)`,
+      `INSERT INTO chat_job_notes (note_id, job_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`,
     )
-    .run(noteId, jobId, trimmed.slice(0, JOB_NOTE_MAX), now);
+    .run(noteId, jobId, role, trimmed.slice(0, JOB_NOTE_MAX), now);
   getDbInternal().prepare("UPDATE chat_jobs SET updated_at = ? WHERE job_id = ?").run(now, jobId);
   writeAudit({
     actor: opts.auditOpts?.actor || "michael",

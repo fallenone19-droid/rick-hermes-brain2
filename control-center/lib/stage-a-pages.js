@@ -202,14 +202,19 @@ export function jobDetailPageHtml(opts = {}) {
 </div>`;
   }
   const notes = Array.isArray(opts.notes) ? opts.notes : [];
+  const noteLabel = { "build-request": "You asked Rick to build", "build-result": "Rick" };
   const notesHtml = notes.length
     ? notes
         .map((n) => {
           const clock = chatClock(n.createdAt);
-          return `<div class="chat-bubble"><div class="note"><time datetime="${escapeHtml(n.createdAt)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(n.content)}</div></div>`;
+          const label = noteLabel[n.role];
+          const prefix = label ? `<span class="who">${escapeHtml(label)}</span> ` : "";
+          return `<div class="chat-bubble${label ? ` ${escapeHtml(n.role)}` : ""}"><div class="note">${prefix}<time datetime="${escapeHtml(n.createdAt)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(n.content)}</div></div>`;
         })
         .join("")
     : `<p class="empty-state">No notes yet.</p>`;
+  const buildInFlight = Boolean(opts.buildInFlight);
+  const previewRunning = Boolean(opts.previewRunning);
   return `<div class="page-shell">
   ${flash}
   <header class="page-hero chat-header">
@@ -224,7 +229,26 @@ export function jobDetailPageHtml(opts = {}) {
       <section class="dash-card">
         <h2>Repo</h2>
         <p class="note">This job has its own project folder, kept separate from the others: job-repos/${escapeHtml(job.slug)}</p>
-        <p class="note">Rick's live chat isn't wired into individual jobs yet — use Notes below to keep track while that's built.</p>
+      </section>
+      <section class="dash-card">
+        <h2>Ask Rick to build</h2>
+        <p class="note">Rick writes the code himself (his own model, sandboxed to this job's own folder) — nothing here is reviewed before you can try it; that only happens if something is later taken out of this job.</p>
+        <form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/build">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <label class="sr-only" for="job-build-instruction">Ask Rick to build or change something</label>
+          <textarea id="job-build-instruction" name="instruction" maxlength="4000" placeholder="e.g. Build a one-page site for a coffee roaster, with a menu and a contact form." required ${buildInFlight ? "disabled" : ""}></textarea>
+          <button type="submit" class="primary" ${buildInFlight ? "disabled" : ""}>${buildInFlight ? "Rick is working on it…" : "Ask Rick to build it"}</button>
+        </form>
+      </section>
+      <section class="dash-card">
+        <h2>Preview</h2>
+        ${
+          previewRunning
+            ? `<form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/stop"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/><button type="submit" class="secondary">Stop preview</button></form>
+        <iframe class="job-preview-frame" sandbox="allow-scripts" src="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/" title="Preview of ${escapeHtml(job.name)}"></iframe>`
+            : `<form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/preview/start"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/><button type="submit" class="primary">Start preview</button></form>
+        <p class="note">Starts what Rick built in a sandbox so you can click into it here. Static pages only for now; stops on its own after 30 minutes.</p>`
+        }
       </section>
       <section class="dash-card">
         <h2>Notes</h2>
