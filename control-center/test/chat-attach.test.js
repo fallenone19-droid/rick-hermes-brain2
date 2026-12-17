@@ -58,16 +58,94 @@ describe("what the model is given", () => {
     assert.equal(saved, message, "the saved message is the reference, not the file text");
   });
 
-  it("an earlier message's file is expanded in history too; an image is only described", () => {
+  it("an attached image actually reaches the provider as image content, and switches the request to the vision model", async () => {
+    const img = saveChatFile({ tenantBindKey: BIND, name: "shot.png", buffer: PNG });
+    let sent = null;
+    globalThis.fetch = async (_u, init) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, text: async () => "", json: async () => ({ choices: [{ message: { content: "ok" } }] }) };
+    };
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    await sendRickChat({ message: `what is this?\n${tok(img)}`, clientRequestId: `creq_img_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+    assert.equal(sent.model, "glm-5.3-flash", "a request that actually carries an image must use the vision-capable model");
+    const last = sent.messages.at(-1).content;
+    assert.ok(Array.isArray(last), "the final user message becomes a multimodal parts array");
+    const imageIndex = last.findIndex((p) => p.type === "image_url");
+    assert.ok(imageIndex > 0, "the model receives a real image_url part");
+    const image = last[imageIndex];
+    assert.equal(Buffer.from(image.image_url.url.split(",")[1], "base64").equals(PNG), true);
+    assert.ok(last.some((p) => p.type === "text" && /what is this\?/.test(p.text)));
+    assert.match(last[imageIndex - 1].text, /"shot\.png"/, "a text part naming the file comes right before its image_url part");
+  });
+
+  it("two images in one message each get their own name label, so the model can tell them apart", async () => {
+    const a = saveChatFile({ tenantBindKey: BIND, name: "before.png", buffer: PNG });
+    const b = saveChatFile({ tenantBindKey: BIND, name: "after.png", buffer: PNG });
+    let sent = null;
+    globalThis.fetch = async (_u, init) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, text: async () => "", json: async () => ({ choices: [{ message: { content: "ok" } }] }) };
+    };
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    await sendRickChat({ message: `compare\n${tok(a)}\n${tok(b)}`, clientRequestId: `creq_two_img_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+    const last = sent.messages.at(-1).content;
+    const imageIdxs = last.map((p, i) => (p.type === "image_url" ? i : -1)).filter((i) => i >= 0);
+    assert.equal(imageIdxs.length, 2);
+    assert.match(last[imageIdxs[0] - 1].text, /"before\.png"/);
+    assert.match(last[imageIdxs[1] - 1].text, /"after\.png"/);
+  });
+
+  it("an earlier message's file is expanded in history too; a small image becomes a real image part", () => {
     const t = saveChatFile({ tenantBindKey: BIND, name: "a.txt", buffer: Buffer.from("alpha") });
     const img = saveChatFile({ tenantBindKey: BIND, name: "shot.png", buffer: PNG });
     const thread = resolveActiveUserThread(BIND).thread_id;
     insertChatMessage(thread, "user", `see ${tok(t)} and ${tok(img)}`);
     const hist = buildProviderChatHistory(thread, "next question");
     const first = hist[0].content;
-    assert.match(first, /<<<FILE-[0-9a-f]{12}\nalpha\nFILE-[0-9a-f]{12}>>>/);
+    assert.ok(Array.isArray(first), "an image attachment turns the content into a multimodal parts array");
     assert.equal(hist.filter((m) => m.role === "user").length, 2, "history then the new question: nothing duplicated");
-    assert.match(first, /Attached image "shot\.png"[^\n]*cannot read this kind of file yet/);
+    const text = first.filter((p) => p.type === "text").map((p) => p.text).join("");
+    assert.match(text, /<<<FILE-[0-9a-f]{12}\nalpha\nFILE-[0-9a-f]{12}>>>/);
+    const image = first.find((p) => p.type === "image_url");
+    assert.ok(image, "the small PNG becomes a real image_url part, not just a description");
+    assert.match(image.image_url.url, /^data:image\/png;base64,/);
+    assert.equal(Buffer.from(image.image_url.url.split(",")[1], "base64").equals(PNG), true, "the exact bytes reach the model");
+  });
+
+  it("three 7MB images across history stay under the total image-bytes cap, and the newest is kept", () => {
+    const sevenMb = (name) => saveChatFile({ tenantBindKey: BIND, name, buffer: Buffer.concat([PNG, Buffer.alloc(7 * 1024 * 1024)]) });
+    const img1 = sevenMb("one.png");
+    const img2 = sevenMb("two.png");
+    const img3 = sevenMb("three.png");
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    insertChatMessage(thread, "user", `first ${tok(img1)}`);
+    insertChatMessage(thread, "assistant", "ok");
+    insertChatMessage(thread, "user", `second ${tok(img2)}`);
+    insertChatMessage(thread, "assistant", "ok");
+    const hist = buildProviderChatHistory(thread, `third ${tok(img3)}`);
+    const totalImages = hist.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter((p) => p.type === "image_url").length : 0), 0);
+    assert.equal(totalImages, 2, "only 2 of the 3 seven-megabyte images fit under the 16MB total image-bytes cap");
+    const last = hist.at(-1).content;
+    assert.ok(Array.isArray(last) && last.some((p) => p.type === "image_url"), "the newest image is still sent");
+    const first = hist[0].content;
+    assert.ok(Array.isArray(first) && first.some((p) => p.type === "text" && /dropped/.test(p.text)), "the oldest image becomes a text notice instead of being silently lost");
+  });
+
+  it("an image too big for the vision model is described, not sent, and the next message is not promoted to vision", async () => {
+    const huge = Buffer.concat([PNG, Buffer.alloc(9 * 1024 * 1024)]);
+    // contentMatches only checks the PNG signature bytes, so this still saves as a (fake, oversized) PNG.
+    const img = saveChatFile({ tenantBindKey: BIND, name: "huge.png", buffer: huge });
+    let sent = null;
+    globalThis.fetch = async (_u, init) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, text: async () => "", json: async () => ({ choices: [{ message: { content: "ok" } }] }) };
+    };
+    const thread = resolveActiveUserThread(BIND).thread_id;
+    await sendRickChat({ message: `look\n${tok(img)}`, clientRequestId: `creq_hugeimg_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+    assert.equal(sent.model, "glm-5.3", "no real image reached the model, so the default (non-vision) model is used");
+    const last = sent.messages.at(-1).content;
+    assert.equal(typeof last, "string");
+    assert.match(last, /too large to send to the vision model/);
   });
 
   it("someone else's file, a made-up id and too many files give no content", () => {
