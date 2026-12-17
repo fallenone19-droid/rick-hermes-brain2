@@ -195,5 +195,18 @@ describe("chat jobs (real database + real git repo)", () => {
       const without = jobDetailPageHtml({ csrf: "test", job: plain, jobs: listJobs(BIND), notes: [] });
       assert.doesNotMatch(without, /Started from your chat conversation/);
     });
+
+    it("chat-thread, chat-working and rick-chat-form are all inside the same .chat-window element, not three separate boxes", () => {
+      const html = chatWithRickPageHtml({ csrf: "test", sessions: [], jobs: [] });
+      const windowStart = html.indexOf('class="chat-window"');
+      assert.ok(windowStart >= 0, "the chat-window wrapper must exist");
+      // chat-drop is the sibling that sits right after .chat-window closes in the markup.
+      const windowEnd = html.indexOf('class="chat-drop"', windowStart);
+      assert.ok(windowEnd > windowStart, "chat-drop must come right after chat-window closes");
+      const inside = html.slice(windowStart, windowEnd);
+      assert.match(inside, /id="chat-thread"/);
+      assert.match(inside, /id="chat-working"/);
+      assert.match(inside, /id="rick-chat-form"/);
+    });
   });
 });

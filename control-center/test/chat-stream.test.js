@@ -111,6 +111,78 @@ describe("reply formatting (client)", () => {
   });
 });
 
+/**
+ * Rick's Control Center is plain http (including over Tailscale, never localhost for Michael),
+ * so navigator.clipboard is undefined there (it needs a secure context) — the real bug report
+ * this covers was "the copy button does nothing / gives an error" on exactly that setup.
+ */
+describe("copy button (client)", () => {
+  function makeCopyCtx(navigatorStub, execCommandResult) {
+    const created = [];
+    const fakeDoc = {
+      body: { appendChild() {}, removeChild() {} },
+      createElement(tag) {
+        const el = { tag, value: "", style: {}, setAttribute() {}, select() {}, setSelectionRange() {} };
+        created.push(el);
+        return el;
+      },
+      execCommand() {
+        if (execCommandResult === "throw") throw new Error("no selection to copy");
+        return execCommandResult;
+      },
+    };
+    const ctx = { window: {}, document: fakeDoc, navigator: navigatorStub, setTimeout: () => {} };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/rick-chat-stream.js"), "utf8"), ctx);
+    return { raw: ctx.window.RickChatFormat, created };
+  }
+  function makeBtn() {
+    const attrs = {};
+    return {
+      textContent: "Copy reply",
+      getAttribute: (k) => attrs[k],
+      setAttribute: (k, v) => { attrs[k] = v; },
+    };
+  }
+
+  it("legacyCopy makes a real textarea with the text, copies via execCommand, and cleans up", () => {
+    const { raw, created } = makeCopyCtx(undefined, true);
+    assert.equal(raw.legacyCopy("hello world"), true);
+    assert.equal(created.length, 1);
+    assert.equal(created[0].value, "hello world");
+  });
+
+  it("legacyCopy returns false when execCommand fails or throws", () => {
+    assert.equal(makeCopyCtx(undefined, false).raw.legacyCopy("x"), false);
+    assert.equal(makeCopyCtx(undefined, "throw").raw.legacyCopy("x"), false);
+  });
+
+  it("no navigator.clipboard at all (Rick's actual http/Tailscale setup): falls straight to legacyCopy and still copies", () => {
+    const { raw } = makeCopyCtx({}, true);
+    const btn = makeBtn();
+    raw.copyText("some reply text", btn);
+    assert.equal(btn.textContent, "Copied");
+  });
+
+  it("navigator.clipboard present and resolves: uses it, never touches the DOM fallback", async () => {
+    const { raw, created } = makeCopyCtx({ clipboard: { writeText: () => Promise.resolve() } }, true);
+    const btn = makeBtn();
+    raw.copyText("x", btn);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(btn.textContent, "Copied");
+    assert.equal(created.length, 0, "the modern path succeeded; legacyCopy must never run");
+  });
+
+  it("navigator.clipboard present but rejects (e.g. permission denied): falls back to legacyCopy", async () => {
+    const { raw } = makeCopyCtx({ clipboard: { writeText: () => Promise.reject(new Error("denied")) } }, true);
+    const btn = makeBtn();
+    raw.copyText("x", btn);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(btn.textContent, "Copied");
+  });
+});
+
 
 function sseResponse(chunks) {
   return new Response(sseBody(chunks), { status: 200, headers: { "content-type": "text/event-stream" } });

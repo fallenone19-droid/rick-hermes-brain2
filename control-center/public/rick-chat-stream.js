@@ -101,6 +101,33 @@
     });
   }
 
+  /**
+   * navigator.clipboard needs a secure context (https, or localhost) — Rick's Control Center is
+   * plain http (including over Tailscale), so navigator.clipboard is undefined there and the
+   * modern path never runs. document.execCommand("copy") has no such restriction, so it is the
+   * real copy path on http; the modern API is only a nicer-if-available first try.
+   */
+  function legacyCopy(text) {
+    if (typeof document === "undefined") return false;
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (_e) {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
   function copyText(text, btn) {
     const done = function (ok) {
       const was = btn.getAttribute("data-label") || btn.textContent;
@@ -110,19 +137,18 @@
         btn.textContent = was;
       }, 1500);
     };
-    try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       navigator.clipboard.writeText(text).then(
         function () {
           done(true);
         },
         function () {
-          done(false);
+          done(legacyCopy(text));
         },
       );
-    } catch (_e) {
-      void _e;
-      done(false);
+      return;
     }
+    done(legacyCopy(text));
   }
 
   function copyButton(getText, label) {
@@ -358,7 +384,7 @@
     scan();
   }
 
-  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf };
+  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf, copyText: copyText, legacyCopy: legacyCopy };
   if (typeof document !== "undefined" && document.getElementById) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
     else boot();

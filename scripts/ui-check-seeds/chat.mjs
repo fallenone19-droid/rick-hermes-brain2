@@ -1,4 +1,10 @@
 /** Chats shaped like Michael's real ones: several finished chats with long titles, and an open chat with a formatted reply. */
+// created_at and message_id both derive from Date.now(), so synchronous inserts
+// can collide on the same millisecond and then sort by an unrelated random
+// suffix -- a tiny real delay between writes keeps every thread and message in
+// true chronological order on every run (see PR #1221 round-2 Inspector notes).
+const tick = () => new Promise((r) => setTimeout(r, 2));
+
 export default async function seed({ root, pathToFileURL }) {
   const imp = (p) => import(pathToFileURL(`${root}/${p}`).href);
   const { LEGACY_TENANT_BIND_KEY, resolveActiveUserThread, performNewChat } = await imp("lib/chat-threads.js");
@@ -14,15 +20,20 @@ export default async function seed({ root, pathToFileURL }) {
   for (const [q, a] of finished) {
     const t = resolveActiveUserThread(LEGACY_TENANT_BIND_KEY).thread_id;
     insertChatMessage(t, "user", q);
+    await tick();
     insertChatMessage(t, "assistant", a);
+    await tick();
     performNewChat({ expectedThreadId: t, requireExpectedThreadId: true, userFacingNewChat: true, tenantOpts: {}, auditOpts: {} });
+    await tick();
   }
   const open = resolveActiveUserThread(LEGACY_TENANT_BIND_KEY).thread_id;
   insertChatMessage(open, "user", "Why did 592 get an F?");
+  await tick();
   insertChatMessage(
     open,
     "assistant",
     "**PR 592 — activity books: grade F**\n\nThe Inspector found real defects:\n\n- Interior pages are labels only (6 of 24) in `builder.py:88`\n- The crossword prints its own answers in `crossword.py:41`\n\nTo re-run the fix:\n\n```bash\nrick fix-pr 592 --inspector-notes latest\n```\n\n1. Generate full puzzles\n2. Separate the answer key",
   );
+  await tick();
   insertChatMessage(open, "user", "What needs my approval?");
 }
