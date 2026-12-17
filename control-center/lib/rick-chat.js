@@ -937,20 +937,31 @@ export function createTaskFromChat(text, tenantOpts = {}) {
   return { task, sensitive: false, authorityBypass: false };
 }
 
+/** A title starting with one of these is a pronoun/article standing in for a real name, not an app idea. */
+const BUILD_TITLE_LEADING_REJECT = /^(it|that|this|these|those|them|him|her|me|us|you|they|i|we|he|she|the)\b/i;
+
 /**
  * Detect "build me a/an X" style intent from the MAIN chat (Chat → Jobs auto-lane). Deliberately narrow and
- * literal, the same spirit as parseChatTaskIntent: the message must start with "build" (optionally "please
- * build"), so ordinary conversation ("let's build on that", "build trust first") that doesn't open with the
- * word never matches. "make ..." is intentionally excluded here — parseStudioRequest already claims
- * "make an image/video of ..." earlier in the route, and parseChatTaskIntent already claims "make a task ...".
+ * literal, the same spirit as parseChatTaskIntent: the message must open with "build" or "please build",
+ * immediately followed by "me"? and a REQUIRED article ("a"/"an"). The article is load-bearing, not
+ * decorative: without it, "build it", "build status?", "build failed?", "build trust first" and "build the
+ * installer" would all match (none of those actually names a thing to build). "make ..." is intentionally
+ * excluded here — parseStudioRequest already claims "make an image/video of ..." earlier in the route, and
+ * parseChatTaskIntent already claims "make a task ..." right after this check.
+ * Beyond the article, the captured title is rejected if it ends in "?" (a question, not a request), is under
+ * two words (too vague to be a real job name), or opens with a pronoun or "the" (same "not actually a name"
+ * problem the article check exists for, one layer further in).
  * @returns {{ title: string }|null}
  */
 export function parseChatBuildIntent(text) {
   const t = String(text || "").trim();
-  const m = t.match(/^please\s+build\s+(?:me\s+)?(?:an?\s+)?(.+?)[.!]*$/i) || t.match(/^build\s+(?:me\s+)?(?:an?\s+)?(.+?)[.!]*$/i);
+  const m = t.match(/^please\s+build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i) || t.match(/^build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i);
   if (!m) return null;
   const body = m[1].trim();
   if (!body) return null;
+  if (/\?$/.test(body)) return null;
+  if (BUILD_TITLE_LEADING_REJECT.test(body)) return null;
+  if (body.split(/\s+/).filter(Boolean).length < 2) return null;
   const title = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, JOB_NAME_MAX);
   return { title };
 }
