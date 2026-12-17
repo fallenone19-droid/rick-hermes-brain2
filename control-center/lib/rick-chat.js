@@ -27,6 +27,7 @@ import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
+import { createJob as createChatJob, addJobNote, JOB_NAME_MAX } from "./chat-jobs.js";
 import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -937,6 +938,43 @@ export function createTaskFromChat(text, tenantOpts = {}) {
 }
 
 /**
+ * Detect "build me a/an X" style intent from the MAIN chat (Chat → Jobs auto-lane). Deliberately narrow and
+ * literal, the same spirit as parseChatTaskIntent: the message must start with "build" (optionally "please
+ * build"), so ordinary conversation ("let's build on that", "build trust first") that doesn't open with the
+ * word never matches. "make ..." is intentionally excluded here — parseStudioRequest already claims
+ * "make an image/video of ..." earlier in the route, and parseChatTaskIntent already claims "make a task ...".
+ * @returns {{ title: string }|null}
+ */
+export function parseChatBuildIntent(text) {
+  const t = String(text || "").trim();
+  const m = t.match(/^please\s+build\s+(?:me\s+)?(?:an?\s+)?(.+?)[.!]*$/i) || t.match(/^build\s+(?:me\s+)?(?:an?\s+)?(.+?)[.!]*$/i);
+  if (!m) return null;
+  const body = m[1].trim();
+  if (!body) return null;
+  const title = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, JOB_NAME_MAX);
+  return { title };
+}
+
+/**
+ * Create a Job lane from a chat build request: a real job (own repo, own note log), tagged with the thread it
+ * came from, with the original request pinned as its first note. Never reuses an existing job for this thread —
+ * "starting a different job in the same chat spawns a new lane" (findLatestJobForSourceThread in chat-jobs.js
+ * is how the chat/job pages find "the current one" for display; this always creates a fresh one). Sensitive
+ * text (spend/publish-adjacent) is not auto-acted on from free text — returns null so the message falls
+ * through to an ordinary model reply instead, same fail-closed default as createTaskFromChat.
+ */
+export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
+  const intent = parseChatBuildIntent(text);
+  if (!intent) return null;
+  const sens = classifySensitivity(intent.title);
+  if (sens.sensitivity === "sensitive") return null;
+  const bind = resolveCallerTenantBindKey(tenantOpts || {});
+  const job = createChatJob(bind, intent.title, { sourceChatThreadId: threadId || null });
+  addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 500)}`, { role: "build-request" });
+  return { job };
+}
+
+/**
  * @param {{
  *   message: string,
  *   threadId?: string,
@@ -1420,6 +1458,31 @@ async function executeRickChatRoutes(ctx) {
       grantsSensitiveAuthority: false,
       localAction: true,
     });
+  }
+
+  // Chat → Jobs auto-lane: "build me a ..." starts (or, for a second such request in the same chat, re-starts
+  // into a fresh) Job lane, linked back to this thread. Checked before the task-intent match below since both
+  // can plausibly start with imperative chat text; "build" vs. "add/create/make ... task" do not overlap.
+  const buildIntent = parseChatBuildIntent(text);
+  if (buildIntent) {
+    const created = createJobFromChatBuild(text, threadId, tenantOpts);
+    if (created?.job) {
+      const reply = `Started job lane "${created.job.name}" for this — open it from the Jobs list in the sidebar to ask Rick to build it. This chat is linked to it.`;
+      const msg = insertAssistantReply(reply, {
+        jobId: created.job.jobId,
+        grantsAuthority: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
+      });
+      recordActivity({ kind: "chat_job_auto_lane", summary: `Rick started Job lane "${created.job.name}" from chat (${created.job.jobId}).` });
+      return completeOk({
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        jobCreated: created.job.jobId,
+      });
+    }
   }
 
   // Chat → canonical task store (ordinary)
