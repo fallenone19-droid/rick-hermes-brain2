@@ -17,6 +17,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { BuildTurnResult } from "./builder";
+import { appendBuildScore, scoreOf } from "./scores";
 
 export const LOOK_TIMEOUT_MS = 45_000;
 export const LOOK_MAX_COPY_BYTES = 5_000_000;
@@ -143,7 +145,6 @@ export function isolationFlags(profileDir: string): string[] {
     "--disable-gpu",
     "--disable-extensions",
     "--disable-sync",
-    "--allow-file-access-from-files", // lets script files report real error messages instead of a masked "Script error."
     "--no-first-run",
     "--no-default-browser-check",
     `--user-data-dir=${profileDir}`,
@@ -151,6 +152,25 @@ export function isolationFlags(profileDir: string): string[] {
     "--proxy-bypass-list=<-loopback>", // belt and braces: measured, the dead proxy and the resolver rule each block loopback alone; this keeps a future Chrome default from bypassing the proxy
     "--host-resolver-rules=MAP * ~NOTFOUND",
   ];
+}
+
+/**
+ * Browsers mask the message of an error thrown in a separate script file opened from file:// ("Script error."), because each
+ * file is its own origin. The usual cure, --allow-file-access-from-files, would also let a generated page read other local
+ * files, so it is NOT used. Instead the probe copy has its plain local <script src> files pasted inline, which is enough for
+ * real messages; the pristine screenshot copy is left as it was written.
+ */
+export function inlineLocalScripts(html: string, dir: string): string {
+  return html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"':?#]+)["']([^>]*)>\s*<\/script>/gi, (whole, before: string, src: string, after: string) => {
+    if (/type\s*=\s*["'](?!text\/javascript|application\/javascript)/i.test(`${before} ${after}`)) return whole;
+    const file = path.resolve(dir, src);
+    if (!file.startsWith(path.resolve(dir) + path.sep)) return whole;
+    try {
+      return `<script data-src="${src.replace(/"/g, "")}">${fs.readFileSync(file, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`;
+    } catch {
+      return whole;
+    }
+  });
 }
 
 export function injectProbe(html: string): string {
@@ -190,7 +210,7 @@ export function lookAtProject(repoPath: string, outDir: string, opts: { flags?: 
         const c = copyProject(repoPath, d);
         if (!c.ok) return { ran: false, reason: c.reason ?? "could not copy the project" };
       }
-      fs.writeFileSync(path.join(probeDir, "index.html"), injectProbe(fs.readFileSync(index, "utf8")));
+      fs.writeFileSync(path.join(probeDir, "index.html"), injectProbe(inlineLocalScripts(fs.readFileSync(index, "utf8"), probeDir)));
       const shot = path.join(work, "shot.png");
       const run = (extra: string[], dir: string, profile: string) =>
         spawnSync(browser.cmd, [...(opts.flags ?? ((f: string[]) => f))(isolationFlags(toBrowserPath(path.join(work, profile), browser.windows))), "--window-size=1100,800", ...extra, `file:///${toBrowserPath(path.join(dir, "index.html"), browser.windows).replace(/\\/g, "/")}`], { encoding: "utf8", timeout: LOOK_TIMEOUT_MS, maxBuffer: 20_000_000 });
@@ -233,4 +253,26 @@ export function describeLook(look: LookResult | undefined): string {
   if (look.controls > 0) parts.push(`${look.responded} of ${look.controls} buttons and controls changed the page when clicked once${look.silent.length ? ` (nothing visible happened for: ${look.silent.join(", ")})` : ""}`);
   parts.push(look.errors.length ? `script errors: ${look.errors.slice(0, 2).join(" | ")}` : "no script errors");
   return ` ${parts.join("; ")}.${look.screenshotPath ? " Screenshot attached." : ""} (A click that changes nothing you can see counts as silent, so this is a hint, not proof it works.)`;
+}
+
+/**
+ * What the run script does after a successful or failed build turn, as one testable function: look (only if the build
+ * succeeded), then append the score line. Returns the fields to add to the result JSON.
+ */
+export function lookAndScore(o: {
+  repoPath: string;
+  jobsRepoRoot: string;
+  result: BuildTurnResult;
+  look?: (repoPath: string, outDir: string) => LookResult;
+}): { look?: LookResult; lookNote?: string } {
+  const base = path.dirname(o.jobsRepoRoot);
+  const scoresFile = path.join(base, "build-scores.jsonl");
+  const jobFolder = path.basename(o.repoPath);
+  if (!o.result.ok) {
+    appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, undefined));
+    return {};
+  }
+  const look = (o.look ?? lookAtProject)(o.repoPath, path.join(base, "build-looks"));
+  appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, look));
+  return { look, lookNote: describeLook(look) };
 }

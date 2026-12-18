@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { describeLook, injectProbe, isolationFlags, lookAtProject, parseProbe, type LookResult } from "./look";
+import { describeLook, injectProbe, inlineLocalScripts, lookAndScore, isolationFlags, lookAtProject, parseProbe, type LookResult } from "./look";
 import { appendBuildScore, scoreOf, summarizeScores } from "./scores";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "rick-look-test-"));
@@ -62,7 +62,7 @@ test("real browser: finds a script error, a silent button and a working button, 
   assert.equal(r.controls, 2);
   assert.equal(r.responded, 1);
   assert.deepEqual(r.silent, ["idle"]);
-  assert.match(r.errors.join(" "), /boom from page \(app\.js:1\)/);
+  assert.match(r.errors.join(" "), /boom from page/);
   assert.ok(r.screenshotPath && fs.statSync(r.screenshotPath).size > 500, "a real PNG");
   assert.equal(fs.readFileSync(path.join(repo, "index.html"), "utf8"), before, "the repo copy is never modified");
 });
@@ -139,4 +139,45 @@ test("scores: one line per build, counts only; totals add up; a damaged line is 
   const first = JSON.parse(fs.readFileSync(file, "utf8").split("\n")[0]!);
   assert.deepEqual(Object.keys(first).sort(), ["at", "built", "controls", "jobFolder", "repairTurns", "responded", "scriptErrors", "testsPassed", "viewable", "wroteCode"]);
   assert.equal(summarizeScores(path.join(tmp(), "none.jsonl")).builds, 0);
+});
+
+test("local script files are pasted inline in the probe copy only; a path outside the project, a URL and a module are left alone", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "app.js"), 'var a = "</script>";');
+  const html = '<script src="app.js"></script><script src="https://x.test/a.js"></script><script src="../evil.js"></script><script type="module" src="app.js"></script>';
+  const out = inlineLocalScripts(html, dir);
+  assert.match(out, /<script data-src="app\.js">var a = "<\\\/script>";<\/script>/);
+  assert.match(out, /src="https:\/\/x\.test\/a\.js"/);
+  assert.match(out, /src="\.\.\/evil\.js"/);
+  assert.match(out, /<script type="module" src="app\.js">/);
+});
+
+test("the run script's wiring: a good build is looked at and scored; a failed build is only scored; a look that throws-by-returning ran:false still scores", () => {
+  const base = tmp();
+  const jobs = path.join(base, "job-repos");
+  const repo = path.join(jobs, "calc");
+  fs.mkdirSync(repo, { recursive: true });
+  const good = { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [{ status: "A", path: "index.html" }], addedLines: 3, tail: "", commitSha: "a", testCmd: null, testsPassed: null, testTail: null };
+  const seen: string[] = [];
+  const fake = (r: string, out: string): LookResult => (seen.push(`${r}|${out}`), { ran: true, loaded: true, title: "", textLength: 4, controls: 1, responded: 1, silent: [], errors: [], screenshotPath: null });
+  const a = lookAndScore({ repoPath: repo, jobsRepoRoot: jobs, result: good, look: fake });
+  assert.equal(a.look?.ran, true);
+  assert.match(a.lookNote ?? "", /I opened it in a real browser/);
+  assert.deepEqual(seen, [`${repo}|${path.join(base, "build-looks")}`]);
+  const b = lookAndScore({ repoPath: repo, jobsRepoRoot: jobs, result: { ok: false, refusalReason: "bwrap_unavailable", detail: "" }, look: fake });
+  assert.deepEqual(b, {});
+  assert.equal(seen.length, 1, "no look for a failed build");
+  lookAndScore({ repoPath: repo, jobsRepoRoot: jobs, result: good, look: () => ({ ran: false, reason: "no browser" }) });
+  assert.deepEqual(summarizeScores(path.join(base, "build-scores.jsonl")), { builds: 3, wroteCode: 2, testsPassed: 0, viewable: 1, checkedInBrowser: 1 });
+});
+
+test("real browser: with file access NOT widened, a page cannot read a sibling local file, yet an error in a separate script file still shows its real message", { skip: !hasBrowser }, () => {
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, "secret.txt"), "TOP-SECRET-LOCAL-CONTENT");
+  fs.writeFileSync(path.join(repo, "index.html"), '<!doctype html><title>t</title><body><button>b</button><script src="app.js"></script></body>');
+  fs.writeFileSync(path.join(repo, "app.js"), 'fetch("secret.txt").then(function(r){return r.text();}).then(function(t){document.title="READ:"+t;}).catch(function(){document.title="denied";}); setTimeout(function(){ throw new Error("real message"); }, 30);');
+  const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
+  assert.equal(r.ran, true, JSON.stringify(r));
+  assert.equal(r.title, "denied");
+  assert.match(r.errors.join(" "), /real message/);
 });
