@@ -166,6 +166,32 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.equal(fs.existsSync(shot), false, "the temporary screenshot is removed once it is stored");
     });
 
+    it("an Android build's APK reaches the chat reply as its own file, the pipeline sentence is in the text, and the temporary APK is removed", () => {
+      const job = createJob(BIND, "Habit app", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "README.md"), "# Habit app");
+      const apk = path.join(os.tmpdir(), `apk-test-${process.pid}.apk`);
+      fs.writeFileSync(apk, Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(2000, 7)]));
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "app/src/main/kotlin/Logic.kt" }], testsPassed: true, testCmd: "gradle", android: { ok: true, apkPath: apk, apkBytes: 2004, seconds: 30 }, pipelineNote: " I planned it as 1 step. The app compiles, its unit tests pass, and a debug APK (0.0 MB) is attached." }, job, BIND);
+      assert.match(content, /I planned it as 1 step/);
+      const tokens = [...content.matchAll(/\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]+)\]\]/g)];
+      assert.deepEqual(tokens.map((t) => t[2]), [`${job.slug}-debug.apk`, `${job.slug}.zip`]);
+      assert.equal(readChatFileBytes(tokens[0][1], BIND).bytes.length, 2004);
+      assert.equal(fs.existsSync(apk), false, "the temporary APK is removed once stored");
+    });
+
+    it("a failed Android build says so plainly and attaches no APK, and still removes a stale temp APK", () => {
+      const job = createJob(BIND, "Habit app", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "README.md"), "# x");
+      const apk = path.join(os.tmpdir(), `apk-stale-${process.pid}.apk`);
+      fs.writeFileSync(apk, "x");
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "a.kt" }], testsPassed: false, testCmd: "gradle", android: { ok: false, apkPath: null, apkBytes: 0, seconds: 20 } }, job, BIND);
+      assert.match(content, /does not build yet/);
+      assert.doesNotMatch(content, /-debug\.apk/);
+      const stale = resultContentWithZip({ ok: true, filesChanged: [], android: { ok: false, apkPath: apk, apkBytes: 1, seconds: 1 } }, job, BIND);
+      assert.ok(stale);
+      assert.equal(fs.existsSync(apk), false);
+    });
+
     it("the temporary screenshot is deleted even when the reply ends up with no zip (empty repo)", () => {
       const job = createJob(BIND, "Etsy listing refresh", { audit: false });
       fs.rmSync(path.join(job.repoPath, "README.md"));

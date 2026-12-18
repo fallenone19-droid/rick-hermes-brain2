@@ -7,18 +7,22 @@ import { BENCHMARK_TASKS } from "./index";
 import { runOracle } from "./oracles";
 import { renderReport, runOneTask, summarize, type TaskRecord } from "./run";
 
-const rec = (o: Partial<TaskRecord>): TaskRecord => ({ id: "x", group: "js", startedAt: "2026-12-18T00:00:00Z", seconds: 1, built: true, refusal: null, filesChanged: 1, repairTurns: 0, ownTestsPassed: null, ownAcceptance: null, hiddenPassed: false, hiddenSkipped: false, hiddenDetail: "", ...o });
+const rec = (o: Partial<TaskRecord>): TaskRecord => ({ id: "x", group: "js", tier: 1, startedAt: "2026-12-18T00:00:00Z", seconds: 1, built: true, refusal: null, filesChanged: 1, repairTurns: 0, ownTestsPassed: null, ownAcceptance: null, hiddenPassed: false, hiddenSkipped: false, hiddenDetail: "", ...o });
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bench-test-"));
 
-test("there are 30 tasks, 10 per group, unique ids, and each names the file its check reads", () => {
-  assert.strictEqual(BENCHMARK_TASKS.length, 30);
-  assert.strictEqual(new Set(BENCHMARK_TASKS.map((t) => t.id)).size, 30);
-  for (const g of ["web", "js", "kotlin"]) assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.group === g).length, 10);
+test("there are 30 tier-1 tasks (10 per group), 10 tier-2 web tasks and 6 tier-3 Android tasks, unique ids, and each names the file its check reads", () => {
+  assert.strictEqual(BENCHMARK_TASKS.length, 46);
+  assert.strictEqual(new Set(BENCHMARK_TASKS.map((t) => t.id)).size, 46);
+  for (const g of ["web", "js", "kotlin"]) assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.group === g && t.tier === 1).length, 10);
+  assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.tier === 2).length, 10);
+  assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.tier === 3 && t.group === "android").length, 6);
+  assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.followUp).length, 2);
   for (const t of BENCHMARK_TASKS) {
     assert.ok(Object.keys(t.reference).length > 0, t.id);
     if (t.group === "js") assert.match(t.prompt, /solution\.js/);
     if (t.group === "kotlin") assert.match(t.prompt, /Solution\.kt/);
     if (t.group === "web") assert.match(t.prompt, /index\.html/);
+    if (t.group === "android") assert.match(t.prompt, /Android app/);
   }
 });
 
@@ -171,5 +175,26 @@ test("web oracle: the reference passes; a page with no behaviour fails; a button
     assert.ok(!n.skipped);
   } finally {
     for (const d of [good, blank, dead, none]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("a follow-up task sends the second request to the same project, and a failed first build skips it", async () => {
+  const t = BENCHMARK_TASKS.find((x) => x.id === "w2-todo-followup")!;
+  const root = tmp();
+  try {
+    const seen: string[] = [];
+    const ok = async (o: { instruction: string }) => { seen.push(o.instruction); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: null, testsPassed: null, testTail: null, repairTurns: 1 }; };
+    const r = await runOneTask(t, { rootDir: root }, { build: ok as never, judge: async () => ({ passed: true, detail: "" }) });
+    assert.strictEqual(seen.length, 2);
+    assert.strictEqual(seen[0], t.prompt);
+    assert.strictEqual(seen[1], t.followUp);
+    assert.strictEqual(r.repairTurns, 2);
+    assert.strictEqual(r.tier, 2);
+    const seen2: string[] = [];
+    const bad = async (o: { instruction: string }) => { seen2.push(o.instruction); return { ok: false as const, refusalReason: "timeout" as never, detail: "x" }; };
+    await runOneTask(t, { rootDir: root }, { build: bad as never, judge: async () => ({ passed: false, detail: "" }) });
+    assert.strictEqual(seen2.length, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

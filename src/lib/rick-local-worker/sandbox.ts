@@ -31,6 +31,8 @@ export type SandboxOptions = {
   binds?: Array<[string, string]>;
   /** No network at all. Always on for the local workers. */
   unshareNet?: boolean;
+  /** Extra bwrap arguments applied after the standard mounts (for example an overlay that makes a cache writable without touching the real one). */
+  extraBwrapArgs?: string[];
   /** The whole environment of the process inside. Nothing else is inherited. */
   env: Record<string, string>;
 };
@@ -84,6 +86,7 @@ export function sandboxArgs(o: SandboxOptions): string[] {
   for (const b of o.roBindsAfterWorkdir ?? []) args.push("--ro-bind", b, b);
   if (o.homeDir) args.push("--bind", o.homeDir, o.homeDir);
   for (const [src, dest] of o.binds ?? []) args.push("--bind", src, dest);
+  args.push(...(o.extraBwrapArgs ?? []));
   args.push("--chdir", o.workdir, "--clearenv");
   for (const [k, v] of Object.entries(o.env)) args.push("--setenv", k, v);
   return args;

@@ -8,12 +8,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { runAcceptance } from "../rick-job-builder/acceptance";
 import { runBuildTurnWithRepair, type BuildTurnResult } from "../rick-job-builder/builder";
+import { cloudAsk, runPipeline, type PipelineInfo } from "../rick-job-builder/pipeline";
 import { runOracle, type OracleResult } from "./oracles";
 import type { BenchmarkTask } from "./types";
 
 export type TaskRecord = {
   id: string;
   group: BenchmarkTask["group"];
+  tier: 1 | 2 | 3;
   startedAt: string;
   seconds: number;
   /** Did the build itself finish (the model ran, files were written)? */
@@ -29,6 +31,8 @@ export type TaskRecord = {
   hiddenPassed: boolean;
   hiddenSkipped: boolean;
   hiddenDetail: string;
+  /** Present when the build went through the plan/build/review pipeline: what it did, summed over the task's turns. */
+  pipeline?: { turns: number; steps: number; reviewed: number; majorDefects: number; fixTurns: number; stoppedAt: string | null };
 };
 
 export function gitInitRepo(dir: string): void {
@@ -42,14 +46,21 @@ export function gitInitRepo(dir: string): void {
 
 export async function runOneTask(
   task: BenchmarkTask,
-  o: { rootDir: string; apiKey?: string },
+  o: { rootDir: string; apiKey?: string; pipeline?: boolean },
   deps: { build?: typeof runBuildTurnWithRepair; judge?: typeof runOracle } = {},
 ): Promise<TaskRecord> {
   const t0 = Date.now();
   const repoPath = path.join(o.rootDir, task.id);
   fs.rmSync(repoPath, { recursive: true, force: true });
   gitInitRepo(repoPath);
-  const build = deps.build ?? runBuildTurnWithRepair;
+  const infos: PipelineInfo[] = [];
+  const ask = o.pipeline ? cloudAsk(o.apiKey ?? process.env.OLLAMA_API_KEY ?? "") : null;
+  const pipelineBuild: typeof runBuildTurnWithRepair = async (bo) => {
+    const r = await runPipeline(bo, { ask: ask! });
+    infos.push(r.pipeline);
+    return r.result;
+  };
+  const build = deps.build ?? (o.pipeline ? pipelineBuild : runBuildTurnWithRepair);
   const judge = deps.judge ?? runOracle;
   let result: BuildTurnResult;
   try {
@@ -57,12 +68,22 @@ export async function runOneTask(
   } catch (e) {
     result = { ok: false, refusalReason: "error" as never, detail: e instanceof Error ? e.message : String(e) };
   }
+  // A follow-up task is a second request on the SAME project, exactly as a person would type it into the same chat.
+  if (task.followUp && result.ok) {
+    try {
+      const second = await build({ repoPath, jobsRepoRoot: o.rootDir, instruction: task.followUp, apiKey: o.apiKey }, undefined, runAcceptance);
+      result = second.ok ? { ...second, repairTurns: (result.repairTurns ?? 0) + (second.repairTurns ?? 0) } : second;
+    } catch (e) {
+      result = { ok: false, refusalReason: "error" as never, detail: e instanceof Error ? e.message : String(e) };
+    }
+  }
   // Judged even when the build reported a problem: files may exist, and "built" is reported separately from "right".
   const verdict: OracleResult = await judge(task, repoPath);
   const seconds = Math.round((Date.now() - t0) / 1000);
   return {
     id: task.id,
     group: task.group,
+    tier: task.tier ?? 1,
     startedAt: new Date(t0).toISOString(),
     seconds,
     built: result.ok,
@@ -74,6 +95,7 @@ export async function runOneTask(
     hiddenPassed: verdict.passed && !verdict.skipped,
     hiddenSkipped: Boolean(verdict.skipped),
     hiddenDetail: verdict.detail,
+    ...(infos.length ? { pipeline: { turns: infos.length, steps: infos.reduce((n, i) => n + i.steps, 0), reviewed: infos.filter((i) => i.reviewed).length, majorDefects: infos.reduce((n, i) => n + i.majorDefects, 0), fixTurns: infos.filter((i) => i.fixTurn).length, stoppedAt: infos.map((i) => i.stoppedAt).filter(Boolean).join(" | ") || null } } : {}),
   };
 }
 

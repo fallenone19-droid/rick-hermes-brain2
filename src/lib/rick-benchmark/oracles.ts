@@ -14,6 +14,7 @@ import { copyProject } from "../rick-job-builder/look";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { nodeRuntimeRoot } from "../rick-job-builder/preview";
+import { buildAndroidProject, findAndroidToolchain } from "../rick-android/android";
 import type { BenchmarkTask } from "./types";
 
 export type OracleResult = { passed: boolean; skipped?: boolean; detail: string };
@@ -118,6 +119,25 @@ export async function runOracle(task: BenchmarkTask, repoPath: string): Promise<
       return { passed: r.status === "passed", detail: bad.length ? bad.map((c) => `${c.name}: ${c.failures[0] ?? "failed"}`).join(" | ").slice(0, 400) : "all cases passed" };
     }
     if (!bwrapAvailable()) return { passed: false, skipped: true, detail: "the sandbox is not available on this machine" };
+    if (o.kind === "android") {
+      if (!findAndroidToolchain()) return { passed: false, skipped: true, detail: "the Android build tools were not found on this machine" };
+      const w = fs.mkdtempSync(path.join(os.tmpdir(), "rick-bench-android-"));
+      try {
+        const copy = path.join(w, "p");
+        copyTreeForOracle(repoPath, copy);
+        // The model's own tests are not the judge: they are removed and the hidden test is put in their place.
+        const testDir = path.join(copy, "app", "src", "test");
+        fs.rmSync(testDir, { recursive: true, force: true });
+        fs.mkdirSync(path.join(testDir, "kotlin", "com", "rickapp", "app"), { recursive: true });
+        fs.writeFileSync(path.join(testDir, "kotlin", "com", "rickapp", "app", "HiddenLogicTest.kt"), o.testSource, "utf8");
+        if (!fs.existsSync(path.join(copy, "app", "build.gradle.kts"))) return { passed: false, detail: "there is no Android project (app/build.gradle.kts is missing)" };
+        const b = await buildAndroidProject(copy);
+        if (!b.ran) return { passed: false, skipped: true, detail: b.reason ?? "the build could not run" };
+        return { passed: b.ok, detail: b.ok ? "builds an APK and the hidden tests passed" : b.tail.replace(/\s+/g, " ").slice(0, 300) };
+      } finally {
+        fs.rmSync(w, { recursive: true, force: true });
+      }
+    }
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "rick-bench-oracle-"));
     try {
       const copy = path.join(work, "p");
@@ -155,4 +175,15 @@ export async function runOracle(task: BenchmarkTask, repoPath: string): Promise<
 function firstFailure(out: string): string {
   const lines = out.split("\n").map((l) => l.trim()).filter((l) => /not ok|Error|expected|actual|Cannot find|is not a function/i.test(l));
   return (lines.slice(0, 3).join(" | ") || out.slice(-200)).slice(0, 300);
+}
+
+function copyTreeForOracle(src: string, dest: string): void {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if ([".git", "build", ".gradle", "node_modules", ".rick-out"].includes(e.name) || e.isSymbolicLink()) continue;
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) copyTreeForOracle(s, d);
+    else if (e.isFile()) fs.copyFileSync(s, d);
+  }
 }

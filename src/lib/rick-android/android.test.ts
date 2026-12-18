@@ -1,0 +1,193 @@
+import assert from "node:assert";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { buildTaskText, repairCap } from "../rick-job-builder/builder";
+import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
+import { androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
+import { ANDROID_TEMPLATE } from "./template";
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
+const gitRepo = () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, "README.md"), "# x\n");
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  execFileSync("git", ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "x"], { cwd: d });
+  return d;
+};
+
+test("wantsAndroid is narrow: Android apps and APKs yes, web pages and iPhone no", () => {
+  assert.ok(wantsAndroid("Build me an Android app for tracking habits"));
+  assert.ok(wantsAndroid("make an apk that shows a timer"));
+  assert.ok(wantsAndroid("a Kotlin app with Jetpack Compose"));
+  assert.ok(!wantsAndroid("Build a calculator web page"));
+  assert.ok(!wantsAndroid("an iPhone app for notes"));
+  assert.ok(!wantsAndroid("a page that looks good on a phone"));
+  assert.ok(wantsAndroid("an app for both iPhone and android"));
+});
+
+test("the starter template has the build files, the launcher activity and a sample test, and only offline-available libraries", () => {
+  for (const f of ["settings.gradle.kts", "build.gradle.kts", "gradle.properties", "app/build.gradle.kts", "app/src/main/AndroidManifest.xml", "app/src/main/kotlin/com/rickapp/app/MainActivity.kt", "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"]) assert.ok(f in ANDROID_TEMPLATE, f);
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /compose-bom:2024\.09\.02/);
+  assert.match(ANDROID_TEMPLATE["settings.gradle.kts"]!, /FAIL_ON_PROJECT_REPOS/);
+});
+
+test("seedAndroidTemplate writes the starter and commits it (the first turn is a change to a working app)", () => {
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    assert.ok(fs.existsSync(path.join(d, "app", "build.gradle.kts")));
+    assert.strictEqual(execFileSync("git", ["log", "--format=%s", "-1"], { cwd: d, encoding: "utf8" }).trim(), "Android starter app");
+    assert.strictEqual(execFileSync("git", ["status", "--porcelain"], { cwd: d, encoding: "utf8" }).trim(), "");
+    assert.strictEqual(detectProjectKind(d), "android");
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the starter includes foundation and the core icons (a model's first compile failure was KeyboardOptions) and the rules name them", () => {
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /compose\.foundation:foundation/);
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /material-icons-core/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /KeyboardOptions/);
+  assert.equal(repairCap("android"), 4);
+  assert.equal(repairCap("web"), 2);
+  assert.equal(repairCap(undefined), 2);
+});
+
+test("the android task text uses the android rules and none of the web-app rules", () => {
+  const t = buildTaskText("build a tip app", false, "android");
+  assert.match(t, /ANDROID app/);
+  assert.match(t, /ONLY libraries/);
+  assert.doesNotMatch(t, /index\.html|acceptance\.json|node --test/);
+  assert.ok(t.includes(STANDING_ANDROID_DIRECTIVE));
+});
+
+test("digestGradleOutput keeps compiler errors and failing tests and drops the noise", () => {
+  const out = ["> Task :app:preBuild UP-TO-DATE", "> Task :app:compileDebugKotlin FAILED", "e: file:///tmp/x/p/app/src/main/kotlin/com/rickapp/app/Logic.kt:3:5 Unresolved reference: foo", "> Task :app:other", "FAILURE: Build failed with an exception.", "* What went wrong:", "Execution failed for task ':app:compileDebugKotlin'.", "> Compilation error. See log for more details"].join("\n");
+  const d = digestGradleOutput(out);
+  assert.match(d, /e: app\/src\/main\/kotlin\/com\/rickapp\/app\/Logic\.kt:3:5 Unresolved reference: foo/);
+  assert.match(d, /What went wrong/);
+  assert.doesNotMatch(d, /preBuild/);
+  assert.match(digestGradleOutput("Could not resolve com.x:y:1.0\nmore"), /Could not resolve/);
+  assert.strictEqual(digestGradleOutput("plain output tail"), "plain output tail");
+});
+
+test("describeApk is honest: no APK when the build failed, a size note when it is too big to attach", () => {
+  assert.match(describeApk({ ok: false }), /does not build yet/);
+  assert.match(describeApk({ ok: true, apkBytes: 23_300_000 }), /23\.3 MB\) is attached/);
+  assert.match(describeApk({ ok: true, apkBytes: 30_000_000 }), /too big to attach/);
+  assert.strictEqual(describeApk(undefined), "");
+});
+
+test("buildAndroidProject reports a clear reason when the tools are missing, and never throws", async () => {
+  const r = await buildAndroidProject(tmp(), { tool: null });
+  assert.strictEqual(r.ran, false);
+  assert.match(r.reason ?? "", /not found/);
+  assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" }, "/nonexistent"), null);
+});
+
+test("the pipeline seeds the starter, plans as android and builds as android for an Android request; an iPhone request is left alone", async () => {
+  const d = gitRepo();
+  const d2 = gitRepo();
+  try {
+    const kinds: Array<string | undefined> = [];
+    const system: string[] = [];
+    const ask: Ask = async (sys) => { system.push(sys); return sys.includes("planner") ? JSON.stringify({ kind: "web", summary: "s", requirements: ["r"], steps: [{ title: "t", instruction: "do it" }] }) : '{"defects":[]}'; };
+    const build = async (o: { kind?: string }) => { kinds.push(o.kind); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: "gradle", testsPassed: true, testTail: null, repairTurns: 0 }; };
+    const r = await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction: "Build an Android app for habits" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => true });
+    assert.ok(fs.existsSync(path.join(d, "app", "build.gradle.kts")));
+    assert.deepStrictEqual(kinds, ["android"]);
+    assert.strictEqual(r.pipeline.kind, "android");
+    assert.match(system[0]!, /ANDROID app/);
+    // a planner that says "web" is overruled by an explicit Android request; and without the tools nothing is seeded
+    kinds.length = 0;
+    await runPipeline({ repoPath: d2, jobsRepoRoot: path.dirname(d2), instruction: "Build an Android app for habits" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => false });
+    assert.ok(!fs.existsSync(path.join(d2, "app", "build.gradle.kts")));
+    assert.notStrictEqual(kinds[0], "android");
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+    fs.rmSync(d2, { recursive: true, force: true });
+  }
+});
+
+test("a follow-up on an existing Android project stays android and is not re-planned", async () => {
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    const kinds: Array<string | undefined> = [];
+    const systems: string[] = [];
+    const ask: Ask = async (sys) => { systems.push(sys.includes("planner") ? "plan" : "review"); return '{"defects":[]}'; };
+    const build = async (o: { kind?: string }) => { kinds.push(o.kind); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: "gradle", testsPassed: true, testTail: null, repairTurns: 0 }; };
+    await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction: "add a dark mode switch" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => true });
+    assert.deepStrictEqual(kinds, ["android"]);
+    assert.ok(!systems.includes("plan"));
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("REAL build: the starter compiles offline in the box, its test passes, and a debug APK comes out (skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    const ok = await buildAndroidProject(d);
+    assert.strictEqual(ok.ok, true, ok.tail);
+    assert.strictEqual(ok.testsPassed, true);
+    assert.ok(ok.apkPath && fs.existsSync(ok.apkPath) && ok.apkBytes > 1_000_000);
+    fs.rmSync(ok.apkPath!, { force: true });
+    // the build never touches the job's own repo
+    assert.strictEqual(execFileSync("git", ["status", "--porcelain"], { cwd: d, encoding: "utf8" }).trim(), "");
+    // a compile error comes back as a readable error, not an APK
+    fs.writeFileSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/Broken.kt"), "package com.rickapp.app\nfun broken(): Int = unknownThing()\n");
+    const bad = await buildAndroidProject(d);
+    assert.strictEqual(bad.ok, false);
+    assert.strictEqual(bad.apkPath, null);
+    assert.match(bad.tail, /Unresolved reference/);
+    assert.match(bad.tail, /Broken\.kt/);
+    // a failing unit test is reported as failing tests
+    fs.rmSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/Broken.kt"));
+    fs.writeFileSync(path.join(d, "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"), "package com.rickapp.app\nimport org.junit.Assert.assertEquals\nimport org.junit.Test\nclass GreetingTest { @Test fun t() { assertEquals(\"Bye\", greeting()) } }\n");
+    const failing = await buildAndroidProject(d);
+    assert.strictEqual(failing.ok, false);
+    assert.strictEqual(failing.testsPassed, false);
+    // a build file that reaches for a library that is not in the cache fails offline with a clear reason
+    fs.writeFileSync(path.join(d, "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"), ANDROID_TEMPLATE["app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"]!);
+    fs.appendFileSync(path.join(d, "app/build.gradle.kts"), '\ndependencies { implementation("io.coil-kt:coil-compose:2.7.0") }\n');
+    const nolib = await buildAndroidProject(d);
+    assert.strictEqual(nolib.ok, false);
+    assert.match(nolib.tail, /Could not resolve|No cached version|Could not find/);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the build box hides the user's home folder from build scripts (with a positive control; skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    const secret = path.join(os.homedir(), ".rick-android-test-secret");
+    fs.writeFileSync(secret, "TOPSECRET");
+    try {
+      const gate = (p: string) => `\ngradle.taskGraph.whenReady { if (File("${p}").exists()) throw GradleException("VISIBLE_TO_BUILD_SCRIPT") }\n`;
+      // control: a file that IS inside the box makes the script throw, so the check can fail
+      fs.appendFileSync(path.join(d, "app/build.gradle.kts"), gate("/usr/bin/env"));
+      const seen = await buildAndroidProject(d);
+      assert.strictEqual(seen.ok, false);
+      assert.match(seen.tail, /VISIBLE_TO_BUILD_SCRIPT/);
+      // the real check: the same script about a file in the home folder must NOT throw
+      fs.writeFileSync(path.join(d, "app/build.gradle.kts"), ANDROID_TEMPLATE["app/build.gradle.kts"]! + gate(secret));
+      const hidden = await buildAndroidProject(d);
+      assert.strictEqual(hidden.ok, true, hidden.tail);
+      if (hidden.apkPath) fs.rmSync(hidden.apkPath, { force: true });
+    } finally {
+      fs.rmSync(secret, { force: true });
+    }
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});

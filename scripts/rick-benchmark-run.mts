@@ -2,13 +2,14 @@
 /**
  * Rick's build benchmark (Michael, 2026-12-18).
  *   npx tsx scripts/rick-benchmark-run.mts --selftest                       no model: proves every hidden check passes the reference answer and fails an empty project
- *   npx tsx scripts/rick-benchmark-run.mts --out <dir> [--group js|kotlin|web] [--task <id>] [--limit N]    real run, needs OLLAMA_API_KEY in the environment
+ *   npx tsx scripts/rick-benchmark-run.mts --out <dir> [--pipeline] [--tier 1|2] [--group js|kotlin|web] [--task <id>] [--limit N]    real run, needs OLLAMA_API_KEY in the environment
  * Writes <out>/results.jsonl (one line per task, appended as each finishes) and <out>/REPORT.md. The key is never printed or written.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BENCHMARK_TASKS } from "../src/lib/rick-benchmark/index";
+import { seedAndroidTemplate } from "../src/lib/rick-android/android";
 import { runOracle } from "../src/lib/rick-benchmark/oracles";
 import { gitInitRepo, renderReport, runOneTask, type TaskRecord } from "../src/lib/rick-benchmark/run";
 import { JOB_BUILDER_MODEL } from "../src/lib/rick-job-builder/builder";
@@ -22,7 +23,8 @@ async function selftest(): Promise<number> {
     const ref = fs.mkdtempSync(path.join(os.tmpdir(), "bench-ref-"));
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "bench-empty-"));
     try {
-      for (const [f, c] of Object.entries(t.reference)) fs.writeFileSync(path.join(ref, f), c);
+      if (t.group === "android") { seedAndroidTemplate(ref, { commit: false }); seedAndroidTemplate(empty, { commit: false }); }
+      for (const [f, c] of Object.entries(t.reference)) { fs.mkdirSync(path.dirname(path.join(ref, f)), { recursive: true }); fs.writeFileSync(path.join(ref, f), c); }
       const a = await runOracle(t, ref);
       const b = await runOracle(t, empty);
       // a page that exists but does nothing must fail too (the check cannot be satisfied by just having a file)
@@ -47,8 +49,8 @@ async function real(): Promise<number> {
   const out = arg("--out");
   if (!out) { console.error("give --out <dir>"); return 2; }
   if (!process.env.OLLAMA_API_KEY) { console.error("OLLAMA_API_KEY is not set in this environment"); return 2; }
-  const group = arg("--group"), only = arg("--task"), limit = Number(arg("--limit") || 0);
-  let tasks = BENCHMARK_TASKS.filter((t) => (!group || t.group === group) && (!only || t.id === only));
+  const tier = Number(arg("--tier") || 0), group = arg("--group"), only = arg("--task"), limit = Number(arg("--limit") || 0);
+  let tasks = BENCHMARK_TASKS.filter((t) => (!tier || (t.tier ?? 1) === tier) && (!group || t.group === group) && (!only || t.id === only));
   if (limit > 0) tasks = tasks.slice(0, limit);
   fs.mkdirSync(out, { recursive: true });
   const jobsRoot = path.join(out, "job-repos");
@@ -58,7 +60,7 @@ async function real(): Promise<number> {
   const startedAt = new Date().toISOString();
   for (const t of tasks) {
     if (done.has(t.id)) continue; // resume
-    const r = await runOneTask(t, { rootDir: jobsRoot });
+    const r = await runOneTask(t, { rootDir: jobsRoot, pipeline: argv.includes("--pipeline") });
     fs.appendFileSync(results, JSON.stringify(r) + "\n");
     console.log(`${r.hiddenSkipped ? "SKIP" : r.hiddenPassed ? "PASS" : "FAIL"} ${t.id} (${r.seconds}s, ${r.repairTurns} repairs)`);
   }
