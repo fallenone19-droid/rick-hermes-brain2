@@ -961,7 +961,7 @@ function buildAiderInvocation(o) {
 }
 function prepareTurnInputs(o) {
   const chatFiles = listProjectFilesForChat(o.repoPath);
-  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
   const settingsFile = path10.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
@@ -1063,15 +1063,27 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
 function finalizeBuildTurn(opts) {
   const { repoPath: repoPath2, baseSha, instruction: instruction2, gitConfigSnapshot, runResult, testCmd = null } = opts;
   restoreGitConfig(repoPath2, gitConfigSnapshot);
+  let keptNotes = null;
+  try {
+    keptNotes = fs8.readFileSync(path10.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
+  } catch {
+    keptNotes = null;
+  }
   git(repoPath2, ["add", "-A"]);
   const files = git(repoPath2, ["diff", "--cached", "--name-status", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).map((l) => {
     const [status, ...rest] = l.split("	");
     return { status: status[0], path: rest.join("	") };
-  });
+  }).filter((f) => f.path !== PROJECT_MEMORY_FILE);
   const addedLines = git(repoPath2, ["diff", "--cached", "--numstat", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).reduce((sum, l) => sum + (Number(l.split("	")[0]) || 0), 0);
   if (addedLines > JOB_BUILDER_MAX_ADDED_LINES) {
     git(repoPath2, ["reset", "-q", "--hard", baseSha]);
     git(repoPath2, ["clean", "-q", "-fd"]);
+    if (keptNotes !== null) {
+      try {
+        fs8.writeFileSync(path10.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
+      } catch {
+      }
+    }
     return { ok: false, refusalReason: "change_too_large", detail: `this turn added ${addedLines} lines (limit ${JOB_BUILDER_MAX_ADDED_LINES}); discarded, nothing was kept` };
   }
   let commitSha = null;

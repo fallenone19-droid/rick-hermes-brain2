@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { listProjectFilesForChat, prepareTurnInputs, type BuildTurnResult } from "./builder";
+import { finalizeBuildTurn, JOB_BUILDER_MAX_ADDED_LINES, listProjectFilesForChat, prepareTurnInputs, snapshotGitConfig, type BuildTurnResult } from "./builder";
 import { lookAndScore, type LookResult } from "./look";
 import { appendProjectMemory, describeChecksForMemory, MEMORY_KEEP_TURNS, PROJECT_MEMORY_FILE } from "./project-memory";
 
@@ -81,4 +81,48 @@ test("the wiring: lookAndScore writes the notes for good and for refused builds,
   assert.equal(fs.existsSync(path.join(repo2, PROJECT_MEMORY_FILE)), false);
   const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-job-builder-run.mts"), "utf8");
   assert.match(src, /lookAndScore\(\{[^}]*instruction[^}]*\}\)/, "the run script hands the request to lookAndScore");
+});
+
+// ---- Inspector round: the notes survive a discarded turn and do not look like work the request did ----
+
+function gitRepo(): { repoPath: string; baseSha: string } {
+  const repoPath = tmp();
+  const run = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repoPath, encoding: "utf8" });
+  run("init", "-q");
+  fs.writeFileSync(path.join(repoPath, "README.md"), "# stub\n");
+  run("add", "-A");
+  run("commit", "-q", "-m", "init");
+  return { repoPath, baseSha: run("rev-parse", "HEAD").trim() };
+}
+
+test("a turn discarded as too large keeps the project notes, so the history and the first request survive", () => {
+  const { repoPath, baseSha } = gitRepo();
+  appendProjectMemory(repoPath, { instruction: "Build a calculator", result: ok() });
+  const before = fs.readFileSync(path.join(repoPath, PROJECT_MEMORY_FILE), "utf8");
+  fs.writeFileSync(path.join(repoPath, "huge.txt"), Array.from({ length: JOB_BUILDER_MAX_ADDED_LINES + 1 }, (_, i) => `l${i}`).join("\n"));
+  const r = finalizeBuildTurn({ repoPath, baseSha, instruction: "huge", gitConfigSnapshot: snapshotGitConfig(repoPath), runResult: { exitCode: 0, timedOut: false, out: "" } });
+  assert.equal(r.ok, false);
+  assert.equal(fs.existsSync(path.join(repoPath, "huge.txt")), false);
+  assert.equal(fs.readFileSync(path.join(repoPath, PROJECT_MEMORY_FILE), "utf8"), before);
+  appendProjectMemory(repoPath, { instruction: "smaller please", result: ok() });
+  assert.match(fs.readFileSync(path.join(repoPath, PROJECT_MEMORY_FILE), "utf8"), /First request: Build a calculator/);
+});
+
+test("the notes are committed with the next turn but never listed as a file the request changed", () => {
+  const { repoPath, baseSha } = gitRepo();
+  appendProjectMemory(repoPath, { instruction: "Build a calculator", result: ok() });
+  fs.writeFileSync(path.join(repoPath, "index.html"), "<p>hi</p>");
+  const r = finalizeBuildTurn({ repoPath, baseSha, instruction: "next", gitConfigSnapshot: snapshotGitConfig(repoPath), runResult: { exitCode: 0, timedOut: false, out: "" } });
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error("unreachable");
+  assert.deepEqual(r.filesChanged, [{ status: "A", path: "index.html" }]);
+  assert.match(execFileSync("git", ["ls-files"], { cwd: repoPath, encoding: "utf8" }), /PROJECT_NOTES\.md/);
+});
+
+test("a project that has only the stub README and the notes is still a new project, not 'already exists, keep everything'", () => {
+  const { repoPath } = gitRepo();
+  appendProjectMemory(repoPath, { instruction: "Build a calculator", result: { ok: false, refusalReason: "bwrap_unavailable", detail: "" } });
+  const prep = prepareTurnInputs({ repoPath, homeDir: tmp(), instruction: "Build a calculator", testCmd: null, boxApiBase: "http://x" });
+  assert.equal(prep.hasExistingProject, false);
+  assert.ok(prep.chatFiles.includes(PROJECT_MEMORY_FILE), "still handed to the model as a file");
 });

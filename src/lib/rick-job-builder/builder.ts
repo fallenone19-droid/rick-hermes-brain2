@@ -17,6 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildAcceptanceRepairText, type AcceptanceResult } from "./acceptance";
+import { PROJECT_MEMORY_FILE } from "./project-memory";
 import { aiderArgs, aiderModelSettings } from "../rick-local-worker/aider";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
@@ -313,7 +314,7 @@ export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instru
   messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
 } {
   const chatFiles = listProjectFilesForChat(o.repoPath);
-  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
@@ -475,6 +476,14 @@ export function finalizeBuildTurn(opts: {
   // it put in .git/config before any host git call below trusts it.
   restoreGitConfig(repoPath, gitConfigSnapshot);
 
+  // The host's own project notes are the one thing a discarded turn must not take with it.
+  let keptNotes: string | null = null;
+  try {
+    keptNotes = fs.readFileSync(path.join(repoPath, PROJECT_MEMORY_FILE), "utf8");
+  } catch {
+    keptNotes = null;
+  }
+
   git(repoPath, ["add", "-A"]);
   const files = git(repoPath, ["diff", "--cached", "--name-status", "--no-renames", baseSha])
     .stdout.split("\n")
@@ -482,7 +491,8 @@ export function finalizeBuildTurn(opts: {
     .map((l) => {
       const [status, ...rest] = l.split("\t");
       return { status: status![0]!, path: rest.join("\t") };
-    });
+    })
+    .filter((f) => f.path !== PROJECT_MEMORY_FILE); // Rick's own log, not something the request changed
   const addedLines = git(repoPath, ["diff", "--cached", "--numstat", "--no-renames", baseSha])
     .stdout.split("\n")
     .filter(Boolean)
@@ -491,6 +501,13 @@ export function finalizeBuildTurn(opts: {
   if (addedLines > JOB_BUILDER_MAX_ADDED_LINES) {
     git(repoPath, ["reset", "-q", "--hard", baseSha]);
     git(repoPath, ["clean", "-q", "-fd"]);
+    if (keptNotes !== null) {
+      try {
+        fs.writeFileSync(path.join(repoPath, PROJECT_MEMORY_FILE), keptNotes, "utf8");
+      } catch {
+        /* the notes are a convenience */
+      }
+    }
     return { ok: false, refusalReason: "change_too_large", detail: `this turn added ${addedLines} lines (limit ${JOB_BUILDER_MAX_ADDED_LINES}); discarded, nothing was kept` };
   }
 
