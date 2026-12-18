@@ -26,6 +26,10 @@ describe("the Aider agent", () => {
     const withTests = aiderArgs({ model: "m" }, { venvDir: "/v", messageFile: "/h/t", settingsFile: "/h/s", testCmd: "npx tsx --test src/*.test.ts" });
     assert.equal(withTests[withTests.indexOf("--test-cmd") + 1], "npx tsx --test src/*.test.ts");
     assert.ok(withTests.includes("--auto-test"));
+    const base = { venvDir: "/v", messageFile: "/h/t", settingsFile: "/h/s" };
+    const extra = aiderArgs({ model: "m" }, { ...base, extraArgs: ["--openai-api-base", "http://127.0.0.1:1/v1"] });
+    assert.deepEqual(extra.slice(-2), ["--openai-api-base", "http://127.0.0.1:1/v1"], "extra args go last");
+    assert.deepEqual(aiderArgs({ model: "m" }, base), extra.slice(0, -2), "without extra args nothing else changes");
   });
   it("asks for a big enough context and low reasoning from the model server", () => {
     const y = aiderModelSettings({ model: "ollama_chat/gpt-oss-20b-q", reasoningEffort: "low" });
