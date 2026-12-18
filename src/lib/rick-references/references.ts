@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const REFERENCE_AREAS = ["coding", "websites", "apps", "books", "video", "games"] as const;
+export const REFERENCE_AREAS = ["coding", "websites", "apps", "books", "video", "games", "security"] as const;
 export const MIN_REFERENCES = 15;
 export const MAX_NOTE_CHARS = 420;
 

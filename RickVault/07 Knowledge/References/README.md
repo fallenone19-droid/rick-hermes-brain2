@@ -1,5 +1,5 @@
 ---
-title: References, the six reference libraries
+title: References, the reference libraries
 type: knowledge
 status: DRAFT for Michael (Rick Skills Program, 2026-10-21)
 ---
@@ -16,5 +16,6 @@ One file per skill area: proven sources (official documentation, style guides, p
 | Book creation and editing | `books.md` | `book-create`, `book-edit` |
 | Video creation | `video.md` | `video-edit` |
 | Games with Godot | `games.md` | `game-godot` |
+| Ethical hacking and security (knowledge only, authorized testing and defense) | `security.md` | none yet (deep learning waits for Michael) |
 
 Checks: `npx tsx --test src/lib/rick-references/references.test.ts` (shape, license rows, no pasted text) and `node scripts/rick-reference-links.mjs` (every link still answers).
