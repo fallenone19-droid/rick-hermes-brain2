@@ -98,6 +98,13 @@ const STANDING_DELIVERABLE_DIRECTIVE =
   "Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use " +
   "it, starting with: double-click index.html.";
 
+/** Writes the task file Aider is given (request + standing rules) into homeDir and returns its path. Exported so a test can pin that runBuildTurn really uses it. */
+export function writeTaskFile(homeDir: string, instruction: string): string {
+  const messageFile = path.join(homeDir, "task.txt");
+  fs.writeFileSync(messageFile, buildTaskText(instruction), "utf8");
+  return messageFile;
+}
+
 /** The full task text the sandboxed agent gets: the request, then the standing deliverable and test rules. Exported for tests. */
 export function buildTaskText(instruction: string): string {
   return instruction + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
@@ -265,9 +272,8 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const testCmd = detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
-    const messageFile = path.join(homeDir, "task.txt");
+    const messageFile = writeTaskFile(homeDir, instruction);
     const settingsFile = path.join(homeDir, "model-settings.yml");
-    fs.writeFileSync(messageFile, buildTaskText(instruction), "utf8");
     fs.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
