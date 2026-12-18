@@ -324,6 +324,8 @@ test("a repair turn that cannot run keeps the earlier result instead of hiding i
 test("the build script runs the repairing wrapper, not a single bare turn", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-job-builder-run.mts"), "utf8");
   assert.match(src, /await runBuildTurnWithRepair\(/);
+  assert.match(src, /runBuildTurnWithRepair\(\{[^)]*\},\s*undefined,\s*runAcceptance\)/, "the answer checks must be passed in as the third argument");
+  assert.match(src, /import \{ runAcceptance \} from "\.\.\/src\/lib\/rick-job-builder\/acceptance"/);
   assert.equal(buildRepairInstruction("t", null).includes("(no output captured)"), true);
 });
 

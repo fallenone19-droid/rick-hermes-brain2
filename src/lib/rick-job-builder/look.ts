@@ -18,6 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { BuildTurnResult } from "./builder";
+import { describeAcceptance } from "./acceptance";
 import { appendBuildScore, scoreOf } from "./scores";
 
 export const LOOK_TIMEOUT_MS = 45_000;
@@ -100,7 +101,7 @@ export function candidateBrowsers(): Array<{ cmd: string; windows: boolean }> {
 }
 
 /** Where the copies live: an ordinary temp folder, or for a Windows browser started from WSL the Windows temp folder. */
-function workRoot(windows: boolean): string | null {
+export function workRoot(windows: boolean): string | null {
   if (!windows) return os.tmpdir();
   const fromEnv = process.env.RICK_LOOK_WINDOWS_TEMP;
   if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
@@ -112,13 +113,13 @@ function workRoot(windows: boolean): string | null {
   return fs.existsSync(p) ? p : null;
 }
 
-function toBrowserPath(p: string, windows: boolean): string {
+export function toBrowserPath(p: string, windows: boolean): string {
   if (!windows) return p;
   const r = spawnSync("wslpath", ["-w", p], { encoding: "utf8", timeout: 10_000 });
   return (r.stdout || "").trim() || p;
 }
 
-function copyProject(src: string, dest: string): { ok: boolean; reason?: string } {
+export function copyProject(src: string, dest: string): { ok: boolean; reason?: string } {
   let bytes = 0;
   const walk = (from: string, to: string): string | null => {
     fs.mkdirSync(to, { recursive: true });
@@ -291,5 +292,5 @@ export function lookAndScore(o: {
     look = { ran: false, reason: e instanceof Error ? e.message : String(e) };
   }
   appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, look));
-  return { look, lookNote: describeLook(look) };
+  return { look, lookNote: describeLook(look) + describeAcceptance(o.result.acceptance) };
 }

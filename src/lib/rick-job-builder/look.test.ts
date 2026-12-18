@@ -144,9 +144,9 @@ test("scores: one line per build, counts only; totals add up; a damaged line is 
   appendBuildScore(file, scoreOf("job-b", { ...okResult, testsPassed: false, filesChanged: [{ status: "A", path: ".aider.chat.history.md" }] }, { ...look, errors: ["x"] }));
   appendBuildScore(file, scoreOf("job-c", { ok: false, refusalReason: "bwrap_unavailable", detail: "" }, undefined));
   fs.appendFileSync(file, "{broken\n");
-  assert.deepEqual(summarizeScores(file), { builds: 3, wroteCode: 1, testsPassed: 1, viewable: 1, checkedInBrowser: 2 });
+  assert.deepEqual(summarizeScores(file), { builds: 3, wroteCode: 1, testsPassed: 1, viewable: 1, checkedInBrowser: 2, answersChecked: 0, answersRight: 0 });
   const first = JSON.parse(fs.readFileSync(file, "utf8").split("\n")[0]!);
-  assert.deepEqual(Object.keys(first).sort(), ["at", "built", "controls", "jobFolder", "repairTurns", "responded", "scriptErrors", "testsPassed", "viewable", "wroteCode"]);
+  assert.deepEqual(Object.keys(first).sort(), ["acceptance", "acceptanceCases", "acceptancePassed", "at", "built", "controls", "jobFolder", "repairTurns", "responded", "scriptErrors", "testsPassed", "viewable", "wroteCode"]);
   assert.equal(summarizeScores(path.join(tmp(), "none.jsonl")).builds, 0);
 });
 
@@ -177,7 +177,7 @@ test("the run script's wiring: a good build is looked at and scored; a failed bu
   assert.deepEqual(b, {});
   assert.equal(seen.length, 1, "no look for a failed build");
   lookAndScore({ repoPath: repo, jobsRepoRoot: jobs, result: good, look: () => ({ ran: false, reason: "no browser" }) });
-  assert.deepEqual(summarizeScores(path.join(base, "build-scores.jsonl")), { builds: 3, wroteCode: 2, testsPassed: 0, viewable: 1, checkedInBrowser: 1 });
+  assert.deepEqual(summarizeScores(path.join(base, "build-scores.jsonl")), { builds: 3, wroteCode: 2, testsPassed: 0, viewable: 1, checkedInBrowser: 1, answersChecked: 0, answersRight: 0 });
 });
 
 test("real browser: with file access NOT widened, a page cannot read a sibling local file, yet an error in a separate script file still shows its real message", { skip: !hasBrowser }, () => {

@@ -25,10 +25,11 @@ const BUNDLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "job-
 const BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
 const PREVIEW_SCRIPT = path.join(BUNDLE_DIR, "preview.mjs");
 /** One turn is at most 10 minutes in the sandbox plus 2 for the test check, and a build may add 2 repair turns after a
- * failing test run (builder.ts runBuildTurnWithRepair): 3 x 12 = 36, plus the browser check afterwards (look.ts: at most
- * 2 x 45 s of browser time and ~10 s to find the Windows temp folder, about 2 minutes), leaving about 2 minutes of slack.
+ * failing test run or failing answer checks (builder.ts runBuildTurnWithRepair): 3 x 12 = 36. After each turn the answer checks
+ * replay acceptance.json (acceptance.ts: at most 4 cases x 30 s = 2 min a turn, so up to 6 min over 3 turns), and the browser
+ * check afterwards adds up to about 2 min (look.ts): 44, leaving about 6 minutes of slack.
  * This is the outer kill timer on the wrapper process itself (L-009). */
-const BUILD_CHILD_KILL_MS = 40 * 60_000;
+const BUILD_CHILD_KILL_MS = 50 * 60_000;
 /** Only these ever cross the preview proxy — never cookie/authorization (Michael's session) in either direction. */
 const PREVIEW_REQUEST_HEADER_ALLOWLIST = new Set(["accept", "accept-encoding", "range", "if-none-match", "if-modified-since"]);
 const PREVIEW_RESPONSE_HEADER_ALLOWLIST = new Set(["content-type", "content-length", "etag", "last-modified", "cache-control"]);
