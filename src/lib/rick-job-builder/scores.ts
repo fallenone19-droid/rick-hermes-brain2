@@ -21,6 +21,10 @@ export type BuildScore = {
   controls: number | null;
   responded: number | null;
   scriptErrors: number | null;
+  /** Replay of acceptance.json: passed / failed / none (no file) / could_not_run / null (not wired in). */
+  acceptance: string | null;
+  acceptanceCases: number | null;
+  acceptancePassed: number | null;
 };
 
 export function scoreOf(jobFolder: string, result: BuildTurnResult, look: LookResult | undefined, now = new Date()): BuildScore {
@@ -37,6 +41,9 @@ export function scoreOf(jobFolder: string, result: BuildTurnResult, look: LookRe
     controls: ran ? ran.controls : null,
     responded: ran ? ran.responded : null,
     scriptErrors: ran ? ran.errors.length : null,
+    acceptance: result.ok && result.acceptance ? result.acceptance.status : null,
+    acceptanceCases: result.ok && result.acceptance && "cases" in result.acceptance ? result.acceptance.cases.length : null,
+    acceptancePassed: result.ok && result.acceptance && "cases" in result.acceptance ? result.acceptance.cases.filter((c) => c.passed).length : null,
   };
 }
 
@@ -50,8 +57,8 @@ export function appendBuildScore(file: string, score: BuildScore): void {
 }
 
 /** Plain totals over the record, for the report: what share of builds wrote code, passed their tests, and opened clean. */
-export function summarizeScores(file: string): { builds: number; wroteCode: number; testsPassed: number; viewable: number; checkedInBrowser: number } {
-  const out = { builds: 0, wroteCode: 0, testsPassed: 0, viewable: 0, checkedInBrowser: 0 };
+export function summarizeScores(file: string): { builds: number; wroteCode: number; testsPassed: number; viewable: number; checkedInBrowser: number; answersChecked: number; answersRight: number } {
+  const out = { builds: 0, wroteCode: 0, testsPassed: 0, viewable: 0, checkedInBrowser: 0, answersChecked: 0, answersRight: 0 };
   let text = "";
   try {
     text = fs.readFileSync(file, "utf8");
@@ -67,6 +74,8 @@ export function summarizeScores(file: string): { builds: number; wroteCode: numb
       if (s.testsPassed === true) out.testsPassed += 1;
       if (s.viewable !== null) out.checkedInBrowser += 1;
       if (s.viewable === true) out.viewable += 1;
+      if (s.acceptance === "passed" || s.acceptance === "failed") out.answersChecked += 1;
+      if (s.acceptance === "passed") out.answersRight += 1;
     } catch {
       /* skip a damaged line */
     }

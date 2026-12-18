@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { buildAcceptanceRepairText, type AcceptanceResult } from "./acceptance";
 import { aiderArgs, aiderModelSettings } from "../rick-local-worker/aider";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
@@ -64,6 +65,8 @@ export type BuildTurnResult =
       testTail: string | null;
       /** How many automatic "your tests fail, fix them" turns ran after the first one (0 when none were needed). */
       repairTurns?: number;
+      /** The replay of acceptance.json in a real browser (acceptance.ts), after the last turn. Absent when the check was not wired in. */
+      acceptance?: AcceptanceResult;
     }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
@@ -100,6 +103,19 @@ const STANDING_DELIVERABLE_DIRECTIVE =
   "Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use " +
   "it, starting with: double-click index.html.";
 
+/**
+ * Michael's calculator showed the answers can be wrong while every button "works". The agent must also write
+ * acceptance.json: a few real-use cases that are replayed by clicking the page in a browser (acceptance.ts documents the format).
+ */
+export const STANDING_ACCEPTANCE_DIRECTIVE =
+  "\n\nAlso: write `acceptance.json` in the repository root: 2 to 4 short real-use cases that a browser will replay by " +
+  "clicking your page, to prove it gives the right results. Format: {\"cases\":[{\"name\":\"adds two numbers\",\"steps\":[" +
+  "{\"click\":\"2\"},{\"click\":\"+\"},{\"click\":\"3\"},{\"click\":\"=\"},{\"expect\":\"5\",\"in\":\"#display\"}]}]}. " +
+  "Step kinds: {\"click\": the visible text of a button or link, or a CSS selector starting with # . or [}, " +
+  "{\"type\": text, \"into\": selector}, {\"select\": option text, \"in\": selector}, {\"expect\": text, \"in\": selector " +
+  "(leave out \"in\" for the whole page)}, {\"expectNot\": text}. Every case must end with at least one expect that checks a real " +
+  "result, using the exact labels and ids that are in your index.html. Update it whenever you change what the page does.";
+
 /** Writes the task file Aider is given (request + standing rules) into homeDir and returns its path. Exported so a test can pin that runBuildTurn really uses it. */
 export function writeTaskFile(homeDir: string, instruction: string, hasExistingProject = false): string {
   const messageFile = path.join(homeDir, "task.txt");
@@ -109,7 +125,7 @@ export function writeTaskFile(homeDir: string, instruction: string, hasExistingP
 
 /** The full task text the sandboxed agent gets: the request, then the standing deliverable and test rules. Exported for tests. */
 export function buildTaskText(instruction: string, hasExistingProject = false): string {
-  return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
+  return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE + STANDING_ACCEPTANCE_DIRECTIVE;
 }
 
 /**
@@ -394,32 +410,45 @@ export function buildRepairInstruction(testCmd: string, testTail: string | null)
 export async function runBuildTurnWithRepair(
   opts: RunBuildTurnOpts,
   runTurn: (o: RunBuildTurnOpts) => Promise<BuildTurnResult> = runBuildTurn,
+  /** Replays acceptance.json in a browser after each turn (acceptance.ts runAcceptance). Absent in tests that do not need it. */
+  checkAcceptance?: (repoPath: string) => AcceptanceResult,
 ): Promise<BuildTurnResult> {
   let result = await runTurn(opts);
+  let acceptance: AcceptanceResult | undefined = result.ok && checkAcceptance ? checkAcceptance(opts.repoPath) : undefined;
   let repairs = 0;
-  while (result.ok && result.testsPassed === false && result.testCmd && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
-    const next = await runTurn({ ...opts, instruction: buildRepairInstruction(result.testCmd, result.testTail) });
+  const testsFailing = (r: BuildTurnResult) => r.ok && r.testsPassed === false && Boolean(r.testCmd);
+  while (result.ok && (testsFailing(result) || acceptance?.status === "failed") && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
+    const parts: string[] = [];
+    if (testsFailing(result) && result.ok && result.testCmd) parts.push(buildRepairInstruction(result.testCmd, result.testTail));
+    if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
+    const prev = result;
+    const prevAcceptance = acceptance;
+    const next = await runTurn({ ...opts, instruction: parts.join("\n\n") });
     if (!next.ok) break;
     repairs += 1;
-    const byPath = new Map(result.filesChanged.map((f) => [f.path, f]));
+    const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));
     for (const f of next.filesChanged) {
       const before = byPath.get(f.path);
       byPath.set(f.path, before?.status === "A" && f.status === "M" ? before : f); // first added in an earlier turn stays "A"
     }
     // A repair that makes the tests vanish (testsPassed null) must not turn "your tests failed" into "no tests".
-    const testsRemoved = next.testsPassed === null;
+    const testsRemoved = testsFailing(prev) && next.testsPassed === null;
     result = {
       ...next,
       ...(testsRemoved
-        ? { testCmd: result.testCmd, testsPassed: false as const, testTail: `${result.testTail ?? ""}\n(a repair turn then removed the tests instead of fixing them; these are the failures from before)`.slice(-1500) }
+        ? { testCmd: prev.testCmd, testsPassed: false as const, testTail: `${prev.testTail ?? ""}\n(a repair turn then removed the tests instead of fixing them; these are the failures from before)`.slice(-1500) }
         : {}),
       filesChanged: [...byPath.values()],
-      addedLines: result.addedLines + next.addedLines,
-      commitSha: next.commitSha ?? result.commitSha,
+      addedLines: prev.addedLines + next.addedLines,
+      commitSha: next.commitSha ?? prev.commitSha,
       repairTurns: repairs,
     };
+    acceptance = checkAcceptance ? checkAcceptance(opts.repoPath) : undefined;
+    // Same rule for the answer checks: deleting acceptance.json is not a fix, the earlier failures stand.
+    if (prevAcceptance?.status === "failed" && acceptance && acceptance.status === "none") acceptance = prevAcceptance;
   }
-  return result.ok ? { ...result, repairTurns: repairs } : result;
+  if (!result.ok) return result;
+  return { ...result, repairTurns: repairs, ...(acceptance ? { acceptance } : {}) };
 }
 
 /**
