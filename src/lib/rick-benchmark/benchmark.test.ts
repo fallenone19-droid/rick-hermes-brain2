@@ -137,3 +137,39 @@ test("the report states pass rates per group and the failure reasons", () => {
   assert.match(md, /\| kotlin \| 1 \| 0 \| 0% /);
   assert.match(md, /\| b \| FAIL .*did not compile: x \/ y/);
 });
+
+test("runOneTask: a check that could not judge is recorded as not judged, never as a pass, even if it says passed", async () => {
+  const t = BENCHMARK_TASKS[0]!;
+  const root = tmp();
+  try {
+    const okBuild = async () => ({ ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: null, testsPassed: null, testTail: null });
+    const r = await runOneTask(t, { rootDir: root }, { build: okBuild as never, judge: async () => ({ passed: true, skipped: true, detail: "no browser" }) });
+    assert.strictEqual(r.hiddenPassed, false);
+    assert.strictEqual(r.hiddenSkipped, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("web oracle: the reference passes; a page with no behaviour fails; a button that does nothing fails; none of them are skipped", async (ctx) => {
+  const t = BENCHMARK_TASKS.find((x) => x.id === "web-counter")!;
+  const good = tmp(), blank = tmp(), dead = tmp(), none = tmp();
+  try {
+    fs.writeFileSync(path.join(good, "index.html"), t.reference["index.html"]!);
+    const g = await runOracle(t, good);
+    if (g.skipped) return ctx.skip(g.detail);
+    assert.strictEqual(g.passed, true, g.detail);
+    fs.writeFileSync(path.join(blank, "index.html"), "<!doctype html><html><body><p>hello</p></body></html>");
+    fs.writeFileSync(path.join(dead, "index.html"), '<!doctype html><html><body><div id="count">0</div><button>+</button><button>-</button><button>Reset</button></body></html>');
+    for (const d of [blank, dead]) {
+      const r = await runOracle(t, d);
+      assert.strictEqual(r.passed, false);
+      assert.ok(!r.skipped, r.detail);
+    }
+    const n = await runOracle(t, none);
+    assert.strictEqual(n.passed, false);
+    assert.ok(!n.skipped);
+  } finally {
+    for (const d of [good, blank, dead, none]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});

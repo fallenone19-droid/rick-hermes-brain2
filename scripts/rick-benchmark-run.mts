@@ -33,7 +33,7 @@ async function selftest(): Promise<number> {
       }
       const ok = a.passed && !b.passed && !b.skipped && !c.passed && !c.skipped;
       if (!ok) bad++;
-      console.log(`${ok ? "ok  " : "BAD "} ${t.id}: reference ${a.passed ? "passes" : "FAILS (" + a.detail + ")"}, empty project ${b.passed ? "PASSES (check is useless)" : b.skipped ? "not judged" : "fails"}`);
+      console.log(`${ok ? "ok  " : "BAD "} ${t.id}: reference ${a.passed ? "passes" : "FAILS (" + a.detail + ")"}, empty project ${b.passed ? "PASSES (check is useless)" : b.skipped ? "not judged" : "fails"}${t.group === "web" ? `, do-nothing page ${c.passed ? "PASSES (check is useless)" : c.skipped ? "not judged" : "fails"}` : ""}`);
     } finally {
       fs.rmSync(ref, { recursive: true, force: true });
       fs.rmSync(empty, { recursive: true, force: true });
