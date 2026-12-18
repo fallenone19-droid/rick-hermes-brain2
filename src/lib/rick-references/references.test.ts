@@ -7,6 +7,10 @@ import { REFERENCE_AREAS, parseReferences, validateAllReferences, validateRefere
 const vault = path.resolve(__dirname, "..", "..", "..", "RickVault");
 const good = (n = 16) => `# References: x\n\nLinks and Rick's own short notes only.\n\n## Rules for this library\n- a\n\n## Section\n${Array.from({ length: n }, (_, i) => `- [T${i}](https://example.com/${i}) (documentation). A short note long enough to count.`).join("\n")}\n\n## License ledger (code, assets and tools)\n| Item | Link | What | License | May be copied or used by Rick |\n|---|---|---|---|---|\n`;
 
+test("the security library is wired into the checks", () => {
+  assert.deepEqual([...REFERENCE_AREAS], ["coding", "websites", "apps", "books", "video", "games", "security"]);
+});
+
 test("the real libraries pass: https links, short notes, no duplicates, a license row for every code, asset and tool", () => {
   assert.deepEqual(validateAllReferences(vault), []);
   for (const a of REFERENCE_AREAS) {
