@@ -1,6 +1,12 @@
 package com.michaelhall.rick
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -533,6 +540,25 @@ private fun ApprovalsScreen(api: RickApi, guard: Guard, resumeTick: Int) {
     }
 }
 
+/** Matches the web's own `[[file:id|name]]` token, appended to a message's text for each attached file. */
+private val FILE_TOKEN_RE = Regex("""\[\[file:([A-Za-z0-9_]+)\|([^\[\]|\n]{1,120})]]""")
+
+/** The message's own text with every file token removed, plus the (id, name) pairs those tokens named. */
+private fun parseAttachments(text: String): Pair<String, List<Pair<String, String>>> {
+    val atts = mutableListOf<Pair<String, String>>()
+    val stripped = FILE_TOKEN_RE.replace(text) { m -> atts.add(m.groupValues[1] to m.groupValues[2]); "" }
+    return stripped.trim() to atts
+}
+
+/** The name Android itself has for a picked file, falling back to the end of its path. */
+private fun displayNameOf(context: Context, uri: Uri): String {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (idx >= 0 && c.moveToFirst()) c.getString(idx)?.let { if (it.isNotBlank()) return it }
+    }
+    return uri.lastPathSegment ?: "file"
+}
+
 @Composable
 internal fun ChatScreen(api: ChatSource, guard: Guard) {
     var messages by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -540,8 +566,16 @@ internal fun ChatScreen(api: ChatSource, guard: Guard) {
     var draft by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var attachments by remember { mutableStateOf(listOf<JSONObject>()) }
+    var uploading by remember { mutableIntStateOf(0) }
+    var showThreads by remember { mutableStateOf(false) }
+    var threads by remember { mutableStateOf(listOf<JSONObject>()) }
+    var viewingThread by remember { mutableStateOf<JSONObject?>(null) }
+    var viewingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
 
     suspend fun refresh() {
         val loadedMessages = guard.attempt("load Chat", { note = it }) { jsonList(api.chat().optJSONArray("messages")) }
@@ -550,67 +584,177 @@ internal fun ChatScreen(api: ChatSource, guard: Guard) {
             loaded = true
         }
     }
+    suspend fun loadThreads() {
+        val loadedThreads = guard.attempt("load Chats", { note = it }) { jsonList(api.chatThreads().optJSONArray("threads")) }
+        if (loadedThreads != null) threads = loadedThreads
+    }
+    suspend fun openThread(threadId: String) {
+        val opened = guard.attempt("open a chat", { note = it }) { api.chatThread(threadId) }
+        if (opened != null) {
+            viewingThread = opened.optJSONObject("thread")
+            viewingMessages = jsonList(opened.optJSONArray("messages"))
+        }
+    }
+    suspend fun deleteThread(threadId: String) {
+        val ok = guard.attempt("delete a chat", { note = it }) { api.deleteChatThread(threadId); true }
+        deleteTarget = null
+        if (ok == true) {
+            viewingThread = null
+            loadThreads()
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            uris.forEach { uri ->
+                uploading += 1
+                val name = displayNameOf(context, uri)
+                val bytes = try { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Exception) { null }
+                if (bytes == null) {
+                    note = "$name could not be read."
+                } else {
+                    val uploaded = guard.attempt("attach a file", { note = it }) { api.uploadChatFile(name, bytes) }
+                    val file = uploaded?.optJSONObject("file")
+                    if (file != null) attachments = attachments + file
+                }
+                uploading -= 1
+            }
+        }
+    }
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.scrollToItem(messages.size - 1) }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Chat with Rick", style = MaterialTheme.typography.headlineMedium, color = Ink)
-        if (note.isNotEmpty()) Text(note, color = Warn)
-        // One bordered panel holds the conversation and the composer -- not two separate boxes.
-        Card(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            colors = CardDefaults.cardColors(containerColor = CardBg),
-            border = androidx.compose.foundation.BorderStroke(1.dp, CardLine),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                when {
-                    !loaded -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        item { Text("Loading.", color = DimText, modifier = Modifier.padding(16.dp)) }
-                    }
-                    messages.isEmpty() -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        item {
-                            Text("Ask Rick. Chat does not spend money or merge anything.", color = DimText, modifier = Modifier.padding(16.dp))
+    deleteTarget?.let { threadId ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete this chat?") },
+            text = { Text("It stays in Trash for 30 days, then it is removed for good.") },
+            confirmButton = { Button(onClick = { scope.launch { deleteThread(threadId) } }) { Text("Delete") } },
+            dismissButton = { OutlinedButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    val viewing = viewingThread
+    when {
+        viewing != null -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = { viewingThread = null }) { Text("‹ Chats") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(viewing.optString("title", "Untitled chat"), style = MaterialTheme.typography.headlineMedium, color = Ink)
+                if (!viewing.optBoolean("writable", false)) {
+                    TextButton(onClick = { deleteTarget = viewing.optString("threadId") }) { Text("Delete") }
+                }
+            }
+            if (note.isNotEmpty()) Text(note, color = Warn)
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(viewingMessages, key = { it.optString("messageId", it.toString()) }) { message -> ChatBubble(message) }
+            }
+        }
+        showThreads -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = { showThreads = false }) { Text("‹ Chat") }
+            Text("Chats", style = MaterialTheme.typography.headlineMedium, color = Ink)
+            if (note.isNotEmpty()) Text(note, color = Warn)
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(threads, key = { it.optString("threadId") }) { t ->
+                    Box(Modifier.clickable(onClickLabel = t.optString("title")) { scope.launch { openThread(t.optString("threadId")) } }) {
+                        HomeCard(if (t.optBoolean("writable", false)) "Open" else "Finished") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(t.optString("title", "Untitled chat"), color = Ink, style = MaterialTheme.typography.titleSmall)
+                                if (!t.optBoolean("writable", false)) {
+                                    TextButton(onClick = { deleteTarget = t.optString("threadId") }) { Text("Delete") }
+                                }
+                            }
                         }
-                    }
-                    else -> LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(messages, key = { it.optString("messageId", it.toString()) }) { message -> ChatBubble(message) }
                     }
                 }
-                HorizontalDivider(color = CardLine)
-                Row(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Rick") })
-                    Button(enabled = !busy && draft.isNotBlank(), onClick = {
-                        val message = draft
-                        draft = ""
+            }
+        }
+        else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Chat with Rick", style = MaterialTheme.typography.headlineMedium, color = Ink)
+                Row {
+                    TextButton(onClick = { scope.launch { loadThreads(); showThreads = true } }) { Text("Chats") }
+                    TextButton(enabled = !busy, onClick = {
                         scope.launch {
                             busy = true
-                            val sent = guard.attempt("send a chat message", { note = it }) {
-                                api.sendChat(message)
-                                true
-                            }
-                            if (sent == true) refresh() else draft = message
+                            val started = guard.attempt("start a new chat", { note = it }) { api.newChat(); true }
+                            if (started == true) { draft = ""; attachments = emptyList(); refresh() }
                             busy = false
                         }
-                    }) { Text(if (busy) "..." else "Send") }
+                    }) { Text("New Chat") }
+                }
+            }
+            if (note.isNotEmpty()) Text(note, color = Warn)
+            // One bordered panel holds the conversation and the composer -- not two separate boxes.
+            Card(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                colors = CardDefaults.cardColors(containerColor = CardBg),
+                border = androidx.compose.foundation.BorderStroke(1.dp, CardLine),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    when {
+                        !loaded -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            item { Text("Loading.", color = DimText, modifier = Modifier.padding(16.dp)) }
+                        }
+                        messages.isEmpty() -> LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            item {
+                                Text("Ask Rick. Chat does not spend money or merge anything.", color = DimText, modifier = Modifier.padding(16.dp))
+                            }
+                        }
+                        else -> LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(messages, key = { it.optString("messageId", it.toString()) }) { message -> ChatBubble(message) }
+                        }
+                    }
+                    HorizontalDivider(color = CardLine)
+                    if (attachments.isNotEmpty() || uploading > 0) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            attachments.forEach { f ->
+                                val name = f.optString("name", "file")
+                                Box(Modifier.clickable { attachments = attachments.filterNot { it === f } }) {
+                                    Text("📎 $name ✕", color = Cyan, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            if (uploading > 0) Text("Uploading…", color = DimText, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = { filePicker.launch("*/*") }) { Text("📎") }
+                        OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Rick") })
+                        Button(enabled = !busy && uploading == 0 && (draft.isNotBlank() || attachments.isNotEmpty()), onClick = {
+                            val tokens = attachments.map { "[[file:${it.optString("id")}|${it.optString("name")}]]" }
+                            val message = if (tokens.isEmpty()) draft else (draft.trim().let { if (it.isNotEmpty()) "$it\n" else "" }) + tokens.joinToString("\n")
+                            draft = ""
+                            attachments = emptyList()
+                            scope.launch {
+                                busy = true
+                                val sent = guard.attempt("send a chat message", { note = it }) {
+                                    api.sendChat(message)
+                                    true
+                                }
+                                if (sent == true) refresh() else draft = message
+                                busy = false
+                            }
+                        }) { Text(if (busy) "..." else "Send") }
+                    }
                 }
             }
         }
     }
 }
 
-/** One message: "You" bubbles lean right in the accent tint, "Rick" bubbles lean left. */
+/** One message: "You" bubbles lean right in the accent tint, "Rick" bubbles lean left. Attached files show as plain chips, never the raw [[file:..]] token. */
 @Composable
 private fun ChatBubble(message: JSONObject) {
     val fromYou = message.optString("role") == "you"
+    val (bodyText, attachments) = remember(message) { parseAttachments(message.optString("text", "")) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromYou) Arrangement.End else Arrangement.Start) {
         Box(
             Modifier
@@ -620,7 +764,8 @@ private fun ChatBubble(message: JSONObject) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (fromYou) "You" else "Rick", color = if (fromYou) Cyan else Accent, style = MaterialTheme.typography.labelSmall)
-                Text(message.optString("text", ""), color = Ink)
+                if (bodyText.isNotEmpty()) Text(bodyText, color = Ink)
+                attachments.forEach { (_, name) -> Text("📎 $name", color = DimText, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
@@ -630,18 +775,25 @@ private fun ChatBubble(message: JSONObject) {
  * Open jobs, newest first; tap one for its name, status and note log. A job started itself here when a chat
  * message like "build me a ..." triggered the Chat → Jobs auto-lane (see ChatScreen / RickApi.sendChat).
  */
-/** Plain words for a job's raw status code; Michael never sees "OPEN" or "ARCHIVED". */
-private fun plainJobStatus(status: String): String = when (status) {
-    "OPEN" -> "Working on it"
-    "ARCHIVED" -> "Finished"
-    else -> "Status unknown"
-}
-
 /** Plain words for a job note's raw role; Michael never sees "build-request" or "build-result". */
 private fun plainNoteRole(role: String): String = when (role) {
     "build-request" -> "You asked for this"
     "build-result" -> "Rick's result"
     else -> "Note"
+}
+
+/** Downloads one attached file to a cache folder the app's FileProvider can share, then opens the share sheet. */
+private fun shareDownloadedFile(context: Context, api: JobsSource, fileId: String, name: String) {
+    val dir = java.io.File(context.cacheDir, "downloads").apply { mkdirs() }
+    val dest = java.io.File(dir, name.ifBlank { fileId })
+    api.downloadFile(fileId, dest)
+    val uri = FileProvider.getUriForFile(context, "com.michaelhall.rick.files", dest)
+    val mime = if (name.endsWith(".zip", ignoreCase = true)) "application/zip" else "*/*"
+    val share = Intent(Intent.ACTION_SEND)
+        .setType(mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(share, "Save \"$name\"").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 @Composable
@@ -651,7 +803,9 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
     var notes by remember { mutableStateOf(listOf<JSONObject>()) }
     var note by remember { mutableStateOf("Loading.") }
     var busy by remember { mutableStateOf(false) }
+    var confirmArchive by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     suspend fun loadJobs() {
         val loadedJobs = guard.attempt("load Jobs", { note = it }) { jsonList(api.jobs().optJSONArray("jobs")) }
@@ -667,9 +821,28 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
             notes = jsonList(detail.optJSONArray("notes"))
         }
     }
+    suspend fun archive(jobId: String) {
+        val ok = guard.attempt("archive a Job", { note = it }) { api.archiveJob(jobId); true }
+        confirmArchive = false
+        if (ok == true) {
+            selected = null
+            notes = emptyList()
+            loadJobs()
+        }
+    }
     LaunchedEffect(resumeTick) { loadJobs() }
 
     val job = selected
+    if (confirmArchive && job != null) {
+        AlertDialog(
+            onDismissRequest = { confirmArchive = false },
+            title = { Text("Archive this job?") },
+            text = { Text("It moves off your open Jobs list. The code and notes stay, just not here.") },
+            confirmButton = { Button(onClick = { scope.launch { archive(job.optString("jobId")) } }) { Text("Archive") } },
+            dismissButton = { OutlinedButton(onClick = { confirmArchive = false }) { Text("Cancel") } },
+        )
+    }
+
     if (job == null) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Jobs", style = MaterialTheme.typography.headlineMedium, color = Ink)
@@ -679,7 +852,7 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
             if (note.isNotEmpty()) Text(note, color = if (jobs.isEmpty() && note != "No open jobs.") Warn else DimText)
             jobs.forEach { j ->
                 Box(Modifier.clickable(onClickLabel = j.optString("name")) { scope.launch { busy = true; openJob(j.optString("jobId")); busy = false } }) {
-                    HomeCard(plainJobStatus(j.optString("status", ""))) {
+                    HomeCard(j.optString("doneLabel", "Status unknown")) {
                         Text(j.optString("name", "Job"), color = Ink, style = MaterialTheme.typography.titleSmall)
                     }
                 }
@@ -688,15 +861,28 @@ internal fun JobsScreen(api: JobsSource, guard: Guard, resumeTick: Int) {
     } else {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(onClick = { selected = null; notes = emptyList() }) { Text("‹ Jobs") }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(job.optString("name", "Job"), style = MaterialTheme.typography.headlineMedium, color = Ink)
-                Text(plainJobStatus(job.optString("status", "")), color = DimText)
+                Text(job.optString("doneLabel", "Status unknown"), color = DimText)
+            }
+            if (job.optString("status") == "OPEN") {
+                OutlinedButton(onClick = { confirmArchive = true }) { Text("Archive") }
             }
             if (note.isNotEmpty()) Text(note, color = Warn)
             if (notes.isEmpty()) Text("No notes yet.", color = DimText)
             notes.forEach { n ->
+                val (bodyText, attachments) = remember(n) { parseAttachments(n.optString("content", "")) }
                 HomeCard(plainNoteRole(n.optString("role", "note"))) {
-                    Text(n.optString("content", ""), color = Ink)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (bodyText.isNotEmpty()) Text(bodyText, color = Ink)
+                        attachments.forEach { (id, name) ->
+                            Box(Modifier.clickable(onClickLabel = "Download $name") {
+                                scope.launch { guard.attempt("download a file", { note = it }) { shareDownloadedFile(context, api, id, name) } }
+                            }) {
+                                Text("📦 $name — Download ⬇", color = Cyan, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
             }
         }

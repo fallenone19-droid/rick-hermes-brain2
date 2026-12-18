@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
 
 function initRepo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-gitcfg-"));
@@ -80,7 +80,94 @@ test("finalizeBuildTurn commits a normal-sized change", () => {
   if (!result.ok) throw new Error("unreachable");
   assert.deepEqual(result.filesChanged, [{ status: "A", path: "index.html" }]);
   assert.ok(result.commitSha);
+  assert.equal(result.testCmd, null, "no testCmd was passed in, so the result must not invent one");
   assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoPath, encoding: "utf8" }).trim(), result.commitSha);
+});
+
+test("finalizeBuildTurn passes the testCmd it was given straight through to the result", () => {
+  const repoPath = initRepo();
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoPath, encoding: "utf8" }).trim();
+  fs.writeFileSync(path.join(repoPath, "index.html"), "<h1>hello</h1>\n");
+  const result = finalizeBuildTurn({
+    repoPath,
+    baseSha,
+    instruction: "build a hello page",
+    gitConfigSnapshot: snapshotGitConfig(repoPath),
+    runResult: { exitCode: 0, timedOut: false, out: "" },
+    testCmd: "npm test --silent",
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("unreachable");
+  assert.equal(result.testCmd, "npm test --silent");
+});
+
+test("detectTestCommand", async (t) => {
+  await t.test("finds npm test via package.json's own test script", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
+    assert.equal(detectTestCommand(dir), "npm test --silent");
+  });
+
+  await t.test("the detected npm test command actually runs node's own built-in test runner, no install needed", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "x", scripts: { test: "node --test" } }));
+    fs.writeFileSync(
+      path.join(dir, "calc.test.js"),
+      "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\ntest('adds', () => { assert.equal(1 + 1, 2); });\n"
+    );
+    const cmd = detectTestCommand(dir);
+    assert.equal(cmd, "npm test --silent");
+    execFileSync("/bin/sh", ["-c", cmd!], { cwd: dir, stdio: "ignore" });
+  });
+
+  await t.test("ignores npm's own placeholder 'no test specified' script", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+    assert.equal(detectTestCommand(dir), null);
+  });
+
+  await t.test("finds Python test files even without a package.json — unittest, never pytest (not installed in the box)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.mkdirSync(path.join(dir, "src"));
+    fs.writeFileSync(path.join(dir, "src", "test_calculator.py"), "def test_add(): assert 1 + 1 == 2\n");
+    assert.equal(detectTestCommand(dir), "python3 -m unittest discover -p '*test*.py'");
+  });
+
+  await t.test("recognizes the trailing _test.py convention too", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "calculator_test.py"), "def test_add(): assert 1 + 1 == 2\n");
+    assert.equal(detectTestCommand(dir), "python3 -m unittest discover -p '*test*.py'");
+  });
+
+  await t.test("never descends into node_modules or .git looking for test files", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.mkdirSync(path.join(dir, "node_modules", "somedep"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", "somedep", "test_whatever.py"), "x");
+    assert.equal(detectTestCommand(dir), null);
+  });
+
+  await t.test("the detected unittest command actually runs and passes against a real test file (not just a plausible-looking string)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "test_calc.py"), "import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n");
+    const cmd = detectTestCommand(dir);
+    assert.ok(cmd);
+    // A passing test means the command exits zero — execFileSync throws on anything else, so just not throwing IS the assertion.
+    execFileSync("/bin/sh", ["-c", cmd!], { cwd: dir, stdio: "ignore" });
+  });
+
+  await t.test("the detected unittest command actually fails (non-zero exit) against a genuinely failing test", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "test_calc.py"), "import unittest\n\nclass T(unittest.TestCase):\n    def test_broken(self):\n        self.assertEqual(1 + 1, 3)\n");
+    const cmd = detectTestCommand(dir);
+    assert.ok(cmd);
+    assert.throws(() => execFileSync("/bin/sh", ["-c", cmd!], { cwd: dir, stdio: "ignore" }), "a failing test must make the command itself fail, so Aider's --auto-test actually notices");
+  });
+
+  await t.test("a brand-new, empty repo has no detectable test command yet", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-detect-"));
+    fs.writeFileSync(path.join(dir, "README.md"), "job repo\n");
+    assert.equal(detectTestCommand(dir), null);
+  });
 });
 
 test("finalizeBuildTurn discards (not just warns about) a turn over the added-lines cap, leaving the repo exactly at baseSha", () => {
@@ -116,4 +203,38 @@ test("a real sandboxed process cannot write into .git even though the rest of th
   assert.doesNotMatch(r.out, /WROTE_GIT/, r.out);
   assert.match(r.out, /WROTE_PLAIN/, r.out);
   assert.equal(fs.readFileSync(path.join(repoPath, "plain-file.txt"), "utf8").trim(), "ok");
+});
+
+test("verifyBuildTestsInSandbox says null/null when there is nothing to test yet — never a guessed pass", { skip: !bwrapAvailable() }, async () => {
+  const repoPath = initRepo();
+  const result = await verifyBuildTestsInSandbox(repoPath);
+  assert.deepEqual(result, { testCmd: null, testsPassed: null, testTail: null });
+});
+
+test("verifyBuildTestsInSandbox reports a real passing test as passing, inside the real no-network sandbox", { skip: !bwrapAvailable() }, async () => {
+  const repoPath = initRepo();
+  fs.writeFileSync(path.join(repoPath, "test_calc.py"), "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n");
+  const result = await verifyBuildTestsInSandbox(repoPath);
+  assert.equal(result.testCmd, "python3 -m unittest discover -p '*test*.py'");
+  assert.equal(result.testsPassed, true);
+});
+
+test("verifyBuildTestsInSandbox reports a real failing test as failing, not as a pass just because a command ran", { skip: !bwrapAvailable() }, async () => {
+  const repoPath = initRepo();
+  fs.writeFileSync(path.join(repoPath, "test_calc.py"), "import unittest\nclass T(unittest.TestCase):\n    def test_broken(self):\n        self.assertEqual(1 + 1, 3)\n");
+  const result = await verifyBuildTestsInSandbox(repoPath);
+  assert.equal(result.testsPassed, false);
+  assert.match(result.testTail ?? "", /FAILED|AssertionError/);
+});
+
+test("verifyBuildTestsInSandbox runs with no network, same as the build itself — a test that depends on reaching out sees it fail, not silently succeed", { skip: !bwrapAvailable() }, async () => {
+  const repoPath = initRepo();
+  fs.writeFileSync(
+    path.join(repoPath, "package.json"),
+    JSON.stringify({ name: "x", scripts: { test: "node -e \"require('node:http').get('http://127.0.0.1:1/', ()=>{process.exit(0)}).on('error', ()=>{console.log('NO_NETWORK');process.exit(0)})\"" } })
+  );
+  const result = await verifyBuildTestsInSandbox(repoPath);
+  assert.equal(result.testCmd, "npm test --silent");
+  assert.equal(result.testsPassed, true, "the script exits 0 either way; what matters is which branch it took");
+  assert.match(result.testTail ?? "", /NO_NETWORK/, "it must have taken the connection-error branch, proving the sandbox really has no network");
 });

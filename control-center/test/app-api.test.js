@@ -341,3 +341,136 @@ test("app chat: a build request starts a Job lane the app's Jobs list and detail
     assert.equal(missing.status, 404);
   });
 });
+
+test("app jobs: a plain doneLabel (Not started yet / Archived) and a working Archive action, same as the web", async () => {
+  await withTestServer(async ({ base }) => {
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+      headers: { "content-type": "application/json" },
+      body: { password: "test-password-ok" },
+    });
+    const auth = { authorization: `Bearer ${login.json.token}`, "content-type": "application/json" };
+
+    const chat = await httpRequest(base, "POST", "/api/app/v1/chat", { headers: auth, body: { message: "build me a landing page" } });
+    const jobId = chat.json.jobCreated;
+
+    // The auto-lane's real (sandbox-less, doomed) spawn needs a moment to close before buildInFlight clears.
+    let before;
+    const deadline = Date.now() + 15_000;
+    do {
+      before = await httpRequest(base, "GET", `/api/app/v1/jobs/${jobId}`, { headers: auth });
+      if (!before.json.job.buildInFlight) break;
+      await new Promise((r) => setTimeout(r, 200));
+    } while (Date.now() < deadline);
+    // The sandboxed build itself can genuinely succeed or fail here depending on this machine's own setup
+    // (bwrap/network/Ollama key) — either way the build must have finished, landing on one settled label.
+    assert.equal(before.json.job.buildInFlight, false);
+    assert.ok(["Not started yet", "Done"].includes(before.json.job.doneLabel), before.json.job.doneLabel);
+    const beforeList = await httpRequest(base, "GET", "/api/app/v1/jobs", { headers: auth });
+    const listed = beforeList.json.jobs.find((j) => j.jobId === jobId);
+    assert.equal(listed.doneLabel, before.json.job.doneLabel, "the list and the detail view must agree on the job's state");
+
+    const denied = await httpRequest(base, "POST", `/api/app/v1/jobs/${jobId}/archive`);
+    assert.equal(denied.status, 401);
+
+    const archived = await httpRequest(base, "POST", `/api/app/v1/jobs/${jobId}/archive`, { headers: auth });
+    assert.equal(archived.status, 200);
+    assert.equal(archived.json.ok, true);
+
+    const after = await httpRequest(base, "GET", `/api/app/v1/jobs/${jobId}`, { headers: auth });
+    assert.equal(after.json.job.status, "ARCHIVED");
+    assert.equal(after.json.job.doneLabel, "Archived");
+
+    const missing = await httpRequest(base, "POST", "/api/app/v1/jobs/job_does_not_exist/archive", { headers: auth });
+    assert.equal(missing.status, 404);
+  });
+});
+
+test("app chat: New Chat starts a fresh thread, the old one is listed and can be opened and deleted", async () => {
+  await withTestServer(async ({ base }) => {
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+      headers: { "content-type": "application/json" },
+      body: { password: "test-password-ok" },
+    });
+    const auth = { authorization: `Bearer ${login.json.token}`, "content-type": "application/json" };
+
+    const firstSend = await httpRequest(base, "POST", "/api/app/v1/chat", { headers: auth, body: { message: "remember this: the first chat" } });
+    assert.equal(firstSend.status, 200);
+    const before = await httpRequest(base, "GET", "/api/app/v1/chat", { headers: auth });
+    const firstThreadId = before.json.threadId;
+    assert.equal(typeof firstThreadId, "string");
+
+    // The open chat can't be deleted yet (same rule as the web): start a New Chat first.
+    const deleteWhileOpen = await httpRequest(base, "POST", `/api/app/v1/chat/threads/${firstThreadId}/delete`, { headers: auth, body: {} });
+    assert.equal(deleteWhileOpen.status, 409);
+
+    const started = await httpRequest(base, "POST", "/api/app/v1/chat/new", { headers: auth, body: {} });
+    assert.equal(started.status, 200);
+    assert.equal(started.json.ok, true);
+    assert.notEqual(started.json.threadId, firstThreadId);
+
+    const after = await httpRequest(base, "GET", "/api/app/v1/chat", { headers: auth });
+    assert.equal(after.json.threadId, started.json.threadId);
+    assert.equal(after.json.messages.length, 0, "the new chat starts empty");
+
+    const threads = await httpRequest(base, "GET", "/api/app/v1/chat/threads", { headers: auth });
+    assert.equal(threads.status, 200);
+    const oldRow = threads.json.threads.find((t) => t.threadId === firstThreadId);
+    assert.ok(oldRow, "the archived first chat is still listed");
+    assert.equal(oldRow.writable, false);
+
+    const opened = await httpRequest(base, "GET", `/api/app/v1/chat/threads/${firstThreadId}`, { headers: auth });
+    assert.equal(opened.status, 200);
+    assert.equal(opened.json.messages.some((m) => m.text.includes("the first chat")), true);
+
+    const deleted = await httpRequest(base, "POST", `/api/app/v1/chat/threads/${firstThreadId}/delete`, { headers: auth, body: {} });
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.json.ok, true);
+
+    const afterDelete = await httpRequest(base, "GET", "/api/app/v1/chat/threads", { headers: auth });
+    assert.equal(afterDelete.json.threads.some((t) => t.threadId === firstThreadId), false, "a deleted chat drops off the list");
+
+    const missingThread = await httpRequest(base, "GET", "/api/app/v1/chat/threads/thread_does_not_exist", { headers: auth });
+    assert.equal(missingThread.status, 404);
+  });
+});
+
+test("app chat: attach a file and send it, same store the web's Attach button uses", async () => {
+  await withTestServer(async ({ base }) => {
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+      headers: { "content-type": "application/json" },
+      body: { password: "test-password-ok" },
+    });
+    const auth = { authorization: `Bearer ${login.json.token}` };
+
+    const upload = await httpRequest(base, "POST", "/api/app/v1/chat/files?name=notes.txt", {
+      headers: { ...auth, "content-type": "application/octet-stream" },
+      body: "the note's own text",
+    });
+    assert.equal(upload.status, 200);
+    assert.equal(upload.json.ok, true);
+    assert.match(upload.json.file.id, /^cf_[0-9a-f]{24}$/);
+    assert.equal(upload.json.file.name, "notes.txt");
+    assert.equal(upload.json.file.kind, "text");
+
+    const download = await httpRequest(base, "GET", `/api/app/v1/chat/files/${upload.json.file.id}`, { headers: auth });
+    assert.equal(download.status, 200);
+    assert.equal(download.body, "the note's own text");
+
+    const sent = await httpRequest(base, "POST", "/api/app/v1/chat", {
+      headers: { ...auth, "content-type": "application/json" },
+      body: { message: `what does this say?\n[[file:${upload.json.file.id}|notes.txt]]` },
+    });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.json.ok, true);
+
+    const rejected = await httpRequest(base, "POST", "/api/app/v1/chat/files?name=a.exe", {
+      headers: { ...auth, "content-type": "application/octet-stream" },
+      body: "not a real program",
+    });
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.json.reason, /not allowed/);
+
+    const missingFile = await httpRequest(base, "GET", "/api/app/v1/chat/files/cf_000000000000000000000000", { headers: auth });
+    assert.equal(missingFile.status, 404);
+  });
+});

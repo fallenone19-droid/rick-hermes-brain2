@@ -131,6 +131,26 @@ describe("chat jobs (real database + real git repo)", () => {
     assert.match(html, new RegExp(`action="/chat/jobs/${job.jobId}/notes"`));
   });
 
+  it("shows a plain Done/Not-started/building/Archived label, derived from notes and buildInFlight, with no new status value", () => {
+    const job = createJob(BIND, "Calculator app", { audit: false });
+
+    const notStarted = jobDetailPageHtml({ csrf: "test", job, jobs: listJobs(BIND), notes: [] });
+    assert.match(notStarted, /Not started yet/);
+    assert.match(notStarted, /action="\/chat\/jobs\/[^"]+\/archive"/, "Archive is offered on an open job even before it has built anything");
+
+    const building = jobDetailPageHtml({ csrf: "test", job, jobs: listJobs(BIND), notes: [], buildInFlight: true });
+    assert.match(building, /Rick is building it/);
+
+    addJobNote(job.jobId, BIND, "built it", { role: "build-result" });
+    const done = jobDetailPageHtml({ csrf: "test", job, jobs: listJobs(BIND), notes: listJobNotes(job.jobId, BIND) });
+    assert.match(done, />Done</);
+
+    archiveJob(job.jobId, BIND, { audit: false });
+    const archived = jobDetailPageHtml({ csrf: "test", job: getJob(job.jobId, BIND), jobs: listJobs(BIND), notes: listJobNotes(job.jobId, BIND) });
+    assert.match(archived, />Archived</);
+    assert.doesNotMatch(archived, /action="\/chat\/jobs\/[^"]+\/archive"/, "no Archive action once it is already archived");
+  });
+
   it("the running preview's iframe is sandboxed — scripts Rick wrote must never share Michael's session, so allow-same-origin is never present", () => {
     const job = createJob(BIND, "Launch video cut", { audit: false });
     const html = jobDetailPageHtml({

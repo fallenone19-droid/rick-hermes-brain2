@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { aiderArgs, aiderEnv, aiderModelSettings } from "../rick-local-worker/aider";
+import { aiderArgs, aiderModelSettings } from "../rick-local-worker/aider";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
 import { agentEnv, bwrapAvailable, checkEnv } from "../rick-local-worker/sandbox";
@@ -24,11 +24,21 @@ import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
 
 export const JOB_BUILDER_MODEL = "gpt-oss:120b";
+/**
+ * litellm (Aider's model layer) refuses a model name it doesn't recognize unless it carries an explicit
+ * provider prefix — without this, every turn failed instantly with "LLM Provider NOT provided" before any
+ * network call, which is why Rick only ever wrote his own bookkeeping log and never real code. The cloud
+ * relay (cloud-relay.ts) always re-pins the wire body's `model` back to JOB_BUILDER_MODEL regardless of what
+ * Aider sends, so this prefix only has to satisfy litellm's own client-side routing, never Ollama Cloud itself.
+ */
+const JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
 export const JOB_BUILDER_VENV_DIR = path.join(os.homedir(), ".rick-toolkit", "venvs", "code");
 export const JOB_BUILDER_MAX_MINUTES = 10;
 export const JOB_BUILDER_MAX_ADDED_LINES = 4000;
 /** Arbitrary; meaningful only inside the box's own isolated network namespace (--unshare-net). */
 const IN_BOX_RELAY_PORT = 11535;
+/** Independent post-build check, not the agent's own --auto-test loop — short, since it runs once with no retries. */
+const TEST_VERIFY_TIMEOUT_MS = 2 * 60_000;
 
 export type BuildTurnRefusalReason =
   | "bwrap_unavailable"
@@ -37,8 +47,39 @@ export type BuildTurnRefusalReason =
   | "change_too_large";
 
 export type BuildTurnResult =
-  | { ok: true; exitCode: number | null; timedOut: boolean; filesChanged: Array<{ status: string; path: string }>; addedLines: number; tail: string; commitSha: string | null }
+  | {
+      ok: true;
+      exitCode: number | null;
+      timedOut: boolean;
+      filesChanged: Array<{ status: string; path: string }>;
+      addedLines: number;
+      tail: string;
+      commitSha: string | null;
+      /** The test command found in the repo right after this turn's commit, or null if none exists yet. */
+      testCmd: string | null;
+      /** Independently re-run after the agent's own turn, decoupled from whatever it believed: true/false if testCmd
+       * ran, null if there was no testCmd to run. This is the honest answer, not the agent's own say-so. */
+      testsPassed: boolean | null;
+      /** Tail of that independent run's output, for when Michael wants to see why. Null alongside testsPassed: null. */
+      testTail: string | null;
+    }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
+
+/**
+ * Appended to every instruction so "Done" means something beyond "the agent stopped," without the user having
+ * to remember to ask for it every time. Harmless to repeat turn after turn — an already-tested, already-working
+ * project just keeps passing its own tests.
+ */
+const STANDING_TEST_DIRECTIVE =
+  "\n\nAlso: write real automated tests for what you build, using only what is already installed (you have no " +
+  "network access, so nothing can be installed right now) — for JavaScript/TypeScript, Node's own built-in test " +
+  "runner (files run via `node --test`, with a 'test' script in package.json set to exactly that; do not add " +
+  "jest, mocha or vitest, they are not installed and cannot be); for Python, the standard library's own " +
+  "unittest module (files named test_*.py or *_test.py; do not add pytest, it is not installed and cannot be). " +
+  "Run them yourself and make sure they pass before you finish. If this is the first turn and there is nothing " +
+  "to test yet, set up that test convention now, even with just one real test, so later turns can build on it. " +
+  "If you truly cannot write or run a meaningful test for this (e.g. a GUI-only desktop app), say so plainly in " +
+  "your summary instead of claiming it was tested.";
 
 const GIT_HOST_TIMEOUT_MS = 60_000;
 
@@ -81,6 +122,72 @@ export function restoreGitConfig(repoPath: string, snapshot: string): void {
   fs.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
 }
 
+/**
+ * A best-effort test command from whatever is already in the repo (set up by an earlier turn, or scaffolded by
+ * the agent this turn before this detection point — there is none for it to find on a brand-new, empty repo,
+ * which is why the instruction sent to the agent separately asks it to set one up as part of its first turn).
+ * Conservative on purpose: only recognizes conventions the sandbox can actually run with no network (its own
+ * test runner already on PATH, no package install) — a convention it cannot run is not reported as one it can.
+ */
+export function detectTestCommand(repoPath: string): string | null {
+  const pkgPath = path.join(repoPath, "package.json");
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      const script = pkg?.scripts?.test;
+      if (typeof script === "string" && script.trim() && !/no test specified/i.test(script)) {
+        return "npm test --silent";
+      }
+    } catch {
+      // Not valid JSON, or no usable test script — fall through to the other conventions below.
+    }
+  }
+  const hasPythonTestFiles = (dir: string, depth = 0): boolean => {
+    if (depth > 3) return false;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if ([".git", "node_modules", "__pycache__", ".venv"].includes(e.name)) continue;
+        if (hasPythonTestFiles(path.join(dir, e.name), depth + 1)) return true;
+      } else if (/^(test_.*|.*_test)\.py$/.test(e.name)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Not pytest: it isn't installed anywhere in this box and never can be (no network, nothing vendored for it —
+  // checked directly against this sandbox, not assumed). Python's own built-in unittest needs no install at all;
+  // its discover pattern below matches both the test_*.py and *_test.py conventions the standing directive asks for.
+  if (hasPythonTestFiles(repoPath)) return "python3 -m unittest discover -p '*test*.py'";
+  return null;
+}
+
+/**
+ * The honest check: re-detects a test command against the repo AS IT NOW STANDS (after this turn's own commit,
+ * so a convention the agent just set up this very turn is seen too) and runs it once, independently of whatever
+ * the agent believed inside its own --auto-test loop. Needs the sandbox (same no-network, read-only-.git box as
+ * the build itself) because the command came from the repo, which the agent just had full write access to.
+ */
+export async function verifyBuildTestsInSandbox(repoPath: string): Promise<{ testCmd: string | null; testsPassed: boolean | null; testTail: string | null }> {
+  const testCmd = detectTestCommand(repoPath);
+  if (!testCmd) return { testCmd: null, testsPassed: null, testTail: null };
+  const r = await runInSandbox({
+    workdir: repoPath,
+    workdirMode: "rw",
+    roBindsAfterWorkdir: [path.join(repoPath, ".git")],
+    unshareNet: true,
+    env: checkEnv({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8" }),
+    argv: ["/bin/sh", "-c", testCmd],
+    timeoutMs: TEST_VERIFY_TIMEOUT_MS,
+  });
+  return { testCmd, testsPassed: r.exitCode === 0 && !r.timedOut, testTail: r.out.slice(-1500) };
+}
+
 export type RunBuildTurnOpts = {
   /** The job's repo path exactly as chat-jobs.js stored it (chat-jobs.js's `createJob`/`getJob`). */
   repoPath: string;
@@ -111,18 +218,29 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const baseSha = git(repoPath, ["rev-parse", "HEAD"]).stdout.trim();
   const gitConfigSnapshot = snapshotGitConfig(repoPath);
 
+  const testCmd = detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
     const messageFile = path.join(homeDir, "task.txt");
     const settingsFile = path.join(homeDir, "model-settings.yml");
-    fs.writeFileSync(messageFile, instruction, "utf8");
-    fs.writeFileSync(settingsFile, aiderModelSettings({ model: JOB_BUILDER_MODEL, reasoningEffort: "low" }), "utf8");
+    fs.writeFileSync(messageFile, instruction + STANDING_TEST_DIRECTIVE, "utf8");
+    fs.writeFileSync(settingsFile, aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }), "utf8");
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
       const boxApiBase = `http://127.0.0.1:${IN_BOX_RELAY_PORT}`;
-      const argv = aiderArgs({ model: JOB_BUILDER_MODEL }, { venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile });
+      const argv = aiderArgs(
+        { model: JOB_BUILDER_LITELLM_MODEL },
+        {
+          venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: testCmd ?? undefined,
+          // The cloud relay only speaks the OpenAI-compatible route (cloud-relay.ts's ALLOWED_PATH), so Aider
+          // must be told, as CLI args rather than OPENAI_* env vars (checkEnv's FORBIDDEN_ENV bans "OPENAI" in
+          // any box env var name, on purpose), to use that provider. The key here is never checked by the relay
+          // — it always forwards Michael's real key server-side regardless of what the box sends.
+          extraArgs: ["--openai-api-base", `${boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
+        },
+      );
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv];
       runResult = await runInSandbox({
         workdir: repoPath,
@@ -136,7 +254,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
         binds: [[relay.socketPath, BOX_SOCKET]],
         env: {
           ...agentEnv({ venvDir: JOB_BUILDER_VENV_DIR, homeDir, relayPort: IN_BOX_RELAY_PORT, relaySource: IN_BOX_RELAY }),
-          ...checkEnv(aiderEnv(boxApiBase)),
+          ...checkEnv({ AIDER_ANALYTICS: "false", AIDER_CHECK_UPDATE: "false" }),
         },
         argv: shellArgv,
         timeoutMs: JOB_BUILDER_MAX_MINUTES * 60_000,
@@ -145,7 +263,10 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
       relay.close();
     }
 
-    return finalizeBuildTurn({ repoPath, baseSha, instruction, gitConfigSnapshot, runResult });
+    const result = finalizeBuildTurn({ repoPath, baseSha, instruction, gitConfigSnapshot, runResult, testCmd });
+    if (!result.ok) return result;
+    const verified = await verifyBuildTestsInSandbox(repoPath);
+    return { ...result, ...verified };
   } finally {
     fs.rmSync(homeDir, { recursive: true, force: true });
   }
@@ -163,8 +284,9 @@ export function finalizeBuildTurn(opts: {
   instruction: string;
   gitConfigSnapshot: string;
   runResult: { exitCode: number | null; timedOut: boolean; out: string };
+  testCmd?: string | null;
 }): BuildTurnResult {
-  const { repoPath, baseSha, instruction, gitConfigSnapshot, runResult } = opts;
+  const { repoPath, baseSha, instruction, gitConfigSnapshot, runResult, testCmd = null } = opts;
 
   // The agent had write access to .git too (belt-and-suspenders: it is also ro-bound in the box) — undo anything
   // it put in .git/config before any host git call below trusts it.
@@ -203,5 +325,10 @@ export function finalizeBuildTurn(opts: {
     addedLines,
     tail: runResult.out.slice(-1500),
     commitSha,
+    testCmd,
+    // Overwritten by runBuildTurn's own independent check once it has a real sandbox to run one in; left honest
+    // (not run) rather than guessed when finalizeBuildTurn is called directly, e.g. from a test with no sandbox.
+    testsPassed: null,
+    testTail: null,
   };
 }

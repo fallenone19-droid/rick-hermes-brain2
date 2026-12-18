@@ -14,6 +14,8 @@ import path from "node:path";
 import { appRoot } from "./env.js";
 import { addJobNote, getJob, jobsRepoRoot } from "./chat-jobs.js";
 import { readKillSwitch } from "./kill-switch.js";
+import { saveChatFile } from "./chat-files.js";
+import { createZip, collectZipEntries } from "./zip-writer.js";
 
 const REPO_ROOT = path.dirname(appRoot());
 const TSX_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
@@ -44,8 +46,13 @@ export function jobBuildInFlight(jobId) {
   return buildsInFlight.has(jobId);
 }
 
-/** Starts one build turn in the background and returns immediately; the result lands as a job note when it finishes. */
-export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}) {
+/**
+ * Starts one build turn in the background and returns immediately; the result lands as a job note when it
+ * finishes. `hooks.onResult(content, job)` is optional and fires after that note is written — the chat
+ * auto-lane uses it to also post the result into the chat thread the job came from; nothing else needs it,
+ * so this file stays unaware of chat (no import of rick-chat.js, which itself imports this one).
+ */
+export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}, hooks = {}) {
   const trimmed = String(instruction || "").trim();
   if (!trimmed) throw fail(JOB_BUILD_INSTRUCTION_REQUIRED);
   const job = getJob(jobId, tenantBindKey); // tenant + existence check
@@ -79,6 +86,13 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
     } catch {
       // The job may be gone, or the database unavailable; a background build turn must never crash the server.
     }
+    if (typeof hooks.onResult === "function") {
+      try {
+        hooks.onResult(content, job);
+      } catch {
+        // The hook's own failure (e.g. its source chat thread was archived meanwhile) must not lose the note above.
+      }
+    }
   };
   child.stdout?.on("data", (d) => { out += d.toString("utf8"); });
   child.on("error", (e) => finish(`Could not start the build: ${e.message}`));
@@ -90,7 +104,7 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
     } catch {
       result = { ok: false, detail: "the build produced no readable result" };
     }
-    finish(summarizeBuildResult(result));
+    finish(resultContentWithZip(result, job, tenantBindKey));
   });
   return { started: true };
 }
@@ -103,14 +117,68 @@ const BUILD_REFUSAL_MESSAGES = {
   change_too_large: "Rick's turn changed too much at once, so it was thrown away — try a smaller step.",
 };
 
+function testNoteFor(result) {
+  if (result.testsPassed === true) return ` Its own tests pass (\`${result.testCmd}\`).`;
+  if (result.testsPassed === false) return ` Its own tests are still failing (\`${result.testCmd}\`) — check the job's notes before trusting this.`;
+  return " No automated tests exist for this yet — ask it to add some, or check the result yourself before trusting it.";
+}
+
+/** Aider's own bookkeeping files — never the real code a build was actually asked for. */
+const AIDER_BOOKKEEPING_FILE = /^\.aider\.(chat\.history|input\.history|tags\.cache)/;
+
+/**
+ * finalizeBuildTurn commits and reports ok:true whenever ANYTHING changed, even if the agent process itself
+ * crashed, errored or timed out before doing real work — exitCode/timedOut are real signals it already computes
+ * but nothing downstream used to read. Without this, a build that only ever wrote its own internal log file
+ * (the exact thing that happened here — Michael could not tell a real build from a silently-failed one) looked
+ * identical to a real success. This is the honest flag for that gap: never silently claim success.
+ */
+function buildTroubleNote(result) {
+  const changed = Array.isArray(result.filesChanged) ? result.filesChanged : [];
+  const onlyBookkeeping = changed.length > 0 && changed.every((f) => AIDER_BOOKKEEPING_FILE.test(f.path));
+  if (result.timedOut) {
+    return " Its own build process timed out partway through — this did not finish; do not trust it without checking.";
+  }
+  if (typeof result.exitCode === "number" && result.exitCode !== 0) {
+    return ` Its own build process exited with an error (code ${result.exitCode})${onlyBookkeeping ? " and never actually wrote any real code — only its own internal log changed" : ""} — do not trust it without checking.`;
+  }
+  if (onlyBookkeeping) {
+    return " It only touched its own internal log file, not any real code — this turn likely did not do what was asked.";
+  }
+  return null;
+}
+
 export function summarizeBuildResult(result) {
   if (result.ok) {
+    const trouble = buildTroubleNote(result);
+    if (trouble) return `Rick ran that build turn, but something went wrong:${trouble}`;
     const n = Array.isArray(result.filesChanged) ? result.filesChanged.length : 0;
-    if (n === 0) return "Rick ran that turn but didn't change any files.";
+    const testNote = testNoteFor(result);
+    if (n === 0) return `Rick ran that turn but didn't change any files.${testNote}`;
     const names = result.filesChanged.slice(0, 8).map((f) => f.path).join(", ");
-    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.`;
+    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.${testNote}`;
   }
   return BUILD_REFUSAL_MESSAGES[result.refusalReason] || "Rick couldn't finish that build turn.";
+}
+
+/**
+ * summarizeBuildResult's text, plus — only when the build actually succeeded — the job's repo zipped and
+ * attached as a real file token, the same way any other build agent hands back the finished code rather
+ * than just a word of what changed. Never throws: too big, too many files, or a moved repo just means no
+ * file token, not a lost result.
+ */
+export function resultContentWithZip(result, job, tenantBindKey) {
+  const content = summarizeBuildResult(result);
+  if (!result.ok) return content;
+  try {
+    const entries = collectZipEntries(job.repoPath);
+    if (!entries.length) return content;
+    const zip = createZip(entries);
+    const file = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}.zip`, buffer: zip });
+    return `${content} [[file:${file.id}|${file.name}]]`;
+  } catch {
+    return content;
+  }
 }
 
 /** jobId -> { proc, hostSocketPath }. At most one job's preview runs at a time. */

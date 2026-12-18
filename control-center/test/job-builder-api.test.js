@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { closeDb, runMigrations } from "../lib/db.js";
 import { LEGACY_TENANT_BIND_KEY } from "../lib/chat-threads.js";
-import { createJob, JOB_NOT_FOUND, JOB_TENANT_MISMATCH } from "../lib/chat-jobs.js";
+import { createJob, listJobNotes, JOB_NOT_FOUND, JOB_TENANT_MISMATCH } from "../lib/chat-jobs.js";
 import { writeKillSwitch } from "../lib/kill-switch.js";
 import {
   startBuildTurn,
@@ -20,10 +20,12 @@ import {
   proxyJobPreview,
   stopJobPreview,
   summarizeBuildResult,
+  resultContentWithZip,
   __setActivePreviewForTest,
   JOB_BUILD_INSTRUCTION_REQUIRED,
   JOB_BUILD_STOPPED,
 } from "../lib/job-builder-api.js";
+import { readChatFileBytes } from "../lib/chat-files.js";
 
 function listenOnSocket(server, socketPath) {
   return new Promise((resolve) => server.listen(socketPath, resolve));
@@ -74,6 +76,36 @@ describe("job builder api (pre-spawn validation only)", () => {
     assert.equal(jobBuildInFlight(job.jobId), true);
   });
 
+  it("calls hooks.onResult once the (doomed) spawn finishes, with the build-result text and the job — this is what the chat auto-lane uses to post the result back into its thread", async () => {
+    const job = createJob(BIND, "Calculator app", { audit: false });
+    let called = null;
+    startBuildTurn(job.jobId, BIND, "build it", {}, { onResult: (content, resultJob) => { called = { content, resultJob }; } });
+    assert.equal(jobBuildInFlight(job.jobId), true);
+
+    const deadline = Date.now() + 15_000;
+    while (jobBuildInFlight(job.jobId) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(jobBuildInFlight(job.jobId), false, "the doomed spawn must finish well within 15s in this sandbox-less test env");
+    assert.ok(called, "onResult must have fired");
+    assert.equal(typeof called.content, "string");
+    assert.ok(called.content.length > 0);
+    assert.equal(called.resultJob.jobId, job.jobId);
+  });
+
+  it("a hook that throws never loses the build-result note it already wrote", async () => {
+    const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+    startBuildTurn(job.jobId, BIND, "build it", {}, {
+      onResult: () => { throw new Error("thread was archived"); },
+    });
+    const deadline = Date.now() + 15_000;
+    while (jobBuildInFlight(job.jobId) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(jobBuildInFlight(job.jobId), false);
+    assert.ok(listJobNotes(job.jobId, BIND).some((n) => n.role === "build-result"), "the note is written before the hook runs, so the hook throwing must not lose it");
+  });
+
   it("reports no preview running for a job that never started one", () => {
     const job = createJob(BIND, "Etsy listing refresh", { audit: false });
     assert.deepEqual(previewStatusFor(job.jobId), { running: false });
@@ -87,11 +119,117 @@ describe("job builder api (pre-spawn validation only)", () => {
     await assert.rejects(async () => startJobPreview(job.jobId, BIND), (e) => e.code === "JOB_PREVIEW_STOPPED");
   });
 
+  describe("resultContentWithZip", () => {
+    it("a refused/failed build gets the plain text only — never a file token", () => {
+      const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+      const content = resultContentWithZip({ ok: false, refusalReason: "bwrap_unavailable" }, job, BIND);
+      assert.doesNotMatch(content, /\[\[file:/);
+      assert.match(content, /sandbox isn't available/);
+    });
+
+    it("a successful build with a truly empty repo gets the plain text only — nothing to hand back yet", () => {
+      const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+      fs.rmSync(path.join(job.repoPath, "README.md")); // createJob seeds one; empty it out for this case
+      const content = resultContentWithZip({ ok: true, filesChanged: [] }, job, BIND);
+      assert.doesNotMatch(content, /\[\[file:/);
+    });
+
+    it("a successful build with real files attaches a real, downloadable zip of the job's repo", () => {
+      const job = createJob(BIND, "Calculator app", { audit: false });
+      fs.mkdirSync(path.join(job.repoPath, "src"), { recursive: true });
+      fs.writeFileSync(path.join(job.repoPath, "README.md"), "# Calculator app");
+      fs.writeFileSync(path.join(job.repoPath, "src", "Calculator.cs"), "class Calculator {}");
+
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "src/Calculator.cs" }] }, job, BIND);
+      const m = /\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]+)\]\]/.exec(content);
+      assert.ok(m, `expected a file token in: ${content}`);
+      assert.equal(m[2], `${job.slug}.zip`);
+
+      const got = readChatFileBytes(m[1], BIND);
+      assert.ok(got, "the attached zip must be a real, readable chat file");
+      assert.equal(got.row.ext, "zip");
+      assert.deepEqual([...got.bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+    });
+
+    it("a zip that would be too big is skipped — the text result still lands, no file token", () => {
+      const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "huge.bin"), Buffer.alloc(30 * 1024 * 1024));
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "huge.bin" }] }, job, BIND);
+      assert.doesNotMatch(content, /\[\[file:/);
+      assert.match(content, /Rick changed 1 file/);
+    });
+  });
+
   it("summarizeBuildResult never shows a raw refusalReason code to Michael", () => {
     for (const refusalReason of ["bwrap_unavailable", "ollama_api_key_not_configured", "instruction_required", "change_too_large", "something_new_and_unmapped"]) {
       const text = summarizeBuildResult({ ok: false, refusalReason });
       assert.doesNotMatch(text, /_/, `refusalReason "${refusalReason}" leaked an underscore code: ${text}`);
     }
+  });
+
+  it("summarizeBuildResult says plainly whether tests passed, failed, or never existed — never a guessed verdict", () => {
+    const passed = summarizeBuildResult({ ok: true, filesChanged: [{ path: "calc.py" }], testCmd: "python3 -m unittest discover -p '*test*.py'", testsPassed: true });
+    assert.match(passed, /tests pass/);
+    assert.match(passed, /unittest discover/);
+
+    const failed = summarizeBuildResult({ ok: true, filesChanged: [{ path: "calc.py" }], testCmd: "python3 -m unittest discover -p '*test*.py'", testsPassed: false });
+    assert.match(failed, /still failing/);
+    assert.doesNotMatch(failed, /tests pass/);
+
+    const untested = summarizeBuildResult({ ok: true, filesChanged: [{ path: "calc.py" }], testCmd: null, testsPassed: null });
+    assert.match(untested, /No automated tests exist/);
+    assert.doesNotMatch(untested, /tests pass|still failing/);
+  });
+
+  it("summarizeBuildResult never reports a crashed, timed-out, or do-nothing build as an ordinary success", () => {
+    // The exact real-world case this catches: the agent process errors out before writing any real code, and
+    // the only thing that changed is its own internal log file — ok:true alone must never read as "it worked".
+    const onlyLogFile = summarizeBuildResult({
+      ok: true,
+      exitCode: 1,
+      timedOut: false,
+      filesChanged: [{ status: "A", path: ".aider.chat.history.md" }],
+      testCmd: null,
+      testsPassed: null,
+    });
+    assert.match(onlyLogFile, /went wrong/);
+    assert.match(onlyLogFile, /error \(code 1\)/);
+    assert.match(onlyLogFile, /never actually wrote any real code/);
+    assert.doesNotMatch(onlyLogFile, /Rick changed 1 file/, "must not be phrased like an ordinary successful turn");
+
+    const timedOut = summarizeBuildResult({
+      ok: true,
+      exitCode: null,
+      timedOut: true,
+      filesChanged: [{ status: "M", path: "calc.py" }],
+      testCmd: null,
+      testsPassed: null,
+    });
+    assert.match(timedOut, /timed out/);
+    assert.doesNotMatch(timedOut, /Rick changed 1 file/, "a timeout is never reported as a clean success even if something changed");
+
+    // Exit 0, no timeout, but still only the bookkeeping file — the agent ran clean and simply did nothing real.
+    const didNothing = summarizeBuildResult({
+      ok: true,
+      exitCode: 0,
+      timedOut: false,
+      filesChanged: [{ status: "A", path: ".aider.chat.history.md" }],
+      testCmd: null,
+      testsPassed: null,
+    });
+    assert.match(didNothing, /did not do what was asked/);
+
+    // A normal successful turn that touched real files must NOT be flagged.
+    const realSuccess = summarizeBuildResult({
+      ok: true,
+      exitCode: 0,
+      timedOut: false,
+      filesChanged: [{ status: "A", path: "calc.py" }],
+      testCmd: null,
+      testsPassed: null,
+    });
+    assert.doesNotMatch(realSuccess, /went wrong|did not do what was asked/);
+    assert.match(realSuccess, /Rick changed 1 file/);
   });
 
   describe("proxyJobPreview (fake sandboxed server on a unix socket)", () => {

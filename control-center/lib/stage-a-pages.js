@@ -6,6 +6,7 @@ import { readChatStatusStrip, renderChatStatusStrip } from "./chat-status-strip.
 import { plainCardHtml } from "./plain-card-view.js";
 import { plainCode, plainText } from "./approval-words.js";
 import { escapeHtml } from "./html.js";
+import { FILE_TOKEN_RE } from "./chat-files.js";
 import { emptyState, kvTable } from "./layout.js";
 import {
   listIncomeSources,
@@ -189,6 +190,19 @@ function jobsRailHtml(jobs, csrf, activeJobId) {
   </section>`;
 }
 
+/** A note's body as safe HTML: file tokens become a plain download link, never raw [[file:...]] text. */
+function noteBodyHtml(content) {
+  const files = [];
+  const text = String(content || "").replace(FILE_TOKEN_RE, (_m, id, name) => {
+    files.push({ id, name });
+    return "";
+  });
+  const links = files
+    .map((f) => `<p class="note"><a href="/api/chat/files/${encodeURIComponent(f.id)}" target="_blank" rel="noopener noreferrer">📦 ${escapeHtml(f.name)} · Download ⬇</a></p>`)
+    .join("");
+  return `${escapeHtml(text.trim())}${links}`;
+}
+
 /** Job detail page: repo path + this job's own note log (not routed through Rick's model yet). */
 export function jobDetailPageHtml(opts = {}) {
   const job = opts.job;
@@ -209,17 +223,25 @@ export function jobDetailPageHtml(opts = {}) {
           const clock = chatClock(n.createdAt);
           const label = noteLabel[n.role];
           const prefix = label ? `<span class="who">${escapeHtml(label)}</span> ` : "";
-          return `<div class="chat-bubble${label ? ` ${escapeHtml(n.role)}` : ""}"><div class="note">${prefix}<time datetime="${escapeHtml(n.createdAt)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(n.content)}</div></div>`;
+          return `<div class="chat-bubble${label ? ` ${escapeHtml(n.role)}` : ""}"><div class="note">${prefix}<time datetime="${escapeHtml(n.createdAt)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${noteBodyHtml(n.content)}</div></div>`;
         })
         .join("")
     : `<p class="empty-state">No notes yet.</p>`;
   const buildInFlight = Boolean(opts.buildInFlight);
   const previewRunning = Boolean(opts.previewRunning);
+  // Derived, not stored: "Done" just means a build finished and nothing is running right now — no new status value.
+  const doneLabel =
+    job.status === "ARCHIVED" ? "Archived" : buildInFlight ? "Rick is building it…" : notes.some((n) => n.role === "build-result") ? "Done" : "Not started yet";
+  const archiveForm =
+    job.status === "OPEN"
+      ? `<form method="post" action="/chat/jobs/${encodeURIComponent(job.jobId)}/archive" class="chat-session-search"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/><button type="submit" class="secondary">Archive</button></form>`
+      : "";
   return `<div class="page-shell">
   ${flash}
   <header class="page-hero chat-header">
     <h1>${escapeHtml(job.name)}</h1>
-    <div class="chat-meta"><a class="secondary" href="/chat">Back to Chat</a></div>
+    <p class="note">${escapeHtml(doneLabel)}</p>
+    <div class="chat-meta">${archiveForm}<a class="secondary" href="/chat">Back to Chat</a></div>
   </header>
   <div class="chat-flagship">
     <aside class="chat-history" aria-label="Jobs" id="chat-history">
@@ -230,6 +252,7 @@ export function jobDetailPageHtml(opts = {}) {
         <h2>Repo</h2>
         <p class="note">This job has its own project folder, kept separate from the others: job-repos/${escapeHtml(job.slug)}</p>
         ${job.sourceChatThreadId ? `<p class="note">Started from your chat conversation.</p>` : ""}
+        <p class="note"><a href="/chat/jobs/${encodeURIComponent(job.jobId)}/download.zip">📦 Download the code (.zip)</a></p>
       </section>
       <section class="dash-card">
         <h2>Ask Rick to build</h2>

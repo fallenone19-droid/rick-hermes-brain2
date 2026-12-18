@@ -23,8 +23,11 @@ import { approveNightShiftBulk, currentNightShiftReport } from "./night-shift-ba
 import { readKillSwitch, killSwitchSince, writeKillSwitch } from "./kill-switch.js";
 import { writeAudit } from "./audit.js";
 import { listChatMessages } from "./rick-chat.js";
-import { resolveActiveUserThread, LEGACY_TENANT_BIND_KEY } from "./chat-threads.js";
-import { listJobs, getJob, listJobNotes } from "./chat-jobs.js";
+import { resolveActiveUserThread, performNewChat, listUserThreads, openUserThreadReadOnly, LEGACY_TENANT_BIND_KEY } from "./chat-threads.js";
+import { applyShelfAction, CHAT_THREAD_ACTIVE_PROTECTED } from "./chat-thread-shelf.js";
+import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./chat-files.js";
+import { listJobs, getJob, listJobNotes, archiveJob, JOB_TENANT_MISMATCH } from "./chat-jobs.js";
+import { jobBuildInFlight } from "./job-builder-api.js";
 import { gateIdInAlert, readAppAlertRows, readPushState, shapeAppAlert, writePushState } from "./app-alerts.js";
 import { applyPushPolicy } from "./phone-push.js";
 import { queueTestAlert, recordPhoneSeen, saveAppReport } from "./app-reports.js";
@@ -429,7 +432,7 @@ export async function handleAppApi(req, res, ctx) {
       text: String(row.content || ""),
       createdAt: row.created_at,
     }));
-    json(res, 200, { version: APP_API_VERSION, messages });
+    json(res, 200, { version: APP_API_VERSION, threadId: thread?.thread_id || null, messages });
     return true;
   }
   if (p === "/api/app/v1/chat" && method === "POST") {
@@ -455,15 +458,132 @@ export async function handleAppApi(req, res, ctx) {
     }
     return true;
   }
+  if (p === "/api/app/v1/chat/new" && method === "POST") {
+    // Same rule as the web's New Chat: archive the current chat (even empty), mint a fresh one, make it active.
+    const current = resolveActiveUserThread();
+    try {
+      const result = performNewChat({
+        expectedThreadId: current?.thread_id || null,
+        requireExpectedThreadId: true,
+        userFacingNewChat: true,
+        tenantOpts: {},
+        auditOpts: { actor: "michael", ip: "app" },
+      });
+      json(res, 200, { ok: true, threadId: result.threadId });
+    } catch {
+      json(res, 400, { ok: false, reason: "Could not start a new chat." });
+    }
+    return true;
+  }
+  if (p === "/api/app/v1/chat/threads" && method === "GET") {
+    // Every past chat except ones already in Trash; the open one first, same order the web uses.
+    const threads = listUserThreads(LEGACY_TENANT_BIND_KEY)
+      .filter((t) => !t.trashedAt)
+      .map((t) => ({
+        threadId: t.threadId,
+        title: t.title,
+        snippet: t.snippet,
+        status: t.status,
+        writable: t.writable,
+        updatedAt: t.updatedAt,
+      }));
+    json(res, 200, { version: APP_API_VERSION, threads });
+    return true;
+  }
+  const threadMatch = p.match(/^\/api\/app\/v1\/chat\/threads\/([A-Za-z0-9_]+)$/);
+  if (threadMatch && method === "GET") {
+    try {
+      const opened = openUserThreadReadOnly(threadMatch[1], {});
+      json(res, 200, {
+        version: APP_API_VERSION,
+        thread: { threadId: opened.thread.threadId, title: opened.thread.title, status: opened.thread.status, writable: opened.writable },
+        messages: opened.messages.map((m) => ({
+          messageId: m.messageId,
+          role: m.role === "user" ? "you" : "rick",
+          text: String(m.content || ""),
+          createdAt: m.createdAt,
+        })),
+      });
+    } catch {
+      json(res, 404, { ok: false, reason: "That chat no longer exists." });
+    }
+    return true;
+  }
+  const threadDeleteMatch = p.match(/^\/api\/app\/v1\/chat\/threads\/([A-Za-z0-9_]+)\/delete$/);
+  if (threadDeleteMatch && method === "POST") {
+    try {
+      applyShelfAction("delete", threadDeleteMatch[1], LEGACY_TENANT_BIND_KEY, { actor: "michael", ip: "app" });
+      json(res, 200, { ok: true });
+    } catch (e) {
+      const protectedChat = e?.code === CHAT_THREAD_ACTIVE_PROTECTED;
+      json(res, protectedChat ? 409 : 404, { ok: false, reason: protectedChat ? "That chat is open. Start a New Chat first, then you can delete it." : "That chat no longer exists." });
+    }
+    return true;
+  }
+  if (p === "/api/app/v1/chat/files" && method === "POST") {
+    // Same store the web's 📎 Attach uses: raw bytes, the name in the query string, checked again on the server.
+    const buffer = await readRawBody(req, MAX_FILE_BYTES);
+    if (buffer === null) {
+      json(res, 413, { ok: false, reason: "That file is over 25 MB." });
+      return true;
+    }
+    try {
+      const file = saveChatFile({ tenantBindKey: LEGACY_TENANT_BIND_KEY, name: new URL(req.url || "/", "http://local").searchParams.get("name") || "", buffer });
+      writeAudit({ actor: "michael", action: "APP_CHAT_FILE_UPLOADED", target: file.id, detail: `kind=${file.kind}|bytes=${file.size}`, ip: "app" });
+      json(res, 200, { ok: true, file: { id: file.id, name: file.name, kind: file.kind, size: file.size } });
+    } catch (e) {
+      const code = e?.code;
+      const reason =
+        code === CHAT_FILE_ERRORS.TYPE
+          ? "That kind of file is not allowed (use images, PDF, audio, video or text)."
+          : code === CHAT_FILE_ERRORS.CONTENT
+            ? "The file does not look like its name says."
+            : code === CHAT_FILE_ERRORS.TOO_BIG
+              ? "That file is over 25 MB."
+              : code === CHAT_FILE_ERRORS.EMPTY
+                ? "That file is empty."
+                : code === CHAT_FILE_ERRORS.QUOTA
+                  ? "The file store is full."
+                  : "That file could not be attached.";
+      json(res, code === CHAT_FILE_ERRORS.TOO_BIG ? 413 : code === CHAT_FILE_ERRORS.QUOTA ? 507 : 400, { ok: false, reason });
+    }
+    return true;
+  }
+  const fileGetMatch = p.match(/^\/api\/app\/v1\/chat\/files\/([A-Za-z0-9_]+)$/);
+  if (fileGetMatch && method === "GET") {
+    const got = readChatFileBytes(fileGetMatch[1], LEGACY_TENANT_BIND_KEY);
+    if (!got) {
+      json(res, 404, { ok: false, reason: "That file was not found." });
+      return true;
+    }
+    send(res, 200, got.bytes, serveHeaders(got.row));
+    return true;
+  }
   if (p === "/api/app/v1/jobs" && method === "GET") {
-    const jobs = listJobs(LEGACY_TENANT_BIND_KEY).map((job) => ({
-      jobId: job.jobId,
-      name: job.name,
-      status: job.status,
-      createdAt: job.createdAt,
-      updatedAt: job.updatedAt,
-    }));
+    const jobs = listJobs(LEGACY_TENANT_BIND_KEY).map((job) => {
+      const buildInFlight = jobBuildInFlight(job.jobId);
+      const hasResult = listJobNotes(job.jobId, LEGACY_TENANT_BIND_KEY).some((n) => n.role === "build-result");
+      return {
+        jobId: job.jobId,
+        name: job.name,
+        status: job.status,
+        buildInFlight,
+        doneLabel: job.status === "ARCHIVED" ? "Archived" : buildInFlight ? "Rick is building it…" : hasResult ? "Done" : "Not started yet",
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+      };
+    });
     json(res, 200, { version: APP_API_VERSION, jobs });
+    return true;
+  }
+  const jobArchiveMatch = p.match(/^\/api\/app\/v1\/jobs\/([A-Za-z0-9_]+)\/archive$/);
+  if (jobArchiveMatch && method === "POST") {
+    try {
+      archiveJob(jobArchiveMatch[1], LEGACY_TENANT_BIND_KEY, { auditOpts: { ip: "app" } });
+      json(res, 200, { ok: true });
+    } catch (e) {
+      json(res, e?.code === JOB_TENANT_MISMATCH ? 403 : 404, { ok: false, reason: "That job no longer exists." });
+    }
     return true;
   }
   const jobMatch = p.match(/^\/api\/app\/v1\/jobs\/([A-Za-z0-9_]+)$/);
@@ -476,9 +596,12 @@ export async function handleAppApi(req, res, ctx) {
         content: n.content,
         createdAt: n.createdAt,
       }));
+      const buildInFlight = jobBuildInFlight(jobMatch[1]);
+      const hasResult = notes.some((n) => n.role === "build-result");
+      const doneLabel = job.status === "ARCHIVED" ? "Archived" : buildInFlight ? "Rick is building it…" : hasResult ? "Done" : "Not started yet";
       json(res, 200, {
         version: APP_API_VERSION,
-        job: { jobId: job.jobId, name: job.name, status: job.status, createdAt: job.createdAt, updatedAt: job.updatedAt },
+        job: { jobId: job.jobId, name: job.name, status: job.status, buildInFlight, doneLabel, createdAt: job.createdAt, updatedAt: job.updatedAt },
         notes,
       });
     } catch {
