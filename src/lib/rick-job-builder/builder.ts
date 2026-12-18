@@ -445,7 +445,8 @@ export async function runBuildTurnWithRepair(
     };
     acceptance = checkAcceptance ? checkAcceptance(opts.repoPath) : undefined;
     // Same rule for the answer checks: deleting acceptance.json is not a fix, the earlier failures stand.
-    if (prevAcceptance?.status === "failed" && acceptance && acceptance.status === "none") acceptance = prevAcceptance;
+    // Breaking the file (bad JSON, no expect step) is no fix either: only a real pass or a real fail replaces an earlier failure.
+    if (prevAcceptance?.status === "failed" && acceptance && (acceptance.status === "none" || acceptance.status === "could_not_run")) acceptance = prevAcceptance;
   }
   if (!result.ok) return result;
   return { ...result, repairTurns: repairs, ...(acceptance ? { acceptance } : {}) };

@@ -122,6 +122,12 @@ test("repair loop: stops after the cap and reports the answers as still failing;
   const seq: AcceptanceResult[] = [failedAcc, { status: "none", reason: "no acceptance.json" }, { status: "none", reason: "no acceptance.json" }];
   const r2 = await runBuildTurnWithRepair(opts, async () => okTurn(), () => seq.shift()!);
   assert.equal(r2.ok && r2.acceptance?.status, "failed", "the earlier failures stand");
+  const seq2: AcceptanceResult[] = [failedAcc, { status: "could_not_run", reason: "acceptance.json is not valid JSON" }, { status: "could_not_run", reason: "case 1 never checks anything" }];
+  const r3 = await runBuildTurnWithRepair(opts, async () => okTurn(), () => seq2.shift()!);
+  assert.equal(r3.ok && r3.acceptance?.status, "failed", "breaking the file is not a fix either");
+  const seq3: AcceptanceResult[] = [failedAcc, { status: "could_not_run", reason: "broken" }, passedAcc];
+  const r4 = await runBuildTurnWithRepair(opts, async () => okTurn(), () => seq3.shift()!);
+  assert.equal(r4.ok && r4.acceptance?.status, "passed", "a later real pass still counts");
 });
 
 test("repair loop: unchanged without the check (no acceptance field), and a passing check costs no extra turn", async () => {

@@ -987,7 +987,7 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
       repairTurns: repairs
     };
     acceptance = checkAcceptance ? checkAcceptance(opts.repoPath) : void 0;
-    if (prevAcceptance?.status === "failed" && acceptance && acceptance.status === "none") acceptance = prevAcceptance;
+    if (prevAcceptance?.status === "failed" && acceptance && (acceptance.status === "none" || acceptance.status === "could_not_run")) acceptance = prevAcceptance;
   }
   if (!result.ok) return result;
   return { ...result, repairTurns: repairs, ...acceptance ? { acceptance } : {} };
