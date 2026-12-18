@@ -81,6 +81,29 @@ const STANDING_TEST_DIRECTIVE =
   "If you truly cannot write or run a meaningful test for this (e.g. a GUI-only desktop app), say so plainly in " +
   "your summary instead of claiming it was tested.";
 
+/**
+ * What "an app for Windows" has to mean here: Michael is not a programmer and has nothing installed, so the first
+ * real build came back as a Python command-line script he could not open. Everything Rick builds must open by
+ * double-click unless the request clearly says otherwise. Plain classic <script> tags, because browsers block
+ * ES modules loaded from file://.
+ */
+const STANDING_DELIVERABLE_DIRECTIVE =
+  "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by " +
+  "double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and " +
+  "JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no " +
+  "server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, " +
+  "not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript " +
+  "file with no dependencies that index.html loads and the tests import (end it with " +
+  "`if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or " +
+  "Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use " +
+  "it, starting with: double-click index.html.";
+
+/** The full task text the sandboxed agent gets: the request, then the standing deliverable and test rules. Exported for tests. */
+export function buildTaskText(instruction: string): string {
+  return instruction + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
+}
+
+
 const GIT_HOST_TIMEOUT_MS = 60_000;
 
 /**
@@ -244,7 +267,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   try {
     const messageFile = path.join(homeDir, "task.txt");
     const settingsFile = path.join(homeDir, "model-settings.yml");
-    fs.writeFileSync(messageFile, instruction + STANDING_TEST_DIRECTIVE, "utf8");
+    fs.writeFileSync(messageFile, buildTaskText(instruction), "utf8");
     fs.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });

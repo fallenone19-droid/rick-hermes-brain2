@@ -347,6 +347,10 @@ var JOB_BUILDER_MAX_ADDED_LINES = 4e3;
 var IN_BOX_RELAY_PORT = 11535;
 var TEST_VERIFY_TIMEOUT_MS = 2 * 6e4;
 var STANDING_TEST_DIRECTIVE = "\n\nAlso: write real automated tests for what you build, using only what is already installed (you have no network access, so nothing can be installed right now) \u2014 for JavaScript/TypeScript, Node's own built-in test runner (files run via `node --test`, with a 'test' script in package.json set to exactly that; do not add jest, mocha or vitest, they are not installed and cannot be); for Python, the standard library's own unittest module (files named test_*.py or *_test.py; do not add pytest, it is not installed and cannot be). Run them yourself and make sure they pass before you finish. If this is the first turn and there is nothing to test yet, set up that test convention now, even with just one real test, so later turns can build on it. If you truly cannot write or run a meaningful test for this (e.g. a GUI-only desktop app), say so plainly in your summary instead of claiming it was tested.";
+var STANDING_DELIVERABLE_DIRECTIVE = "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript file with no dependencies that index.html loads and the tests import (end it with `if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use it, starting with: double-click index.html.";
+function buildTaskText(instruction2) {
+  return instruction2 + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
+}
 var GIT_HOST_TIMEOUT_MS = 6e4;
 function git(cwd, args) {
   return spawnSync2("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
@@ -454,7 +458,7 @@ async function runBuildTurn(opts) {
   try {
     const messageFile = path6.join(homeDir, "task.txt");
     const settingsFile = path6.join(homeDir, "model-settings.yml");
-    fs4.writeFileSync(messageFile, instruction2 + STANDING_TEST_DIRECTIVE, "utf8");
+    fs4.writeFileSync(messageFile, buildTaskText(instruction2), "utf8");
     fs4.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult;

@@ -6,7 +6,17 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+
+test("every build is told to deliver something a Windows user can open by double-click, plus real tests", () => {
+  const t = buildTaskText("build me a calculator");
+  assert.ok(t.startsWith("build me a calculator"), "the person's request comes first, untouched");
+  assert.match(t, /index\.html/);
+  assert.match(t, /double-click/i);
+  assert.match(t, /not type="module"/, "ES modules do not load from file://");
+  assert.match(t, /Python-only program does not count/);
+  assert.match(t, /node --test/, "the existing test rules are still appended");
+});
 
 test("what reaches Aider names the openai/ model in argv and settings and points at the relay, or litellm fails every turn with 'LLM Provider NOT provided'", () => {
   const { argv, settingsYaml } = buildAiderInvocation({ venvDir: "/v", messageFile: "/h/t", settingsFile: "/h/s", testCmd: null, boxApiBase: "http://127.0.0.1:11535" });
