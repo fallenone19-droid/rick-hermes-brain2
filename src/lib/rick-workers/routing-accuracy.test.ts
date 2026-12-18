@@ -87,7 +87,41 @@ test("the router uses the classifier: capable worker found for a clear task, wit
   assert.deepEqual(inferCapabilities("Compare these two business ideas").caps, ["compare_opportunities", "synthesize_findings"]);
 });
 
-test("an explicit worker type is still honoured over the guess", () => {
-  const d = routeWorkerTask(cloneDefaultWorkers(), { objective: "Make it better", preferredType: "WRITING" });
-  assert.ok(d.ok === false || d.workerType === "WRITING");
+test("an explicit worker type is still honoured over the guess, both when the words say nothing and when they say something else", () => {
+  const vague = routeWorkerTask(cloneDefaultWorkers(), { objective: "Make it better", preferredType: "WRITING" });
+  assert.ok(vague.ok, JSON.stringify(vague));
+  if (vague.ok) assert.equal(vague.workerType, "WRITING");
+  const forced = routeWorkerTask(cloneDefaultWorkers(), { objective: "Research competitors for printable planners", forceType: "CODING", requiredCapabilities: ["implement"] });
+  assert.ok(forced.ok, JSON.stringify(forced));
+  if (forced.ok) assert.equal(forced.workerType, "CODING");
+});
+
+/**
+ * The first-keyword router this replaced, copied verbatim from origin/main before the change (router.ts, KEYWORD_CAPS and inferCapabilities),
+ * so the baseline numbers in the PR can be reproduced by anyone: run this file and read the two tests below.
+ */
+const OLD_KEYWORD_CAPS: Array<{ re: RegExp; type: string }> = [
+  { re: /\b(research|competitor|brave|sources?|evidence|trend)\b/i, type: "RESEARCH" },
+  { re: /\b(implement|patch|code|api endpoint|refactor|bugfix|software factory)\b/i, type: "CODING" },
+  { re: /\b(verify|verification|acceptance|ui workflow|e2e|test suite|build check)\b/i, type: "VERIFICATION" },
+  { re: /\b(write|draft|chapter|copy|documentation|script|report)\b/i, type: "WRITING" },
+  { re: /\b(compare|analy[sz]e|strategy|opportunity rank|synthesize)\b/i, type: "ANALYSIS" },
+  { re: /\b(image|video|thumbnail|media render)\b/i, type: "MEDIA" },
+];
+const oldLabel = (task: string) => OLD_KEYWORD_CAPS.find((r) => r.re.test(task))?.type ?? "ASK";
+const oldScore = (cases: RoutingCase[]) => ({
+  right: cases.filter((c) => oldLabel(c.task) === c.expect).length,
+  wrong: cases.filter((c) => { const l = oldLabel(c.task); return l !== c.expect && l !== "ASK"; }).length,
+});
+
+test("the old first-keyword router's baseline is reproducible: about a third right on never-tuned wording, and the new one beats it on every set", () => {
+  const b3 = loadSet("routing-blind3.json");
+  const old3 = oldScore(b3);
+  assert.equal(Math.round((100 * old3.right) / b3.length), 31);
+  assert.equal(old3.wrong, 8);
+  for (const name of ["routing-heldout.json", "routing-blind2.json", "routing-blind3.json"]) {
+    const cases = loadSet(name);
+    assert.ok(cases.length - misses(cases).length > oldScore(cases).right, `${name}: the new classifier must beat the old router`);
+  }
+  assert.ok(ROUTING_CASES.length - misses(ROUTING_CASES).length > oldScore(ROUTING_CASES).right);
 });
