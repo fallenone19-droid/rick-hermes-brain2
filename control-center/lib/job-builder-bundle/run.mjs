@@ -479,6 +479,15 @@ function buildAiderInvocation(o) {
     settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" })
   };
 }
+function prepareTurnInputs(o) {
+  const chatFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
+  const settingsFile = path6.join(o.homeDir, "model-settings.yml");
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
+  fs4.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
+}
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
   if (!instruction2) return { ok: false, refusalReason: "instruction_required", detail: "no instruction given" };
@@ -497,14 +506,10 @@ async function runBuildTurn(opts) {
   const testCmd = detectTestCommand(repoPath2);
   const homeDir = fs4.mkdtempSync(path6.join(os3.tmpdir(), "jb-home-"));
   try {
-    const chatFiles = listProjectFilesForChat(repoPath2);
-    const messageFile = writeTaskFile(homeDir, instruction2, chatFiles.some((f) => f !== "README.md"));
-    const settingsFile = path6.join(homeDir, "model-settings.yml");
-    fs4.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult;
     try {
-      const argv2 = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, files: chatFiles }).argv;
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv2];
       runResult = await runInSandbox({
         workdir: repoPath2,

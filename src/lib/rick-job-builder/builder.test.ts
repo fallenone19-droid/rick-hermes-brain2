@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, writeTaskFile, runBuildTurnWithRepair, buildRepairInstruction, JOB_BUILDER_MAX_REPAIR_TURNS, listProjectFilesForChat, JOB_BUILDER_VENV_DIR, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, writeTaskFile, runBuildTurnWithRepair, buildRepairInstruction, JOB_BUILDER_MAX_REPAIR_TURNS, listProjectFilesForChat, prepareTurnInputs, JOB_BUILDER_VENV_DIR, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
 
 test("every build is told to deliver something a Windows user can open by double-click, plus real tests", () => {
   const t = buildTaskText("build me a calculator");
@@ -273,7 +273,7 @@ test("the task file Aider reads starts with the request and carries the Windows 
 
 test("runBuildTurn writes its task file through writeTaskFile, not its own copy", () => {
   const src = fs.readFileSync(path.join(__dirname, "builder.ts"), "utf8");
-  assert.match(src, /const messageFile = writeTaskFile\(homeDir, instruction, /);
+  assert.match(src, /prepareTurnInputs\(\{ repoPath, homeDir, instruction, testCmd, boxApiBase/);
 });
 
 const okTurn = (over: Record<string, unknown> = {}) => ({
@@ -414,4 +414,26 @@ test("real Aider, fake model: the existing file's contents are really sent to th
   } finally {
     server.close(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("what a turn really hands to Aider: the project's files in argv and the follow-up rule in task.txt", () => {
+  const dir = tmpGitRepo({ "README.md": "# j", "index.html": "<html></html>", "script.js": "const a = 1;" });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-p-"));
+  try {
+    const t = prepareTurnInputs({ repoPath: dir, homeDir: home, instruction: "make it scientific", testCmd: null, boxApiBase: "http://127.0.0.1:9" });
+    assert.equal(t.hasExistingProject, true);
+    assert.deepEqual(t.argv.slice(-4), ["--", "README.md", "index.html", "script.js"]);
+    assert.match(fs.readFileSync(t.messageFile, "utf8"), /^make it scientific[\s\S]*Do not start over/);
+    assert.match(fs.readFileSync(t.settingsFile, "utf8"), /gpt-oss/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test("a brand-new job (only the stub README) is a first turn: no follow-up rule", () => {
+  const dir = tmpGitRepo({ "README.md": "# j" });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-p-"));
+  try {
+    const t = prepareTurnInputs({ repoPath: dir, homeDir: home, instruction: "build a calculator", testCmd: null, boxApiBase: "http://127.0.0.1:9" });
+    assert.equal(t.hasExistingProject, false);
+    assert.doesNotMatch(fs.readFileSync(t.messageFile, "utf8"), /Do not start over/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
 });

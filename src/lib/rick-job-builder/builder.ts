@@ -285,6 +285,23 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
   };
 }
 
+/**
+ * Everything one turn hands to Aider, in one place so a test can pin the real wiring: the task file (request plus
+ * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
+ * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
+ */
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string }): {
+  messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
+} {
+  const chatFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
+  const settingsFile = path.join(o.homeDir, "model-settings.yml");
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
+  fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
+}
+
 export type RunBuildTurnOpts = {
   /** The job's repo path exactly as chat-jobs.js stored it (chat-jobs.js's `createJob`/`getJob`). */
   repoPath: string;
@@ -318,15 +335,11 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const testCmd = detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
-    const chatFiles = listProjectFilesForChat(repoPath);
-    const messageFile = writeTaskFile(homeDir, instruction, chatFiles.some((f) => f !== "README.md"));
-    const settingsFile = path.join(homeDir, "model-settings.yml");
-    fs.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
-      const argv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, files: chatFiles }).argv;
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv];
       runResult = await runInSandbox({
         workdir: repoPath,
