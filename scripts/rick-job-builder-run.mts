@@ -6,7 +6,10 @@
  * Always prints exactly one JSON line to stdout (BuildTurnResult, or {ok:false, refusalReason:"error", detail}) and
  * exits 0 on ok:true, 1 otherwise. Never throws past this wrapper: a crash would otherwise look like silence to Michael.
  */
+import path from "node:path";
 import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
+import { describeLook, lookAtProject } from "../src/lib/rick-job-builder/look";
+import { appendBuildScore, scoreOf } from "../src/lib/rick-job-builder/scores";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -24,7 +27,16 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 
 try {
   const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
-  console.log(JSON.stringify(result));
+  // Eyes: open what was built in a real browser. Never allowed to break the build's own result.
+  let out: Record<string, unknown> = { ...result };
+  if (result.ok) {
+    const look = lookAtProject(repoPath, path.join(path.dirname(jobsRepoRoot), "build-looks"));
+    out = { ...out, look, lookNote: describeLook(look) };
+    appendBuildScore(path.join(path.dirname(jobsRepoRoot), "build-scores.jsonl"), scoreOf(path.basename(repoPath), result, look));
+  } else {
+    appendBuildScore(path.join(path.dirname(jobsRepoRoot), "build-scores.jsonl"), scoreOf(path.basename(repoPath), result, undefined));
+  }
+  console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
   console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: e instanceof Error ? e.message : String(e) }));

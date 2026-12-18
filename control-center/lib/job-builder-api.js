@@ -13,6 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { addJobNote, getJob, jobsRepoRoot } from "./chat-jobs.js";
@@ -159,7 +160,7 @@ export function summarizeBuildResult(result) {
     const testNote = testNoteFor(result);
     if (n === 0) return `Rick ran that turn but didn't change any files.${testNote}`;
     const names = result.filesChanged.slice(0, 8).map((f) => f.path).join(", ");
-    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.${testNote}`;
+    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.${testNote}${typeof result.lookNote === "string" ? result.lookNote : ""}`;
   }
   return BUILD_REFUSAL_MESSAGES[result.refusalReason] || "Rick couldn't finish that build turn.";
 }
@@ -178,7 +179,18 @@ export function resultContentWithZip(result, job, tenantBindKey) {
     if (!entries.length) return content;
     const zip = createZip(entries);
     const file = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}.zip`, buffer: zip });
-    return `${content} [[file:${file.id}|${file.name}]]`;
+    let shotToken = "";
+    try {
+      const shotPath = result.look && result.look.ran ? result.look.screenshotPath : null;
+      if (shotPath) {
+        const shot = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}-screenshot.png`, buffer: fs.readFileSync(shotPath) });
+        shotToken = ` [[file:${shot.id}|${shot.name}]]`;
+        fs.rmSync(shotPath, { force: true });
+      }
+    } catch {
+      // no screenshot is not a lost build
+    }
+    return `${content}${shotToken} [[file:${file.id}|${file.name}]]`;
   } catch {
     return content;
   }

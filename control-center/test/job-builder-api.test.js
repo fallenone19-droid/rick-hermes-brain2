@@ -151,6 +151,29 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.deepEqual([...got.bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
     });
 
+    it("the browser check's sentence and screenshot reach the chat reply: screenshot first as a real PNG file, then the zip", () => {
+      const job = createJob(BIND, "Calculator app", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "index.html"), "<p>hi</p>");
+      const shot = path.join(os.tmpdir(), `look-test-${process.pid}.png`);
+      fs.writeFileSync(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "index.html" }], testsPassed: true, testCmd: "npm test", lookNote: " I opened it in a real browser: it loads; no script errors.", look: { ran: true, screenshotPath: shot } }, job, BIND);
+      assert.match(content, /I opened it in a real browser: it loads; no script errors\./);
+      const tokens = [...content.matchAll(/\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]+)\]\]/g)];
+      assert.equal(tokens.length, 2);
+      assert.equal(tokens[0][2], `${job.slug}-screenshot.png`);
+      assert.equal(tokens[1][2], `${job.slug}.zip`);
+      assert.deepEqual([...readChatFileBytes(tokens[0][1], BIND).bytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+      assert.equal(fs.existsSync(shot), false, "the temporary screenshot is removed once it is stored");
+    });
+
+    it("a missing screenshot file is not a lost build: the zip and the sentence still land", () => {
+      const job = createJob(BIND, "Calculator app", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "index.html"), "<p>hi</p>");
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "index.html" }], lookNote: " (look)", look: { ran: true, screenshotPath: "/nonexistent/shot.png" } }, job, BIND);
+      assert.match(content, /\(look\)/);
+      assert.equal([...content.matchAll(/\[\[file:/g)].length, 1);
+    });
+
     it("a zip that would be too big is skipped — the text result still lands, no file token", () => {
       const job = createJob(BIND, "Etsy listing refresh", { audit: false });
       fs.writeFileSync(path.join(job.repoPath, "huge.bin"), Buffer.alloc(30 * 1024 * 1024));
