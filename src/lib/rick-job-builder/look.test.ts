@@ -35,7 +35,7 @@ test("no index.html is a plain 'nothing to open', not a crash", () => {
 });
 
 test("the wording is honest: blank pages, silent buttons and script errors are named, and it never says 'works'", () => {
-  const base = { ran: true, loaded: true, title: "", textLength: 20, visuals: 0, controls: 4, responded: 3, silent: ["Save"], errors: [], screenshotPath: "/x.png" } as const;
+  const base: Extract<LookResult, { ran: true }> = { ran: true, loaded: true, title: "", textLength: 20, visuals: 0, controls: 4, responded: 3, silent: ["Save"], errors: [], screenshotPath: "/x.png" };
   assert.match(describeLook({ ...base, loaded: false }), /blank — do not trust/);
   const line = describeLook(base);
   assert.match(line, /3 of 4 buttons and controls changed the page/);
