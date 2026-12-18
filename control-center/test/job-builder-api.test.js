@@ -166,6 +166,15 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.equal(fs.existsSync(shot), false, "the temporary screenshot is removed once it is stored");
     });
 
+    it("the temporary screenshot is deleted even when the reply ends up with no zip (empty repo)", () => {
+      const job = createJob(BIND, "Etsy listing refresh", { audit: false });
+      fs.rmSync(path.join(job.repoPath, "README.md"));
+      const shot = path.join(os.tmpdir(), `look-test-empty-${process.pid}.png`);
+      fs.writeFileSync(shot, "x");
+      resultContentWithZip({ ok: true, filesChanged: [], look: { ran: true, screenshotPath: shot } }, job, BIND);
+      assert.equal(fs.existsSync(shot), false);
+    });
+
     it("a missing screenshot file is not a lost build: the zip and the sentence still land", () => {
       const job = createJob(BIND, "Calculator app", { audit: false });
       fs.writeFileSync(path.join(job.repoPath, "index.html"), "<p>hi</p>");

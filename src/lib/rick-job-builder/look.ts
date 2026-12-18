@@ -70,9 +70,13 @@ export const PROBE_SCRIPT = `
         var els=[].slice.call(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,a[href^="#"]'));
         log.controls=els.length;
         els.slice(0,60).forEach(function(el){
-          var label=((el.innerText||el.value||el.getAttribute('aria-label')||el.id||el.tagName)+'').replace(/\\s+/g,' ').trim().slice(0,24);
+          var label=((el.tagName==='SELECT'?(el.id||el.name||'dropdown'):(el.innerText||el.value||el.getAttribute('aria-label')||el.id||el.tagName))+'').replace(/\\s+/g,' ').trim().slice(0,24);
           var before=snap();
-          try{ el.click(); }catch(x){ note('click '+label+': '+x.message); }
+          try{
+            if(el.tagName==='SELECT'){
+              if(el.options.length>1){ el.selectedIndex=(el.selectedIndex+1)%el.options.length; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+            } else { el.click(); }
+          }catch(x){ note('click '+label+': '+x.message); }
           if(snap()!==before) log.responded++; else if(log.silent.length<8) log.silent.push(label);
         });
       }catch(x){ note('probe: '+x.message); }
@@ -82,7 +86,7 @@ export const PROBE_SCRIPT = `
 })();
 `;
 
-function candidateBrowsers(): Array<{ cmd: string; windows: boolean }> {
+export function candidateBrowsers(): Array<{ cmd: string; windows: boolean }> {
   const out: Array<{ cmd: string; windows: boolean }> = [];
   if (process.env.RICK_LOOK_BROWSER) out.push({ cmd: process.env.RICK_LOOK_BROWSER, windows: /\.exe$/i.test(process.env.RICK_LOOK_BROWSER) });
   for (const c of ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"]) out.push({ cmd: c, windows: false });
@@ -144,7 +148,7 @@ export function isolationFlags(profileDir: string): string[] {
     "--no-default-browser-check",
     `--user-data-dir=${profileDir}`,
     "--proxy-server=http://127.0.0.1:9",
-    "--proxy-bypass-list=<-loopback>",
+    "--proxy-bypass-list=<-loopback>", // belt and braces: measured, the dead proxy and the resolver rule each block loopback alone; this keeps a future Chrome default from bypassing the proxy
     "--host-resolver-rules=MAP * ~NOTFOUND",
   ];
 }
@@ -167,7 +171,10 @@ export function parseProbe(dom: string): Omit<Extract<LookResult, { ran: true }>
 }
 
 /** `outDir`: where the screenshot is kept (it must outlive the temp copies). */
-export function lookAtProject(repoPath: string, outDir: string): LookResult {
+export const LOOK_KEEP_SCREENSHOTS = 20;
+
+/** `opts.flags` exists only so a test can remove ONE isolation flag and show the browser then behaves differently. */
+export function lookAtProject(repoPath: string, outDir: string, opts: { flags?: (f: string[]) => string[] } = {}): LookResult {
   try {
     const index = path.join(repoPath, "index.html");
     if (!fs.existsSync(index)) return { ran: false, reason: "there is no index.html, so there is nothing to open in a browser" };
@@ -186,7 +193,7 @@ export function lookAtProject(repoPath: string, outDir: string): LookResult {
       fs.writeFileSync(path.join(probeDir, "index.html"), injectProbe(fs.readFileSync(index, "utf8")));
       const shot = path.join(work, "shot.png");
       const run = (extra: string[], dir: string, profile: string) =>
-        spawnSync(browser.cmd, [...isolationFlags(toBrowserPath(path.join(work, profile), browser.windows)), "--window-size=1100,800", ...extra, `file:///${toBrowserPath(path.join(dir, "index.html"), browser.windows).replace(/\\/g, "/")}`], { encoding: "utf8", timeout: LOOK_TIMEOUT_MS, maxBuffer: 20_000_000 });
+        spawnSync(browser.cmd, [...(opts.flags ?? ((f: string[]) => f))(isolationFlags(toBrowserPath(path.join(work, profile), browser.windows))), "--window-size=1100,800", ...extra, `file:///${toBrowserPath(path.join(dir, "index.html"), browser.windows).replace(/\\/g, "/")}`], { encoding: "utf8", timeout: LOOK_TIMEOUT_MS, maxBuffer: 20_000_000 });
       const dumped = run(["--virtual-time-budget=4000", "--dump-dom"], probeDir, "profile-a");
       const probe = parseProbe(dumped.stdout || "");
       run(["--virtual-time-budget=2000", `--screenshot=${toBrowserPath(shot, browser.windows)}`], plainDir, "profile-b");
@@ -195,6 +202,7 @@ export function lookAtProject(repoPath: string, outDir: string): LookResult {
         fs.mkdirSync(outDir, { recursive: true });
         screenshotPath = path.join(outDir, `look-${Date.now()}.png`);
         fs.copyFileSync(shot, screenshotPath);
+        pruneOldScreenshots(outDir);
       }
       if (!probe) return { ran: false, reason: "the browser opened the page but returned nothing readable (the page may have crashed it or taken too long)" };
       return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0, ...probe, screenshotPath };
@@ -203,6 +211,16 @@ export function lookAtProject(repoPath: string, outDir: string): LookResult {
     }
   } catch (e) {
     return { ran: false, reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Keeps the folder of leftover screenshots (builds that never reached the chat reply) from growing without limit. */
+function pruneOldScreenshots(dir: string): void {
+  try {
+    const files = fs.readdirSync(dir).filter((f) => /^look-\d+\.png$/.test(f)).sort();
+    for (const f of files.slice(0, Math.max(0, files.length - LOOK_KEEP_SCREENSHOTS))) fs.rmSync(path.join(dir, f), { force: true });
+  } catch {
+    /* housekeeping only */
   }
 }
 

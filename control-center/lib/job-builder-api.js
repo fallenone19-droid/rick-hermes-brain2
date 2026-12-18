@@ -25,7 +25,9 @@ const BUNDLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "job-
 const BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
 const PREVIEW_SCRIPT = path.join(BUNDLE_DIR, "preview.mjs");
 /** One turn is at most 10 minutes in the sandbox plus 2 for the test check, and a build may add 2 repair turns after a
- * failing test run (builder.ts runBuildTurnWithRepair): 3 x 12, plus slack. This is the outer kill timer on the wrapper process itself (L-009). */
+ * failing test run (builder.ts runBuildTurnWithRepair): 3 x 12 = 36, plus the browser check afterwards (look.ts: at most
+ * 2 x 45 s of browser time and ~10 s to find the Windows temp folder, about 2 minutes), leaving about 2 minutes of slack.
+ * This is the outer kill timer on the wrapper process itself (L-009). */
 const BUILD_CHILD_KILL_MS = 40 * 60_000;
 /** Only these ever cross the preview proxy — never cookie/authorization (Michael's session) in either direction. */
 const PREVIEW_REQUEST_HEADER_ALLOWLIST = new Set(["accept", "accept-encoding", "range", "if-none-match", "if-modified-since"]);
@@ -173,19 +175,18 @@ export function summarizeBuildResult(result) {
  */
 export function resultContentWithZip(result, job, tenantBindKey) {
   const content = summarizeBuildResult(result);
-  if (!result.ok) return content;
+  const shotPath = result.look && result.look.ran ? result.look.screenshotPath : null;
   try {
+    if (!result.ok) return content;
     const entries = collectZipEntries(job.repoPath);
     if (!entries.length) return content;
     const zip = createZip(entries);
     const file = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}.zip`, buffer: zip });
     let shotToken = "";
     try {
-      const shotPath = result.look && result.look.ran ? result.look.screenshotPath : null;
       if (shotPath) {
         const shot = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}-screenshot.png`, buffer: fs.readFileSync(shotPath) });
         shotToken = ` [[file:${shot.id}|${shot.name}]]`;
-        fs.rmSync(shotPath, { force: true });
       }
     } catch {
       // no screenshot is not a lost build
@@ -193,6 +194,15 @@ export function resultContentWithZip(result, job, tenantBindKey) {
     return `${content}${shotToken} [[file:${file.id}|${file.name}]]`;
   } catch {
     return content;
+  } finally {
+    // The temporary screenshot goes on EVERY path out (refused, empty repo, zip too big), not only after it was stored.
+    if (shotPath) {
+      try {
+        fs.rmSync(shotPath, { force: true });
+      } catch {
+        /* already gone */
+      }
+    }
   }
 }
 

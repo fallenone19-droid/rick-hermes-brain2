@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -66,12 +67,64 @@ test("real browser: finds a script error, a silent button and a working button, 
   assert.equal(fs.readFileSync(path.join(repo, "index.html"), "utf8"), before, "the repo copy is never modified");
 });
 
-test("real browser: a page that tries to reach this machine's own loopback gets nothing", { skip: !hasBrowser }, () => {
+/** A real HTTP server on a random 127.0.0.1 port, in a separate process (the browser check blocks this one while it runs); every request is logged to a file. */
+async function startLoopbackServer(): Promise<{ port: number; hits: () => number; stop: () => void }> {
+  const hitsFile = path.join(tmp(), "hits.txt");
+  fs.writeFileSync(hitsFile, "");
+  const child = spawn(process.execPath, ["-e", `const h=require("http"),fs=require("fs");h.createServer((q,r)=>{fs.appendFileSync(${JSON.stringify(hitsFile)},"x");r.end("ok");}).listen(0,"127.0.0.1",function(){console.log(this.address().port);});`], { stdio: ["ignore", "pipe", "ignore"] });
+  const port = await new Promise<number>((resolve) => child.stdout!.once("data", (d) => resolve(Number(String(d).trim()))));
+  return { port, hits: () => fs.readFileSync(hitsFile, "utf8").length, stop: () => child.kill() };
+}
+const loopbackPage = (port: number) => `<!doctype html><title>waiting</title><body><button>b</button><script>fetch("http://127.0.0.1:${port}/x",{mode:"no-cors"}).then(function(){document.title="REACHED";}).catch(function(){document.title="blocked";});</script></body>`;
+
+test("real browser: a page that tries to reach a server on this machine's loopback gets nothing, and the server never sees a request", { skip: !hasBrowser }, async () => {
+  const srv = await startLoopbackServer();
+  try {
+    const repo = tmp();
+    fs.writeFileSync(path.join(repo, "index.html"), loopbackPage(srv.port));
+    const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
+    assert.equal(r.ran, true, JSON.stringify(r));
+    assert.equal(r.title, "blocked");
+    assert.equal(srv.hits(), 0, "the server saw no request at all");
+  } finally {
+    srv.stop();
+  }
+});
+
+test("real browser: the isolation is the flags and not luck: without the proxy and resolver flags the same page reaches the server; either one alone still blocks", { skip: !hasBrowser }, async () => {
+  const srv = await startLoopbackServer();
+  try {
+    const repo = tmp();
+    fs.writeFileSync(path.join(repo, "index.html"), loopbackPage(srv.port));
+    const without = (...prefixes: string[]) => (f: string[]) => f.filter((x) => !prefixes.some((p) => x.startsWith(p)));
+    const run = (flags: (f: string[]) => string[]) => (lookAtProject(repo, tmp(), { flags }) as Extract<LookResult, { ran: true }>).title;
+    assert.equal(run(without("--proxy-", "--host-resolver")), "REACHED", "with both removed the page gets through, so the other tests mean something");
+    assert.equal(srv.hits() > 0, true);
+    assert.equal(run(without("--proxy-")), "blocked", "the resolver rule alone blocks");
+    assert.equal(run(without("--host-resolver")), "blocked", "the dead proxy alone blocks");
+  } finally {
+    srv.stop();
+  }
+});
+
+test("real browser: a dropdown counts as responsive when changing it changes the page, and a click-only select is not reported silent", { skip: !hasBrowser }, () => {
   const repo = tmp();
-  fs.writeFileSync(path.join(repo, "index.html"), '<!doctype html><title>waiting</title><body><button>b</button><script>fetch("http://127.0.0.1:8788/api/health",{mode:"no-cors"}).then(function(){document.title="REACHED";}).catch(function(){document.title="blocked";});</script></body>');
+  fs.writeFileSync(path.join(repo, "index.html"), '<!doctype html><title>s</title><body><select id="op" onchange="document.getElementById(\'o\').textContent=this.value"><option>+</option><option>-</option><option>*</option></select><div id="o">+</div><button>idle</button></body>');
   const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
   assert.equal(r.ran, true, JSON.stringify(r));
-  assert.equal(r.title, "blocked");
+  assert.equal(r.controls, 2);
+  assert.equal(r.responded, 1);
+  assert.deepEqual(r.silent, ["idle"]);
+});
+
+test("old screenshots are pruned so the folder cannot grow without limit", { skip: !hasBrowser }, () => {
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, "index.html"), "<!doctype html><title>p</title><body>hello<button>b</button></body>");
+  const out = tmp();
+  for (let i = 0; i < 25; i++) fs.writeFileSync(path.join(out, `look-${1000 + i}.png`), "x");
+  lookAtProject(repo, out);
+  const left = fs.readdirSync(out).filter((f) => /^look-\d+\.png$/.test(f));
+  assert.ok(left.length <= 20, `kept ${left.length}`);
 });
 
 test("scores: one line per build, counts only; totals add up; a damaged line is skipped", () => {

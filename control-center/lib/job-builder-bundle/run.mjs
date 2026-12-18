@@ -643,9 +643,13 @@ var PROBE_SCRIPT = `
         var els=[].slice.call(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,a[href^="#"]'));
         log.controls=els.length;
         els.slice(0,60).forEach(function(el){
-          var label=((el.innerText||el.value||el.getAttribute('aria-label')||el.id||el.tagName)+'').replace(/\\s+/g,' ').trim().slice(0,24);
+          var label=((el.tagName==='SELECT'?(el.id||el.name||'dropdown'):(el.innerText||el.value||el.getAttribute('aria-label')||el.id||el.tagName))+'').replace(/\\s+/g,' ').trim().slice(0,24);
           var before=snap();
-          try{ el.click(); }catch(x){ note('click '+label+': '+x.message); }
+          try{
+            if(el.tagName==='SELECT'){
+              if(el.options.length>1){ el.selectedIndex=(el.selectedIndex+1)%el.options.length; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+            } else { el.click(); }
+          }catch(x){ note('click '+label+': '+x.message); }
           if(snap()!==before) log.responded++; else if(log.silent.length<8) log.silent.push(label);
         });
       }catch(x){ note('probe: '+x.message); }
@@ -712,6 +716,7 @@ function isolationFlags(profileDir) {
     `--user-data-dir=${profileDir}`,
     "--proxy-server=http://127.0.0.1:9",
     "--proxy-bypass-list=<-loopback>",
+    // belt and braces: measured, the dead proxy and the resolver rule each block loopback alone; this keeps a future Chrome default from bypassing the proxy
     "--host-resolver-rules=MAP * ~NOTFOUND"
   ];
 }
@@ -731,7 +736,8 @@ function parseProbe(dom) {
     return null;
   }
 }
-function lookAtProject(repoPath2, outDir) {
+var LOOK_KEEP_SCREENSHOTS = 20;
+function lookAtProject(repoPath2, outDir, opts = {}) {
   try {
     const index = path7.join(repoPath2, "index.html");
     if (!fs5.existsSync(index)) return { ran: false, reason: "there is no index.html, so there is nothing to open in a browser" };
@@ -749,7 +755,7 @@ function lookAtProject(repoPath2, outDir) {
       }
       fs5.writeFileSync(path7.join(probeDir, "index.html"), injectProbe(fs5.readFileSync(index, "utf8")));
       const shot = path7.join(work, "shot.png");
-      const run = (extra, dir, profile) => spawnSync3(browser.cmd, [...isolationFlags(toBrowserPath(path7.join(work, profile), browser.windows)), "--window-size=1100,800", ...extra, `file:///${toBrowserPath(path7.join(dir, "index.html"), browser.windows).replace(/\\/g, "/")}`], { encoding: "utf8", timeout: LOOK_TIMEOUT_MS, maxBuffer: 2e7 });
+      const run = (extra, dir, profile) => spawnSync3(browser.cmd, [...(opts.flags ?? ((f) => f))(isolationFlags(toBrowserPath(path7.join(work, profile), browser.windows))), "--window-size=1100,800", ...extra, `file:///${toBrowserPath(path7.join(dir, "index.html"), browser.windows).replace(/\\/g, "/")}`], { encoding: "utf8", timeout: LOOK_TIMEOUT_MS, maxBuffer: 2e7 });
       const dumped = run(["--virtual-time-budget=4000", "--dump-dom"], probeDir, "profile-a");
       const probe = parseProbe(dumped.stdout || "");
       run(["--virtual-time-budget=2000", `--screenshot=${toBrowserPath(shot, browser.windows)}`], plainDir, "profile-b");
@@ -758,6 +764,7 @@ function lookAtProject(repoPath2, outDir) {
         fs5.mkdirSync(outDir, { recursive: true });
         screenshotPath = path7.join(outDir, `look-${Date.now()}.png`);
         fs5.copyFileSync(shot, screenshotPath);
+        pruneOldScreenshots(outDir);
       }
       if (!probe) return { ran: false, reason: "the browser opened the page but returned nothing readable (the page may have crashed it or taken too long)" };
       return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0, ...probe, screenshotPath };
@@ -766,6 +773,13 @@ function lookAtProject(repoPath2, outDir) {
     }
   } catch (e) {
     return { ran: false, reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+function pruneOldScreenshots(dir) {
+  try {
+    const files = fs5.readdirSync(dir).filter((f) => /^look-\d+\.png$/.test(f)).sort();
+    for (const f of files.slice(0, Math.max(0, files.length - LOOK_KEEP_SCREENSHOTS))) fs5.rmSync(path7.join(dir, f), { force: true });
+  } catch {
   }
 }
 function describeLook(look) {
