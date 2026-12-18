@@ -31,7 +31,7 @@ export const JOB_BUILDER_MODEL = "gpt-oss:120b";
  * relay (cloud-relay.ts) always re-pins the wire body's `model` back to JOB_BUILDER_MODEL regardless of what
  * Aider sends, so this prefix only has to satisfy litellm's own client-side routing, never Ollama Cloud itself.
  */
-const JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
+export const JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
 export const JOB_BUILDER_VENV_DIR = path.join(os.homedir(), ".rick-toolkit", "venvs", "code");
 export const JOB_BUILDER_MAX_MINUTES = 10;
 export const JOB_BUILDER_MAX_ADDED_LINES = 4000;

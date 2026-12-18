@@ -6,7 +6,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, JOB_BUILDER_LITELLM_MODEL, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+
+test("the model name Aider is given carries a provider prefix, or litellm fails every turn with 'LLM Provider NOT provided'", () => {
+  assert.equal(JOB_BUILDER_LITELLM_MODEL, `openai/${JOB_BUILDER_MODEL}`);
+  assert.ok(!JOB_BUILDER_MODEL.includes("/"), "the wire name sent to Ollama Cloud stays bare; only the relay's pin matters there");
+});
 
 function initRepo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-gitcfg-"));
