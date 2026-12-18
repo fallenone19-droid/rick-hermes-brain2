@@ -22,7 +22,7 @@ import { aiderArgs, aiderModelSettings } from "../rick-local-worker/aider";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
 import { agentEnv, bwrapAvailable, checkEnv } from "../rick-local-worker/sandbox";
-import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE } from "../rick-android/android";
+import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE, type AndroidBuildResult } from "../rick-android/android";
 import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
 
@@ -344,6 +344,15 @@ export type RunBuildTurnOpts = {
   kind?: ProjectKind;
 };
 
+/**
+ * What an Android turn's result says once the HOST has built the project: a failed build (compile error, failing unit test, no APK)
+ * is reported as failing tests with the compiler's own words, which is exactly what makes runBuildTurnWithRepair send it back to the
+ * model. Pulled out, with the build result passed in, so a test can pin that rule. Exported for tests.
+ */
+export function androidTurnResult(result: Extract<BuildTurnResult, { ok: true }>, b: AndroidBuildResult): Extract<BuildTurnResult, { ok: true }> {
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
+}
+
 /** One turn: Rick (gpt-oss:120b, sandboxed) edits the job's own repo per `instruction`, then the host commits the result. */
 export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnResult> {
   const instruction = String(opts.instruction || "").trim();
@@ -396,10 +405,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
 
     const result = finalizeBuildTurn({ repoPath, baseSha, instruction, gitConfigSnapshot, runResult, testCmd });
     if (!result.ok) return result;
-    if (opts.kind === "android") {
-      const b = await buildAndroidProject(repoPath);
-      return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
-    }
+    if (opts.kind === "android") return androidTurnResult(result, await buildAndroidProject(repoPath));
     const verified = await verifyBuildTestsInSandbox(repoPath);
     return { ...result, ...verified };
   } finally {

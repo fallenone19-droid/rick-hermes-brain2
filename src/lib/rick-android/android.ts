@@ -120,6 +120,25 @@ export function apkOutPath(repoPath: string): string {
   return path.join(os.tmpdir(), `rick-apk-${path.basename(repoPath).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
 }
 
+/** The exact box the Gradle build runs in. Exported so a test can look at the real options (no network, the cache only as an overlay). */
+export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutMs?: number): Parameters<typeof runInSandbox>[0] {
+  return {
+    workdir: proj,
+    workdirMode: "rw",
+    roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
+    // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
+    extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
+    unshareNet: true,
+    env: {
+      PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
+      JAVA_HOME: tool.javaHome, ANDROID_HOME: tool.sdk, ANDROID_SDK_ROOT: tool.sdk, GRADLE_USER_HOME: BOX_GRADLE_HOME,
+      HOME: "/tmp", LANG: "C.UTF-8", GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8",
+    },
+    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS,
+  };
+}
+
 /**
  * Builds the project's debug APK and runs its unit tests, in a box. Works on a COPY: nothing the build writes (or any script in the
  * build files does) reaches the job's repo. Never throws.
@@ -137,21 +156,7 @@ export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: num
       copyTree(repoPath, proj);
       // the model must not point the build at some other SDK or a local Gradle install
       fs.rmSync(path.join(proj, "local.properties"), { force: true });
-      const r = await runInSandbox({
-        workdir: proj,
-        workdirMode: "rw",
-        roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
-        // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
-        extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
-        unshareNet: true,
-        env: {
-          PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
-          JAVA_HOME: tool.javaHome, ANDROID_HOME: tool.sdk, ANDROID_SDK_ROOT: tool.sdk, GRADLE_USER_HOME: BOX_GRADLE_HOME,
-          HOME: "/tmp", LANG: "C.UTF-8", GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8",
-        },
-        argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
-        timeoutMs: o.timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS,
-      });
+      const r = await runInSandbox({ ...androidBoxOptions(proj, tool, o.timeoutMs) });
       const seconds = Math.round((Date.now() - t0) / 1000);
       if (r.timedOut) return { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the build timed out", seconds };
       const apk = path.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");

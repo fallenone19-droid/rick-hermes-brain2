@@ -925,6 +925,28 @@ function copyTree(src, dest) {
 function apkOutPath(repoPath2) {
   return path8.join(os3.tmpdir(), `rick-apk-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
 }
+function androidBoxOptions(proj, tool, timeoutMs) {
+  return {
+    workdir: proj,
+    workdirMode: "rw",
+    roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
+    // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
+    extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
+    unshareNet: true,
+    env: {
+      PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
+      JAVA_HOME: tool.javaHome,
+      ANDROID_HOME: tool.sdk,
+      ANDROID_SDK_ROOT: tool.sdk,
+      GRADLE_USER_HOME: BOX_GRADLE_HOME,
+      HOME: "/tmp",
+      LANG: "C.UTF-8",
+      GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8"
+    },
+    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS
+  };
+}
 async function buildAndroidProject(repoPath2, o = {}) {
   const t0 = Date.now();
   const fail = (reason) => ({ ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: reason, seconds: Math.round((Date.now() - t0) / 1e3), reason });
@@ -937,26 +959,7 @@ async function buildAndroidProject(repoPath2, o = {}) {
       const proj = path8.join(work, "p");
       copyTree(repoPath2, proj);
       fs6.rmSync(path8.join(proj, "local.properties"), { force: true });
-      const r = await runInSandbox({
-        workdir: proj,
-        workdirMode: "rw",
-        roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
-        // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
-        extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
-        unshareNet: true,
-        env: {
-          PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
-          JAVA_HOME: tool.javaHome,
-          ANDROID_HOME: tool.sdk,
-          ANDROID_SDK_ROOT: tool.sdk,
-          GRADLE_USER_HOME: BOX_GRADLE_HOME,
-          HOME: "/tmp",
-          LANG: "C.UTF-8",
-          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8"
-        },
-        argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
-        timeoutMs: o.timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS
-      });
+      const r = await runInSandbox({ ...androidBoxOptions(proj, tool, o.timeoutMs) });
       const seconds = Math.round((Date.now() - t0) / 1e3);
       if (r.timedOut) return { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the build timed out", seconds };
       const apk = path8.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
@@ -1265,6 +1268,9 @@ function prepareTurnInputs(o) {
   fs9.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
+function androidTurnResult(result, b) {
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
+}
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
   if (!instruction2) return { ok: false, refusalReason: "instruction_required", detail: "no instruction given" };
@@ -1310,10 +1316,7 @@ async function runBuildTurn(opts) {
     }
     const result = finalizeBuildTurn({ repoPath: repoPath2, baseSha, instruction: instruction2, gitConfigSnapshot, runResult, testCmd });
     if (!result.ok) return result;
-    if (opts.kind === "android") {
-      const b = await buildAndroidProject(repoPath2);
-      return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
-    }
+    if (opts.kind === "android") return androidTurnResult(result, await buildAndroidProject(repoPath2));
     const verified = await verifyBuildTestsInSandbox(repoPath2);
     return { ...result, ...verified };
   } finally {

@@ -1,12 +1,13 @@
 import assert from "node:assert";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
-import { androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
+import { runInSandbox } from "../rick-local-worker/agent";
+import { androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
 import { ANDROID_TEMPLATE } from "./template";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
@@ -165,29 +166,64 @@ test("REAL build: the starter compiles offline in the box, its test passes, and 
   }
 });
 
-test("the build box hides the user's home folder from build scripts (with a positive control; skipped when the tools are not here)", async (ctx) => {
+test("the build box hides files outside what it was given (with a positive control; skipped when the tools are not here)", async (ctx) => {
   if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
   const d = gitRepo();
+  const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), "andr-secret-"));
   try {
     seedAndroidTemplate(d);
-    const secret = path.join(os.homedir(), ".rick-android-test-secret");
+    const secret = path.join(secretDir, "secret.txt");
     fs.writeFileSync(secret, "TOPSECRET");
-    try {
-      const gate = (p: string) => `\ngradle.taskGraph.whenReady { if (File("${p}").exists()) throw GradleException("VISIBLE_TO_BUILD_SCRIPT") }\n`;
-      // control: a file that IS inside the box makes the script throw, so the check can fail
-      fs.appendFileSync(path.join(d, "app/build.gradle.kts"), gate("/usr/bin/env"));
-      const seen = await buildAndroidProject(d);
-      assert.strictEqual(seen.ok, false);
-      assert.match(seen.tail, /VISIBLE_TO_BUILD_SCRIPT/);
-      // the real check: the same script about a file in the home folder must NOT throw
-      fs.writeFileSync(path.join(d, "app/build.gradle.kts"), ANDROID_TEMPLATE["app/build.gradle.kts"]! + gate(secret));
-      const hidden = await buildAndroidProject(d);
-      assert.strictEqual(hidden.ok, true, hidden.tail);
-      if (hidden.apkPath) fs.rmSync(hidden.apkPath, { force: true });
-    } finally {
-      fs.rmSync(secret, { force: true });
-    }
+    const gate = (p: string) => `\ngradle.taskGraph.whenReady { if (File("${p}").exists()) throw GradleException("VISIBLE_TO_BUILD_SCRIPT") }\n`;
+    // control: a file that IS inside the box makes the script throw, so the check can fail
+    fs.appendFileSync(path.join(d, "app/build.gradle.kts"), gate("/usr/bin/env"));
+    const seen = await buildAndroidProject(d);
+    assert.strictEqual(seen.ok, false);
+    assert.match(seen.tail, /VISIBLE_TO_BUILD_SCRIPT/);
+    // the real check: the same script about a file that exists on the host but was never handed to the box must NOT throw
+    fs.writeFileSync(path.join(d, "app/build.gradle.kts"), ANDROID_TEMPLATE["app/build.gradle.kts"]! + gate(secret));
+    const hidden = await buildAndroidProject(d);
+    assert.strictEqual(hidden.ok, true, hidden.tail);
+    if (hidden.apkPath) fs.rmSync(hidden.apkPath, { force: true });
   } finally {
     fs.rmSync(d, { recursive: true, force: true });
+    fs.rmSync(secretDir, { recursive: true, force: true });
+  }
+});
+
+test("the Gradle box has no network: it is built with unshareNet, and that box cannot reach a listener on this machine while the same probe outside the box can (skipped when bubblewrap is not here)", async (ctx) => {
+  const tool = findAndroidToolchain();
+  if (!tool || !androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const opts = androidBoxOptions(tmp(), tool);
+  assert.strictEqual(opts.unshareNet, true);
+  const net = await import("node:net");
+  let hits = 0;
+  const server = net.createServer((c) => { hits++; c.end(); });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const port = (server.address() as import("node:net").AddressInfo).port;
+  try {
+    const probe = ["/bin/bash", "-c", `exec 3<>/dev/tcp/127.0.0.1/${port} && echo CONNECTED || echo BLOCKED`];
+    const walled = await runInSandbox({ ...opts, argv: probe, timeoutMs: 20_000 });
+    assert.match(walled.out, /BLOCKED/);
+    assert.strictEqual(hits, 0);
+    // control: the same probe run directly on this machine (no box) does reach the listener, so the probe can tell the difference
+    const direct = spawnSync("/bin/bash", ["-c", `exec 3<>/dev/tcp/127.0.0.1/${port} && echo CONNECTED || echo BLOCKED`], { encoding: "utf8", timeout: 20_000 });
+    assert.match(direct.stdout, /CONNECTED/);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(hits >= 1);
+    // and a build script that dials out from inside the real build box never reaches it either
+    const d = gitRepo();
+    try {
+      seedAndroidTemplate(d);
+      hits = 0;
+      fs.appendFileSync(path.join(d, "app/build.gradle.kts"), `\ngradle.taskGraph.whenReady { try { java.net.Socket("127.0.0.1", ${port}).close() } catch (e: Exception) { } }\n`);
+      const r = await buildAndroidProject(d);
+      if (r.apkPath) fs.rmSync(r.apkPath, { force: true });
+      assert.strictEqual(hits, 0);
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  } finally {
+    server.close();
   }
 });
