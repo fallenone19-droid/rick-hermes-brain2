@@ -14,6 +14,7 @@ test("what reaches Aider names the openai/ model in argv and settings and points
   assert.match(settingsYaml, new RegExp(`name: openai/${JOB_BUILDER_MODEL}`));
   assert.equal(argv[argv.indexOf("--openai-api-base") + 1], "http://127.0.0.1:11535/v1");
   assert.ok(argv.includes("--openai-api-key"));
+  assert.ok(argv.includes("--no-git"), "Aider must not run git inside the box: .git is read-only there, so its own git add of new files fails");
   assert.ok(!JOB_BUILDER_MODEL.includes("/"), "the wire name sent to Ollama Cloud stays bare");
 });
 
