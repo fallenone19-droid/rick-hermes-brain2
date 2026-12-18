@@ -6,7 +6,7 @@
  * Always prints exactly one JSON line to stdout (BuildTurnResult, or {ok:false, refusalReason:"error", detail}) and
  * exits 0 on ok:true, 1 otherwise. Never throws past this wrapper: a crash would otherwise look like silence to Michael.
  */
-import { runBuildTurn } from "../src/lib/rick-job-builder/builder";
+import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -23,7 +23,7 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 }
 
 try {
-  const result = await runBuildTurn({ repoPath, jobsRepoRoot, instruction });
+  const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
   console.log(JSON.stringify(result));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

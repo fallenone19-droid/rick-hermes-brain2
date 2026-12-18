@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, writeTaskFile, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, writeTaskFile, runBuildTurnWithRepair, buildRepairInstruction, JOB_BUILDER_MAX_REPAIR_TURNS, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
 
 test("every build is told to deliver something a Windows user can open by double-click, plus real tests", () => {
   const t = buildTaskText("build me a calculator");
@@ -274,4 +274,74 @@ test("the task file Aider reads starts with the request and carries the Windows 
 test("runBuildTurn writes its task file through writeTaskFile, not its own copy", () => {
   const src = fs.readFileSync(path.join(__dirname, "builder.ts"), "utf8");
   assert.match(src, /const messageFile = writeTaskFile\(homeDir, instruction\)/);
+});
+
+const okTurn = (over: Record<string, unknown> = {}) => ({
+  ok: true as const, exitCode: 0, timedOut: false, filesChanged: [{ status: "A", path: "a.js" }], addedLines: 10, tail: "",
+  commitSha: "c1", testCmd: "npm test --silent", testsPassed: false as boolean | null, testTail: "SyntaxError: Cannot use import statement", ...over,
+});
+
+test("failing tests go back to Rick with the failure text, and a later pass is reported as a pass", async () => {
+  const seen: string[] = [];
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "build it" }, async (o) => {
+    seen.push(o.instruction); n += 1;
+    return n === 1 ? okTurn() : okTurn({ testsPassed: true, commitSha: "c2", filesChanged: [{ status: "M", path: "calculator.test.js" }], addedLines: 3 });
+  });
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], "build it");
+  assert.match(seen[1]!, /SyntaxError: Cannot use import statement/);
+  assert.match(seen[1]!, /Do not delete tests/);
+  assert.ok(r.ok && r.testsPassed === true && r.repairTurns === 1 && r.commitSha === "c2" && r.addedLines === 13);
+  assert.ok(r.ok && r.filesChanged.map((f) => f.path).sort().join() === "a.js,calculator.test.js");
+});
+
+test("repair stops after the limit and still reports failing tests honestly", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "build it" }, async () => { n += 1; return okTurn(); });
+  assert.equal(n, 1 + JOB_BUILDER_MAX_REPAIR_TURNS);
+  assert.ok(r.ok && r.testsPassed === false && r.repairTurns === JOB_BUILDER_MAX_REPAIR_TURNS);
+});
+
+test("no repair when tests pass or there are no tests", async () => {
+  for (const testsPassed of [true, null]) {
+    let n = 0;
+    const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => { n += 1; return okTurn({ testsPassed }); });
+    assert.equal(n, 1);
+    assert.ok(r.ok && r.repairTurns === 0);
+  }
+});
+
+test("a repair turn that cannot run keeps the earlier result instead of hiding it", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => {
+    n += 1;
+    return n === 1 ? okTurn() : { ok: false as const, refusalReason: "change_too_large" as const, detail: "big" };
+  });
+  assert.ok(r.ok && r.testsPassed === false && r.repairTurns === 0);
+});
+
+test("the build script runs the repairing wrapper, not a single bare turn", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../../../scripts/rick-job-builder-run.mts"), "utf8");
+  assert.match(src, /await runBuildTurnWithRepair\(/);
+  assert.equal(buildRepairInstruction("t", null).includes("(no output captured)"), true);
+});
+
+test("a repair that deletes the tests is still reported as failing tests, not as 'no tests'", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => {
+    n += 1;
+    return n === 1 ? okTurn() : okTurn({ testsPassed: null, testCmd: null, testTail: null });
+  });
+  assert.ok(r.ok && r.testsPassed === false && r.testCmd === "npm test --silent");
+  assert.ok(r.ok && /removed the tests/.test(r.testTail ?? ""));
+});
+
+test("a file first added then edited by a repair stays marked as added", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => {
+    n += 1;
+    return n === 1 ? okTurn() : okTurn({ testsPassed: true, filesChanged: [{ status: "M", path: "a.js" }] });
+  });
+  assert.ok(r.ok && r.filesChanged.find((f) => f.path === "a.js")?.status === "A");
 });

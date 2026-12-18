@@ -62,6 +62,8 @@ export type BuildTurnResult =
       testsPassed: boolean | null;
       /** Tail of that independent run's output, for when Michael wants to see why. Null alongside testsPassed: null. */
       testTail: string | null;
+      /** How many automatic "your tests fail, fix them" turns ran after the first one (0 when none were needed). */
+      repairTurns?: number;
     }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
@@ -309,6 +311,57 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   } finally {
     fs.rmSync(homeDir, { recursive: true, force: true });
   }
+}
+
+/** How many times a failing test run is handed back to Rick before the result is reported as still failing. */
+export const JOB_BUILDER_MAX_REPAIR_TURNS = 2;
+
+/** The instruction for a repair turn: the failing output plus the mistakes this model actually makes. Exported for tests. */
+export function buildRepairInstruction(testCmd: string, testTail: string | null): string {
+  return (
+    `The automated tests for this project fail when run with \`${testCmd}\`. Fix the project so they pass. ` +
+    "Do not delete tests or weaken them just to get a pass. Common causes: the test file uses `import`/`export` in a " +
+    "CommonJS project (use `require` and `module.exports`, or the other way round consistently); it calls `expect(...)`, " +
+    "which Node's test runner does not have (use `const assert = require('node:assert')` and `assert.strictEqual`); " +
+    "it imports a name the module does not export. Here is the end of the test output:\n\n" +
+    String(testTail ?? "(no output captured)").slice(-1500)
+  );
+}
+
+/**
+ * One build turn, then — only if Rick's own tests fail in the independent check — up to JOB_BUILDER_MAX_REPAIR_TURNS
+ * more turns that hand the failure back to him. The result reports the final state honestly (testsPassed from the
+ * last check), with files and added lines summed across turns. `runTurn` is injectable for tests only.
+ */
+export async function runBuildTurnWithRepair(
+  opts: RunBuildTurnOpts,
+  runTurn: (o: RunBuildTurnOpts) => Promise<BuildTurnResult> = runBuildTurn,
+): Promise<BuildTurnResult> {
+  let result = await runTurn(opts);
+  let repairs = 0;
+  while (result.ok && result.testsPassed === false && result.testCmd && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
+    const next = await runTurn({ ...opts, instruction: buildRepairInstruction(result.testCmd, result.testTail) });
+    if (!next.ok) break;
+    repairs += 1;
+    const byPath = new Map(result.filesChanged.map((f) => [f.path, f]));
+    for (const f of next.filesChanged) {
+      const before = byPath.get(f.path);
+      byPath.set(f.path, before?.status === "A" && f.status === "M" ? before : f); // first added in an earlier turn stays "A"
+    }
+    // A repair that makes the tests vanish (testsPassed null) must not turn "your tests failed" into "no tests".
+    const testsRemoved = next.testsPassed === null;
+    result = {
+      ...next,
+      ...(testsRemoved
+        ? { testCmd: result.testCmd, testsPassed: false as const, testTail: `${result.testTail ?? ""}\n(a repair turn then removed the tests instead of fixing them; these are the failures from before)`.slice(-1500) }
+        : {}),
+      filesChanged: [...byPath.values()],
+      addedLines: result.addedLines + next.addedLines,
+      commitSha: next.commitSha ?? result.commitSha,
+      repairTurns: repairs,
+    };
+  }
+  return result.ok ? { ...result, repairTurns: repairs } : result;
 }
 
 /**

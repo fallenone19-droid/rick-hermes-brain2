@@ -497,6 +497,37 @@ async function runBuildTurn(opts) {
     fs4.rmSync(homeDir, { recursive: true, force: true });
   }
 }
+var JOB_BUILDER_MAX_REPAIR_TURNS = 2;
+function buildRepairInstruction(testCmd, testTail) {
+  return `The automated tests for this project fail when run with \`${testCmd}\`. Fix the project so they pass. Do not delete tests or weaken them just to get a pass. Common causes: the test file uses \`import\`/\`export\` in a CommonJS project (use \`require\` and \`module.exports\`, or the other way round consistently); it calls \`expect(...)\`, which Node's test runner does not have (use \`const assert = require('node:assert')\` and \`assert.strictEqual\`); it imports a name the module does not export. Here is the end of the test output:
+
+` + String(testTail ?? "(no output captured)").slice(-1500);
+}
+async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn) {
+  let result = await runTurn(opts);
+  let repairs = 0;
+  while (result.ok && result.testsPassed === false && result.testCmd && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
+    const next = await runTurn({ ...opts, instruction: buildRepairInstruction(result.testCmd, result.testTail) });
+    if (!next.ok) break;
+    repairs += 1;
+    const byPath = new Map(result.filesChanged.map((f) => [f.path, f]));
+    for (const f of next.filesChanged) {
+      const before = byPath.get(f.path);
+      byPath.set(f.path, before?.status === "A" && f.status === "M" ? before : f);
+    }
+    const testsRemoved = next.testsPassed === null;
+    result = {
+      ...next,
+      ...testsRemoved ? { testCmd: result.testCmd, testsPassed: false, testTail: `${result.testTail ?? ""}
+(a repair turn then removed the tests instead of fixing them; these are the failures from before)`.slice(-1500) } : {},
+      filesChanged: [...byPath.values()],
+      addedLines: result.addedLines + next.addedLines,
+      commitSha: next.commitSha ?? result.commitSha,
+      repairTurns: repairs
+    };
+  }
+  return result.ok ? { ...result, repairTurns: repairs } : result;
+}
 function finalizeBuildTurn(opts) {
   const { repoPath: repoPath2, baseSha, instruction: instruction2, gitConfigSnapshot, runResult, testCmd = null } = opts;
   restoreGitConfig(repoPath2, gitConfigSnapshot);
@@ -546,7 +577,7 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
   process.exit(1);
 }
 try {
-  const result = await runBuildTurn({ repoPath, jobsRepoRoot, instruction });
+  const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
   console.log(JSON.stringify(result));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
