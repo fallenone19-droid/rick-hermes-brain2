@@ -135,7 +135,9 @@ export function buildTaskText(instruction: string, hasExistingProject = false): 
 const EXISTING_PROJECT_DIRECTIVE =
   "\n\nThis project already exists and its files are in this chat. Change and extend what is there as asked; keep " +
   "everything it already does and its look and layout unless told otherwise. Do not start over or replace it with " +
-  "something simpler. Return every file you change in full, using its existing file name.";
+  "something simpler. Return every file you change in full, using its existing file name. `PROJECT_NOTES.md`, if it is " +
+  "there, is Rick's own log of the earlier requests and what the checks said about each result: read it, use it to see " +
+  "what was asked before and what is still failing, but do not edit it.";
 
 
 const GIT_HOST_TIMEOUT_MS = 60_000;
@@ -262,7 +264,8 @@ export const JOB_BUILDER_CHAT_MAX_TOTAL_BYTES = 100_000;
  * "npm test"), binaries and anything over the size caps. Exported for tests.
  */
 export function listProjectFilesForChat(repoPath: string): string[] {
-  const ls = git(repoPath, ["ls-files", "-z"]);
+  // tracked AND not-yet-committed files: PROJECT_NOTES.md is written after the last commit, and the next turn must see it
+  const ls = git(repoPath, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   if (ls.status !== 0) return [];
   const out: string[] = [];
   let total = 0;

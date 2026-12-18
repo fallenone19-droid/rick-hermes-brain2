@@ -29,7 +29,7 @@ try {
   // Eyes + score record, as one tested function. Never allowed to break the build's own result.
   let extra: Record<string, unknown> = {};
   try {
-    extra = lookAndScore({ repoPath, jobsRepoRoot, result });
+    extra = lookAndScore({ repoPath, jobsRepoRoot, result, instruction });
   } catch {
     // the check is an extra; a failure in it must never turn a finished build into a failed one
   }
