@@ -7,6 +7,7 @@
  * exits 0 on ok:true, 1 otherwise. Never throws past this wrapper: a crash would otherwise look like silence to Michael.
  */
 import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
+import { lookAndScore } from "../src/lib/rick-job-builder/look";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -24,7 +25,15 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 
 try {
   const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
-  console.log(JSON.stringify(result));
+  // Eyes + score record, as one tested function. Never allowed to break the build's own result.
+  let extra: Record<string, unknown> = {};
+  try {
+    extra = lookAndScore({ repoPath, jobsRepoRoot, result });
+  } catch {
+    // the check is an extra; a failure in it must never turn a finished build into a failed one
+  }
+  const out: Record<string, unknown> = { ...result, ...extra };
+  console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
   console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: e instanceof Error ? e.message : String(e) }));
