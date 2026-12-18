@@ -348,14 +348,15 @@ var IN_BOX_RELAY_PORT = 11535;
 var TEST_VERIFY_TIMEOUT_MS = 2 * 6e4;
 var STANDING_TEST_DIRECTIVE = "\n\nAlso: write real automated tests for what you build, using only what is already installed (you have no network access, so nothing can be installed right now) \u2014 for JavaScript/TypeScript, Node's own built-in test runner (files run via `node --test`, with a 'test' script in package.json set to exactly that; do not add jest, mocha or vitest, they are not installed and cannot be); for Python, the standard library's own unittest module (files named test_*.py or *_test.py; do not add pytest, it is not installed and cannot be). Run them yourself and make sure they pass before you finish. If this is the first turn and there is nothing to test yet, set up that test convention now, even with just one real test, so later turns can build on it. If you truly cannot write or run a meaningful test for this (e.g. a GUI-only desktop app), say so plainly in your summary instead of claiming it was tested.";
 var STANDING_DELIVERABLE_DIRECTIVE = "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript file with no dependencies that index.html loads and the tests import (end it with `if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use it, starting with: double-click index.html.";
-function writeTaskFile(homeDir, instruction2) {
+function writeTaskFile(homeDir, instruction2, hasExistingProject = false) {
   const messageFile = path6.join(homeDir, "task.txt");
-  fs4.writeFileSync(messageFile, buildTaskText(instruction2), "utf8");
+  fs4.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject), "utf8");
   return messageFile;
 }
-function buildTaskText(instruction2) {
-  return instruction2 + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
+function buildTaskText(instruction2, hasExistingProject = false) {
+  return instruction2 + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
 }
+var EXISTING_PROJECT_DIRECTIVE = "\n\nThis project already exists and its files are in this chat. Change and extend what is there as asked; keep everything it already does and its look and layout unless told otherwise. Do not start over or replace it with something simpler. Return every file you change in full, using its existing file name.";
 var GIT_HOST_TIMEOUT_MS = 6e4;
 function git(cwd, args) {
   return spawnSync2("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
@@ -426,6 +427,33 @@ async function verifyBuildTestsInSandbox(repoPath2) {
   });
   return { testCmd, testsPassed: r.exitCode === 0 && !r.timedOut, testTail: r.out.slice(-1500) };
 }
+var JOB_BUILDER_CHAT_MAX_FILES = 20;
+var JOB_BUILDER_CHAT_MAX_FILE_BYTES = 4e4;
+var JOB_BUILDER_CHAT_MAX_TOTAL_BYTES = 1e5;
+function listProjectFilesForChat(repoPath2) {
+  const ls = git(repoPath2, ["ls-files", "-z"]);
+  if (ls.status !== 0) return [];
+  const out = [];
+  let total = 0;
+  for (const name of ls.stdout.split("\0").filter(Boolean).sort()) {
+    if (out.length >= JOB_BUILDER_CHAT_MAX_FILES) break;
+    if (/\s/.test(name) || name.startsWith("-") || name.startsWith(".aider") || /(^|\/)(node_modules|\.git)\//.test(name)) continue;
+    if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(name)) continue;
+    let buf;
+    try {
+      const abs = path6.join(repoPath2, name);
+      const st = fs4.lstatSync(abs);
+      if (!st.isFile() || st.size > JOB_BUILDER_CHAT_MAX_FILE_BYTES || total + st.size > JOB_BUILDER_CHAT_MAX_TOTAL_BYTES) continue;
+      buf = fs4.readFileSync(abs);
+    } catch {
+      continue;
+    }
+    if (buf.includes(0)) continue;
+    total += buf.length;
+    out.push(name);
+  }
+  return out;
+}
 function buildAiderInvocation(o) {
   return {
     argv: aiderArgs(
@@ -437,11 +465,28 @@ function buildAiderInvocation(o) {
         testCmd: o.testCmd ?? void 0,
         // --no-git: the box keeps .git read-only on purpose, so Aider's own `git add` of every new file died there
         // (live Rick wrote nothing); the host commits the result itself in finalizeBuildTurn.
-        extraArgs: ["--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"]
+        extraArgs: [
+          "--no-git",
+          "--openai-api-base",
+          `${o.boxApiBase}/v1`,
+          "--openai-api-key",
+          "unused-the-relay-injects-the-real-key",
+          // The project's own files go into the chat so a follow-up turn can see and edit them ("--" ends the flags).
+          ...o.files?.length ? ["--", ...o.files] : []
+        ]
       }
     ),
     settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" })
   };
+}
+function prepareTurnInputs(o) {
+  const chatFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
+  const settingsFile = path6.join(o.homeDir, "model-settings.yml");
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
+  fs4.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
@@ -461,13 +506,10 @@ async function runBuildTurn(opts) {
   const testCmd = detectTestCommand(repoPath2);
   const homeDir = fs4.mkdtempSync(path6.join(os3.tmpdir(), "jb-home-"));
   try {
-    const messageFile = writeTaskFile(homeDir, instruction2);
-    const settingsFile = path6.join(homeDir, "model-settings.yml");
-    fs4.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult;
     try {
-      const argv2 = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` }).argv;
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv2];
       runResult = await runInSandbox({
         workdir: repoPath2,

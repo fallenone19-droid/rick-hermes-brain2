@@ -101,16 +101,25 @@ const STANDING_DELIVERABLE_DIRECTIVE =
   "it, starting with: double-click index.html.";
 
 /** Writes the task file Aider is given (request + standing rules) into homeDir and returns its path. Exported so a test can pin that runBuildTurn really uses it. */
-export function writeTaskFile(homeDir: string, instruction: string): string {
+export function writeTaskFile(homeDir: string, instruction: string, hasExistingProject = false): string {
   const messageFile = path.join(homeDir, "task.txt");
-  fs.writeFileSync(messageFile, buildTaskText(instruction), "utf8");
+  fs.writeFileSync(messageFile, buildTaskText(instruction, hasExistingProject), "utf8");
   return messageFile;
 }
 
 /** The full task text the sandboxed agent gets: the request, then the standing deliverable and test rules. Exported for tests. */
-export function buildTaskText(instruction: string): string {
-  return instruction + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
+export function buildTaskText(instruction: string, hasExistingProject = false): string {
+  return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE;
 }
+
+/**
+ * Follow-up turns: "make it more advanced" came back as a different, simpler app because the agent could not see the
+ * project at all (no repo map with --no-git, no files in the chat). The files are now in the chat; this says what to do with them.
+ */
+const EXISTING_PROJECT_DIRECTIVE =
+  "\n\nThis project already exists and its files are in this chat. Change and extend what is there as asked; keep " +
+  "everything it already does and its look and layout unless told otherwise. Do not start over or replace it with " +
+  "something simpler. Return every file you change in full, using its existing file name.";
 
 
 const GIT_HOST_TIMEOUT_MS = 60_000;
@@ -226,7 +235,40 @@ export async function verifyBuildTestsInSandbox(repoPath: string): Promise<{ tes
  * (checkEnv's FORBIDDEN_ENV bans "OPENAI" in any box env var name, on purpose). The key passed here is never checked:
  * the relay always forwards the real key server-side. Exported so a test can see what really reaches Aider.
  */
-export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string }): { argv: string[]; settingsYaml: string } {
+/** Limits on what goes into the chat so a big project cannot blow the model's context. */
+export const JOB_BUILDER_CHAT_MAX_FILES = 20;
+export const JOB_BUILDER_CHAT_MAX_FILE_BYTES = 40_000;
+export const JOB_BUILDER_CHAT_MAX_TOTAL_BYTES = 100_000;
+
+/**
+ * The project's committed text files, as repo-relative names, to hand to Aider so the agent can see and edit what exists.
+ * Skips Aider's own files, dependency folders, lockfiles, odd names (spaces, leading dash, e.g. a stray file called
+ * "npm test"), binaries and anything over the size caps. Exported for tests.
+ */
+export function listProjectFilesForChat(repoPath: string): string[] {
+  const ls = git(repoPath, ["ls-files", "-z"]);
+  if (ls.status !== 0) return [];
+  const out: string[] = [];
+  let total = 0;
+  for (const name of ls.stdout.split("\0").filter(Boolean).sort()) {
+    if (out.length >= JOB_BUILDER_CHAT_MAX_FILES) break;
+    if (/\s/.test(name) || name.startsWith("-") || name.startsWith(".aider") || /(^|\/)(node_modules|\.git)\//.test(name)) continue;
+    if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(name)) continue;
+    let buf: Buffer;
+    try {
+      const abs = path.join(repoPath, name);
+      const st = fs.lstatSync(abs);
+      if (!st.isFile() || st.size > JOB_BUILDER_CHAT_MAX_FILE_BYTES || total + st.size > JOB_BUILDER_CHAT_MAX_TOTAL_BYTES) continue;
+      buf = fs.readFileSync(abs);
+    } catch { continue; }
+    if (buf.includes(0)) continue;
+    total += buf.length;
+    out.push(name);
+  }
+  return out;
+}
+
+export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string; files?: string[] }): { argv: string[]; settingsYaml: string } {
   return {
     argv: aiderArgs(
       { model: JOB_BUILDER_LITELLM_MODEL },
@@ -234,11 +276,30 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
         venvDir: o.venvDir, messageFile: o.messageFile, settingsFile: o.settingsFile, testCmd: o.testCmd ?? undefined,
         // --no-git: the box keeps .git read-only on purpose, so Aider's own `git add` of every new file died there
         // (live Rick wrote nothing); the host commits the result itself in finalizeBuildTurn.
-        extraArgs: ["--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
+        extraArgs: ["--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key",
+          // The project's own files go into the chat so a follow-up turn can see and edit them ("--" ends the flags).
+          ...(o.files?.length ? ["--", ...o.files] : [])],
       },
     ),
     settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }),
   };
+}
+
+/**
+ * Everything one turn hands to Aider, in one place so a test can pin the real wiring: the task file (request plus
+ * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
+ * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
+ */
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string }): {
+  messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
+} {
+  const chatFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = chatFiles.some((f) => f !== "README.md");
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
+  const settingsFile = path.join(o.homeDir, "model-settings.yml");
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
+  fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
 
 export type RunBuildTurnOpts = {
@@ -274,14 +335,11 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const testCmd = detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
-    const messageFile = writeTaskFile(homeDir, instruction);
-    const settingsFile = path.join(homeDir, "model-settings.yml");
-    fs.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
-      const argv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` }).argv;
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv];
       runResult = await runInSandbox({
         workdir: repoPath,
