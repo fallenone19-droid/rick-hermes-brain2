@@ -1,6 +1,7 @@
 /**
  * Capability-based WorkerRouter — does not route by title alone.
  */
+import { classifyTask } from "./task-classifier";
 import type { WorkerDefinition, WorkerType } from "./types";
 
 export type RouteRequest = {
@@ -26,49 +27,12 @@ export type RouteDecision =
       detail: string;
     };
 
-const KEYWORD_CAPS: Array<{ re: RegExp; caps: string[]; type: WorkerType }> = [
-  {
-    re: /\b(research|competitor|brave|sources?|evidence|trend)\b/i,
-    caps: ["research"],
-    type: "RESEARCH",
-  },
-  {
-    re: /\b(implement|patch|code|api endpoint|refactor|bugfix|software factory)\b/i,
-    caps: ["implement", "patch"],
-    type: "CODING",
-  },
-  {
-    re: /\b(verify|verification|acceptance|ui workflow|e2e|test suite|build check)\b/i,
-    caps: ["local_ui_verify", "run_tests", "acceptance_check"],
-    type: "VERIFICATION",
-  },
-  {
-    re: /\b(write|draft|chapter|copy|documentation|script|report)\b/i,
-    caps: ["draft_section", "documentation"],
-    type: "WRITING",
-  },
-  {
-    re: /\b(compare|analy[sz]e|strategy|opportunity rank|synthesize)\b/i,
-    caps: ["compare_opportunities", "synthesize_findings"],
-    type: "ANALYSIS",
-  },
-  {
-    re: /\b(image|video|thumbnail|media render)\b/i,
-    caps: ["media_generate"],
-    type: "MEDIA",
-  },
-];
-
 export function inferCapabilities(objective: string): {
   type: WorkerType;
   caps: string[];
 } {
-  for (const row of KEYWORD_CAPS) {
-    if (row.re.test(objective)) {
-      return { type: row.type, caps: row.caps };
-    }
-  }
-  return { type: "GENERAL", caps: [] };
+  const c = classifyTask(objective);
+  return { type: c.type, caps: c.caps };
 }
 
 export function routeWorkerTask(
@@ -76,7 +40,8 @@ export function routeWorkerTask(
   req: RouteRequest,
   opts?: { preferWorkerId?: string },
 ): RouteDecision {
-  const inferred = inferCapabilities(req.objective);
+  const classified = classifyTask(req.objective);
+  const inferred = { type: classified.type, caps: classified.caps };
   const type = req.forceType ?? req.preferredType ?? inferred.type;
   const needed =
     req.requiredCapabilities?.length
@@ -87,7 +52,7 @@ export function routeWorkerTask(
     return {
       ok: false,
       code: "NO_CAPABLE_WORKER",
-      detail: "No capability inferred and no preferred type — refuse guessing",
+      detail: `Not sure which worker fits (${classified.reason}) — refuse guessing: ask which kind of work this is (coding, research, writing, analysis, verification or media)`,
     };
   }
 
@@ -158,7 +123,7 @@ export function routeWorkerTask(
     ok: true,
     workerType: type,
     worker: chosen,
-    reason: `Matched ${type} via capabilities [${needed.join(", ") || "type"}] cost=${chosen.costTier}`,
+    reason: `Matched ${type} via capabilities [${needed.join(", ") || "type"}] cost=${chosen.costTier}${req.forceType || req.preferredType ? "" : ` (${classified.reason})`}`,
     riskClass,
     estimatedWorkload: type === "VERIFICATION" || type === "CODING" ? "HEAVY" : "MODERATE",
   };
