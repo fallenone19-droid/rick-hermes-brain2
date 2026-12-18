@@ -9,9 +9,11 @@ import { appendBuildScore, scoreOf, summarizeScores } from "./scores";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "rick-look-test-"));
 
-test("the probe goes before </body>, or at the end when there is none; the original page is untouched", () => {
-  assert.match(injectProbe("<html><body><p>x</p></body></html>"), /<p>x<\/p><script>[\s\S]*<\/script><\/body>/);
-  assert.match(injectProbe("<p>x</p>"), /^<p>x<\/p>\n<script>/);
+test("the probe goes first in the document (after <head>, else <html>, else the doctype, else the very start), never after the page's own scripts", () => {
+  assert.match(injectProbe("<!doctype html><html><head><title>t</title></head><body><p>x</p></body></html>"), /<head><script>[\s\S]*<\/script><title>/);
+  assert.match(injectProbe("<html lang=en><body><p>x</p></body></html>"), /<html lang=en><script>[\s\S]*<\/script><body>/);
+  assert.match(injectProbe("<!DOCTYPE html><p>x</p>"), /^<!DOCTYPE html><script>[\s\S]*<\/script><p>x<\/p>$/);
+  assert.match(injectProbe("<p>x</p>"), /^<script>[\s\S]*<\/script><p>x<\/p>$/);
 });
 
 test("the browser is cut off from the network: dead proxy, loopback not bypassed, no name resolution", () => {
@@ -205,4 +207,34 @@ test("a look that throws is turned into 'could not look' and the build is still 
   const out = lookAndScore({ repoPath: path.join(jobs, "x"), jobsRepoRoot: jobs, result: good, look: () => { throw new Error("browser exploded"); } });
   assert.deepEqual(out.look, { ran: false, reason: "browser exploded" });
   assert.equal(summarizeScores(path.join(base, "build-scores.jsonl")).builds, 1);
+});
+
+test("real browser: an error thrown while the page first loads (the common way a build is broken) is caught, in an inline script and in a separate file", { skip: !hasBrowser }, () => {
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, "index.html"), '<!doctype html><html><head><title>t</title></head><body><p>hello</p><button>b</button><script>undefinedFunctionOnLoad();</script><script src="app.js"></script></body></html>');
+  fs.writeFileSync(path.join(repo, "app.js"), 'var x = null; x.property.read;');
+  const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
+  assert.equal(r.ran, true, JSON.stringify(r));
+  const errs = r.errors.join(" | ");
+  assert.match(errs, /undefinedFunctionOnLoad is not defined/);
+  assert.match(errs, /null/);
+  assert.match(describeLook(r), /script errors: /);
+});
+
+test("real browser: a blank page is reported blank, and the reply tells Michael not to trust it", { skip: !hasBrowser }, () => {
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, "index.html"), "<!doctype html><html><head><title>empty</title></head><body></body></html>");
+  const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
+  assert.equal(r.ran, true, JSON.stringify(r));
+  assert.equal(r.loaded, false);
+  assert.match(describeLook(r), /blank — do not trust/);
+});
+
+test("real browser: a page whose script crashes before drawing anything is blank AND reports the crash", { skip: !hasBrowser }, () => {
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, "index.html"), '<!doctype html><html><head></head><body><div id="app"></div><script>document.getElementById("app").innerHTML = missing.value;</script></body></html>');
+  const r = lookAtProject(repo, tmp()) as Extract<LookResult, { ran: true }>;
+  assert.equal(r.ran, true, JSON.stringify(r));
+  assert.equal(r.loaded, false);
+  assert.match(r.errors.join(" "), /missing is not defined/);
 });

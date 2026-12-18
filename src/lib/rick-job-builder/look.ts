@@ -176,9 +176,18 @@ export function inlineLocalScripts(html: string, dir: string): string {
   });
 }
 
+/**
+ * The probe goes at the START of the document (right after <head>, else <html>, else the doctype), so its error listeners are
+ * in place before the page's own scripts run. Put at the end it missed every error thrown while the page first loads, which
+ * is the most common way a build is broken. The click phase waits for the load event, so nothing needs the body yet.
+ */
 export function injectProbe(html: string): string {
   const tag = `<script>${PROBE_SCRIPT}</script>`;
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${tag}</body>`) : `${html}\n${tag}`;
+  for (const re of [/<head\b[^>]*>/i, /<html\b[^>]*>/i, /<!doctype[^>]*>/i]) {
+    const m = re.exec(html);
+    if (m) return `${html.slice(0, m.index + m[0].length)}${tag}${html.slice(m.index + m[0].length)}`;
+  }
+  return `${tag}${html}`;
 }
 
 export function parseProbe(dom: string): Omit<Extract<LookResult, { ran: true }>, "ran" | "screenshotPath" | "loaded"> | null {

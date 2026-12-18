@@ -760,8 +760,11 @@ function inlineLocalScripts(html, dir) {
 }
 function injectProbe(html) {
   const tag = `<script>${PROBE_SCRIPT}</script>`;
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${tag}</body>`) : `${html}
-${tag}`;
+  for (const re of [/<head\b[^>]*>/i, /<html\b[^>]*>/i, /<!doctype[^>]*>/i]) {
+    const m = re.exec(html);
+    if (m) return `${html.slice(0, m.index + m[0].length)}${tag}${html.slice(m.index + m[0].length)}`;
+  }
+  return `${tag}${html}`;
 }
 function parseProbe(dom) {
   const m = /<pre id="__rick_probe"[^>]*>([\s\S]*?)<\/pre>/.exec(dom);
