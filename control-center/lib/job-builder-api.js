@@ -2,25 +2,27 @@
  * Level 2 (Michael, 2026-12-17): lets Michael ask Rick, from a Job's own page, to actually write and run code —
  * not just the plain note log Jobs shipped with. The real work (sandboxed, Rick's own model, never Claude or
  * Cursor) lives in ../../src/lib/rick-job-builder/*.ts; this file is plain JS (Control Center has no TypeScript
- * loader), so it drives that work through two tsx CLI wrappers in scripts/ and reads back a JSON line.
+ * loader), so it drives that work through two self-contained bundles in ./job-builder-bundle/ (built from
+ * scripts/rick-job-builder-{run,preview}.mts by scripts/build-job-builder-bundle.mjs, kept current by a test) and
+ * reads back a JSON line. They ship inside control-center/lib because that is all the live deploy copies: running
+ * the .mts files through tsx needed src/, scripts/ and node_modules/tsx in the live folder, which it never had.
  *
  * Both halves fail closed: no containment check passing means no sandbox bind, no bwrap means no run, the kill
  * switch stops a NEW build or preview from starting (same switch Michael already has for everything else), and a
  * build turn can never touch more than the one job's own repo folder.
  */
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import http from "node:http";
 import path from "node:path";
-import { appRoot } from "./env.js";
 import { addJobNote, getJob, jobsRepoRoot } from "./chat-jobs.js";
 import { readKillSwitch } from "./kill-switch.js";
 import { saveChatFile } from "./chat-files.js";
 import { createZip, collectZipEntries } from "./zip-writer.js";
 
-const REPO_ROOT = path.dirname(appRoot());
-const TSX_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
-const BUILD_SCRIPT = path.join(REPO_ROOT, "scripts", "rick-job-builder-run.mts");
-const PREVIEW_SCRIPT = path.join(REPO_ROOT, "scripts", "rick-job-builder-preview.mts");
+const BUNDLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "job-builder-bundle");
+const BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
+const PREVIEW_SCRIPT = path.join(BUNDLE_DIR, "preview.mjs");
 /** builder.ts's own sandbox timeout is 10 minutes; this is the outer kill timer on the wrapper process itself (L-009). */
 const BUILD_CHILD_KILL_MS = 12 * 60_000;
 /** Only these ever cross the preview proxy — never cookie/authorization (Michael's session) in either direction. */
@@ -63,7 +65,7 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
   addJobNote(jobId, tenantBindKey, trimmed, { role: "build-request", auditOpts });
 
   const child = spawn(
-    TSX_BIN,
+    process.execPath,
     [BUILD_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", trimmed],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -201,7 +203,7 @@ export function startJobPreview(jobId, tenantBindKey) {
   return new Promise((resolve) => {
     // detached: a real process group of its own, so stopJobPreview can kill the whole group (bwrap included) at
     // once rather than trust bwrap's --die-with-parent alone to tear everything down.
-    const child = spawn(TSX_BIN, [PREVIEW_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot()], {
+    const child = spawn(process.execPath, [PREVIEW_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot()], {
       stdio: ["ignore", "pipe", "ignore"],
       detached: true,
     });
