@@ -326,3 +326,22 @@ test("the build script runs the repairing wrapper, not a single bare turn", () =
   assert.match(src, /await runBuildTurnWithRepair\(/);
   assert.equal(buildRepairInstruction("t", null).includes("(no output captured)"), true);
 });
+
+test("a repair that deletes the tests is still reported as failing tests, not as 'no tests'", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => {
+    n += 1;
+    return n === 1 ? okTurn() : okTurn({ testsPassed: null, testCmd: null, testTail: null });
+  });
+  assert.ok(r.ok && r.testsPassed === false && r.testCmd === "npm test --silent");
+  assert.ok(r.ok && /removed the tests/.test(r.testTail ?? ""));
+});
+
+test("a file first added then edited by a repair stays marked as added", async () => {
+  let n = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "b" }, async () => {
+    n += 1;
+    return n === 1 ? okTurn() : okTurn({ testsPassed: true, filesChanged: [{ status: "M", path: "a.js" }] });
+  });
+  assert.ok(r.ok && r.filesChanged.find((f) => f.path === "a.js")?.status === "A");
+});

@@ -511,9 +511,15 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn) {
     if (!next.ok) break;
     repairs += 1;
     const byPath = new Map(result.filesChanged.map((f) => [f.path, f]));
-    for (const f of next.filesChanged) byPath.set(f.path, f);
+    for (const f of next.filesChanged) {
+      const before = byPath.get(f.path);
+      byPath.set(f.path, before?.status === "A" && f.status === "M" ? before : f);
+    }
+    const testsRemoved = next.testsPassed === null;
     result = {
       ...next,
+      ...testsRemoved ? { testCmd: result.testCmd, testsPassed: false, testTail: `${result.testTail ?? ""}
+(a repair turn then removed the tests instead of fixing them; these are the failures from before)`.slice(-1500) } : {},
       filesChanged: [...byPath.values()],
       addedLines: result.addedLines + next.addedLines,
       commitSha: next.commitSha ?? result.commitSha,
