@@ -188,6 +188,25 @@ export async function verifyBuildTestsInSandbox(repoPath: string): Promise<{ tes
   return { testCmd, testsPassed: r.exitCode === 0 && !r.timedOut, testTail: r.out.slice(-1500) };
 }
 
+/**
+ * The exact model name, settings and flags Aider is started with. The cloud relay only speaks the OpenAI-compatible
+ * route (cloud-relay.ts's ALLOWED_PATH), so Aider is told to use that provider through CLI args, not OPENAI_* env vars
+ * (checkEnv's FORBIDDEN_ENV bans "OPENAI" in any box env var name, on purpose). The key passed here is never checked:
+ * the relay always forwards the real key server-side. Exported so a test can see what really reaches Aider.
+ */
+export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string }): { argv: string[]; settingsYaml: string } {
+  return {
+    argv: aiderArgs(
+      { model: JOB_BUILDER_LITELLM_MODEL },
+      {
+        venvDir: o.venvDir, messageFile: o.messageFile, settingsFile: o.settingsFile, testCmd: o.testCmd ?? undefined,
+        extraArgs: ["--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
+      },
+    ),
+    settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }),
+  };
+}
+
 export type RunBuildTurnOpts = {
   /** The job's repo path exactly as chat-jobs.js stored it (chat-jobs.js's `createJob`/`getJob`). */
   repoPath: string;
@@ -224,23 +243,12 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
     const messageFile = path.join(homeDir, "task.txt");
     const settingsFile = path.join(homeDir, "model-settings.yml");
     fs.writeFileSync(messageFile, instruction + STANDING_TEST_DIRECTIVE, "utf8");
-    fs.writeFileSync(settingsFile, aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }), "utf8");
+    fs.writeFileSync(settingsFile, buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: "" }).settingsYaml, "utf8");
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
-      const boxApiBase = `http://127.0.0.1:${IN_BOX_RELAY_PORT}`;
-      const argv = aiderArgs(
-        { model: JOB_BUILDER_LITELLM_MODEL },
-        {
-          venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: testCmd ?? undefined,
-          // The cloud relay only speaks the OpenAI-compatible route (cloud-relay.ts's ALLOWED_PATH), so Aider
-          // must be told, as CLI args rather than OPENAI_* env vars (checkEnv's FORBIDDEN_ENV bans "OPENAI" in
-          // any box env var name, on purpose), to use that provider. The key here is never checked by the relay
-          // — it always forwards Michael's real key server-side regardless of what the box sends.
-          extraArgs: ["--openai-api-base", `${boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
-        },
-      );
+      const argv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` }).argv;
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv];
       runResult = await runInSandbox({
         workdir: repoPath,

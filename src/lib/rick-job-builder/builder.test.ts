@@ -6,11 +6,15 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, JOB_BUILDER_LITELLM_MODEL, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
 
-test("the model name Aider is given carries a provider prefix, or litellm fails every turn with 'LLM Provider NOT provided'", () => {
-  assert.equal(JOB_BUILDER_LITELLM_MODEL, `openai/${JOB_BUILDER_MODEL}`);
-  assert.ok(!JOB_BUILDER_MODEL.includes("/"), "the wire name sent to Ollama Cloud stays bare; only the relay's pin matters there");
+test("what reaches Aider names the openai/ model in argv and settings and points at the relay, or litellm fails every turn with 'LLM Provider NOT provided'", () => {
+  const { argv, settingsYaml } = buildAiderInvocation({ venvDir: "/v", messageFile: "/h/t", settingsFile: "/h/s", testCmd: null, boxApiBase: "http://127.0.0.1:11535" });
+  assert.equal(argv[argv.indexOf("--model") + 1], `openai/${JOB_BUILDER_MODEL}`);
+  assert.match(settingsYaml, new RegExp(`name: openai/${JOB_BUILDER_MODEL}`));
+  assert.equal(argv[argv.indexOf("--openai-api-base") + 1], "http://127.0.0.1:11535/v1");
+  assert.ok(argv.includes("--openai-api-key"));
+  assert.ok(!JOB_BUILDER_MODEL.includes("/"), "the wire name sent to Ollama Cloud stays bare");
 });
 
 function initRepo(): string {
