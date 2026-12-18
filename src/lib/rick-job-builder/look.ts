@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BuildTurnResult } from "./builder";
 import { describeAcceptance } from "./acceptance";
+import { appendProjectMemory } from "./project-memory";
 import { appendBuildScore, scoreOf } from "./scores";
 
 export const LOOK_TIMEOUT_MS = 45_000;
@@ -276,6 +277,8 @@ export function lookAndScore(o: {
   repoPath: string;
   jobsRepoRoot: string;
   result: BuildTurnResult;
+  /** The request of this turn, for the project notes. */
+  instruction?: string;
   look?: (repoPath: string, outDir: string) => LookResult;
 }): { look?: LookResult; lookNote?: string } {
   const base = path.dirname(o.jobsRepoRoot);
@@ -283,6 +286,7 @@ export function lookAndScore(o: {
   const jobFolder = path.basename(o.repoPath);
   if (!o.result.ok) {
     appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, undefined));
+    if (o.instruction) appendProjectMemory(o.repoPath, { instruction: o.instruction, result: o.result });
     return {};
   }
   let look: LookResult;
@@ -292,5 +296,6 @@ export function lookAndScore(o: {
     look = { ran: false, reason: e instanceof Error ? e.message : String(e) };
   }
   appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, look));
+  if (o.instruction) appendProjectMemory(o.repoPath, { instruction: o.instruction, result: o.result, look });
   return { look, lookNote: describeLook(look) + describeAcceptance(o.result.acceptance) };
 }
