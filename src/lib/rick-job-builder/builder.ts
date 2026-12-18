@@ -200,7 +200,9 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
       { model: JOB_BUILDER_LITELLM_MODEL },
       {
         venvDir: o.venvDir, messageFile: o.messageFile, settingsFile: o.settingsFile, testCmd: o.testCmd ?? undefined,
-        extraArgs: ["--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
+        // --no-git: the box keeps .git read-only on purpose, so Aider's own `git add` of every new file died there
+        // (live Rick wrote nothing); the host commits the result itself in finalizeBuildTurn.
+        extraArgs: ["--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key"],
       },
     ),
     settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }),
