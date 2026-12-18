@@ -46,18 +46,32 @@ class JobsScreenshots {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun job(id: String, name: String, status: String = "OPEN") =
-        JSONObject().put("jobId", id).put("name", name).put("status", status).put("createdAt", "2026-12-17T10:00:00Z").put("updatedAt", "2026-12-17T10:00:00Z")
+    private fun job(id: String, name: String, status: String = "OPEN", doneLabel: String = "Not started yet") =
+        JSONObject().put("jobId", id).put("name", name).put("status", status).put("doneLabel", doneLabel)
+            .put("createdAt", "2026-12-17T10:00:00Z").put("updatedAt", "2026-12-17T10:00:00Z")
 
     private fun note(role: String, content: String) =
         JSONObject().put("noteId", "n1").put("role", role).put("content", content).put("createdAt", "2026-12-17T10:00:00Z")
 
-    /** A stand-in for the PC: a fixed job list plus each job's own notes. */
-    private class FakeJobs(private val list: List<JSONObject>, private val detail: Map<String, Pair<JSONObject, List<JSONObject>>>) : JobsSource {
-        override fun jobs(): JSONObject = JSONObject().put("jobs", JSONArray(list))
+    /** A stand-in for the PC: a fixed job list plus each job's own notes. Archive moves a job out of the list, same as the real server. */
+    private class FakeJobs(list: List<JSONObject>, private val detail: Map<String, Pair<JSONObject, List<JSONObject>>>) : JobsSource {
+        private val open = list.toMutableList()
+        var archivedIds = mutableListOf<String>(); private set
+        var downloaded: Pair<String, String>? = null; private set
+        override fun jobs(): JSONObject = JSONObject().put("jobs", JSONArray(open))
         override fun job(jobId: String): JSONObject {
             val (j, notes) = detail[jobId] ?: throw RuntimeException("job not found")
             return JSONObject().put("job", j).put("notes", JSONArray(notes))
+        }
+        override fun archiveJob(jobId: String): JSONObject {
+            archivedIds.add(jobId)
+            open.removeAll { it.optString("jobId") == jobId }
+            return JSONObject().put("ok", true)
+        }
+        override fun downloadFile(fileId: String, dest: File) {
+            downloaded = fileId to dest.name
+            dest.parentFile?.mkdirs()
+            dest.writeText("fake bytes")
         }
     }
 
@@ -79,7 +93,7 @@ class JobsScreenshots {
         compose.waitForIdle()
         compose.onNodeWithText("Etsy listing refresh").assertExists()
         compose.onNodeWithText("Launch video cut").assertExists()
-        compose.onAllNodesWithTextExact("WORKING ON IT").assertCountEquals(2)
+        compose.onAllNodesWithTextExact("NOT STARTED YET").assertCountEquals(2)
         assertTrue("no raw status code on screen", compose.onAllNodesWithTextExact("OPEN").fetchSemanticsNodes().isEmpty())
         shoot("6-jobs-list")
     }
@@ -102,12 +116,48 @@ class JobsScreenshots {
         compose.waitForIdle()
         compose.onNodeWithText("Started from chat: build me an Etsy refresh").assertExists()
         compose.onNodeWithText("YOU ASKED FOR THIS").assertExists()
-        compose.onAllNodesWithTextExact("Working on it").assertCountEquals(1)
+        compose.onAllNodesWithTextExact("Not started yet").assertCountEquals(1)
         assertTrue("no raw note role on screen", compose.onAllNodesWithText("BUILD-REQUEST", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
         assertTrue("no raw status code on screen", compose.onAllNodesWithTextExact("OPEN").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Archive").assertExists()
         shoot("6b-job-detail")
         compose.onNodeWithText("‹ Jobs").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Etsy listing refresh").assertExists()
+    }
+
+    @Test fun archivingAJobAsksFirstThenRemovesItFromTheOpenList() {
+        val etsy = job("job_1", "Etsy listing refresh")
+        val api = FakeJobs(listOf(etsy), mapOf("job_1" to (etsy to emptyList<JSONObject>())))
+        screen(api)
+        compose.waitForIdle()
+        compose.onNodeWithText("Etsy listing refresh").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Archive").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Archive this job?").assertExists()
+        assertTrue("archiveJob must not be called before the dialog is confirmed", api.archivedIds.isEmpty())
+
+        compose.onAllNodesWithTextExact("Archive")[1].performClick()
+        compose.waitUntil(5_000) { api.archivedIds.contains("job_1") }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExact("No open jobs.").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("the archived job must drop off the open list", compose.onAllNodesWithTextExact("Etsy listing refresh").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aFileAttachedToARickResultDownloadsInsteadOfShowingTheRawToken() {
+        val calc = job("calc_1", "Calculator app")
+        val resultNote = note("build-result", "Rick changed 2 files: Calculator.cs, README.md. [[file:cf_abc123|calculator-app.zip]]")
+        val api = FakeJobs(listOf(calc), mapOf("calc_1" to (calc to listOf(resultNote))))
+        screen(api)
+        compose.waitForIdle()
+        compose.onNodeWithText("Calculator app").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rick changed 2 files: Calculator.cs, README.md.").assertExists()
+        assertTrue("the raw [[file:..]] token must never reach the screen", compose.onAllNodesWithText("[[file:", substring = true).fetchSemanticsNodes().isEmpty())
+        val chip = compose.onNodeWithText("calculator-app.zip", substring = true)
+        chip.assertExists()
+        chip.performClick()
+        compose.waitUntil(5_000) { api.downloaded != null }
+        assertTrue(api.downloaded == "cf_abc123" to "calculator-app.zip")
     }
 }

@@ -38,6 +38,7 @@ export const FILE_TYPES = Object.freeze({
   ogg: { mime: "audio/ogg", kind: "audio", inline: true },
   mp4: { mime: "video/mp4", kind: "video", inline: true },
   webm: { mime: "video/webm", kind: "video", inline: true },
+  zip: { mime: "application/zip", kind: "archive", inline: false },
 });
 
 export const CHAT_FILE_ERRORS = Object.freeze({
@@ -113,6 +114,9 @@ export function contentMatches(ext, buf) {
       return startsWith(buf, [0x66, 0x74, 0x79, 0x70], 4);
     case "webm":
       return startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3]);
+    case "zip":
+      // PK\x03\x04 (normal) or PK\x05\x06 (empty archive's end-of-central-directory record alone).
+      return startsWith(buf, [0x50, 0x4b, 0x03, 0x04]) || startsWith(buf, [0x50, 0x4b, 0x05, 0x06]);
     default:
       // text kinds: no NUL byte in the first 4 KB
       return t.kind === "text" && !buf.subarray(0, 4096).includes(0);

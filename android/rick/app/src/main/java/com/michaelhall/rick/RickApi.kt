@@ -6,6 +6,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -36,12 +37,21 @@ interface BudgetSource {
 interface ChatSource {
     fun chat(): JSONObject
     fun sendChat(message: String): JSONObject
+    fun newChat(): JSONObject
+    fun chatThreads(): JSONObject
+    fun chatThread(threadId: String): JSONObject
+    fun deleteChatThread(threadId: String): JSONObject
+    fun uploadChatFile(name: String, bytes: ByteArray): JSONObject
 }
 
 /** What the Jobs screen needs from the PC: lets a test stand in for the network. */
 interface JobsSource {
     fun jobs(): JSONObject
     fun job(jobId: String): JSONObject
+    fun archiveJob(jobId: String): JSONObject
+
+    /** Downloads one attached file (e.g. a build's zipped code) by id, same store the Chat screen's files use. */
+    fun downloadFile(fileId: String, dest: File)
 }
 
 class RickApi(private val token: String?) : BudgetSource, HomeActions, ChatSource, JobsSource {
@@ -98,9 +108,37 @@ class RickApi(private val token: String?) : BudgetSource, HomeActions, ChatSourc
         return call("POST", "/api/app/v1/chat", body)
     }
 
+    override fun newChat(): JSONObject = call("POST", "/api/app/v1/chat/new", "{}")
+
+    override fun chatThreads(): JSONObject = get("/api/app/v1/chat/threads")
+
+    override fun chatThread(threadId: String): JSONObject = get("/api/app/v1/chat/threads/$threadId")
+
+    override fun deleteChatThread(threadId: String): JSONObject = call("POST", "/api/app/v1/chat/threads/$threadId/delete", "{}")
+
+    /** Uploads one attachment (image, PDF, audio, video or text) the same way the Command Center's own 📎 Attach does. */
+    override fun uploadChatFile(name: String, bytes: ByteArray): JSONObject {
+        val encoded = URLEncoder.encode(name, "UTF-8")
+        val request = authed(
+            Request.Builder()
+                .url("${BuildConfig.BASE_URL}/api/app/v1/chat/files?name=$encoded")
+                .post(bytes.toRequestBody(octetType)),
+        )
+        client.newCall(request).execute().use { response ->
+            val payload = parse(response.body?.string().orEmpty())
+            if (response.code == 401) throw ApiException(401, Problems.SIGNED_OUT)
+            if (!response.isSuccessful) throw ApiException(response.code, payload.optString("reason").ifBlank { "That file could not be attached." })
+            return payload
+        }
+    }
+
     override fun jobs(): JSONObject = get("/api/app/v1/jobs")
 
     override fun job(jobId: String): JSONObject = get("/api/app/v1/jobs/$jobId")
+
+    override fun archiveJob(jobId: String): JSONObject = call("POST", "/api/app/v1/jobs/$jobId/archive", "{}")
+
+    override fun downloadFile(fileId: String, dest: File): Unit = downloadUpdate("/api/app/v1/chat/files/$fileId", dest)
 
     /** Sends a crash report or a "Report a problem" note to the PC (Command Center Health page and the doctor log). */
     fun uploadCrash(report: String) {
@@ -150,6 +188,7 @@ class RickApi(private val token: String?) : BudgetSource, HomeActions, ChatSourc
 
     companion object {
         private val jsonType = "application/json".toMediaType()
+        private val octetType = "application/octet-stream".toMediaType()
         private val client: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)

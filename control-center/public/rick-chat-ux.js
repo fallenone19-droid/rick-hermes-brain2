@@ -483,6 +483,13 @@
       createdAt: reply.createdAt,
       error: data.ok === false,
     });
+    if (data.jobCreated && window.RickChatJobWatch) {
+      try {
+        window.RickChatJobWatch.watch(data.jobCreated, reply.createdAt);
+      } catch (_e) {
+        void _e;
+      }
+    }
     stickToBottom = true;
     scrollThreadToLatest(true);
   }

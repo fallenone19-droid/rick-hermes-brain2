@@ -89,6 +89,7 @@ describe("reply formatting (client)", () => {
   const F = {
     parseBlocks: (x) => JSON.parse(JSON.stringify(raw.parseBlocks(x))),
     parseInline: (x) => JSON.parse(JSON.stringify(raw.parseInline(x))),
+    parseAttachments: (x) => JSON.parse(JSON.stringify(raw.parseAttachments(x))),
   };
 
   it("finds code blocks, lists and headings", () => {
@@ -108,6 +109,24 @@ describe("reply formatting (client)", () => {
 
   it("never uses innerHTML", () => {
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "public/rick-chat-stream.js"), "utf8").replace(/\/\*[\s\S]*?\*\//, ""), /innerHTML|outerHTML|insertAdjacentHTML/);
+  });
+
+  it("parseAttachments strips a file token from the text and returns it separately, whoever wrote the message", () => {
+    const parsed = F.parseAttachments("Here's the build\n[[file:cf_abc123def456abc123def456|calculator.zip]]");
+    assert.equal(parsed.text, "Here's the build");
+    assert.deepEqual(parsed.files, [{ id: "cf_abc123def456abc123def456", name: "calculator.zip" }]);
+  });
+
+  it("a message with no file token is left exactly as it was", () => {
+    assert.deepEqual(F.parseAttachments("just an ordinary reply"), { text: "just an ordinary reply", files: [] });
+  });
+
+  // formatFinished (assistant bubbles) must strip file tokens via parseAttachments too, same as formatUser —
+  // otherwise a build result Rick attaches a file to would show the raw [[file:...]] token on screen.
+  it("formatFinished also calls parseAttachments, not just formatUser", () => {
+    const src = fs.readFileSync(path.join(ROOT, "public/rick-chat-stream.js"), "utf8");
+    const body = src.slice(src.indexOf("function formatFinished"), src.indexOf("function formatFinished") + 700);
+    assert.match(body, /parseAttachments\(/);
   });
 });
 

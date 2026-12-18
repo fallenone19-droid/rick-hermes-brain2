@@ -264,6 +264,7 @@ describe("control-center Stage C", () => {
     );
 
     assert.ok(parseChatTaskIntent("Add a high-priority task to research better YouTube thumbnails"));
+    assert.ok(parseChatTaskIntent("rick, add a high-priority task to research better YouTube thumbnails"), "addressing Rick by name first must not block the match");
     const created = createTaskFromChat(
       "Add a high-priority task to research better YouTube thumbnails",
     );

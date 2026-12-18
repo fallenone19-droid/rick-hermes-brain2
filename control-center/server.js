@@ -256,6 +256,7 @@ import {
   addJobNote,
   listJobNotes,
   findLatestJobForSourceThread,
+  archiveJob,
   JOB_NAME_REQUIRED,
   JOB_NAME_TOO_LONG,
   JOB_NOT_FOUND,
@@ -275,6 +276,7 @@ import {
   JOB_BUILD_ALREADY_RUNNING,
   JOB_PREVIEW_STOPPED,
 } from "./lib/job-builder-api.js";
+import { createZip, collectZipEntries } from "./lib/zip-writer.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -1671,6 +1673,42 @@ const server = http.createServer(async (req, res) => {
         readOnly: true,
         writable: false,
       });
+    }
+    return;
+  }
+
+  // Chat → Jobs auto-lane build watch: the chat auto-lane starts a build turn in the background and its
+  // result (pass, fail, or a plain refusal like "model key isn't set up") lands as a chat message moments
+  // after the Send response already went back to the browser — this is the client's way to pick that up
+  // without a full page reload. Read-only, unaudited (a client may poll it every few seconds while a build
+  // is in flight; an audit row per tick would flood the log for no reason — the build start/result themselves
+  // are already audited via CHAT_SEND).
+  if (method === "GET" && p.startsWith("/api/chat/jobs/") && p.endsWith("/watch")) {
+    if (!attachC5Api(req, res)) return;
+    const jobId = decodeURIComponent(
+      p.slice("/api/chat/jobs/".length, -"/watch".length),
+    );
+    try {
+      const bind = resolveCallerTenantBindKey({
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const job = getJob(jobId, bind);
+      const notes = listJobNotes(jobId, bind);
+      const lastResult = [...notes].reverse().find((n) => n.role === "build-result") || null;
+      send(res, 200, {
+        ok: true,
+        buildInFlight: jobBuildInFlight(jobId),
+        jobName: job.name,
+        lastResult: lastResult && {
+          noteId: lastResult.noteId,
+          content: lastResult.content,
+          createdAt: lastResult.createdAt,
+        },
+      });
+    } catch (e) {
+      const status = e?.code === JOB_TENANT_MISMATCH ? 403 : 404;
+      send(res, status, { ok: false, error: e?.code || JOB_NOT_FOUND });
     }
     return;
   }
@@ -3619,6 +3657,31 @@ const server = http.createServer(async (req, res) => {
     const jobId = decodeURIComponent(rest[0] || "");
     if (jobId && rest.length === 1) return jobDetailPage(req, res, jobId);
   }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/download.zip") && method === "GET") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/download.zip".length));
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      const job = getJob(jobId, bind);
+      const entries = collectZipEntries(job.repoPath);
+      const zipName = `${job.slug || "job"}.zip`;
+      const zip = entries.length ? createZip(entries) : createZip([{ path: "README.txt", data: Buffer.from("Rick has not built anything in this job yet.") }]);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
+        "Content-Length": String(zip.length),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(zip);
+    } catch (e) {
+      const status = e?.code === JOB_TENANT_MISMATCH ? 403 : e?.code === JOB_NOT_FOUND ? 404 : 500;
+      jobDetailPage(req, res, jobId, status === 403 ? "That job is not yours." : status === 404 ? "That job no longer exists." : "Could not build a download for this job right now.");
+    }
+    return;
+  }
   if (p.startsWith("/chat/jobs/") && p.endsWith("/build") && method === "POST") {
     const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/build".length));
     const body = await readBody(req);
@@ -3646,6 +3709,29 @@ const server = http.createServer(async (req, res) => {
                 ? "That job no longer exists."
                 : "Could not start that build.";
       jobDetailPage(req, res, jobId, msg);
+    }
+    return;
+  }
+  if (p.startsWith("/chat/jobs/") && p.endsWith("/archive") && method === "POST") {
+    const jobId = decodeURIComponent(p.slice("/chat/jobs/".length, -"/archive".length));
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    try {
+      archiveJob(jobId, bind, {
+        auditOpts: {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+          ip: clientIp(req),
+        },
+      });
+      redirect(res, "/chat");
+    } catch (e) {
+      const status = e?.code === JOB_TENANT_MISMATCH ? 403 : 404;
+      jobDetailPage(req, res, jobId, status === 403 ? "That job is not yours." : "That job no longer exists.");
     }
     return;
   }

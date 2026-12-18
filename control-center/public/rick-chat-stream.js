@@ -204,9 +204,15 @@
     if (bubble.getAttribute("data-role") !== "assistant") return;
     const body = bubble.querySelector(".chat-bubble-body");
     if (!body) return;
-    const src = body.textContent || "";
+    const raw = body.textContent || "";
+    // A build result or any other Rick message can carry a file token too — strip it to plain chips before
+    // markdown rendering, the same as a user message's attachments, so it never shows as raw [[file:...]] text.
+    const parsed = parseAttachments(raw);
+    const src = parsed.text;
     bubble.setAttribute("data-md", "1");
     renderInto(body, src);
+    const attBox = buildAttachmentsBox(parsed.files);
+    if (attBox) bubble.appendChild(attBox);
     const tools = document.createElement("div");
     tools.className = "chat-bubble-tools";
     tools.appendChild(copyButton(function () { return src; }, "Copy reply"));
@@ -232,21 +238,16 @@
     if (/^(mp3|m4a|wav|ogg)$/.test(e)) return "audio";
     if (/^(mp4|webm)$/.test(e)) return "video";
     if (e === "pdf") return "pdf";
+    if (e === "zip") return "archive";
     return "text";
   }
 
-  /** Show attached files under a user message: image previews, audio and video players, links for the rest. */
-  function formatUser(bubble) {
-    if (bubble.getAttribute("data-att") === "1") return;
-    const body = bubble.querySelector(".chat-bubble-body");
-    if (!body || (body.textContent || "").indexOf("[[file:") < 0) return;
-    const parsed = parseAttachments(body.textContent);
-    if (!parsed.files.length) return;
-    bubble.setAttribute("data-att", "1");
-    body.textContent = parsed.text;
+  /** The chips for a message's attached files (image previews, audio/video players, links for the rest) — or null if there are none. Shared by user and assistant bubbles alike. */
+  function buildAttachmentsBox(files) {
+    if (!files || !files.length) return null;
     const box = document.createElement("div");
     box.className = "chat-atts";
-    parsed.files.forEach(function (f) {
+    files.forEach(function (f) {
       const url = "/api/chat/files/" + encodeURIComponent(f.id);
       const kind = kindOf(f.name);
       const wrap = document.createElement("div");
@@ -276,11 +277,24 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.className = "chat-att-link";
-      link.textContent = (kind === "pdf" ? "📄 " : kind === "text" ? "📃 " : "") + f.name + (kind === "image" || kind === "audio" || kind === "video" ? "" : " · Download ⬇");
+      link.textContent = (kind === "pdf" ? "📄 " : kind === "archive" ? "📦 " : kind === "text" ? "📃 " : "") + f.name + (kind === "image" || kind === "audio" || kind === "video" ? "" : " · Download ⬇");
       wrap.appendChild(link);
       box.appendChild(wrap);
     });
-    bubble.appendChild(box);
+    return box;
+  }
+
+  /** Show attached files under a user message: image previews, audio and video players, links for the rest. */
+  function formatUser(bubble) {
+    if (bubble.getAttribute("data-att") === "1") return;
+    const body = bubble.querySelector(".chat-bubble-body");
+    if (!body || (body.textContent || "").indexOf("[[file:") < 0) return;
+    const parsed = parseAttachments(body.textContent);
+    if (!parsed.files.length) return;
+    bubble.setAttribute("data-att", "1");
+    body.textContent = parsed.text;
+    const box = buildAttachmentsBox(parsed.files);
+    if (box) bubble.appendChild(box);
   }
 
   function boot() {

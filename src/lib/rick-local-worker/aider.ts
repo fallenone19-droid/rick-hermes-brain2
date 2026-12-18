@@ -14,7 +14,10 @@ export function aiderModelSettings(cfg: Pick<LocalWorkerConfig, "model" | "reaso
   return [`- name: ${cfg.model}`, "  extra_params:", "    num_ctx: 32768", `    think: ${cfg.reasoningEffort}`, ""].join("\n");
 }
 
-export function aiderArgs(cfg: Pick<LocalWorkerConfig, "model">, o: { venvDir: string; messageFile: string; settingsFile: string; testCmd?: string }): string[] {
+export function aiderArgs(
+  cfg: Pick<LocalWorkerConfig, "model">,
+  o: { venvDir: string; messageFile: string; settingsFile: string; testCmd?: string; extraArgs?: string[] },
+): string[] {
   // the toolkit's safe defaults (no analytics, no update check, no auto-commits, no .gitignore edits), then what an unattended run in the box needs
   const base = buildAiderArgs({ model: cfg.model, dryRun: false });
   return [
@@ -23,6 +26,7 @@ export function aiderArgs(cfg: Pick<LocalWorkerConfig, "model">, o: { venvDir: s
     "--yes-always", "--no-stream", "--no-suggest-shell-commands", "--no-detect-urls",
     "--map-tokens", "1024", "--model-settings-file", o.settingsFile, "--message-file", o.messageFile,
     ...(o.testCmd ? ["--test-cmd", o.testCmd, "--auto-test"] : []),
+    ...(o.extraArgs ?? []),
   ];
 }
 

@@ -27,7 +27,8 @@ import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
-import { createJob as createChatJob, addJobNote, JOB_NAME_MAX } from "./chat-jobs.js";
+import { createJob as createChatJob, addJobNote, JOB_NAME_MAX, findLatestJobForSourceThread, listJobNotes } from "./chat-jobs.js";
+import { startBuildTurn, jobBuildInFlight, JOB_BUILD_STOPPED, JOB_BUILD_ALREADY_RUNNING } from "./job-builder-api.js";
 import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -872,7 +873,7 @@ export function buildContextSystem() {
  * @returns {{ title: string, priority: string, description: string }|null}
  */
 export function parseChatTaskIntent(text) {
-  const t = String(text || "").trim();
+  const t = String(text || "").trim().replace(RICK_ADDRESS_PREFIX, "");
   const m = t.match(
     /^(?:add|create|make)\s+(?:a\s+)?(?:(high|low|urgent|normal)[-\s]?priority\s+)?task\s+(?:to\s+)?(.+)$/i,
   );
@@ -941,20 +942,29 @@ export function createTaskFromChat(text, tenantOpts = {}) {
 const BUILD_TITLE_LEADING_REJECT = /^(it|that|this|these|those|them|him|her|me|us|you|they|i|we|he|she|the)\b/i;
 
 /**
+ * "Rick, build ..." / "hey Rick build ..." / "ok Rick, build ..." — addressing Rick by name before the actual
+ * request is the single most natural way to phrase this (it is literally how Michael asked for the whole
+ * feature: "hey rick lets build a app"), so it must not block the match below. Stripped off before matching,
+ * never treated as part of the title.
+ */
+const RICK_ADDRESS_PREFIX = /^(?:(?:hey|ok|okay)[,\s]+)?rick[,:]?\s+/i;
+
+/**
  * Detect "build me a/an X" style intent from the MAIN chat (Chat → Jobs auto-lane). Deliberately narrow and
- * literal, the same spirit as parseChatTaskIntent: the message must open with "build" or "please build",
- * immediately followed by "me"? and a REQUIRED article ("a"/"an"). The article is load-bearing, not
- * decorative: without it, "build it", "build status?", "build failed?", "build trust first" and "build the
- * installer" would all match (none of those actually names a thing to build). "make ..." is intentionally
- * excluded here — parseStudioRequest already claims "make an image/video of ..." earlier in the route, and
- * parseChatTaskIntent already claims "make a task ..." right after this check.
+ * literal, the same spirit as parseChatTaskIntent: the message must open with "build" or "please build" (an
+ * optional "Rick"/"hey Rick" address first is fine — see RICK_ADDRESS_PREFIX), immediately followed by "me"?
+ * and a REQUIRED article ("a"/"an"). The article is load-bearing, not decorative: without it, "build it",
+ * "build status?", "build failed?", "build trust first" and "build the installer" would all match (none of
+ * those actually names a thing to build). "make ..." is intentionally excluded here — parseStudioRequest
+ * already claims "make an image/video of ..." earlier in the route, and parseChatTaskIntent already claims
+ * "make a task ..." right after this check.
  * Beyond the article, the captured title is rejected if it ends in "?" (a question, not a request), is under
  * two words (too vague to be a real job name), or opens with a pronoun or "the" (same "not actually a name"
  * problem the article check exists for, one layer further in).
  * @returns {{ title: string }|null}
  */
 export function parseChatBuildIntent(text) {
-  const t = String(text || "").trim();
+  const t = String(text || "").trim().replace(RICK_ADDRESS_PREFIX, "");
   const m = t.match(/^please\s+build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i) || t.match(/^build\s+(?:me\s+)?(?:an?\s+)(.+?)[.!]*$/i);
   if (!m) return null;
   const body = m[1].trim();
@@ -974,6 +984,31 @@ export function parseChatBuildIntent(text) {
  * text (spend/publish-adjacent) is not auto-acted on from free text — returns null so the message falls
  * through to an ordinary model reply instead, same fail-closed default as createTaskFromChat.
  */
+/** Common question openers; a question is answered from the job's own notes, never spent as a build turn. */
+const QUESTION_LEADING = /^(what|how|why|when|where|who|which|is|are|was|were|did|does|do|can|could|will|would|should|has|have)\b/i;
+
+/**
+ * True for an ordinary follow-up instruction in a job-linked chat ("make it better", "fix the subtract button",
+ * "add a dark mode") — false for a plain question ("what have you built so far?", "is it done?"), which gets
+ * answered from the job's own notes instead of spending a real (timed, metered) build turn on it.
+ */
+export function looksLikeJobContinuationInstruction(text) {
+  const t = String(text || "").trim();
+  if (!t) return false;
+  if (/\?$/.test(t)) return false;
+  if (QUESTION_LEADING.test(t)) return false;
+  return true;
+}
+
+/** A plain answer to "what's done so far?" drawn from the job's own notes — no agent call, no build turn spent. */
+export function jobStatusChatReply(job, tenantBindKey) {
+  const notes = listJobNotes(job.jobId, tenantBindKey);
+  const lastResult = [...notes].reverse().find((n) => n.role === "build-result");
+  if (jobBuildInFlight(job.jobId)) return `"${job.name}" — Rick is building it right now. I will post back here when it is done.`;
+  if (!lastResult) return `"${job.name}" — not started yet. Tell me what to build and I will start on it in this same chat.`;
+  return `"${job.name}" — ${lastResult.content}`;
+}
+
 export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
   const intent = parseChatBuildIntent(text);
   if (!intent) return null;
@@ -1478,7 +1513,26 @@ async function executeRickChatRoutes(ctx) {
   if (buildIntent) {
     const created = createJobFromChatBuild(text, threadId, tenantOpts);
     if (created?.job) {
-      const reply = `Started job lane "${created.job.name}" for this — open it from the Jobs list in the sidebar to ask Rick to build it. This chat is linked to it.`;
+      // Auto-start the build itself, right from this same message — no second manual "build" step on the
+      // job's own page. The result posts back into this thread (onResult) as well as the job's own notes,
+      // so the chat that asked for it is where its name, description-so-far and Done state show up.
+      let buildStopped = false;
+      try {
+        startBuildTurn(created.job.jobId, tenantBindKey, text, tenantOpts || {}, {
+          onResult: (content, job) => {
+            try {
+              insertChatMessage(threadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: tenantBindKey });
+            } catch {
+              // The thread may have been archived or moved on since the build started; the note on the job itself still has the result.
+            }
+          },
+        });
+      } catch (e) {
+        buildStopped = e?.code === JOB_BUILD_STOPPED;
+      }
+      const reply = buildStopped
+        ? `Started job lane "${created.job.name}" for this, but Rick is stopped right now (the kill switch is on) — turn it back on, then open the job from the Jobs list to build it.`
+        : `Started job lane "${created.job.name}" and Rick is building it now. This chat is linked to it — I will post back here when it is done.`;
       const msg = insertAssistantReply(reply, {
         jobId: created.job.jobId,
         grantsAuthority: false,
@@ -1492,6 +1546,64 @@ async function executeRickChatRoutes(ctx) {
         fabricated: false,
         grantsSensitiveAuthority: false,
         jobCreated: created.job.jobId,
+      });
+    }
+  }
+
+  // Chat → Jobs auto-lane, continued: once a job is linked to this thread, an ordinary follow-up ("make it
+  // better", "fix the subtract button") keeps building on that SAME job/repo instead of starting a new one —
+  // the whole point of "the chat is bound to this job." A plain question is answered from the job's own notes
+  // instead (jobStatusChatReply), so asking "what's done so far?" never spends a real, timed, metered build turn.
+  if (!buildIntent) {
+    const linkedJob = findLatestJobForSourceThread(threadId, tenantBindKey);
+    if (linkedJob && classifySensitivity(text).sensitivity !== "sensitive") {
+      if (!looksLikeJobContinuationInstruction(text)) {
+        const msg = insertAssistantReply(jobStatusChatReply(linkedJob, tenantBindKey), {
+          jobId: linkedJob.jobId,
+          grantsAuthority: false,
+          chatRequestId: lifecycleCtx.chatRequestId,
+        });
+        return completeOk({
+          ok: true,
+          connection: chatConnectionStatus().status,
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+      }
+      let reply;
+      try {
+        startBuildTurn(linkedJob.jobId, tenantBindKey, text, tenantOpts || {}, {
+          onResult: (content, job) => {
+            try {
+              insertChatMessage(threadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: tenantBindKey });
+            } catch {
+              // The thread may have been archived or moved on since the build started; the note on the job itself still has the result.
+            }
+          },
+        });
+        reply = `Rick is building that into "${linkedJob.name}" now. I will post back here when it is done.`;
+      } catch (e) {
+        reply =
+          e?.code === JOB_BUILD_STOPPED
+            ? `Rick is stopped right now (the kill switch is on) — turn it back on, then try again.`
+            : e?.code === JOB_BUILD_ALREADY_RUNNING
+              ? `"${linkedJob.name}" — Rick is still building the last thing you asked for. I will post back here when it is done, then you can ask for this next.`
+              : `Could not start that build turn right now.`;
+      }
+      const msg = insertAssistantReply(reply, {
+        jobId: linkedJob.jobId,
+        grantsAuthority: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
+      });
+      recordActivity({ kind: "chat_job_auto_lane", summary: `Rick continued building Job "${linkedJob.name}" from chat (${linkedJob.jobId}).` });
+      return completeOk({
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        jobCreated: linkedJob.jobId,
       });
     }
   }
