@@ -135,11 +135,20 @@ function injectFirst(html: string, script: string): string {
   return `${tag}${html}`;
 }
 
-/** The whole acceptance check for one project. Never throws. */
+/** The whole acceptance check for one project (its own acceptance.json). Never throws. */
 export function runAcceptance(repoPath: string): AcceptanceResult {
   try {
     const spec = readAcceptanceSpec(repoPath);
     if (!spec.ok) return { status: spec.status, reason: spec.reason };
+    return runAcceptanceCases(repoPath, spec.cases);
+  } catch (e) {
+    return { status: "could_not_run", reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Replays the given cases (from acceptance.json, or hidden ones from the benchmark) against the project's index.html. Never throws. */
+export function runAcceptanceCases(repoPath: string, cases0: AcceptanceCase[]): AcceptanceResult {
+  try {
     const index = path.join(repoPath, "index.html");
     if (!fs.existsSync(index)) return { status: "could_not_run", reason: "there is no index.html to run the acceptance cases against" };
     const browser = candidateBrowsers()[0];
@@ -149,7 +158,7 @@ export function runAcceptance(repoPath: string): AcceptanceResult {
     const work = fs.mkdtempSync(path.join(root, "rick-accept-"));
     try {
       const cases: AcceptanceCaseResult[] = [];
-      for (const [n, c] of spec.cases.entries()) {
+      for (const [n, c] of cases0.entries()) {
         const dir = path.join(work, `case${n}`);
         const copied = copyProject(repoPath, dir);
         if (!copied.ok) return { status: "could_not_run", reason: copied.reason ?? "could not copy the project" };

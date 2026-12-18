@@ -1,0 +1,20 @@
+import type { AcceptanceCase } from "../rick-job-builder/acceptance";
+
+/**
+ * A benchmark task (Michael, 2026-12-18): one request, in the words a person would use plus the exact names the hidden checks
+ * rely on, a REFERENCE solution (proves the check can pass), and a hidden oracle the model never sees.
+ *   js     : hidden node test file run against `solution.js`
+ *   kotlin : hidden JUnit4 test class run against the model's `.kt` files, compiled with the real Kotlin compiler (no Gradle, no network)
+ *   web    : hidden browser cases replayed on the model's `index.html`
+ */
+export type BenchmarkTask = {
+  id: string;
+  group: "web" | "js" | "kotlin";
+  title: string;
+  prompt: string;
+  reference: Record<string, string>;
+  oracle:
+    | { kind: "js"; testFile: string }
+    | { kind: "kotlin"; testClass: string; testSource: string }
+    | { kind: "web"; cases: AcceptanceCase[] };
+};
