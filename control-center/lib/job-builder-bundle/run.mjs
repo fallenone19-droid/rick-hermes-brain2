@@ -645,7 +645,7 @@ var LOOK_MAX_COPY_BYTES = 5e6;
 var SKIP_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", ".aider.tags.cache.v4"]);
 var PROBE_SCRIPT = `
 (function(){
-  var log={errors:[],controls:0,responded:0,silent:[],title:document.title,textLength:0};
+  var log={errors:[],visuals:0,controls:0,responded:0,silent:[],title:document.title,textLength:0};
   function note(m){ if(log.errors.length<5) log.errors.push(String(m).slice(0,160)); }
   window.addEventListener('error',function(e){ note((e.message||'script error')+(e.filename?' ('+String(e.filename).split('/').pop()+':'+e.lineno+')':'')); });
   window.addEventListener('unhandledrejection',function(e){ note('promise: '+(e.reason&&e.reason.message||e.reason)); });
@@ -667,6 +667,7 @@ var PROBE_SCRIPT = `
     setTimeout(function(){
       try{
         log.textLength=(document.body.innerText||'').replace(/\\s+/g,'').length;
+        log.visuals=document.querySelectorAll('canvas,svg,img,video').length;
         var els=[].slice.call(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,a[href^="#"]'));
         log.controls=els.length;
         els.slice(0,60).forEach(function(el){
@@ -768,7 +769,7 @@ function parseProbe(dom) {
   try {
     const text = m[1].replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
     const j = JSON.parse(text);
-    return { title: String(j.title ?? ""), textLength: Number(j.textLength) || 0, controls: Number(j.controls) || 0, responded: Number(j.responded) || 0, silent: j.silent ?? [], errors: j.errors ?? [] };
+    return { title: String(j.title ?? ""), textLength: Number(j.textLength) || 0, visuals: Number(j.visuals) || 0, controls: Number(j.controls) || 0, responded: Number(j.responded) || 0, silent: j.silent ?? [], errors: j.errors ?? [] };
   } catch {
     return null;
   }
@@ -804,7 +805,7 @@ function lookAtProject(repoPath2, outDir, opts = {}) {
         pruneOldScreenshots(outDir);
       }
       if (!probe) return { ran: false, reason: "the browser opened the page but returned nothing readable (the page may have crashed it or taken too long)" };
-      return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0, ...probe, screenshotPath };
+      return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0 || probe.visuals > 0, ...probe, screenshotPath };
     } finally {
       fs6.rmSync(work, { recursive: true, force: true });
     }
@@ -836,7 +837,12 @@ function lookAndScore(o) {
     appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, void 0));
     return {};
   }
-  const look = (o.look ?? lookAtProject)(o.repoPath, path8.join(base, "build-looks"));
+  let look;
+  try {
+    look = (o.look ?? lookAtProject)(o.repoPath, path8.join(base, "build-looks"));
+  } catch (e) {
+    look = { ran: false, reason: e instanceof Error ? e.message : String(e) };
+  }
   appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, look));
   return { look, lookNote: describeLook(look) };
 }
@@ -856,7 +862,12 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 }
 try {
   const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
-  const out = { ...result, ...lookAndScore({ repoPath, jobsRepoRoot, result }) };
+  let extra = {};
+  try {
+    extra = lookAndScore({ repoPath, jobsRepoRoot, result });
+  } catch {
+  }
+  const out = { ...result, ...extra };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

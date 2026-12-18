@@ -26,7 +26,13 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 try {
   const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction });
   // Eyes + score record, as one tested function. Never allowed to break the build's own result.
-  const out: Record<string, unknown> = { ...result, ...lookAndScore({ repoPath, jobsRepoRoot, result }) };
+  let extra: Record<string, unknown> = {};
+  try {
+    extra = lookAndScore({ repoPath, jobsRepoRoot, result });
+  } catch {
+    // the check is an extra; a failure in it must never turn a finished build into a failed one
+  }
+  const out: Record<string, unknown> = { ...result, ...extra };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

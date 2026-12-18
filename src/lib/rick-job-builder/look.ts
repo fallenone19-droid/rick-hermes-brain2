@@ -34,6 +34,8 @@ export type LookResult =
       /** Visible text characters on the page at load time. */
       textLength: number;
       controls: number;
+      /** Canvas, SVG, image and video elements: a page that draws instead of writing text is not blank. */
+      visuals: number;
       /** Controls whose single click changed the page (text, inputs or structure). */
       responded: number;
       /** Labels of controls that did nothing, at most 8. */
@@ -47,7 +49,7 @@ export type LookResult =
 /** The code appended to the copy's index.html. Kept as a string so the test can run it in a fake DOM-free check of its shape. */
 export const PROBE_SCRIPT = `
 (function(){
-  var log={errors:[],controls:0,responded:0,silent:[],title:document.title,textLength:0};
+  var log={errors:[],visuals:0,controls:0,responded:0,silent:[],title:document.title,textLength:0};
   function note(m){ if(log.errors.length<5) log.errors.push(String(m).slice(0,160)); }
   window.addEventListener('error',function(e){ note((e.message||'script error')+(e.filename?' ('+String(e.filename).split('/').pop()+':'+e.lineno+')':'')); });
   window.addEventListener('unhandledrejection',function(e){ note('promise: '+(e.reason&&e.reason.message||e.reason)); });
@@ -69,6 +71,7 @@ export const PROBE_SCRIPT = `
     setTimeout(function(){
       try{
         log.textLength=(document.body.innerText||'').replace(/\\s+/g,'').length;
+        log.visuals=document.querySelectorAll('canvas,svg,img,video').length;
         var els=[].slice.call(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,a[href^="#"]'));
         log.controls=els.length;
         els.slice(0,60).forEach(function(el){
@@ -183,8 +186,8 @@ export function parseProbe(dom: string): Omit<Extract<LookResult, { ran: true }>
   if (!m) return null;
   try {
     const text = m[1]!.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-    const j = JSON.parse(text) as { errors: string[]; controls: number; responded: number; silent: string[]; title: string; textLength: number };
-    return { title: String(j.title ?? ""), textLength: Number(j.textLength) || 0, controls: Number(j.controls) || 0, responded: Number(j.responded) || 0, silent: j.silent ?? [], errors: j.errors ?? [] };
+    const j = JSON.parse(text) as { visuals?: number; errors: string[]; controls: number; responded: number; silent: string[]; title: string; textLength: number };
+    return { title: String(j.title ?? ""), textLength: Number(j.textLength) || 0, visuals: Number(j.visuals) || 0, controls: Number(j.controls) || 0, responded: Number(j.responded) || 0, silent: j.silent ?? [], errors: j.errors ?? [] };
   } catch {
     return null;
   }
@@ -225,7 +228,7 @@ export function lookAtProject(repoPath: string, outDir: string, opts: { flags?: 
         pruneOldScreenshots(outDir);
       }
       if (!probe) return { ran: false, reason: "the browser opened the page but returned nothing readable (the page may have crashed it or taken too long)" };
-      return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0, ...probe, screenshotPath };
+      return { ran: true, loaded: probe.textLength > 0 || probe.controls > 0 || probe.visuals > 0, ...probe, screenshotPath };
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
@@ -272,7 +275,12 @@ export function lookAndScore(o: {
     appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, undefined));
     return {};
   }
-  const look = (o.look ?? lookAtProject)(o.repoPath, path.join(base, "build-looks"));
+  let look: LookResult;
+  try {
+    look = (o.look ?? lookAtProject)(o.repoPath, path.join(base, "build-looks"));
+  } catch (e) {
+    look = { ran: false, reason: e instanceof Error ? e.message : String(e) };
+  }
   appendBuildScore(scoresFile, scoreOf(jobFolder, o.result, look));
   return { look, lookNote: describeLook(look) };
 }
