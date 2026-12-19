@@ -26,7 +26,7 @@ import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE, typ
 import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
 import { readRouting, type Routing } from "./routing";
-import { logUsage } from "./usage";
+import { logRepairCause, logUsage, repairCauseLabel } from "./usage";
 
 export const JOB_BUILDER_MODEL = "gpt-oss:120b";
 /**
@@ -300,6 +300,24 @@ export function listProjectFilesForChat(repoPath: string): string[] {
   return out;
 }
 
+/**
+ * Which project files to hand the model on a repair or fix turn (token saving, Michael 2026-12-19). A failing build or test names
+ * the files at fault ("AppScreen.kt:12:5", "at /index.js:9"); sending the whole project on every repair turn costs input tokens
+ * for nothing. Returns the files `text` mentions (by path or file name) plus `extra` (what the last turn changed, when that was few
+ * files), or null when nothing matched, meaning "send everything as before". The notes file always goes along. Pure; exported for tests.
+ */
+export function focusFilesFor(all: string[], text: string, extra: string[] = []): string[] | null {
+  const mentioned = all.filter((f) => {
+    const base = f.split("/").pop() ?? f;
+    return base.length >= 3 && (text.includes(f) || text.includes(base));
+  });
+  if (!mentioned.length) return null;
+  const set = new Set<string>(mentioned);
+  if (extra.length && extra.length <= 6) for (const f of extra) if (all.includes(f)) set.add(f);
+  set.add(PROJECT_MEMORY_FILE);
+  return all.filter((f) => set.has(f));
+}
+
 export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string; files?: string[]; model?: string; editFormat?: Routing["editFormat"] }): { argv: string[]; settingsYaml: string } {
   const litellmModel = o.model ? `openai/${o.model}` : JOB_BUILDER_LITELLM_MODEL;
   return {
@@ -323,11 +341,13 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
  * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
  * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
  */
-export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind; model?: string; editFormat?: Routing["editFormat"] }): {
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind; model?: string; editFormat?: Routing["editFormat"]; focusFiles?: string[] | null }): {
   messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
 } {
-  const chatFiles = listProjectFilesForChat(o.repoPath);
-  const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
+  const allFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = allFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
+  // a repair or fix turn that knows which files are at fault sends only those (the rest stay visible to the model through Aider's map)
+  const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles!.includes(f)) : allFiles;
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: o.editFormat });
@@ -345,6 +365,8 @@ export type RunBuildTurnOpts = {
   apiKey?: string;
   /** What is being built; defaults to "web". The planner (pipeline.ts) decides it for a new project. */
   kind?: ProjectKind;
+  /** Files to put in the model's chat instead of the whole project (repair and fix turns). Unknown or absent = all files. */
+  focusFiles?: string[] | null;
   /** Label for the token log: "build" (default), "review-fix"... A repair turn is logged as "repair". */
   stage?: string;
 };
@@ -382,11 +404,11 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
     const routing = readRouting();
-    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat });
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, focusFiles: opts.focusFiles });
 
     const relay = await startCloudModelRelay({
       apiKey, allowedModel: routing.buildModel,
-      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, job: path.basename(repoPath) }),
+      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, ...(u.cachedTokens !== undefined ? { cachedTokens: u.cachedTokens } : {}), job: path.basename(repoPath) }),
     });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
@@ -463,7 +485,10 @@ export async function runBuildTurnWithRepair(
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
     const prev = result;
     const prevAcceptance = acceptance;
-    const next = await runTurn({ ...opts, instruction: parts.join("\n\n"), stage: "repair" });
+    if (testsFailing(result) && result.ok) logRepairCause({ kind: opts.kind ?? "web", label: repairCauseLabel(result.testTail), job: path.basename(opts.repoPath) });
+    const repairText = parts.join("\n\n");
+    const focusFiles = focusFilesFor(listProjectFilesForChat(opts.repoPath), repairText, prev.ok ? prev.filesChanged.map((f) => f.path) : []);
+    const next = await runTurn({ ...opts, instruction: repairText, stage: "repair", focusFiles });
     if (!next.ok) break;
     repairs += 1;
     const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));

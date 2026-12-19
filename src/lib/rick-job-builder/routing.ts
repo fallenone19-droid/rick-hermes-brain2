@@ -88,8 +88,9 @@ export function readRouting(env: NodeJS.ProcessEnv = process.env): Routing {
 }
 
 /** Dollars for one call, or null when the model's price is not known. */
-export function costOf(prices: Record<string, Price>, model: string, promptTokens: number, completionTokens: number): number | null {
+export function costOf(prices: Record<string, Price>, model: string, promptTokens: number, completionTokens: number, cachedTokens = 0): number | null {
   const p = prices[model];
   if (!p) return null;
-  return (promptTokens * p.in + completionTokens * p.out) / 1_000_000;
+  const cached = Math.min(Math.max(cachedTokens, 0), promptTokens);
+  return ((promptTokens - cached) * p.in + cached * (p.cachedIn ?? p.in) + completionTokens * p.out) / 1_000_000;
 }

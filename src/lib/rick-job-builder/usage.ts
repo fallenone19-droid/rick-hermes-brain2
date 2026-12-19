@@ -17,6 +17,8 @@ export type UsageRecord = {
   completionTokens: number;
   /** true when the server sent no counts and the numbers are characters / 4 */
   estimated?: boolean;
+  /** Of the prompt tokens, how many the server says it served from its cache (cheaper), when it says. */
+  cachedTokens?: number;
   /** A short label for the job (its folder name), when known. */
   job?: string;
 };
@@ -36,28 +38,30 @@ export function logUsage(rec: Omit<UsageRecord, "at"> & { at?: string }, env: No
 }
 
 /** Pulls the token counts out of an OpenAI-style response body. Null when the body has none. */
-export function usageFromBody(text: string): { promptTokens: number; completionTokens: number } | null {
+export function usageFromBody(text: string): { promptTokens: number; completionTokens: number; cachedTokens?: number } | null {
   try {
-    const u = (JSON.parse(text) as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } }).usage;
-    if (typeof u?.prompt_tokens === "number" && typeof u?.completion_tokens === "number") return { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens };
+    const u = (JSON.parse(text) as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown }; prompt_cache_hit_tokens?: unknown } }).usage;
+    const cached = u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens;
+    if (typeof u?.prompt_tokens === "number" && typeof u?.completion_tokens === "number") return { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, ...(typeof cached === "number" ? { cachedTokens: cached } : {}) };
   } catch {
     /* not JSON */
   }
   return null;
 }
 
-export type UsageRow = { stage: string; model: string; backend: string; calls: number; promptTokens: number; completionTokens: number; dollars: number | null };
+export type UsageRow = { stage: string; model: string; backend: string; calls: number; promptTokens: number; completionTokens: number; cachedTokens: number; dollars: number | null };
 
 /** Adds up records by stage and model. Pure. */
 export function summarizeUsage(records: UsageRecord[], prices: Record<string, Price>): { rows: UsageRow[]; totalDollars: number | null; unpriced: string[] } {
   const by = new Map<string, UsageRow>();
   for (const r of records) {
     const key = `${r.stage}|${r.model}|${r.backend}`;
-    const row = by.get(key) ?? { stage: r.stage, model: r.model, backend: r.backend, calls: 0, promptTokens: 0, completionTokens: 0, dollars: 0 };
+    const row = by.get(key) ?? { stage: r.stage, model: r.model, backend: r.backend, calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, dollars: 0 };
     row.calls += 1;
     row.promptTokens += r.promptTokens;
     row.completionTokens += r.completionTokens;
-    const c = r.backend === "local" ? 0 : costOf(prices, r.model, r.promptTokens, r.completionTokens);
+    row.cachedTokens += r.cachedTokens ?? 0;
+    const c = r.backend === "local" ? 0 : costOf(prices, r.model, r.promptTokens, r.completionTokens, r.cachedTokens ?? 0);
     row.dollars = row.dollars === null || c === null ? null : row.dollars + c;
     by.set(key, row);
   }
@@ -87,4 +91,41 @@ export function readUsage(sinceIso: string, env: NodeJS.ProcessEnv = process.env
     /* no folder yet */
   }
   return out;
+}
+
+/** The first line of a failing build or test output that looks like the actual error (not a banner), shortened to a stable label. Pure. */
+export function repairCauseLabel(tail: string | null | undefined): string {
+  const lines = String(tail ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const hit = lines.find((l) => /^e: |error:|Error:|Unresolved reference|Type mismatch|Cannot find|expected .* but saw|AssertionError|SyntaxError|ReferenceError|TypeError/.test(l)) ?? lines.find((l) => /FAILED|not ok|fail/i.test(l)) ?? lines[0] ?? "no output";
+  return hit
+    .replace(/file:\/\/\S+\/(\S+?\.kt)/g, "$1") // drop the machine path
+    .replace(/[:(]\d+(:\d+)?\)?/g, "") // drop line and column numbers
+    .replace(/'[^']{0,60}'/g, "'…'")
+    .slice(0, 140);
+}
+
+/** One line per repair turn: which kind of mistake sent the build back to the model. Three or more of the same label = a rule to add. Never throws. */
+export function logRepairCause(rec: { kind: string; label: string; job?: string }, env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
+    if (!dir) return;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, "repair-causes.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), ...rec })}\n`, "utf8");
+  } catch {
+    /* never breaks a build */
+  }
+}
+
+/** Counts repair causes, most common first. Pure. */
+export function topRepairCauses(lines: string[], n = 10): Array<{ label: string; count: number }> {
+  const by = new Map<string, number>();
+  for (const l of lines) {
+    try {
+      const r = JSON.parse(l) as { label?: string };
+      if (r.label) by.set(r.label, (by.get(r.label) ?? 0) + 1);
+    } catch {
+      /* skip */
+    }
+  }
+  return [...by.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count).slice(0, n);
 }

@@ -58,3 +58,25 @@ test("Aider is told the routed model and edit format", () => {
 test("relay refuses without a key (usage hook does not change the walls)", async () => {
   await assert.rejects(startCloudModelRelay({ apiKey: " ", allowedModel: "x", onUsage: () => {} }));
 });
+
+import { focusFilesFor } from "./builder";
+import { repairCauseLabel, topRepairCauses } from "./usage";
+
+test("a repair turn gets only the files the failure names (plus the notes); no match = everything", () => {
+  const all = ["PROJECT_NOTES.md", "README.md", "app/src/main/kotlin/com/rickapp/app/AppScreen.kt", "app/src/main/kotlin/com/rickapp/app/Store.kt", "app/src/main/kotlin/com/rickapp/app/Other.kt"];
+  const out = focusFilesFor(all, "e: file:///x/app/src/main/kotlin/com/rickapp/app/AppScreen.kt:12:5 Unresolved reference: foo");
+  assert.deepEqual(out, ["PROJECT_NOTES.md", "app/src/main/kotlin/com/rickapp/app/AppScreen.kt"]);
+  assert.deepEqual(focusFilesFor(all, "tests failed somewhere"), null);
+  // files the last turn changed come along when few
+  assert.ok(focusFilesFor(all, "AppScreen.kt:3 error", ["app/src/main/kotlin/com/rickapp/app/Store.kt"])!.includes("app/src/main/kotlin/com/rickapp/app/Store.kt"));
+  assert.ok(!focusFilesFor(all, "AppScreen.kt:3 error", Array(7).fill("app/src/main/kotlin/com/rickapp/app/Other.kt"))!.includes("app/src/main/kotlin/com/rickapp/app/Other.kt"), "more than six changed files is not 'few'");
+});
+
+test("cached tokens are priced at the cached rate; repair causes get a stable label and a count", () => {
+  assert.equal(costOf({ m: { in: 1, out: 2, cachedIn: 0.1 } }, "m", 1_000_000, 0, 500_000), 0.55);
+  assert.deepEqual(usageFromBody('{"usage":{"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}'), { promptTokens: 10, completionTokens: 5, cachedTokens: 4 });
+  const a = repairCauseLabel("BUILD FAILED\ne: file:///home/x/app/src/main/kotlin/A.kt:12:5 Unresolved reference: 'foo'");
+  const b = repairCauseLabel("e: file:///other/app/src/main/kotlin/A.kt:99:1 Unresolved reference: 'bar'");
+  assert.equal(a, b);
+  assert.deepEqual(topRepairCauses([JSON.stringify({ label: a }), JSON.stringify({ label: b }), JSON.stringify({ label: "x" })]), [{ label: a, count: 2 }, { label: "x", count: 1 }]);
+});

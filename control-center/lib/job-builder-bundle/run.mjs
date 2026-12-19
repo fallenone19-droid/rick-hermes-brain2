@@ -2012,10 +2012,26 @@ function logUsage(rec, env = process.env) {
 function usageFromBody(text) {
   try {
     const u = JSON.parse(text).usage;
-    if (typeof u?.prompt_tokens === "number" && typeof u?.completion_tokens === "number") return { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens };
+    const cached = u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens;
+    if (typeof u?.prompt_tokens === "number" && typeof u?.completion_tokens === "number") return { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, ...typeof cached === "number" ? { cachedTokens: cached } : {} };
   } catch {
   }
   return null;
+}
+function repairCauseLabel(tail) {
+  const lines = String(tail ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const hit = lines.find((l) => /^e: |error:|Error:|Unresolved reference|Type mismatch|Cannot find|expected .* but saw|AssertionError|SyntaxError|ReferenceError|TypeError/.test(l)) ?? lines.find((l) => /FAILED|not ok|fail/i.test(l)) ?? lines[0] ?? "no output";
+  return hit.replace(/file:\/\/\S+\/(\S+?\.kt)/g, "$1").replace(/[:(]\d+(:\d+)?\)?/g, "").replace(/'[^']{0,60}'/g, "'\u2026'").slice(0, 140);
+}
+function logRepairCause(rec, env = process.env) {
+  try {
+    const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
+    if (!dir) return;
+    fs9.mkdirSync(dir, { recursive: true });
+    fs9.appendFileSync(path11.join(dir, "repair-causes.jsonl"), `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...rec })}
+`, "utf8");
+  } catch {
+  }
 }
 
 // src/lib/rick-job-builder/cloud-relay.ts
@@ -2236,6 +2252,19 @@ function listProjectFilesForChat(repoPath2) {
   }
   return out;
 }
+function focusFilesFor(all, text, extra = []) {
+  const mentioned = all.filter((f) => {
+    const base = f.split("/").pop() ?? f;
+    return base.length >= 3 && (text.includes(f) || text.includes(base));
+  });
+  if (!mentioned.length) return null;
+  const set = new Set(mentioned);
+  if (extra.length && extra.length <= 6) {
+    for (const f of extra) if (all.includes(f)) set.add(f);
+  }
+  set.add(PROJECT_MEMORY_FILE);
+  return all.filter((f) => set.has(f));
+}
 function buildAiderInvocation(o) {
   const litellmModel = o.model ? `openai/${o.model}` : JOB_BUILDER_LITELLM_MODEL;
   return {
@@ -2264,8 +2293,9 @@ function buildAiderInvocation(o) {
   };
 }
 function prepareTurnInputs(o) {
-  const chatFiles = listProjectFilesForChat(o.repoPath);
-  const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
+  const allFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = allFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
+  const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles.includes(f)) : allFiles;
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path13.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: o.editFormat });
@@ -2294,11 +2324,11 @@ async function runBuildTurn(opts) {
   const homeDir = fs11.mkdtempSync(path13.join(os5.tmpdir(), "jb-home-"));
   try {
     const routing = readRouting();
-    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat });
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, focusFiles: opts.focusFiles });
     const relay = await startCloudModelRelay({
       apiKey,
       allowedModel: routing.buildModel,
-      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, job: path13.basename(repoPath2) })
+      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, ...u.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, job: path13.basename(repoPath2) })
     });
     let runResult;
     try {
@@ -2352,7 +2382,10 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
     const prev = result;
     const prevAcceptance = acceptance;
-    const next = await runTurn({ ...opts, instruction: parts.join("\n\n"), stage: "repair" });
+    if (testsFailing(result) && result.ok) logRepairCause({ kind: opts.kind ?? "web", label: repairCauseLabel(result.testTail), job: path13.basename(opts.repoPath) });
+    const repairText = parts.join("\n\n");
+    const focusFiles = focusFilesFor(listProjectFilesForChat(opts.repoPath), repairText, prev.ok ? prev.filesChanged.map((f) => f.path) : []);
+    const next = await runTurn({ ...opts, instruction: repairText, stage: "repair", focusFiles });
     if (!next.ok) break;
     repairs += 1;
     const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));
@@ -2540,7 +2573,7 @@ function cloudAsk(apiKey, o = {}) {
             const j = JSON.parse(raw);
             const text = j.choices?.[0]?.message?.content;
             const u = usageFromBody(raw);
-            logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...u ? {} : { estimated: true } });
+            logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...u?.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, ...u ? {} : { estimated: true } });
             if (!text) return reject(new Error("model sent no text"));
             resolve(text);
           } catch (e) {
@@ -2797,7 +2830,8 @@ async function runPipeline(opts, deps = { ask: routedAsk(process.env.OLLAMA_API_
     info.majorDefects = review.defects.filter((d) => d.severity === "major").length;
     if (review.verdict === "fix") {
       info.fixTurn = true;
-      const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind, stage: "review-fix" }, void 0, check);
+      const fixText = reviewFixInstruction(review);
+      const fix = await build({ ...opts, instruction: fixText, kind, stage: "review-fix", focusFiles: focusFilesFor(listProjectFilesForChat(opts.repoPath), fixText) }, void 0, check);
       if (fix.ok) {
         acc = merge(acc, fix);
         info.fixApplied = fix.testsPassed !== false && fix.acceptance?.status !== "failed";

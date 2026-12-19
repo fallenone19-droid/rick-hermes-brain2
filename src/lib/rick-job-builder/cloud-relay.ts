@@ -40,7 +40,7 @@ export function pinModel(bodyText: string, allowedModel: string): string {
   return JSON.stringify(parsed);
 }
 
-export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string; /** Called with the token counts of each answer that carries them (the token log). */ onUsage?: (u: { promptTokens: number; completionTokens: number }) => void }): Promise<CloudModelRelay> {
+export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string; /** Called with the token counts of each answer that carries them (the token log). */ onUsage?: (u: { promptTokens: number; completionTokens: number; cachedTokens?: number }) => void }): Promise<CloudModelRelay> {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));

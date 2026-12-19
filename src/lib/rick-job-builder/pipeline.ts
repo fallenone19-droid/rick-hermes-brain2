@@ -19,7 +19,7 @@ import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE_LIBRARIES } from "../rick-
 import { partsNote, pickRecipes } from "../rick-android/recipes";
 import { personsWords } from "./clarify";
 import { runAcceptance, type AcceptanceResult } from "./acceptance";
-import { JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
+import { focusFilesFor, JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
 import { PROJECT_MEMORY_FILE } from "./project-memory";
 import { readRouting, type Routing, type Stage } from "./routing";
 import { logUsage, usageFromBody } from "./usage";
@@ -51,7 +51,7 @@ export function cloudAsk(apiKey: string, o: { model?: string; timeoutMs?: number
               const j = JSON.parse(raw) as { choices?: Array<{ message?: { content?: string } }> };
               const text = j.choices?.[0]?.message?.content;
               const u = usageFromBody(raw);
-              logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...(u ? {} : { estimated: true }) });
+              logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...(u?.cachedTokens !== undefined ? { cachedTokens: u.cachedTokens } : {}), ...(u ? {} : { estimated: true }) });
               if (!text) return reject(new Error("model sent no text"));
               resolve(text);
             } catch (e) {
@@ -373,7 +373,8 @@ export async function runPipeline(
     info.majorDefects = review.defects.filter((d) => d.severity === "major").length;
     if (review.verdict === "fix") {
       info.fixTurn = true;
-      const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind, stage: "review-fix" }, undefined, check);
+      const fixText = reviewFixInstruction(review);
+      const fix = await build({ ...opts, instruction: fixText, kind, stage: "review-fix", focusFiles: focusFilesFor(listProjectFilesForChat(opts.repoPath), fixText) }, undefined, check);
       // A fix turn that fails outright must not throw away the working build before it.
       if (fix.ok) {
         acc = merge(acc, fix);
