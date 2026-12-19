@@ -40,7 +40,7 @@ export function pinModel(bodyText: string, allowedModel: string): string {
   return JSON.stringify(parsed);
 }
 
-export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string; /** Called with the token counts of each answer that carries them (the token log). */ onUsage?: (u: { promptTokens: number; completionTokens: number; cachedTokens?: number }) => void }): Promise<CloudModelRelay> {
+export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string; /** Called with the token counts of each answer that carries them (the token log). */ onUsage?: (u: { promptTokens: number; completionTokens: number; cachedTokens?: number }) => void; /** Tests only: a plain-http upstream in place of Ollama Cloud. */ testUpstream?: { host: string; port: number } }): Promise<CloudModelRelay> {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));
@@ -75,10 +75,11 @@ export function startCloudModelRelay(opts: { apiKey: string; allowedModel: strin
         res.end("refused: body was not valid JSON");
         return;
       }
-      const up = https.request(
+      const doRequest = opts.testUpstream ? http.request : https.request;
+      const up = doRequest(
         {
-          host: CLOUD_RELAY_HOST,
-          port: 443,
+          host: opts.testUpstream?.host ?? CLOUD_RELAY_HOST,
+          port: opts.testUpstream?.port ?? 443,
           method: "POST",
           path: ALLOWED_PATH,
           headers: {

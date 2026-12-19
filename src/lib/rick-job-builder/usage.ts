@@ -27,6 +27,7 @@ export const usageDir = (env: NodeJS.ProcessEnv = process.env): string => (herme
 
 export function logUsage(rec: Omit<UsageRecord, "at"> & { at?: string }, env: NodeJS.ProcessEnv = process.env): void {
   try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return; // a test run never writes into the real Hermes logs
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
     const at = rec.at ?? new Date().toISOString();
@@ -76,7 +77,7 @@ export function readUsage(sinceIso: string, env: NodeJS.ProcessEnv = process.env
   const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
   const out: UsageRecord[] = [];
   try {
-    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl")).sort()) {
+    for (const f of fs.readdirSync(dir).filter((n) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(n)).sort()) {
       for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
         if (!line.trim()) continue;
         try {
@@ -107,6 +108,7 @@ export function repairCauseLabel(tail: string | null | undefined): string {
 /** One line per repair turn: which kind of mistake sent the build back to the model. Three or more of the same label = a rule to add. Never throws. */
 export function logRepairCause(rec: { kind: string; label: string; job?: string }, env: NodeJS.ProcessEnv = process.env): void {
   try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return; // a test run never writes into the real Hermes logs
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
     fs.mkdirSync(dir, { recursive: true });

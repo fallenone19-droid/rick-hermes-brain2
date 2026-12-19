@@ -2002,6 +2002,7 @@ function readRouting(env = process.env) {
 var usageDir = (env = process.env) => hermesHomeDir(env) ? path11.join(hermesHomeDir(env), "rick-token-usage") : "";
 function logUsage(rec, env = process.env) {
   try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
     const at = rec.at ?? (/* @__PURE__ */ new Date()).toISOString();
@@ -2027,6 +2028,7 @@ function repairCauseLabel(tail) {
 }
 function logRepairCause(rec, env = process.env) {
   try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
     fs9.mkdirSync(dir, { recursive: true });
@@ -2084,10 +2086,11 @@ function startCloudModelRelay(opts) {
         res.end("refused: body was not valid JSON");
         return;
       }
-      const up = https.request(
+      const doRequest = opts.testUpstream ? http.request : https.request;
+      const up = doRequest(
         {
-          host: CLOUD_RELAY_HOST,
-          port: 443,
+          host: opts.testUpstream?.host ?? CLOUD_RELAY_HOST,
+          port: opts.testUpstream?.port ?? 443,
           method: "POST",
           path: ALLOWED_PATH,
           headers: {
@@ -2298,7 +2301,12 @@ function prepareTurnInputs(o) {
   const allFiles = listProjectFilesForChat(o.repoPath);
   const hasExistingProject = allFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
   const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles.includes(f)) : allFiles;
-  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
+  const hidden = allFiles.filter((f) => !chatFiles.includes(f));
+  const instruction2 = hidden.length ? `${o.instruction}
+
+The project also has these other files, not shown here to save space (do not recreate them; only change one if the fix needs it):
+${hidden.join("\n")}` : o.instruction;
+  const messageFile = writeTaskFile(o.homeDir, instruction2, hasExistingProject, o.kind ?? "web");
   const settingsFile = path13.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? o.followupEditFormat ?? o.editFormat : o.editFormat });
   fs11.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
@@ -2623,16 +2631,18 @@ function localAsk(baseUrl, model, o = {}) {
     req.end(body);
   });
 }
-function routedAsk(apiKey, routing = readRouting()) {
+function routedAsk(apiKey, routing = readRouting(), deps = {}) {
+  const local = deps.local ?? localAsk;
+  const cloud = deps.cloud ?? cloudAsk;
   return async (system, user, stage) => {
     const r = stage ? routing.stages[stage] : { backend: "cloud", model: routing.stages.plan.model };
     if (r.backend === "local") {
       try {
-        return await localAsk(routing.localUrl, r.model)(system, user, stage);
+        return await local(routing.localUrl, r.model)(system, user, stage);
       } catch {
       }
     }
-    return cloudAsk(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
+    return cloud(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
   };
 }
 var PLAN_SYSTEM = `You are the planner for a coding agent that builds small programs with no network. Read the user's request and answer with ONE JSON object and nothing else:

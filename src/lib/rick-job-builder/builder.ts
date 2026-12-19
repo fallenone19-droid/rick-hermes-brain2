@@ -346,9 +346,12 @@ export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instru
 } {
   const allFiles = listProjectFilesForChat(o.repoPath);
   const hasExistingProject = allFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
-  // a repair or fix turn that knows which files are at fault sends only those (the rest stay visible to the model through Aider's map)
+  // a repair or fix turn that knows which files are at fault sends only those (the others are listed by name in the task)
   const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles!.includes(f)) : allFiles;
-  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
+  // Aider runs with --no-git here, so there is no repo map: a focused turn must be told the other files exist.
+  const hidden = allFiles.filter((f) => !chatFiles.includes(f));
+  const instruction = hidden.length ? `${o.instruction}\n\nThe project also has these other files, not shown here to save space (do not recreate them; only change one if the fix needs it):\n${hidden.join("\n")}` : o.instruction;
+  const messageFile = writeTaskFile(o.homeDir, instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? (o.followupEditFormat ?? o.editFormat) : o.editFormat });
   fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");

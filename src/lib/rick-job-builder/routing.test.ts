@@ -95,3 +95,92 @@ test("a follow-up change can use the diff format while a new project writes whol
   const fresh = prepareTurnInputs({ repoPath: empty, homeDir: home, instruction: "build it", testCmd: null, boxApiBase: "http://127.0.0.1:1", followupEditFormat: "diff" });
   assert.ok(!fresh.argv.join(" ").includes("--edit-format"));
 });
+
+import http from "node:http";
+import { spawnSync } from "node:child_process";
+import { listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult } from "./builder";
+import { localAsk, routedAsk, runPipeline } from "./pipeline";
+
+const mkRepo = (files: Record<string, string>): string => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "focus-"));
+  spawnSync("git", ["init", "-q"], { cwd: d });
+  for (const [f, c] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), c); }
+  return d;
+};
+const okTurn = (over: Record<string, unknown> = {}): BuildTurnResult => ({ ok: true, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 1, tail: "", commitSha: "a", testCmd: "npm test", testsPassed: true, testTail: null, ...over } as BuildTurnResult);
+
+test("prepareTurnInputs narrows the chat to the focus files and names the others in the task", () => {
+  const repo = mkRepo({ "a.js": "1", "b.js": "2", "c.js": "3" });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "fh-"));
+  const t = prepareTurnInputs({ repoPath: repo, homeDir: home, instruction: "fix a", testCmd: null, boxApiBase: "http://127.0.0.1:1", focusFiles: ["a.js"] });
+  assert.deepEqual(t.chatFiles, ["a.js"]);
+  const task = fs.readFileSync(t.messageFile, "utf8");
+  assert.ok(task.includes("b.js") && task.includes("c.js") && task.includes("other files"));
+  const all = prepareTurnInputs({ repoPath: repo, homeDir: home, instruction: "fix a", testCmd: null, boxApiBase: "http://127.0.0.1:1" });
+  assert.deepEqual(all.chatFiles, ["a.js", "b.js", "c.js"]);
+});
+
+test("a repair turn is handed only the failing file; a failure naming nothing hands over everything", async () => {
+  const repo = mkRepo({ "a.js": "1", "b.js": "2" });
+  const seen: Array<string[] | null | undefined> = [];
+  const turns = [okTurn({ testsPassed: false, testTail: "Error in a.js:3", filesChanged: [{ status: "A", path: "a.js" }, { status: "A", path: "b.js" }] }), okTurn()];
+  await runBuildTurnWithRepair({ repoPath: repo, jobsRepoRoot: path.dirname(repo), instruction: "build" }, async (o) => (seen.push(o.focusFiles), turns.shift()!));
+  assert.equal(seen[0], undefined, "the first turn sees everything");
+  assert.deepEqual(seen[1], ["a.js", "b.js"].filter((f) => f === "a.js" || f === "b.js"), "two changed files come along with the named one");
+  const repo2 = mkRepo({ "a.js": "1", "b.js": "2" });
+  const seen2: Array<string[] | null | undefined> = [];
+  const t2 = [okTurn({ testsPassed: false, testTail: "something failed" }), okTurn()];
+  await runBuildTurnWithRepair({ repoPath: repo2, jobsRepoRoot: path.dirname(repo2), instruction: "build" }, async (o) => (seen2.push(o.focusFiles), t2.shift()!));
+  assert.equal(seen2[1], null);
+});
+
+test("the review fix turn is handed the files its defects name", async () => {
+  const repo = mkRepo({ "a.js": "1", "b.js": "2", "c.js": "3" });
+  const seen: Array<string[] | null | undefined> = [];
+  const ask = async () => JSON.stringify({ defects: [{ severity: "major", what: "b.js never saves", fix: "save it" }] });
+  await runPipeline({ repoPath: repo, jobsRepoRoot: path.dirname(repo), instruction: "change it" }, { ask, build: (async (o: { focusFiles?: string[] | null }) => (seen.push(o.focusFiles), okTurn())) as never, checkAcceptance: () => ({ status: "none", reason: "x" }) });
+  assert.deepEqual(seen.at(-1), ["b.js"]);
+});
+
+test("routedAsk: a local stage uses the 3090, falls back to the cloud when it fails, and a cloud stage uses its own model", async () => {
+  const routing = parseRouting({ stages: { plan: { backend: "local", model: "local-m" }, review: { backend: "cloud", model: "cloud-m" } } });
+  const calls: string[] = [];
+  const okLocal = (() => async () => (calls.push("local"), "L")) as never;
+  const badLocal = (() => async () => { calls.push("local-fail"); throw new Error("3090 off"); }) as never;
+  const cloud = ((_k: string, o: { model?: string }) => async () => (calls.push(`cloud:${o.model}`), "C")) as never;
+  assert.equal(await routedAsk("k", routing, { local: okLocal, cloud })("s", "u", "plan"), "L");
+  assert.equal(await routedAsk("k", routing, { local: badLocal, cloud })("s", "u", "plan"), "C");
+  assert.equal(await routedAsk("k", routing, { local: okLocal, cloud })("s", "u", "review"), "C");
+  assert.deepEqual(calls, ["local", "local-fail", "cloud:gpt-oss:120b", "cloud:cloud-m"]);
+});
+
+test("localAsk gives up quickly on an address nothing answers on", async () => {
+  const t = Date.now();
+  await assert.rejects(localAsk("http://100.64.0.1:11434", "m")("s", "u"));
+  assert.ok(Date.now() - t < 9000);
+});
+
+test("the relay logs the token counts of an answer passing through, and still passes the answer on", async () => {
+  const up = http.createServer((req, res) => { req.resume(); res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } })); });
+  await new Promise<void>((r) => up.listen(0, "127.0.0.1", () => r()));
+  const got: Array<{ promptTokens: number; completionTokens: number }> = [];
+  const relay = await startCloudModelRelay({ apiKey: "k", allowedModel: "m", onUsage: (u) => got.push(u), testUpstream: { host: "127.0.0.1", port: (up.address() as { port: number }).port } });
+  const body = await new Promise<string>((resolve, reject) => {
+    const rq = http.request({ socketPath: relay.socketPath, method: "POST", path: "/v1/chat/completions" }, (r) => { const c: Buffer[] = []; r.on("data", (x: Buffer) => c.push(x)); r.on("end", () => resolve(Buffer.concat(c).toString())); });
+    rq.on("error", reject); rq.end(JSON.stringify({ model: "other", messages: [] }));
+  });
+  assert.ok(body.includes("prompt_tokens"));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(got, [{ promptTokens: 7, completionTokens: 3 }]);
+  relay.close(); up.close();
+});
+
+test("the usage report ignores the repair-cause file, and tests never write into the real logs", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rep-"));
+  fs.writeFileSync(path.join(dir, "repair-causes.jsonl"), JSON.stringify({ label: "x" }) + "\n");
+  logUsage({ stage: "build", backend: "cloud", model: "m", promptTokens: 1, completionTokens: 1, at: "2026-12-19T00:00:00Z" }, { RICK_TOKEN_USAGE_DIR: dir });
+  assert.equal(readUsage("2026-01-01", { RICK_TOKEN_USAGE_DIR: dir }).length, 1);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "hh-"));
+  logUsage({ stage: "x", backend: "cloud", model: "m", promptTokens: 1, completionTokens: 1 }, { HERMES_HOME: home });
+  assert.ok(!fs.existsSync(path.join(home, "rick-token-usage")));
+});

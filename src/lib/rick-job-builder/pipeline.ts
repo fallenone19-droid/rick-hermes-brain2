@@ -108,17 +108,19 @@ export function localAsk(baseUrl: string, model: string, o: { timeoutMs?: number
  * The model call the pipeline uses: each stage goes where RICK_JOB_BUILDER_MODELS.json says (the 3090 or the cloud, which model),
  * every call is counted in the token log, and a failed 3090 call is repeated in the cloud so a switched-off GPU never stops a build.
  */
-export function routedAsk(apiKey: string, routing: Routing = readRouting()): Ask {
+export function routedAsk(apiKey: string, routing: Routing = readRouting(), deps: { local?: typeof localAsk; cloud?: typeof cloudAsk } = {}): Ask {
+  const local = deps.local ?? localAsk;
+  const cloud = deps.cloud ?? cloudAsk;
   return async (system, user, stage) => {
     const r = stage ? routing.stages[stage] : { backend: "cloud" as const, model: routing.stages.plan.model };
     if (r.backend === "local") {
       try {
-        return await localAsk(routing.localUrl, r.model)(system, user, stage);
+        return await local(routing.localUrl, r.model)(system, user, stage);
       } catch {
         /* fall back to the cloud below */
       }
     }
-    return cloudAsk(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
+    return cloud(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
   };
 }
 
