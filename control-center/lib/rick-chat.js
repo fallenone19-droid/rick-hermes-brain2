@@ -28,7 +28,7 @@ import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
 import { createJob as createChatJob, addJobNote, JOB_NAME_MAX, findLatestJobForSourceThread, listJobNotes } from "./chat-jobs.js";
-import { startBuildTurn, jobBuildInFlight, JOB_BUILD_STOPPED, JOB_BUILD_ALREADY_RUNNING } from "./job-builder-api.js";
+import { startBuildTurn, startClarifyTurn, pendingClarification, jobBuildInFlight, JOB_BUILD_STOPPED, JOB_BUILD_ALREADY_RUNNING } from "./job-builder-api.js";
 import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -1016,7 +1016,7 @@ export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
   if (sens.sensitivity === "sensitive") return null;
   const bind = resolveCallerTenantBindKey(tenantOpts || {});
   const job = createChatJob(bind, intent.title, { sourceChatThreadId: threadId || null });
-  addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 500)}`, { role: "build-request" });
+  addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 4000)}`, { role: "build-request" });
   return { job };
 }
 
@@ -1517,22 +1517,47 @@ async function executeRickChatRoutes(ctx) {
       // job's own page. The result posts back into this thread (onResult) as well as the job's own notes,
       // so the chat that asked for it is where its name, description-so-far and Done state show up.
       let buildStopped = false;
+      const postBack = (content, job) => {
+        try {
+          insertChatMessage(threadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: tenantBindKey });
+        } catch {
+          // The thread may have been archived or moved on since the build started; the note on the job itself still has the result.
+        }
+      };
+      const startBuild = () =>
+        startBuildTurn(created.job.jobId, tenantBindKey, text, tenantOpts || {}, { onResult: postBack });
+      // Ask first (clarify.ts): Rick posts a few questions and waits for the answer. RICK_CLARIFY_FIRST=0 turns it off.
+      const askFirst = process.env.RICK_CLARIFY_FIRST !== "0";
       try {
-        startBuildTurn(created.job.jobId, tenantBindKey, text, tenantOpts || {}, {
-          onResult: (content, job) => {
-            try {
-              insertChatMessage(threadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: tenantBindKey });
-            } catch {
-              // The thread may have been archived or moved on since the build started; the note on the job itself still has the result.
-            }
-          },
-        });
+        if (askFirst) {
+          startClarifyTurn(created.job.jobId, tenantBindKey, text, tenantOpts || {}, {
+            onQuestions: (message, job) => {
+              try {
+                insertChatMessage(threadId, "assistant", `"${job.name}" — ${message}`, { jobId: job.jobId, clarifyQuestions: true }, { callerBindKey: tenantBindKey });
+              } catch {
+                // as postBack: the questions are also saved on the job's notes
+              }
+            },
+            // Nothing to ask (model unreachable, or told not to ask): build right away, exactly as before.
+            onNoQuestions: () => {
+              try {
+                startBuild();
+              } catch {
+                // kill switch flipped meanwhile; the job page shows it
+              }
+            },
+          });
+        } else {
+          startBuild();
+        }
       } catch (e) {
         buildStopped = e?.code === JOB_BUILD_STOPPED;
       }
       const reply = buildStopped
         ? `Started job lane "${created.job.name}" for this, but Rick is stopped right now (the kill switch is on) — turn it back on, then open the job from the Jobs list to build it.`
-        : `Started job lane "${created.job.name}" and Rick is building it now. This chat is linked to it — I will post back here when it is done.`;
+        : askFirst
+          ? `Started job lane "${created.job.name}". Before Rick builds, he is writing a few questions so it comes out the way you want — I will post them here in a moment.`
+          : `Started job lane "${created.job.name}" and Rick is building it now. This chat is linked to it — I will post back here when it is done.`;
       const msg = insertAssistantReply(reply, {
         jobId: created.job.jobId,
         grantsAuthority: false,
@@ -1557,6 +1582,31 @@ async function executeRickChatRoutes(ctx) {
   if (!buildIntent) {
     const linkedJob = findLatestJobForSourceThread(threadId, tenantBindKey);
     if (linkedJob && classifySensitivity(text).sensitivity !== "sensitive") {
+      // Rick asked questions and is waiting: whatever the person writes next is the answer (even one ending in "?"), and the build starts.
+      const waiting = pendingClarification(linkedJob.jobId, tenantBindKey);
+      if (waiting) {
+        let reply;
+        try {
+          startBuildTurn(linkedJob.jobId, tenantBindKey, text, tenantOpts || {}, {
+            clarified: waiting,
+            onResult: (content, job) => {
+              try {
+                insertChatMessage(threadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: tenantBindKey });
+              } catch {
+                // The thread may have been archived or moved on since the build started; the note on the job itself still has the result.
+              }
+            },
+          });
+          reply = `Got it — Rick is building "${linkedJob.name}" with your answers now. I will post back here when it is done.`;
+        } catch (e) {
+          reply =
+            e?.code === JOB_BUILD_STOPPED
+              ? `Rick is stopped right now (the kill switch is on) — turn it back on, then send your answer again.`
+              : `Rick is still busy with this job — send your answer again in a minute.`;
+        }
+        const msg = insertAssistantReply(reply, { jobId: linkedJob.jobId, grantsAuthority: false, chatRequestId: lifecycleCtx.chatRequestId });
+        return completeOk({ ok: true, connection: chatConnectionStatus().status, reply: msg, fabricated: false, grantsSensitiveAuthority: false, jobCreated: linkedJob.jobId });
+      }
       if (!looksLikeJobContinuationInstruction(text)) {
         const msg = insertAssistantReply(jobStatusChatReply(linkedJob, tenantBindKey), {
           jobId: linkedJob.jobId,

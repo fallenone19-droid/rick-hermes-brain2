@@ -218,8 +218,8 @@ export function archiveJob(jobId, tenantBindKey, opts = {}) {
   });
 }
 
-/** Roles a note may carry. "note" (Michael's own, the default) plus the two Level 2 build-turn transcript rows. */
-export const JOB_NOTE_ROLES = new Set(["note", "build-request", "build-result"]);
+/** Roles a note may carry. "note" (Michael's own, the default) plus the two Level 2 build-turn transcript rows and the questions Rick asked before building (clarify.ts). */
+export const JOB_NOTE_ROLES = new Set(["note", "build-request", "build-result", "clarify-questions"]);
 
 /** Append a note to a job's log. `opts.role` defaults to "note" (a Michael-written note); see JOB_NOTE_ROLES. */
 export function addJobNote(jobId, tenantBindKey, content, opts = {}) {

@@ -1662,6 +1662,80 @@ function describePipeline(p) {
   return s;
 }
 
+// src/lib/rick-job-builder/clarify.ts
+var CLARIFY_MAX_QUESTIONS = 5;
+var CLARIFY_MIN_QUESTIONS = 3;
+var CLARIFY_SYSTEM = `You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. Answer with ONE JSON object and nothing else: {"questions":["...","..."]}
+Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: plain words a non-programmer can answer in one line; ask about what the request leaves open (who will use it, the must-have features, anything it must NOT do, the look and feel, what information it has to remember, where it will run: phone, web page, computer); never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; where a sensible default exists, offer it in the question (for example: "Should it save the list on the phone so it is still there tomorrow? I would say yes."); put the most important question first.`;
+var JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;
+function skipsClarify(request) {
+  return JUST_BUILD.test(request);
+}
+function isJustBuild(answer) {
+  const t = answer.trim();
+  return t.length <= 60 && JUST_BUILD.test(t);
+}
+function parseQuestions(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) return [];
+  let j;
+  try {
+    j = JSON.parse(m[0]);
+  } catch {
+    return [];
+  }
+  const raw = j?.questions;
+  if (!Array.isArray(raw)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const q of raw) {
+    if (typeof q !== "string") continue;
+    const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
+    if (t.length < 8) continue;
+    const withMark = t.endsWith("?") ? t : `${t}?`;
+    if (seen.has(withMark.toLowerCase())) continue;
+    seen.add(withMark.toLowerCase());
+    out.push(withMark);
+    if (out.length === CLARIFY_MAX_QUESTIONS) break;
+  }
+  return out.length >= 2 ? out : [];
+}
+async function askClarifyingQuestions(request, ask) {
+  try {
+    const text = await ask(CLARIFY_SYSTEM, `The request:
+${request.trim().slice(0, 4e3)}`);
+    return { questions: parseQuestions(text) };
+  } catch {
+    return { questions: [] };
+  }
+}
+function renderQuestions(questions) {
+  const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `Before I build it, a few questions so I get it right:
+
+${list}
+
+Answer in one message (short is fine, like "1 yes, 2 no"). Or say "just build it" and I will pick sensible choices and list them for you.`;
+}
+function questionsToNote(questions) {
+  return questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+}
+function combineRequestAndAnswers(request, questions, answer) {
+  if (isJustBuild(answer)) {
+    return `${request.trim()}
+
+The person said to build it without further questions. Choose sensible defaults for anything left open and state each as an assumption.`;
+  }
+  const qa = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `${request.trim()}
+
+Questions Rick asked, and the person's answer (answers may refer to questions by number; follow the answers exactly, and for any question they did not answer choose a sensible default and state it as an assumption):
+${qa}
+
+Answer:
+${answer.trim()}`;
+}
+
 // scripts/rick-job-builder-run.mts
 var argv = process.argv.slice(2);
 var arg = (name) => {
@@ -1670,10 +1744,30 @@ var arg = (name) => {
 };
 var repoPath = arg("--repo-path");
 var jobsRepoRoot = arg("--jobs-repo-root");
-var instruction = arg("--instruction");
+var rawInstruction = arg("--instruction");
+var instruction = rawInstruction;
+var clarifiedArg = arg("--clarified");
+if (rawInstruction && clarifiedArg) {
+  try {
+    const c = JSON.parse(clarifiedArg);
+    if (typeof c.request === "string" && Array.isArray(c.questions)) instruction = combineRequestAndAnswers(c.request, c.questions.map(String), rawInstruction);
+  } catch {
+  }
+}
 if (!repoPath || !jobsRepoRoot || !instruction) {
   console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "give --repo-path, --jobs-repo-root and --instruction" }));
   process.exit(1);
+}
+if (argv.includes("--clarify")) {
+  try {
+    const androidWithoutTools = wantsAndroid(instruction) && !androidBuildAvailable();
+    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] } : await askClarifyingQuestions(instruction, cloudAsk(process.env.OLLAMA_API_KEY ?? ""));
+    console.log(JSON.stringify({ ok: true, clarify: { questions, note: questionsToNote(questions), message: questions.length ? renderQuestions(questions) : "" } }));
+    process.exit(0);
+  } catch (e) {
+    console.log(JSON.stringify({ ok: true, clarify: { questions: [] }, detail: e instanceof Error ? e.message : String(e) }));
+    process.exit(0);
+  }
 }
 try {
   let pipelineInfo;

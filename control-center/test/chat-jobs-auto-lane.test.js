@@ -70,6 +70,7 @@ describe("Chat → Jobs auto-lane send path (real database + real git repo)", ()
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-auto-lane-"));
     process.env.CONTROL_CENTER_DATA_DIR = dir;
     process.env.OLLAMA_API_KEY = "test-key-not-real";
+    process.env.RICK_CLARIFY_FIRST = "0"; // these tests are about the build path; the ask-first path has its own file
     closeDb();
     runMigrations();
   });
@@ -78,6 +79,7 @@ describe("Chat → Jobs auto-lane send path (real database + real git repo)", ()
     fs.rmSync(dir, { recursive: true, force: true });
     delete process.env.CONTROL_CENTER_DATA_DIR;
     delete process.env.OLLAMA_API_KEY;
+    delete process.env.RICK_CLARIFY_FIRST;
   });
 
   it("'build me a ...' creates a real job linked to this thread, with the request pinned as its first note, and never calls the model", async () => {
