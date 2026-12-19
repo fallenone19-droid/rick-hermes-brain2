@@ -11,6 +11,7 @@ import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
 import { cloudAsk, describePipeline, detectProjectKind, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
 import { androidBuildAvailable, describeApk, wantsAndroid } from "../src/lib/rick-android/android";
+import { askClarifyingQuestions, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -20,10 +21,35 @@ const arg = (name: string): string | null => {
 
 const repoPath = arg("--repo-path");
 const jobsRepoRoot = arg("--jobs-repo-root");
-const instruction = arg("--instruction");
+const rawInstruction = arg("--instruction");
+// --clarified '{"request":"...","questions":["..."]}': --instruction is the person's ANSWER to Rick's questions; the build gets all three together.
+let instruction = rawInstruction;
+const clarifiedArg = arg("--clarified");
+if (rawInstruction && clarifiedArg) {
+  try {
+    const c = JSON.parse(clarifiedArg) as { request?: unknown; questions?: unknown };
+    if (typeof c.request === "string" && Array.isArray(c.questions)) instruction = combineRequestAndAnswers(c.request, c.questions.map(String), rawInstruction);
+  } catch {
+    // unreadable: build from the answer alone rather than not at all
+  }
+}
 if (!repoPath || !jobsRepoRoot || !instruction) {
   console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "give --repo-path, --jobs-repo-root and --instruction" }));
   process.exit(1);
+}
+
+// --clarify: ask first (clarify.ts). Prints {ok:true, clarify:{questions}} and builds nothing. No questions (model unreachable, bad
+// answer, or an Android request on a machine without the tools, which the build itself refuses with a plain message) means "just build".
+if (argv.includes("--clarify")) {
+  try {
+    const androidWithoutTools = wantsAndroid(instruction) && !androidBuildAvailable();
+    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] as string[] } : await askClarifyingQuestions(instruction, cloudAsk(process.env.OLLAMA_API_KEY ?? ""));
+    console.log(JSON.stringify({ ok: true, clarify: { questions, note: questionsToNote(questions), message: questions.length ? renderQuestions(questions) : "" } }));
+    process.exit(0);
+  } catch (e) {
+    console.log(JSON.stringify({ ok: true, clarify: { questions: [] }, detail: e instanceof Error ? e.message : String(e) }));
+    process.exit(0);
+  }
 }
 
 try {

@@ -16,13 +16,19 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { addJobNote, getJob, jobsRepoRoot } from "./chat-jobs.js";
+import { addJobNote, getJob, jobsRepoRoot, listJobNotes } from "./chat-jobs.js";
 import { readKillSwitch } from "./kill-switch.js";
 import { saveChatFile } from "./chat-files.js";
 import { createZip, collectZipEntries } from "./zip-writer.js";
 
 const BUNDLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "job-builder-bundle");
-const BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
+let BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
+/** Test seam: run a stub in place of the real bundle. */
+export function __setBuildScriptForTest(p) {
+  BUILD_SCRIPT = p || path.join(BUNDLE_DIR, "run.mjs");
+}
+/** Asking the questions is one short model call; this is its outer kill timer. */
+const CLARIFY_CHILD_KILL_MS = 4 * 60_000;
 const PREVIEW_SCRIPT = path.join(BUNDLE_DIR, "preview.mjs");
 /** One turn is at most 10 minutes in the sandbox plus 2 for the test check, and a build may add 2 repair turns after a
  * failing test run or failing answer checks (builder.ts runBuildTurnWithRepair): 3 x 12 = 36. After each turn the answer checks
@@ -71,7 +77,7 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
 
   const child = spawn(
     process.execPath,
-    [BUILD_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", trimmed],
+    [BUILD_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", trimmed, ...(hooks.clarified ? ["--clarified", JSON.stringify(hooks.clarified)] : [])],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
   let out = "";
@@ -114,6 +120,82 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
     finish(resultContentWithZip(result, job, tenantBindKey));
   });
   return { started: true };
+}
+
+/**
+ * Ask first (clarify.ts): runs the intake step for a NEW request instead of building. Calls exactly one of the hooks:
+ *   hooks.onQuestions(message, job)  the questions were saved as a "clarify-questions" note; `message` is what to post in the chat
+ *   hooks.onNoQuestions()            nothing to ask (model unreachable, asked not to ask, no tools): the caller builds right away
+ * The job counts as busy while the questions are being written, so a second message cannot start a build underneath it.
+ */
+export function startClarifyTurn(jobId, tenantBindKey, request, auditOpts = {}, hooks = {}) {
+  const trimmed = String(request || "").trim();
+  if (!trimmed) throw fail(JOB_BUILD_INSTRUCTION_REQUIRED);
+  const job = getJob(jobId, tenantBindKey);
+  if (readKillSwitch()) throw fail(JOB_BUILD_STOPPED);
+  if (buildsInFlight.has(jobId)) throw fail(JOB_BUILD_ALREADY_RUNNING);
+  buildsInFlight.add(jobId);
+  const child = spawn(process.execPath, [BUILD_SCRIPT, "--clarify", "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", trimmed], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let settled = false;
+  const killTimer = setTimeout(() => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }, CLARIFY_CHILD_KILL_MS);
+  const finish = (questions, message, note) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(killTimer);
+    buildsInFlight.delete(jobId);
+    if (questions.length) {
+      try {
+        addJobNote(jobId, tenantBindKey, note, { role: "clarify-questions", auditOpts });
+      } catch {
+        // job gone or database unavailable: fall through and build, never strand the request
+        questions = [];
+      }
+    }
+    try {
+      if (questions.length) hooks.onQuestions?.(message, job);
+      else hooks.onNoQuestions?.();
+    } catch {
+      // a hook's own failure must not crash the server
+    }
+  };
+  child.stdout?.on("data", (d) => { out += d.toString("utf8"); });
+  child.on("error", () => finish([], "", ""));
+  child.on("close", () => {
+    const lastLine = out.trim().split("\n").filter(Boolean).pop() || "";
+    try {
+      const c = JSON.parse(lastLine)?.clarify;
+      const qs = Array.isArray(c?.questions) ? c.questions.filter((q) => typeof q === "string" && q.trim()) : [];
+      finish(qs, String(c?.message || ""), String(c?.note || ""));
+    } catch {
+      finish([], "", "");
+    }
+  });
+  return { started: true };
+}
+
+/**
+ * If Rick asked questions and the person has not answered yet, returns { request, questions }; otherwise null.
+ * "Not answered yet" = the newest note is the questions (any build request or result after it means it moved on).
+ */
+export function pendingClarification(jobId, tenantBindKey) {
+  const notes = listJobNotes(jobId, tenantBindKey).filter((n) => n.role !== "note");
+  const last = notes[notes.length - 1];
+  if (!last || last.role !== "clarify-questions") return null;
+  const first = notes.find((n) => n.role === "build-request");
+  if (!first) return null;
+  const request = String(first.content).replace(/^Started from chat:\s*/i, "");
+  const questions = String(last.content)
+    .split("\n")
+    .map((l) => l.replace(/^\d+\.\s*/, "").trim())
+    .filter(Boolean);
+  return questions.length ? { request, questions } : null;
 }
 
 /** Plain-English for every refusalReason builder.ts can return — Michael never sees a raw internal code. */
