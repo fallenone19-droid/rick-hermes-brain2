@@ -198,3 +198,37 @@ test("a follow-up task sends the second request to the same project, and a faile
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("android oracle: the reference passes, the bare starter fails, the model's own passing test does not stand in for the hidden one (skipped without the toolchain)", async (ctx) => {
+  const { androidBuildAvailable, seedAndroidTemplate } = await import("../rick-android/android");
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const t = BENCHMARK_TASKS.find((x) => x.id === "a-tip")!;
+  const logic = "app/src/main/kotlin/com/rickapp/app/Logic.kt";
+  const good = tmp(), bare = tmp(), cheat = tmp();
+  try {
+    for (const d of [good, bare, cheat]) seedAndroidTemplate(d, { commit: false });
+    fs.writeFileSync(path.join(good, logic), t.reference[logic]!);
+    const g = await runOracle(t, good);
+    if (g.skipped) return ctx.skip(g.detail);
+    assert.strictEqual(g.passed, true, g.detail);
+    const b = await runOracle(t, bare);
+    assert.strictEqual(b.passed, false);
+    assert.ok(!b.skipped);
+    // wrong logic with a test of its own that passes: the hidden test replaces it and fails
+    fs.writeFileSync(path.join(cheat, logic), "package com.rickapp.app\nfun totalWithTip(bill: Double, percent: Int): Double = bill\nfun perPerson(total: Double, people: Int): Double = total\n");
+    fs.writeFileSync(path.join(cheat, "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"), "package com.rickapp.app\nimport org.junit.Assert.assertEquals\nimport org.junit.Test\nclass GreetingTest { @Test fun t() { assertEquals(100.0, totalWithTip(100.0, 20), 0.001) } }\n");
+    const c = await runOracle(t, cheat);
+    assert.strictEqual(c.passed, false);
+    assert.ok(!c.skipped);
+    // the model's project folder is left exactly as it was
+    assert.ok(fs.readFileSync(path.join(cheat, "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"), "utf8").includes("assertEquals(100.0"));
+  } finally {
+    for (const d of [good, bare, cheat]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the run script refuses an Android request when the tools are missing instead of building a web page", () => {
+  const src = fs.readFileSync(new URL("../../../scripts/rick-job-builder-run.mts", import.meta.url), "utf8");
+  assert.match(src, /\(wantsAndroid\(instruction\) \|\| detectProjectKind\(repoPath\) === "android"\) && !androidBuildAvailable\(\)/);
+  assert.match(src, /nothing was built/);
+});

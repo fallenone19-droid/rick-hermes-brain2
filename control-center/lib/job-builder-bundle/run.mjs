@@ -1679,8 +1679,8 @@ try {
   let pipelineInfo;
   let result;
   const androidJob = wantsAndroid(instruction) && androidBuildAvailable() || detectProjectKind(repoPath) === "android";
-  if (detectProjectKind(repoPath) === "android" && !androidBuildAvailable()) {
-    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this is an Android project but the Android build tools (JDK, Gradle, SDK) or the sandbox are not available on this machine, so nothing was changed" }));
+  if ((wantsAndroid(instruction) || detectProjectKind(repoPath) === "android") && !androidBuildAvailable()) {
+    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this needs the Android build tools (JDK, Gradle, SDK) and the sandbox, which are not available on this machine, so nothing was built" }));
     process.exit(1);
   }
   if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {

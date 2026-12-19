@@ -87,7 +87,7 @@ test("buildAndroidProject reports a clear reason when the tools are missing, and
   const r = await buildAndroidProject(tmp(), { tool: null });
   assert.strictEqual(r.ran, false);
   assert.match(r.reason ?? "", /not found/);
-  assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" } as NodeJS.ProcessEnv, "/nonexistent"), null);
+  assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" } as unknown as NodeJS.ProcessEnv, "/nonexistent"), null);
 });
 
 test("the planner's Android note lists exactly the libraries the starter and the build rules list", async () => {
