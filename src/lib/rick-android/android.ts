@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
+import { PARTS_DIR, type Recipe } from "./recipes";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES, ANDROID_TEMPLATE_PACKAGE } from "./template";
 
 export const ANDROID_BUILD_TIMEOUT_MS = 12 * 60_000;
@@ -54,16 +55,36 @@ export function wantsAndroid(request: string): boolean {
 const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "user.email=rick@localhost", "-c", "user.name=Rick Control Center", ...args], { cwd, stdio: "ignore" });
 
 /** Puts the starter project into a new job repo and commits it, so the model's first turn is a change to a working app. */
-export function seedAndroidTemplate(repoPath: string, o: { commit?: boolean } = {}): void {
+export function seedAndroidTemplate(repoPath: string, o: { commit?: boolean; recipes?: Recipe[] } = {}): void {
   for (const [rel, text] of Object.entries(ANDROID_TEMPLATE)) {
     const abs = path.join(repoPath, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, text, "utf8");
   }
   fs.writeFileSync(path.join(repoPath, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
+  if (o.recipes?.length) seedRecipes(repoPath, o.recipes);
   if (o.commit === false) return;
   git(repoPath, ["add", "-A"]);
   git(repoPath, ["commit", "-q", "-m", "Android starter app"]);
+}
+
+/** Writes the chosen ready-made parts into the project and adds their permissions and receivers to the manifest. */
+export function seedRecipes(repoPath: string, recipes: Recipe[]): void {
+  const dir = path.join(repoPath, PARTS_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  const perms: string[] = [];
+  const children: string[] = [];
+  for (const r of recipes) {
+    for (const [name, text] of Object.entries(r.files)) fs.writeFileSync(path.join(dir, name), text, "utf8");
+    perms.push(...(r.manifest?.permissions ?? []));
+    children.push(...(r.manifest?.application ?? []));
+  }
+  if (!perms.length && !children.length) return;
+  const mf = path.join(repoPath, "app/src/main/AndroidManifest.xml");
+  let x = fs.readFileSync(mf, "utf8");
+  if (perms.length) x = x.replace(/(\s*<uses-permission android:name="android.permission.INTERNET" \/>)/, `$1\n    ${perms.join("\n    ")}`);
+  if (children.length) x = x.replace(/(\s*<\/application>)/, `\n        ${children.join("\n        ")}$1`);
+  fs.writeFileSync(mf, x, "utf8");
 }
 
 /** Adds optional libraries to a project's app/build.gradle.kts the way the build rules tell the model to (plugin line, dependency lines). Used by tests and the one-time cache download. */
@@ -86,6 +107,7 @@ export const STANDING_ANDROID_DIRECTIVE =
   "To make that possible write every screen as a plain stateless function of what it shows (`fun HabitListContent(habits: List<Habit>, onToggle: (Habit) -> Unit, onAdd: () -> Unit)`): AppScreen() collects the real state and calls it, AppPreview() calls it with sample data. Never delete or edit ScreenshotTest.kt.\n" +
   "- DESIGN. The starter has a design kit in AppTheme.kt: `AppTheme { }` (light and dark colors, rounded shapes, type scale), `AppScaffold(title, onBack, onAdd) { padding -> }`, `AppCard { }`, `SectionTitle(\"...\")`, `EmptyState(icon, title, hint)`. Build EVERY screen from them: a top bar with a clear title, content inside `Modifier.padding(padding).padding(16.dp)` with 12 to 16 dp between items, each item in an AppCard, headings with MaterialTheme.typography (titleMedium, bodyMedium), colors only from MaterialTheme.colorScheme (never hard-coded black/white text), a floating add button (onAdd) when the screen adds things, and an EmptyState when a list is empty. " +
   "Make the app feel finished: a real name in the top bar (also set android:label in AndroidManifest.xml), icons (Icons.Filled.* core icons) next to actions, big tap targets (at least 48 dp), clear buttons (Button for the main action, OutlinedButton or TextButton for the rest), form fields with labels and sensible keyboard types, and a short sentence of feedback for what just happened. You may change the colors at the top of AppTheme.kt so the app has its own identity (keep contrast readable), and the two colors in res/drawable/ic_launcher_background.xml and ic_launcher_foreground.xml for the app icon.\n" +
+  "- Follow the person's answers on look and layout exactly. A style or color they named: change the colors at the top of AppTheme.kt to match (a dark style: use `AppTheme(dark = true)` in MainActivity.kt; a playful style: brighter, warmer colors). A layout they named (bottom tabs, one main list with an add button, a dashboard first): build exactly that. Every feature they asked for must exist and work. When the task lists READY-MADE PARTS, use them rather than writing your own.\n" +
   "- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.\n" +
   `- The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. ` +
   "Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):\n" +

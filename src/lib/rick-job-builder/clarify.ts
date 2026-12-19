@@ -9,17 +9,20 @@
  */
 import type { Ask } from "./pipeline";
 
-export const CLARIFY_MAX_QUESTIONS = 5;
+export const CLARIFY_MAX_QUESTIONS = 7;
 export const CLARIFY_MIN_QUESTIONS = 3;
 
 const CLARIFY_SYSTEM =
   "You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. " +
   'Answer with ONE JSON object and nothing else: {"questions":["...","..."]}\n' +
   `Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: ` +
-  "plain words a non-programmer can answer in one line; ask about what the request leaves open (who will use it, the must-have features, anything it must NOT do, the look and feel, what information it has to remember, where it will run: phone, web page, computer); " +
-  "never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; " +
-  "where a sensible default exists, offer it in the question (for example: \"Should it save the list on the phone so it is still there tomorrow? I would say yes.\"); " +
-  "put the most important question first.";
+  "plain words a non-programmer can answer in one line; never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; " +
+  "where a sensible default exists, offer it in the question (for example: \"Should it save the list on the phone so it is still there tomorrow? I would say yes.\"); put the most important question first.\n" +
+  "If the thing has screens (an app, a website, a game, a tool a person looks at), ask 6 or 7 questions and ALWAYS cover these three first, each with concrete choices the person can pick from:\n" +
+  "  FEATURES: name the 4 to 6 features you would include for this request and ask what to add or take out (for example: \"I would include habits, daily check-offs, streaks, reminders and a history chart. Anything to add or remove?\").\n" +
+  "  LOOK: ask the style and colors with 3 options (for example: \"What look: clean and light, dark and sleek, or colorful and playful? Any favorite color?\").\n" +
+  "  LAYOUT: ask how it is organized with 2 or 3 options (for example: \"Bottom tabs for Today, History and Settings, or one main list with an add button, or a dashboard first?\").\n" +
+  "Then use the remaining questions for who uses it, what it must remember, and anything it must not do. A small tool with no screens (a script, a calculation) needs only 3 to 5 questions about what it does.";
 
 /** What the person can say instead of answering. Matched loosely: this is a courtesy, not a command parser. */
 const JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;

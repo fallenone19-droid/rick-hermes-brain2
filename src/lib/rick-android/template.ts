@@ -209,7 +209,7 @@ import androidx.compose.ui.unit.sp
 /*
  * The app's look. Every screen is built from this kit so the whole app looks designed and consistent:
  *   AppTheme { ... }            colors (light + dark), rounded shapes, type scale. Change the colors below to give the app its own identity.
- *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button, screen background.
+ *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button (onAdd), optional bottom bar (bottomBar), screen background.
  *   AppCard { }                 a rounded card for each item or group.
  *   SectionTitle("...")         a small heading above a group.
  *   EmptyState(icon, title, hint)  what a list shows when it has nothing yet.
@@ -264,10 +264,12 @@ fun AppScaffold(
     title: String,
     onBack: (() -> Unit)? = null,
     onAdd: (() -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = { Text(title, style = MaterialTheme.typography.titleLarge) },

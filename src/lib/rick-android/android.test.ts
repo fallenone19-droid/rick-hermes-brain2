@@ -7,7 +7,8 @@ import test from "node:test";
 import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
-import { addOptionalLibraries, ANDROID_SHOT_CMD, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
+import { ANDROID_RECIPES, partsNote, pickRecipes, PARTS_DIR } from "./recipes";
+import { addOptionalLibraries, seedRecipes, ANDROID_SHOT_CMD, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
@@ -403,5 +404,101 @@ test("the Gradle box has no network: it is built with unshareNet, and that box c
     }
   } finally {
     server.close();
+  }
+});
+
+test("pickRecipes picks parts from the request and answers, partsNote lists what is there, and seeding writes files and manifest entries", () => {
+  assert.deepStrictEqual(pickRecipes("build me a calculator").map((r) => r.name), []);
+  const names = pickRecipes("habit tracker with daily reminders, a bar chart of the week, a calendar of streaks, bottom tabs and swipe to delete").map((r) => r.name);
+  for (const n of ["tabs", "charts", "calendar", "reminders", "swipe"]) assert.ok(names.includes(n), n);
+  const note = partsNote(pickRecipes("daily reminders and a chart"));
+  assert.match(note, /READY-MADE PARTS/);
+  assert.match(note, /Reminders\.scheduleDaily/);
+  assert.match(note, /BarChart\(/);
+  assert.strictEqual(partsNote([]), "");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d, { recipes: pickRecipes("reminders and charts") });
+    assert.ok(fs.existsSync(path.join(d, PARTS_DIR, "Reminders.kt")));
+    assert.ok(fs.existsSync(path.join(d, PARTS_DIR, "Charts.kt")));
+    assert.ok(!fs.existsSync(path.join(d, PARTS_DIR, "BottomTabs.kt")), "only the chosen parts");
+    const mf = fs.readFileSync(path.join(d, "app/src/main/AndroidManifest.xml"), "utf8");
+    assert.match(mf, /POST_NOTIFICATIONS/);
+    assert.match(mf, /<receiver android:name="com\.rickapp\.app\.parts\.ReminderReceiver"/);
+    assert.ok(mf.indexOf("<receiver") < mf.indexOf("</application>"));
+    assert.ok(mf.indexOf("POST_NOTIFICATIONS") < mf.indexOf("<application"));
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("REAL build: every ready-made part compiles offline together with the starter and the app is a real APK (skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d, { recipes: ANDROID_RECIPES });
+    // a screen that really uses the parts, so the preview picture shows them
+    fs.writeFileSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/AppScreen.kt"), `package com.rickapp.app
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.rickapp.app.parts.*
+
+@Composable
+fun AppScreen() { AppPreview() }
+
+@Composable
+fun AppPreview() {
+    AppScaffold(
+        title = "Habits",
+        onAdd = {},
+        bottomBar = { AppBottomTabs(listOf(TabItem("Today", Icons.Filled.Home), TabItem("History", Icons.Filled.DateRange)), 0) {} },
+    ) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            SectionTitle("This week")
+            AppCard { BarChart(listOf(3f, 5f, 2f, 6f, 4f, 7f, 5f), listOf("M", "T", "W", "T", "F", "S", "S")) }
+            AppCard { ProgressRing(0.7f, "70%") }
+            AppCard { MonthGrid(2026, 12, setOf(1, 2, 3, 5, 8, 9, 10, 11, 15)) }
+            SearchField("", {})
+            SettingSwitchRow("Daily reminder", "Every day at 8:00", true) {}
+            LineChart(listOf(1f, 3f, 2f, 5f, 4f))
+        }
+    }
+}
+fun greeting(): String = "Hello"
+`);
+    const r = await buildAndroidProject(d);
+    assert.strictEqual(r.ok, true, r.tail);
+    assert.strictEqual(r.testsPassed, true);
+    assert.ok(r.screenshotPath && fs.existsSync(r.screenshotPath), "the parts draw on the JVM");
+    fs.copyFileSync(r.screenshotPath!, path.join(os.tmpdir(), "rick-parts-preview.png"));
+    fs.rmSync(r.screenshotPath!, { force: true });
+    if (r.apkPath) fs.rmSync(r.apkPath, { force: true });
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the pipeline puts the parts the request names into a new Android project and tells the builder to use them", async () => {
+  const d = gitRepo();
+  try {
+    const seen: string[] = [];
+    const ask: Ask = async (sys) => (sys.includes("planner") ? JSON.stringify({ kind: "android", summary: "s", requirements: ["r"], steps: [{ title: "t", instruction: "do it" }] }) : '{"defects":[]}');
+    const build = async (o: { instruction: string }) => { seen.push(o.instruction); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: "gradle", testsPassed: true, testTail: null, repairTurns: 0 }; };
+    await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction: "Build an Android habit tracker.\n\nAnswer: daily reminders, a weekly bar chart, bottom tabs" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => true });
+    for (const f of ["Reminders.kt", "Charts.kt", "BottomTabs.kt"]) assert.ok(fs.existsSync(path.join(d, PARTS_DIR, f)), f);
+    assert.match(seen[0]!, /READY-MADE PARTS/);
+    assert.match(seen[0]!, /AppBottomTabs\(/);
+    assert.match(fs.readFileSync(path.join(d, "app/src/main/AndroidManifest.xml"), "utf8"), /ReminderReceiver/);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
   }
 });
