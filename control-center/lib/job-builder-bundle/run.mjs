@@ -714,6 +714,603 @@ import fs6 from "node:fs";
 import os3 from "node:os";
 import path8 from "node:path";
 
+// src/lib/rick-android/recipes.ts
+var PARTS_DIR = "app/src/main/kotlin/com/rickapp/app/parts";
+var P = "package com.rickapp.app.parts\n\n";
+var ANDROID_RECIPES = [
+  {
+    name: "tabs",
+    when: /\b(tabs?|bottom\s+(nav|navigation|bar|menu)|navigation\s+bar)\b/i,
+    usage: ["AppBottomTabs(tabs: List<TabItem>, selected: Int, onSelect: (Int) -> Unit) with TabItem(label, icon): bottom tab bar; pass it as AppScaffold(bottomBar = { AppBottomTabs(...) }) and switch screens with a `when (selected)`"],
+    files: {
+      "BottomTabs.kt": P + `import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+
+data class TabItem(val label: String, val icon: ImageVector)
+
+@Composable
+fun AppBottomTabs(tabs: List<TabItem>, selected: Int, onSelect: (Int) -> Unit) {
+    NavigationBar {
+        tabs.forEachIndexed { index, tab ->
+            NavigationBarItem(
+                selected = index == selected,
+                onClick = { onSelect(index) },
+                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                label = { Text(tab.label) },
+            )
+        }
+    }
+}
+`
+    }
+  },
+  {
+    name: "charts",
+    when: /\b(charts?|graphs?|plots?|trends?|statistics|stats|analytics|over\s+time|progress\s+bars?)\b/i,
+    usage: [
+      "BarChart(values: List<Float>, labels: List<String>): bar chart with a label under each bar, drawn in the theme colors",
+      "LineChart(values: List<Float>): line chart of values left to right",
+      "ProgressRing(progress: Float /* 0..1 */, label: String): circular progress with the label in the middle"
+    ],
+    files: {
+      "Charts.kt": P + `import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun BarChart(values: List<Float>, labels: List<String>, modifier: Modifier = Modifier) {
+    val bar = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val top = (values.maxOrNull() ?: 1f).coerceAtLeast(1f)
+    Column(modifier.fillMaxWidth()) {
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+            val slot = size.width / values.size.coerceAtLeast(1)
+            val barWidth = slot * 0.55f
+            values.forEachIndexed { i, v ->
+                val x = i * slot + (slot - barWidth) / 2
+                val h = size.height * (v / top).coerceIn(0f, 1f)
+                drawRoundRect(track, topLeft = Offset(x, 0f), size = Size(barWidth, size.height), cornerRadius = CornerRadius(10f, 10f))
+                drawRoundRect(bar, topLeft = Offset(x, size.height - h), size = Size(barWidth, h), cornerRadius = CornerRadius(10f, 10f))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            labels.forEach { label ->
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+fun LineChart(values: List<Float>, modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.primary
+    val top = (values.maxOrNull() ?: 1f).coerceAtLeast(1f)
+    Canvas(modifier.fillMaxWidth().height(140.dp)) {
+        if (values.size < 2) return@Canvas
+        val step = size.width / (values.size - 1)
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = i * step
+            val y = size.height * (1f - (v / top).coerceIn(0f, 1f))
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, line, style = Stroke(width = 6f, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+fun ProgressRing(progress: Float, label: String, modifier: Modifier = Modifier, diameter: Dp = 96.dp) {
+    val ring = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = Stroke(width = 14f, cap = StrokeCap.Round)
+            val inset = 7f
+            val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+            drawArc(track, 0f, 360f, false, topLeft = Offset(inset, inset), size = arcSize, style = stroke)
+            drawArc(ring, -90f, 360f * progress.coerceIn(0f, 1f), false, topLeft = Offset(inset, inset), size = arcSize, style = stroke)
+        }
+        Text(label, style = MaterialTheme.typography.titleMedium)
+    }
+}
+`
+    }
+  },
+  {
+    name: "calendar",
+    when: /\b(calendar|heat\s*map|month\s+view|streaks?|history|days?\s+in\s+a\s+row)\b/i,
+    usage: ["MonthGrid(year: Int, month: Int /* 1..12 */, marked: Set<Int> /* days of the month to highlight */, onDay: (Int) -> Unit): month calendar with the marked days filled in"],
+    files: {
+      "MonthGrid.kt": P + `import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+
+@Composable
+fun MonthGrid(year: Int, month: Int, marked: Set<Int>, modifier: Modifier = Modifier, onDay: (Int) -> Unit = {}) {
+    val first = LocalDate.of(year, month, 1)
+    val days = first.lengthOfMonth()
+    val offset = first.dayOfWeek.value % 7
+    val rows = (offset + days + 6) / 7
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                Text(d, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        for (r in 0 until rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (c in 0 until 7) {
+                    val day = r * 7 + c - offset + 1
+                    Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                        if (day in 1..days) {
+                            val on = day in marked
+                            Box(
+                                Modifier.fillMaxSize().clip(CircleShape)
+                                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { onDay(day) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(day.toString(), style = MaterialTheme.typography.bodyMedium, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+`
+    }
+  },
+  {
+    name: "reminders",
+    when: /\b(remind(er)?s?|notifications?|notify|alerts?|alarms?)\b/i,
+    usage: [
+      "Reminders.scheduleDaily(context, id: Int, title: String, text: String, hour: Int, minute: Int): a notification every day at that time (24 h clock), works when the app is closed; the same id replaces the old one",
+      "Reminders.cancel(context, id: Int)",
+      "rememberNotificationPermissionRequest(): () -> Unit : call the returned function (for example when the person turns reminders on) to ask for the notification permission; the permissions and receivers (including one that restores reminders after the phone restarts) are ALREADY in AndroidManifest.xml, do not add them again and do not write your own receiver"
+    ],
+    manifest: {
+      permissions: ['<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'],
+      application: [
+        '<receiver android:name="com.rickapp.app.parts.ReminderReceiver" android:exported="false" />',
+        '<receiver android:name="com.rickapp.app.parts.BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>'
+      ]
+    },
+    files: {
+      "Reminders.kt": P + `import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import java.util.Calendar
+
+private const val CHANNEL_ID = "reminders"
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Reminders.show(context, intent.getIntExtra("id", 0), intent.getStringExtra("title") ?: "Reminder", intent.getStringExtra("text") ?: "")
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.restoreAll(context)
+    }
+}
+
+object Reminders {
+    private fun prefs(context: Context) = context.getSharedPreferences("rick_reminders", Context.MODE_PRIVATE)
+
+    /** Puts every saved reminder back (an alarm does not survive a restart). Called by BootReceiver. */
+    fun restoreAll(context: Context) {
+        val p = prefs(context)
+        for (id in p.getStringSet("ids", emptySet()).orEmpty()) {
+            val n = id.toIntOrNull() ?: continue
+            scheduleDaily(context, n, p.getString("title" + id, "Reminder") ?: "Reminder", p.getString("text" + id, "") ?: "", p.getInt("hour" + id, 9), p.getInt("minute" + id, 0))
+        }
+    }
+
+    fun show(context: Context, id: Int, title: String, text: String) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE)
+        val note = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        val allowed = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (allowed) manager.notify(id, note)
+    }
+
+    fun scheduleDaily(context: Context, id: Int, title: String, text: String, hour: Int, minute: Int) {
+        val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("text", text)
+        val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val at = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, at.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+        val p = prefs(context)
+        p.edit()
+            .putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() + id.toString())
+            .putString("title" + id, title).putString("text" + id, text).putInt("hour" + id, hour).putInt("minute" + id, minute)
+            .apply()
+    }
+
+    fun cancel(context: Context, id: Int) {
+        val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java)
+        alarms.cancel(PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        val p = prefs(context)
+        p.edit().putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() - id.toString()).apply()
+    }
+}
+
+@Composable
+fun rememberNotificationPermissionRequest(): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    return {
+        val missing = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (missing) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+`
+    }
+  },
+  {
+    name: "swipe",
+    when: /\b(swipe|swiping|swipes|delete)\b/i,
+    usage: ["SwipeToDelete(onDelete: () -> Unit) { content }: wrap a list row so swiping it left shows a red delete background and calls onDelete"],
+    files: {
+      "SwipeToDelete.kt": P + `import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error, MaterialTheme.shapes.medium).padding(end = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onError)
+            }
+        },
+        content = { content() },
+    )
+}
+`
+    }
+  },
+  {
+    name: "pickers",
+    when: /\b(dates?|times?|due|deadlines?|schedule[ds]?|birthday|appointments?|pick(er)?)\b/i,
+    usage: [
+      "DatePickerButton(label: String, epochDay: Long?, onPicked: (Long) -> Unit): a button that opens a date picker; epochDay is java.time.LocalDate.toEpochDay()",
+      "TimePickerButton(label: String, hour: Int?, minute: Int?, onPicked: (Int, Int) -> Unit): a button that opens a time picker (24 h values)"
+    ],
+    files: {
+      "Pickers.kt": P + `import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import java.time.LocalDate
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerButton(label: String, epochDay: Long?, onPicked: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }) { Text(if (epochDay == null) label else LocalDate.ofEpochDay(epochDay).toString()) }
+    if (open) {
+        val state = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { onPicked(it / 86_400_000L) }
+                    open = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickerButton(label: String, hour: Int?, minute: Int?, onPicked: (Int, Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }) { Text(if (hour == null || minute == null) label else "%02d:%02d".format(hour, minute)) }
+    if (open) {
+        val state = rememberTimePickerState(initialHour = hour ?: 9, initialMinute = minute ?: 0, is24Hour = false)
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    onPicked(state.hour, state.minute)
+                    open = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            text = { TimePicker(state = state) },
+        )
+    }
+}
+`
+    }
+  },
+  {
+    name: "share",
+    when: /\b(share|sharing|export|csv|send\s+to)\b/i,
+    usage: [`shareText(context, text: String, title: String = "Share"): opens the phone's share sheet`, "toCsv(header: List<String>, rows: List<List<String>>): String : CSV text with quoting (plain Kotlin, unit-testable)"],
+    files: {
+      "Share.kt": P + `import android.content.Context
+import android.content.Intent
+
+fun shareText(context: Context, text: String, title: String = "Share") {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+fun toCsv(header: List<String>, rows: List<List<String>>): String {
+    fun cell(s: String): String = if (s.any { it == ',' || it == '"' || it == '\\n' }) "\\"" + s.replace("\\"", "\\"\\"") + "\\"" else s
+    return (listOf(header) + rows).joinToString("\\n") { r -> r.joinToString(",") { cell(it) } }
+}
+`
+    }
+  },
+  {
+    name: "onboarding",
+    when: /\b(onboarding|welcome\s+(screen|pages?)|intro(duction)?\s+(screen|pages?)|tutorial|walkthrough)\b/i,
+    usage: ["OnboardingPager(pages: List<Pair<String, String>> /* title to text */, onDone: () -> Unit): swipeable intro pages with dots and a Next / Get started button"],
+    files: {
+      "Onboarding.kt": P + `import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@Composable
+fun OnboardingPager(pages: List<Pair<String, String>>, onDone: () -> Unit) {
+    val state = rememberPagerState(pageCount = { pages.size })
+    val scope = rememberCoroutineScope()
+    val last = state.currentPage == pages.size - 1
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        HorizontalPager(state = state, modifier = Modifier.weight(1f)) { index ->
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(pages[index].first, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(pages[index].second, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            }
+        }
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pages.indices.forEach { i ->
+                Box(Modifier.size(10.dp).background(if (i == state.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, CircleShape))
+            }
+        }
+        Button(
+            onClick = { if (last) onDone() else scope.launch { state.animateScrollToPage(state.currentPage + 1) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (last) "Get started" else "Next") }
+    }
+}
+`
+    }
+  },
+  {
+    name: "search",
+    when: /\b(search|filter|find\s+items?|look\s*up)\b/i,
+    usage: ['SearchField(query: String, onChange: (String) -> Unit, hint: String = "Search"): a rounded search box with a search icon and a clear button'],
+    files: {
+      "SearchField.kt": P + `import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+fun SearchField(query: String, onChange: (String) -> Unit, hint: String = "Search") {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        placeholder = { Text(hint) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
+        },
+    )
+}
+`
+    }
+  },
+  {
+    name: "settings",
+    when: /\b(settings?|preferences?|dark\s+mode|theme\s+(toggle|switch)|options\s+screen)\b/i,
+    usage: ["SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): a settings row with a switch", 'PrefsStore(context, name = "app") with getString/putString, getInt/putInt, getBoolean/putBoolean: small saved settings that survive closing the app'],
+    files: {
+      "Settings.kt": P + `import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+class PrefsStore(context: Context, name: String = "app") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    fun getString(key: String, default: String = ""): String = prefs.getString(key, default) ?: default
+    fun putString(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+    fun getInt(key: String, default: Int = 0): Int = prefs.getInt(key, default)
+    fun putInt(key: String, value: Int) { prefs.edit().putInt(key, value).apply() }
+    fun getBoolean(key: String, default: Boolean = false): Boolean = prefs.getBoolean(key, default)
+    fun putBoolean(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
+}
+`
+    }
+  }
+];
+var NEGATION = /\b(no|not|without|don'?t|do\s+not|dont|skip|never|nothing|remove|drop|cut|leave\s+out|instead\s+of)\b/i;
+function wanted(re, text) {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+  for (const m of text.matchAll(g)) {
+    const clause = text.slice(Math.max(0, m.index - 40), m.index).split(/[.,;!?\n]|\bbut\b|\band\b/i).pop() ?? "";
+    if (!NEGATION.test(clause)) return true;
+  }
+  return false;
+}
+function pickRecipes(text) {
+  return ANDROID_RECIPES.filter((r) => wanted(r.when, text)).slice(0, 8);
+}
+function partsNote(recipes) {
+  if (!recipes.length) return "";
+  const lines = recipes.flatMap((r) => r.usage.map((u) => `- ${u}`));
+  return `
+
+READY-MADE PARTS are already in this project (written and compile-checked, in ${PARTS_DIR}/, package com.rickapp.app.parts). USE them instead of writing your own versions, import what you need (import com.rickapp.app.parts.*) and do not edit those files:
+` + lines.join("\n");
+}
+
 // src/lib/rick-android/template.ts
 var ANDROID_TEMPLATE_PACKAGE = "com.rickapp.app";
 var ANDROID_TEMPLATE_LIBRARIES = ["androidx.compose.ui", "androidx.compose.foundation (layouts, lazy lists, KeyboardOptions)", "androidx.compose.material3", "material-icons-core (Icons.Filled.Add, Delete, Check and the other core icons only)", "androidx.activity:activity-compose", "androidx.core:core-ktx", "okhttp 4.12", "junit 4.13.2 and org.json (tests)"];
@@ -912,7 +1509,7 @@ import androidx.compose.ui.unit.sp
 /*
  * The app's look. Every screen is built from this kit so the whole app looks designed and consistent:
  *   AppTheme { ... }            colors (light + dark), rounded shapes, type scale. Change the colors below to give the app its own identity.
- *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button, screen background.
+ *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button (onAdd), optional bottom bar (bottomBar), screen background.
  *   AppCard { }                 a rounded card for each item or group.
  *   SectionTitle("...")         a small heading above a group.
  *   EmptyState(icon, title, hint)  what a list shows when it has nothing yet.
@@ -967,10 +1564,12 @@ fun AppScaffold(
     title: String,
     onBack: (() -> Unit)? = null,
     onAdd: (() -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = { Text(title, style = MaterialTheme.typography.titleLarge) },
@@ -1153,15 +1752,36 @@ function seedAndroidTemplate(repoPath2, o = {}) {
     fs6.writeFileSync(abs, text, "utf8");
   }
   fs6.writeFileSync(path8.join(repoPath2, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
+  if (o.recipes?.length) seedRecipes(repoPath2, o.recipes);
   if (o.commit === false) return;
   git(repoPath2, ["add", "-A"]);
   git(repoPath2, ["commit", "-q", "-m", "Android starter app"]);
+}
+function seedRecipes(repoPath2, recipes) {
+  const dir = path8.join(repoPath2, PARTS_DIR);
+  fs6.mkdirSync(dir, { recursive: true });
+  const perms = [];
+  const children = [];
+  for (const r of recipes) {
+    for (const [name, text] of Object.entries(r.files)) fs6.writeFileSync(path8.join(dir, name), text, "utf8");
+    perms.push(...r.manifest?.permissions ?? []);
+    children.push(...r.manifest?.application ?? []);
+  }
+  if (!perms.length && !children.length) return;
+  const mf = path8.join(repoPath2, "app/src/main/AndroidManifest.xml");
+  let x = fs6.readFileSync(mf, "utf8");
+  if (perms.length) x = x.replace(/(\s*<uses-permission android:name="android.permission.INTERNET" \/>)/, `$1
+    ${perms.join("\n    ")}`);
+  if (children.length) x = x.replace(/(\s*<\/application>)/, `
+        ${children.join("\n        ")}$1`);
+  fs6.writeFileSync(mf, x, "utf8");
 }
 var STANDING_ANDROID_DIRECTIVE = `
 
 This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
 - Two entry points in AppScreen.kt. \`AppScreen()\` is the real main screen (MainActivity shows it; it may use the database, ViewModels, navigation). \`AppPreview()\` is a parameterless composable that draws the SAME main screen with made-up SAMPLE data (3 to 6 realistic items, not an empty list) and nothing that needs Android: no Context, no database, no ViewModel, no AlarmManager. A picture of AppPreview() is drawn on the JVM and shown to the person who asked, so it must render on its own. To make that possible write every screen as a plain stateless function of what it shows (\`fun HabitListContent(habits: List<Habit>, onToggle: (Habit) -> Unit, onAdd: () -> Unit)\`): AppScreen() collects the real state and calls it, AppPreview() calls it with sample data. Never delete or edit ScreenshotTest.kt.
 - DESIGN. The starter has a design kit in AppTheme.kt: \`AppTheme { }\` (light and dark colors, rounded shapes, type scale), \`AppScaffold(title, onBack, onAdd) { padding -> }\`, \`AppCard { }\`, \`SectionTitle("...")\`, \`EmptyState(icon, title, hint)\`. Build EVERY screen from them: a top bar with a clear title, content inside \`Modifier.padding(padding).padding(16.dp)\` with 12 to 16 dp between items, each item in an AppCard, headings with MaterialTheme.typography (titleMedium, bodyMedium), colors only from MaterialTheme.colorScheme (never hard-coded black/white text), a floating add button (onAdd) when the screen adds things, and an EmptyState when a list is empty. Make the app feel finished: a real name in the top bar (also set android:label in AndroidManifest.xml), icons (Icons.Filled.* core icons) next to actions, big tap targets (at least 48 dp), clear buttons (Button for the main action, OutlinedButton or TextButton for the rest), form fields with labels and sensible keyboard types, and a short sentence of feedback for what just happened. You may change the colors at the top of AppTheme.kt so the app has its own identity (keep contrast readable), and the two colors in res/drawable/ic_launcher_background.xml and ic_launcher_foreground.xml for the app icon.
+- Follow the person's answers on look and layout exactly. A style or color they named: change the colors at the top of AppTheme.kt to match (a dark style: use \`AppTheme(dark = true)\` in MainActivity.kt; a playful style: brighter, warmer colors). A layout they named (bottom tabs, one main list with an add button, a dashboard first): build exactly that. Every feature they asked for must exist and work. When the task lists READY-MADE PARTS, use them rather than writing your own.
 - Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
 - The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):
 ` + ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") + "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n- Do not add other drawable or mipmap resources, XML layouts or themes; draw everything in Compose (the starter already has the app icon files). You may change the app label in AndroidManifest.xml.\n- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
@@ -1705,6 +2325,96 @@ function finalizeBuildTurn(opts) {
 import fs10 from "node:fs";
 import https2 from "node:https";
 import path12 from "node:path";
+
+// src/lib/rick-job-builder/clarify.ts
+var CLARIFY_MAX_QUESTIONS = 7;
+var CLARIFY_MIN_QUESTIONS = 3;
+var CLARIFY_SYSTEM = `You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. Answer with ONE JSON object and nothing else: {"questions":["...","..."]}
+Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: plain words a non-programmer can answer in one line; never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; where a sensible default exists, offer it in the question (for example: "Should it save the list on the phone so it is still there tomorrow? I would say yes."); put the most important question first.
+If the thing has screens (an app, a website, a game, a tool a person looks at), ask 6 or 7 questions and ALWAYS cover these three first, each with concrete choices the person can pick from:
+  FEATURES: name the 4 to 6 features you would include for this request and ask what to add or take out (for example: "I would include habits, daily check-offs, streaks, reminders and a history chart. Anything to add or remove?").
+  LOOK: ask the style and colors with 3 options (for example: "What look: clean and light, dark and sleek, or colorful and playful? Any favorite color?").
+  LAYOUT: ask how it is organized with 2 or 3 options (for example: "Bottom tabs for Today, History and Settings, or one main list with an add button, or a dashboard first?").
+Then use the remaining questions for who uses it, what it must remember, and anything it must not do. A small tool with no screens (a script, a calculation) needs only 3 to 5 questions about what it does.`;
+var JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;
+function skipsClarify(request) {
+  return JUST_BUILD.test(request);
+}
+function isJustBuild(answer) {
+  const t = answer.trim();
+  return t.length <= 60 && JUST_BUILD.test(t);
+}
+function parseQuestions(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) return [];
+  let j;
+  try {
+    j = JSON.parse(m[0]);
+  } catch {
+    return [];
+  }
+  const raw = j?.questions;
+  if (!Array.isArray(raw)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const q of raw) {
+    if (typeof q !== "string") continue;
+    const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
+    if (t.length < 8) continue;
+    const withMark = t.includes("?") ? t : `${t}?`;
+    if (seen.has(withMark.toLowerCase())) continue;
+    seen.add(withMark.toLowerCase());
+    out.push(withMark);
+    if (out.length === CLARIFY_MAX_QUESTIONS) break;
+  }
+  return out.length >= 2 ? out : [];
+}
+async function askClarifyingQuestions(request, ask) {
+  try {
+    const text = await ask(CLARIFY_SYSTEM, `The request:
+${request.trim().slice(0, 4e3)}`);
+    return { questions: parseQuestions(text) };
+  } catch {
+    return { questions: [] };
+  }
+}
+function personsWords(combined) {
+  const q = combined.indexOf("\n\nQuestions Rick asked");
+  if (q < 0) return combined;
+  const a = combined.indexOf("\n\nAnswer:\n", q);
+  const request = combined.slice(0, q);
+  if (a >= 0) return `${request}
+${combined.slice(a + "\n\nAnswer:\n".length)}`;
+  return request;
+}
+function renderQuestions(questions) {
+  const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `Before I build it, a few questions so I get it right:
+
+${list}
+
+Answer in one message (short is fine, like "1 yes, 2 no"). Or say "just build it" and I will pick sensible choices and list them for you.`;
+}
+function questionsToNote(questions) {
+  return questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+}
+function combineRequestAndAnswers(request, questions, answer) {
+  if (isJustBuild(answer)) {
+    return `${request.trim()}
+
+The person said to build it without further questions. Choose sensible defaults for anything left open and state each as an assumption.`;
+  }
+  const qa = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `${request.trim()}
+
+Questions Rick asked, and the person's answer (answers may refer to questions by number; follow the answers exactly, and for any question they did not answer choose a sensible default and state it as an assumption):
+${qa}
+
+Answer:
+${answer.trim()}`;
+}
+
+// src/lib/rick-job-builder/pipeline.ts
 var PLAN_FILE = "PLAN.md";
 var PIPELINE_MAX_STEPS = 4;
 var REVIEW_MAX_FILE_BYTES = 12e3;
@@ -1904,7 +2614,9 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
   const androidOk = (deps.androidAvailable ?? androidBuildAvailable)();
   const androidNew = !existing && androidOk && wantsAndroid(request);
   const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
-  if (androidNew) seedAndroidTemplate(opts.repoPath);
+  const recipes = androidNew ? pickRecipes(personsWords(request)) : [];
+  if (androidNew) seedAndroidTemplate(opts.repoPath, { recipes });
+  const parts = partsNote(recipes);
   const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
   if (plan) fs10.writeFileSync(path12.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
@@ -1912,7 +2624,7 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
   let acc = null;
   const total = plan?.steps.length ?? 1;
   for (let i = 0; i < total; i++) {
-    const instruction2 = plan ? stepInstruction(request, plan, i) : request;
+    const instruction2 = (plan ? stepInstruction(request, plan, i) : request) + parts;
     const r = await build({ ...opts, instruction: instruction2, kind }, void 0, check);
     if (!r.ok) {
       info.stoppedAt = `step ${i + 1} of ${total}${plan ? ` (${plan.steps[i].title})` : ""}: ${r.refusalReason}`;
@@ -1950,80 +2662,6 @@ function describePipeline(p) {
   if (p.assumptions.length) s += ` Things I assumed, tell me if wrong: ${p.assumptions.join("; ")}.`;
   if (p.stoppedAt) s += ` I stopped at ${p.stoppedAt}.`;
   return s;
-}
-
-// src/lib/rick-job-builder/clarify.ts
-var CLARIFY_MAX_QUESTIONS = 5;
-var CLARIFY_MIN_QUESTIONS = 3;
-var CLARIFY_SYSTEM = `You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. Answer with ONE JSON object and nothing else: {"questions":["...","..."]}
-Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: plain words a non-programmer can answer in one line; ask about what the request leaves open (who will use it, the must-have features, anything it must NOT do, the look and feel, what information it has to remember, where it will run: phone, web page, computer); never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; where a sensible default exists, offer it in the question (for example: "Should it save the list on the phone so it is still there tomorrow? I would say yes."); put the most important question first.`;
-var JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;
-function skipsClarify(request) {
-  return JUST_BUILD.test(request);
-}
-function isJustBuild(answer) {
-  const t = answer.trim();
-  return t.length <= 60 && JUST_BUILD.test(t);
-}
-function parseQuestions(text) {
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) return [];
-  let j;
-  try {
-    j = JSON.parse(m[0]);
-  } catch {
-    return [];
-  }
-  const raw = j?.questions;
-  if (!Array.isArray(raw)) return [];
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const q of raw) {
-    if (typeof q !== "string") continue;
-    const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
-    if (t.length < 8) continue;
-    const withMark = t.includes("?") ? t : `${t}?`;
-    if (seen.has(withMark.toLowerCase())) continue;
-    seen.add(withMark.toLowerCase());
-    out.push(withMark);
-    if (out.length === CLARIFY_MAX_QUESTIONS) break;
-  }
-  return out.length >= 2 ? out : [];
-}
-async function askClarifyingQuestions(request, ask) {
-  try {
-    const text = await ask(CLARIFY_SYSTEM, `The request:
-${request.trim().slice(0, 4e3)}`);
-    return { questions: parseQuestions(text) };
-  } catch {
-    return { questions: [] };
-  }
-}
-function renderQuestions(questions) {
-  const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-  return `Before I build it, a few questions so I get it right:
-
-${list}
-
-Answer in one message (short is fine, like "1 yes, 2 no"). Or say "just build it" and I will pick sensible choices and list them for you.`;
-}
-function questionsToNote(questions) {
-  return questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-}
-function combineRequestAndAnswers(request, questions, answer) {
-  if (isJustBuild(answer)) {
-    return `${request.trim()}
-
-The person said to build it without further questions. Choose sensible defaults for anything left open and state each as an assumption.`;
-  }
-  const qa = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-  return `${request.trim()}
-
-Questions Rick asked, and the person's answer (answers may refer to questions by number; follow the answers exactly, and for any question they did not answer choose a sensible default and state it as an assumption):
-${qa}
-
-Answer:
-${answer.trim()}`;
 }
 
 // scripts/rick-job-builder-run.mts

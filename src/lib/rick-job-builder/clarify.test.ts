@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { askClarifyingQuestions, combineRequestAndAnswers, isJustBuild, parseQuestions, questionsFromNote, questionsToNote, renderQuestions, skipsClarify } from "./clarify";
+import { askClarifyingQuestions, combineRequestAndAnswers, isJustBuild, parseQuestions, personsWords, questionsFromNote, questionsToNote, renderQuestions, skipsClarify } from "./clarify";
 
 describe("parseQuestions", () => {
-  it("takes up to 5 clean questions, numbers and missing question marks fixed, duplicates dropped", () => {
-    const q = parseQuestions('Sure!\n{"questions":["1. Who will use it","Who will use it?","What must it do first?","  Should it save   data? ","Which colours do you like?","A sixth question here?","a seventh question here?"]}');
-    assert.deepEqual(q, ["Who will use it?", "What must it do first?", "Should it save data?", "Which colours do you like?", "A sixth question here?"]);
+  it("takes up to 7 clean questions, numbers and missing question marks fixed, duplicates dropped", () => {
+    const q = parseQuestions('Sure!\n{"questions":["1. Who will use it","Who will use it?","What must it do first?","  Should it save   data? ","Which colours do you like?","A sixth question here?","A seventh question here?","An eighth one here?","A ninth one here?"]}');
+    assert.deepEqual(q, ["Who will use it?", "What must it do first?", "Should it save data?", "Which colours do you like?", "A sixth question here?", "A seventh question here?", "An eighth one here?"]);
   });
   it("gives [] for prose, bad JSON, a wrong shape, or a single question (not an intake)", () => {
     assert.deepEqual(parseQuestions("no json here"), []);
@@ -65,5 +65,36 @@ describe("question marks", () => {
   it("a question that already has its mark in the middle gets no extra one at the end", () => {
     const qs = parseQuestions(JSON.stringify({ questions: ["Should it send reminders? I would say yes.", "Light or dark theme", "Who is it for?"] }));
     assert.deepStrictEqual(qs, ["Should it send reminders? I would say yes.", "Light or dark theme?", "Who is it for?"]);
+  });
+});
+
+describe("the intake brief", () => {
+  it("makes Rick ask about features, look and layout for anything with screens, and keeps small tools short", async () => {
+    let system = "";
+    await askClarifyingQuestions("build me an android habit tracker", async (s) => {
+      system = s;
+      return '{"questions":["a?","b?","c?"]}';
+    });
+    assert.match(system, /FEATURES:/);
+    assert.match(system, /LOOK:/);
+    assert.match(system, /LAYOUT:/);
+    assert.match(system, /6 or 7 questions/);
+    assert.match(system, /3 to 5 questions about what it does/);
+  });
+});
+
+describe("personsWords", () => {
+  it("keeps the request and the answer and drops Rick's questions", () => {
+    const c = combineRequestAndAnswers("Build me a habit app", ["Want a chart and reminders?", "Bottom tabs?"], "no chart, one list");
+    const w = personsWords(c);
+    assert.match(w, /Build me a habit app/);
+    assert.match(w, /no chart, one list/);
+    assert.doesNotMatch(w, /Want a chart and reminders/);
+    assert.doesNotMatch(w, /Bottom tabs\?/);
+  });
+  it("on a just-build-it request keeps only the request, and leaves a plain request alone", () => {
+    const c = combineRequestAndAnswers("Build me a habit app", ["Want a chart?"], "just build it");
+    assert.match(personsWords(c), /Build me a habit app/);
+    assert.equal(personsWords("plain request with charts"), "plain request with charts");
   });
 });

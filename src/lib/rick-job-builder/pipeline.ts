@@ -15,6 +15,8 @@ import https from "node:https";
 import path from "node:path";
 import { androidBuildAvailable, seedAndroidTemplate, wantsAndroid } from "../rick-android/android";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE_LIBRARIES } from "../rick-android/template";
+import { partsNote, pickRecipes } from "../rick-android/recipes";
+import { personsWords } from "./clarify";
 import { runAcceptance, type AcceptanceResult } from "./acceptance";
 import { JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
 import { PROJECT_MEMORY_FILE } from "./project-memory";
@@ -273,7 +275,10 @@ export async function runPipeline(
   const androidOk = (deps.androidAvailable ?? androidBuildAvailable)();
   const androidNew = !existing && androidOk && wantsAndroid(request);
   const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
-  if (androidNew) seedAndroidTemplate(opts.repoPath);
+  // Ready-made parts (charts, tabs, reminders...) for the features the request and the answers name; the model is told to use them.
+  const recipes = androidNew ? pickRecipes(personsWords(request)) : [];
+  if (androidNew) seedAndroidTemplate(opts.repoPath, { recipes });
+  const parts = partsNote(recipes);
   const info: PipelineInfo = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
   if (plan) fs.writeFileSync(path.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind: ProjectKind | undefined = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
@@ -282,7 +287,7 @@ export async function runPipeline(
   let acc: Extract<BuildTurnResult, { ok: true }> | null = null;
   const total = plan?.steps.length ?? 1;
   for (let i = 0; i < total; i++) {
-    const instruction = plan ? stepInstruction(request, plan, i) : request;
+    const instruction = (plan ? stepInstruction(request, plan, i) : request) + parts;
     const r = await build({ ...opts, instruction, kind }, undefined, check);
     if (!r.ok) {
       info.stoppedAt = `step ${i + 1} of ${total}${plan ? ` (${plan.steps[i]!.title})` : ""}: ${r.refusalReason}`;
