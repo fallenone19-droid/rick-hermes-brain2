@@ -55,7 +55,8 @@ export function parseQuestions(text: string): string[] {
     if (typeof q !== "string") continue;
     const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
     if (t.length < 8) continue;
-    const withMark = t.endsWith("?") ? t : `${t}?`;
+    // A question mark is added only when the text has none: "Dark mode? I would say yes." must not become "...yes.?".
+    const withMark = t.includes("?") ? t : `${t}?`;
     if (seen.has(withMark.toLowerCase())) continue;
     seen.add(withMark.toLowerCase());
     out.push(withMark);

@@ -158,7 +158,7 @@ test("REAL build: the starter compiles offline in the box, its test passes, and 
     assert.ok(ok.apkPath && fs.existsSync(ok.apkPath) && ok.apkBytes > 1_000_000);
     fs.rmSync(ok.apkPath!, { force: true });
     // the app's main screen was drawn on the JVM: a real PNG (not blank-sized junk)
-    assert.ok(ok.screenshotPath && fs.existsSync(ok.screenshotPath), "a picture of AppScreen() comes back");
+    assert.ok(ok.screenshotPath && fs.existsSync(ok.screenshotPath), "a picture of AppPreview() comes back");
     const png = fs.readFileSync(ok.screenshotPath!);
     assert.strictEqual(png.subarray(1, 4).toString("latin1"), "PNG");
     assert.ok(png.length > 1000);
@@ -197,7 +197,9 @@ test("REAL build: a screen that cannot be drawn on the JVM costs only the pictur
     fs.writeFileSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/AppScreen.kt"), `package com.rickapp.app
 import androidx.compose.runtime.Composable
 @Composable
-fun AppScreen() { throw IllegalStateException("needs a real device") }
+fun AppScreen() { }
+@Composable
+fun AppPreview() { throw IllegalStateException("needs a real device") }
 fun greeting(): String = "Hello"
 `);
     const r = await buildAndroidProject(d);
@@ -210,11 +212,68 @@ fun greeting(): String = "Hello"
   }
 });
 
+test("REAL build: a real screen that needs a database/ViewModel is still pictured, because AppPreview() draws it from sample data (skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    fs.writeFileSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/AppScreen.kt"), `package com.rickapp.app
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+
+data class Habit(val name: String, val streak: Int)
+
+/** The real screen: needs a real Context (stands in for a database). Cannot be drawn on the JVM. */
+@Composable
+fun AppScreen() {
+    val app = LocalContext.current.applicationContext as android.app.Application
+    HabitListContent(listOf(Habit(app.packageName, 1)))
+}
+
+@Composable
+fun AppPreview() {
+    HabitListContent(listOf(Habit("Drink water", 12), Habit("Read 20 pages", 5), Habit("Walk 30 minutes", 0)))
+}
+
+@Composable
+fun HabitListContent(habits: List<Habit>) {
+    AppScaffold(title = "Habits", onAdd = {}) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp)) {
+            SectionTitle("Today")
+            habits.forEach { h -> AppCard { Text(h.name + " - " + h.streak + " day streak") } }
+            if (habits.isEmpty()) EmptyState(Icons.Filled.Check, "No habits", "Add one")
+        }
+    }
+}
+fun greeting(): String = "Hello"
+`);
+    const r = await buildAndroidProject(d);
+    assert.strictEqual(r.ok, true, r.tail);
+    assert.ok(r.screenshotPath && fs.existsSync(r.screenshotPath), "the sample-data preview is drawn even though the real screen is not drawable");
+    assert.ok(fs.readFileSync(r.screenshotPath!).length > 5000);
+    fs.copyFileSync(r.screenshotPath!, path.join(os.tmpdir(), "rick-design-check-preview.png"));
+    fs.rmSync(r.screenshotPath!, { force: true });
+    if (r.apkPath) fs.rmSync(r.apkPath, { force: true });
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("the starter's picture test is excluded from the normal run and the rules name AppScreen()", () => {
   assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /hasProperty\("shots"\)/);
   assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /id\("app\.cash\.paparazzi"\)/);
   assert.match(ANDROID_TEMPLATE["build.gradle.kts"]!, /app\.cash\.paparazzi.*1\.3\.4/);
-  assert.match(STANDING_ANDROID_DIRECTIVE, /parameterless composable `AppScreen\(\)`/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /`AppPreview\(\)` is a parameterless composable/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /AppTheme\.kt/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /EmptyState/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /stateless function/);
   assert.match(ANDROID_SHOT_CMD, /-Pshots/);
 });
 

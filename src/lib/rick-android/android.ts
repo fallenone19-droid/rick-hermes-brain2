@@ -82,7 +82,10 @@ export function addOptionalLibraries(repoPath: string, names: string[] | "all" =
 export const STANDING_ANDROID_DIRECTIVE =
   "\n\nThis is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository " +
   `(package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:\n` +
-  "- The app's main screen must be the parameterless composable `AppScreen()` in AppScreen.kt (MainActivity already calls it): a picture of it is drawn on the JVM and shown to the person who asked, so it must render with no arguments and without a real Android Context (keep storage behind a parameter with a default, or load it lazily in a button handler, not at the top of AppScreen). Never delete or edit ScreenshotTest.kt.\n" +
+  "- Two entry points in AppScreen.kt. `AppScreen()` is the real main screen (MainActivity shows it; it may use the database, ViewModels, navigation). `AppPreview()` is a parameterless composable that draws the SAME main screen with made-up SAMPLE data (3 to 6 realistic items, not an empty list) and nothing that needs Android: no Context, no database, no ViewModel, no AlarmManager. A picture of AppPreview() is drawn on the JVM and shown to the person who asked, so it must render on its own. " +
+  "To make that possible write every screen as a plain stateless function of what it shows (`fun HabitListContent(habits: List<Habit>, onToggle: (Habit) -> Unit, onAdd: () -> Unit)`): AppScreen() collects the real state and calls it, AppPreview() calls it with sample data. Never delete or edit ScreenshotTest.kt.\n" +
+  "- DESIGN. The starter has a design kit in AppTheme.kt: `AppTheme { }` (light and dark colors, rounded shapes, type scale), `AppScaffold(title, onBack, onAdd) { padding -> }`, `AppCard { }`, `SectionTitle(\"...\")`, `EmptyState(icon, title, hint)`. Build EVERY screen from them: a top bar with a clear title, content inside `Modifier.padding(padding).padding(16.dp)` with 12 to 16 dp between items, each item in an AppCard, headings with MaterialTheme.typography (titleMedium, bodyMedium), colors only from MaterialTheme.colorScheme (never hard-coded black/white text), a floating add button (onAdd) when the screen adds things, and an EmptyState when a list is empty. " +
+  "Make the app feel finished: a real name in the top bar (also set android:label in AndroidManifest.xml), icons (Icons.Filled.* core icons) next to actions, big tap targets (at least 48 dp), clear buttons (Button for the main action, OutlinedButton or TextButton for the rest), form fields with labels and sensible keyboard types, and a short sentence of feedback for what just happened. You may change the colors at the top of AppTheme.kt so the app has its own identity (keep contrast readable), and the two colors in res/drawable/ic_launcher_background.xml and ic_launcher_foreground.xml for the app icon.\n" +
   "- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.\n" +
   `- The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. ` +
   "Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):\n" +
@@ -93,7 +96,7 @@ export const STANDING_ANDROID_DIRECTIVE =
   "androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n" +
   "- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n" +
   "- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n" +
-  "- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.\n" +
+  "- Do not add other drawable or mipmap resources, XML layouts or themes; draw everything in Compose (the starter already has the app icon files). You may change the app label in AndroidManifest.xml.\n" +
   "- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
 
 export type AndroidBuildResult = {
@@ -104,7 +107,7 @@ export type AndroidBuildResult = {
   testsPassed: boolean | null;
   apkPath: string | null;
   apkBytes: number;
-  /** A PNG of the app's main screen (AppScreen(), drawn on the JVM), or null if it could not be drawn. Never makes the build fail. */
+  /** A PNG of the app's main screen (AppPreview(), drawn on the JVM), or null if it could not be drawn. Never makes the build fail. */
   screenshotPath?: string | null;
   /** The part of the output the model needs: compiler errors and failing tests. */
   tail: string;
