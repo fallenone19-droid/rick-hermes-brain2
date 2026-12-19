@@ -21,6 +21,8 @@ export type Routing = {
   buildModel: string;
   /** Aider edit format: "whole" rewrites whole files, "diff" sends only the changes (fewer output tokens). null = Aider's own choice. */
   editFormat: "whole" | "diff" | "udiff" | null;
+  /** Edit format for a change to a project that already has files (a new project writes whole files either way, so only changes save tokens). null = use editFormat. */
+  followupEditFormat: "whole" | "diff" | "udiff" | null;
   /** Minutes one build or repair turn may run before it is stopped (a bigger model is slower). */
   buildMaxMinutes: number;
   stages: Record<Stage, StageRoute>;
@@ -36,6 +38,7 @@ export const DEFAULT_LOCAL_URL = "http://100.66.64.8:11434";
 export const ROUTING_DEFAULTS: Routing = {
   buildModel: DEFAULT_MODEL,
   editFormat: null,
+  followupEditFormat: null,
   buildMaxMinutes: 10,
   stages: { clarify: { backend: "cloud", model: DEFAULT_MODEL }, plan: { backend: "cloud", model: DEFAULT_MODEL }, review: { backend: "cloud", model: DEFAULT_MODEL } },
   localUrl: DEFAULT_LOCAL_URL,
@@ -68,6 +71,7 @@ export function parseRouting(raw: unknown): Routing {
   return {
     buildModel: typeof r.buildModel === "string" && MODEL_NAME.test(r.buildModel) ? r.buildModel : d.buildModel,
     editFormat: r.editFormat === "whole" || r.editFormat === "diff" || r.editFormat === "udiff" ? r.editFormat : null,
+    followupEditFormat: r.followupEditFormat === "whole" || r.followupEditFormat === "diff" || r.followupEditFormat === "udiff" ? r.followupEditFormat : null,
     buildMaxMinutes: minutes,
     stages: { clarify: route(stagesRaw.clarify, d.stages.clarify), plan: route(stagesRaw.plan, d.stages.plan), review: route(stagesRaw.review, d.stages.review) },
     // only an Ollama address on this PC or the Tailscale network: this file must never point a prompt at an unknown host

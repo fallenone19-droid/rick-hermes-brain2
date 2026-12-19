@@ -1952,6 +1952,7 @@ var DEFAULT_LOCAL_URL = "http://100.66.64.8:11434";
 var ROUTING_DEFAULTS = {
   buildModel: DEFAULT_MODEL,
   editFormat: null,
+  followupEditFormat: null,
   buildMaxMinutes: 10,
   stages: { clarify: { backend: "cloud", model: DEFAULT_MODEL }, plan: { backend: "cloud", model: DEFAULT_MODEL }, review: { backend: "cloud", model: DEFAULT_MODEL } },
   localUrl: DEFAULT_LOCAL_URL,
@@ -1979,6 +1980,7 @@ function parseRouting(raw) {
   return {
     buildModel: typeof r.buildModel === "string" && MODEL_NAME.test(r.buildModel) ? r.buildModel : d.buildModel,
     editFormat: r.editFormat === "whole" || r.editFormat === "diff" || r.editFormat === "udiff" ? r.editFormat : null,
+    followupEditFormat: r.followupEditFormat === "whole" || r.followupEditFormat === "diff" || r.followupEditFormat === "udiff" ? r.followupEditFormat : null,
     buildMaxMinutes: minutes,
     stages: { clarify: route(stagesRaw.clarify, d.stages.clarify), plan: route(stagesRaw.plan, d.stages.plan), review: route(stagesRaw.review, d.stages.review) },
     // only an Ollama address on this PC or the Tailscale network: this file must never point a prompt at an unknown host
@@ -2298,7 +2300,7 @@ function prepareTurnInputs(o) {
   const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles.includes(f)) : allFiles;
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path13.join(o.homeDir, "model-settings.yml");
-  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: o.editFormat });
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? o.followupEditFormat ?? o.editFormat : o.editFormat });
   fs11.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
@@ -2324,7 +2326,7 @@ async function runBuildTurn(opts) {
   const homeDir = fs11.mkdtempSync(path13.join(os5.tmpdir(), "jb-home-"));
   try {
     const routing = readRouting();
-    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, focusFiles: opts.focusFiles });
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, followupEditFormat: routing.followupEditFormat, focusFiles: opts.focusFiles });
     const relay = await startCloudModelRelay({
       apiKey,
       allowedModel: routing.buildModel,

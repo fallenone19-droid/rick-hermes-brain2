@@ -341,7 +341,7 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
  * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
  * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
  */
-export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind; model?: string; editFormat?: Routing["editFormat"]; focusFiles?: string[] | null }): {
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind; model?: string; editFormat?: Routing["editFormat"]; followupEditFormat?: Routing["editFormat"]; focusFiles?: string[] | null }): {
   messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
 } {
   const allFiles = listProjectFilesForChat(o.repoPath);
@@ -350,7 +350,7 @@ export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instru
   const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles!.includes(f)) : allFiles;
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
-  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: o.editFormat });
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? (o.followupEditFormat ?? o.editFormat) : o.editFormat });
   fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
@@ -404,7 +404,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
     const routing = readRouting();
-    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, focusFiles: opts.focusFiles });
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, followupEditFormat: routing.followupEditFormat, focusFiles: opts.focusFiles });
 
     const relay = await startCloudModelRelay({
       apiKey, allowedModel: routing.buildModel,

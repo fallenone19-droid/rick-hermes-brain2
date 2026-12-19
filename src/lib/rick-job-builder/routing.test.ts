@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { costOf, parseRouting, readRouting, ROUTING_DEFAULTS } from "./routing";
 import { logUsage, readUsage, summarizeUsage, usageFromBody } from "./usage";
-import { buildAiderInvocation } from "./builder";
+import { buildAiderInvocation, prepareTurnInputs } from "./builder";
 import { startCloudModelRelay } from "./cloud-relay";
 
 test("missing or broken routing file means the old defaults", () => {
@@ -79,4 +79,19 @@ test("cached tokens are priced at the cached rate; repair causes get a stable la
   const b = repairCauseLabel("e: file:///other/app/src/main/kotlin/A.kt:99:1 Unresolved reference: 'bar'");
   assert.equal(a, b);
   assert.deepEqual(topRepairCauses([JSON.stringify({ label: a }), JSON.stringify({ label: b }), JSON.stringify({ label: "x" })]), [{ label: a, count: 2 }, { label: "x", count: 1 }]);
+});
+
+test("a follow-up change can use the diff format while a new project writes whole files", () => {
+  assert.equal(parseRouting({ followupEditFormat: "diff" }).followupEditFormat, "diff");
+  assert.equal(parseRouting({ followupEditFormat: "zip" }).followupEditFormat, null);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "fu-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "fuh-"));
+  const run = (args: string[]) => require("node:child_process").spawnSync("git", args, { cwd: repo });
+  run(["init", "-q"]); fs.writeFileSync(path.join(repo, "index.html"), "<p>x</p>");
+  const withFiles = prepareTurnInputs({ repoPath: repo, homeDir: home, instruction: "change it", testCmd: null, boxApiBase: "http://127.0.0.1:1", followupEditFormat: "diff" });
+  assert.ok(withFiles.argv.join(" ").includes("--edit-format diff"));
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "fue-"));
+  run(["init", "-q"]);
+  const fresh = prepareTurnInputs({ repoPath: empty, homeDir: home, instruction: "build it", testCmd: null, boxApiBase: "http://127.0.0.1:1", followupEditFormat: "diff" });
+  assert.ok(!fresh.argv.join(" ").includes("--edit-format"));
 });
