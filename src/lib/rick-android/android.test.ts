@@ -7,8 +7,8 @@ import test from "node:test";
 import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
-import { androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
-import { ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
+import { addOptionalLibraries, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
+import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
 const gitRepo = () => {
@@ -61,7 +61,7 @@ test("the starter includes foundation and the core icons (a model's first compil
 test("the android task text uses the android rules and none of the web-app rules", () => {
   const t = buildTaskText("build a tip app", false, "android");
   assert.match(t, /ANDROID app/);
-  assert.match(t, /ONLY libraries/);
+  assert.match(t, /Also available, but ONLY by adding exactly the lines/);
   assert.doesNotMatch(t, /index\.html|acceptance\.json|node --test/);
   assert.ok(t.includes(STANDING_ANDROID_DIRECTIVE));
 });
@@ -96,6 +96,13 @@ test("the planner's Android note lists exactly the libraries the starter and the
   await planBuild("Android app", (async (sys: string) => { seen.push(sys); return "{}"; }) as never, { android: true });
   for (const lib of ANDROID_TEMPLATE_LIBRARIES) assert.ok(seen[0]!.includes(lib), lib);
   assert.match(seen[0]!, /foundation/);
+  for (const l of ANDROID_OPTIONAL_LIBRARIES) assert.ok(seen[0]!.includes(l.name), l.name);
+});
+
+test("the build rules give the exact dependency line of every optional library, and the starter ships the ksp plugin and compressed dex", () => {
+  for (const l of ANDROID_OPTIONAL_LIBRARIES) for (const line of l.lines) assert.ok(STANDING_ANDROID_DIRECTIVE.includes(line), line);
+  assert.match(ANDROID_TEMPLATE["build.gradle.kts"]!, /com\.google\.devtools\.ksp.*1\.9\.25-1\.0\.20/);
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /useLegacyPackaging = true/);
 });
 
 test("the pipeline seeds the starter, plans as android and builds as android for an Android request; an iPhone request is left alone", async () => {
@@ -165,10 +172,77 @@ test("REAL build: the starter compiles offline in the box, its test passes, and 
     assert.strictEqual(failing.testsPassed, false);
     // a build file that reaches for a library that is not in the cache fails offline with a clear reason
     fs.writeFileSync(path.join(d, "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"), ANDROID_TEMPLATE["app/src/test/kotlin/com/rickapp/app/GreetingTest.kt"]!);
-    fs.appendFileSync(path.join(d, "app/build.gradle.kts"), '\ndependencies { implementation("io.coil-kt:coil-compose:2.7.0") }\n');
+    fs.appendFileSync(path.join(d, "app/build.gradle.kts"), '\ndependencies { implementation("com.squareup.retrofit2:retrofit:2.11.0") }\n');
     const nolib = await buildAndroidProject(d);
     assert.strictEqual(nolib.ok, false);
     assert.match(nolib.tail, /Could not resolve|No cached version|Could not find/);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("REAL build: every optional library resolves offline and compiles, including Room through ksp, and the APK stays small (skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    // exactly what the build rules tell the model to do: add each library's plugin and lines
+    addOptionalLibraries(d);
+    const kt = path.join(d, "app/src/main/kotlin/com/rickapp/app");
+    fs.writeFileSync(path.join(kt, "Libs.kt"), `package com.rickapp.app
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+@Entity data class Item(@PrimaryKey(autoGenerate = true) val id: Long = 0, val title: String)
+@Dao interface ItemDao { @Query("SELECT * FROM Item") suspend fun all(): List<Item>; @Insert suspend fun add(i: Item) }
+@Database(entities = [Item::class], version = 1, exportSchema = false) abstract class AppDb : RoomDatabase() { abstract fun items(): ItemDao }
+
+val Context.store by preferencesDataStore("settings")
+val COUNT = intPreferencesKey("count")
+
+class CounterModel : ViewModel() { val n: StateFlow<Int> = MutableStateFlow(0) }
+
+@Composable fun Everything() {
+    val nav = rememberNavController()
+    val m: CounterModel = viewModel()
+    val n by m.n.collectAsStateWithLifecycle()
+    NavHost(nav, startDestination = "a") {
+        composable("a") { Column { Text("n=$n"); AsyncImage(model = "https://example.com/x.png", contentDescription = null) } }
+    }
+}
+`);
+    fs.writeFileSync(path.join(d, "app/src/test/kotlin/com/rickapp/app/CoroutineTest.kt"), `package com.rickapp.app
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+class CoroutineTest { @Test fun t() = runTest { assertEquals(2, 1 + 1) } }
+`);
+    const r = await buildAndroidProject(d);
+    assert.strictEqual(r.ok, true, r.tail);
+    assert.strictEqual(r.testsPassed, true);
+    assert.ok(r.apkBytes < 25_000_000, `the APK must fit a chat attachment, got ${r.apkBytes}`);
+    if (r.apkPath) fs.rmSync(r.apkPath, { force: true });
   } finally {
     fs.rmSync(d, { recursive: true, force: true });
   }

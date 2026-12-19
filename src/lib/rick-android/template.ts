@@ -7,6 +7,26 @@
 export const ANDROID_TEMPLATE_PACKAGE = "com.rickapp.app";
 export const ANDROID_TEMPLATE_LIBRARIES = ["androidx.compose.ui", "androidx.compose.foundation (layouts, lazy lists, KeyboardOptions)", "androidx.compose.material3", "material-icons-core (Icons.Filled.Add, Delete, Check and the other core icons only)", "androidx.activity:activity-compose", "androidx.core:core-ktx", "okhttp 4.12", "junit 4.13.2 and org.json (tests)"];
 
+/**
+ * Libraries that are in the offline cache but NOT in the starter's dependency list, because most apps do not need them and each one
+ * costs build time. The model adds exactly the lines it needs to app/build.gradle.kts (and nothing else there). Every line below is
+ * built offline by a test (android.test.ts), so a version here is a version that resolves. All Apache-2.0 (Michael's license rule).
+ */
+export type OptionalLibrary = { name: string; use: string; lines: string[]; plugin?: string };
+export const ANDROID_OPTIONAL_LIBRARIES: OptionalLibrary[] = [
+  { name: "navigation", use: "screens with a back stack (NavHost, rememberNavController)", lines: ['implementation("androidx.navigation:navigation-compose:2.8.0")'] },
+  { name: "viewmodel", use: "ViewModel, viewModel(), collectAsStateWithLifecycle", lines: ['implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")', 'implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")'] },
+  {
+    name: "room",
+    use: "a real on-device database (@Entity, @Dao, @Database, suspend queries)",
+    lines: ['implementation("androidx.room:room-runtime:2.6.1")', 'implementation("androidx.room:room-ktx:2.6.1")', 'ksp("androidx.room:room-compiler:2.6.1")'],
+    plugin: 'id("com.google.devtools.ksp")',
+  },
+  { name: "datastore", use: "small saved settings (Preferences DataStore)", lines: ['implementation("androidx.datastore:datastore-preferences:1.1.1")'] },
+  { name: "coil", use: "loading and showing images from a URL (AsyncImage)", lines: ['implementation("io.coil-kt:coil-compose:2.7.0")'] },
+  { name: "coroutines-test", use: "unit-testing suspend functions (runTest)", lines: ['testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")'] },
+];
+
 export const ANDROID_TEMPLATE: Record<string, string> = {
   "app/build.gradle.kts": `plugins {
     id("com.android.application")
@@ -33,6 +53,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Compressed dex in the APK: with the libraries above it is 10 MB instead of 58 MB (fits a chat attachment); debug builds only need it to install.
+    packaging { dex { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
     }
@@ -42,6 +64,7 @@ android {
 }
 
 // ONLY these libraries are available: the build has no network and resolves from a fixed offline cache.
+// More (navigation, viewmodel, room, datastore, coil) can be added: see ANDROID_OPTIONAL_LIBRARIES for the exact lines.
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
     implementation(composeBom)
@@ -112,6 +135,7 @@ class GreetingTest {
   "build.gradle.kts": `plugins {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.25" apply false
+    id("com.google.devtools.ksp") version "1.9.25-1.0.20" apply false
 }
 `,
   "gradle.properties": `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
