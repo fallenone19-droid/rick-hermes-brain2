@@ -14,6 +14,7 @@ import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { androidBuildAvailable, seedAndroidTemplate, wantsAndroid } from "../rick-android/android";
+import { ANDROID_TEMPLATE_LIBRARIES } from "../rick-android/template";
 import { runAcceptance, type AcceptanceResult } from "./acceptance";
 import { JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
 import { PROJECT_MEMORY_FILE } from "./project-memory";
@@ -124,8 +125,9 @@ export function parsePlan(text: string): Plan | null {
 }
 
 const PLAN_ANDROID_NOTE =
-  "\n\nThis request is for an ANDROID app. Set kind to \"android\". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: only Compose UI, Material3, activity-compose, core-ktx, okhttp and JUnit exist, " +
-  "so plan only features that need nothing else (no Room, no Navigation library, no images from the internet, no icons library). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.";
+  "\n\nThis request is for an ANDROID app. Set kind to \"android\". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: the only libraries that exist are " +
+  `${ANDROID_TEMPLATE_LIBRARIES.join(", ")}, so plan only features that need nothing else (no Room, no Navigation library, no images from the internet). ` +
+  "Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.";
 
 export async function planBuild(request: string, ask: Ask, o: { android?: boolean } = {}): Promise<Plan | null> {
   try {

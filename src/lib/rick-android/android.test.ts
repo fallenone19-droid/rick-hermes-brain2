@@ -8,7 +8,7 @@ import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
-import { ANDROID_TEMPLATE } from "./template";
+import { ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
 const gitRepo = () => {
@@ -88,6 +88,14 @@ test("buildAndroidProject reports a clear reason when the tools are missing, and
   assert.strictEqual(r.ran, false);
   assert.match(r.reason ?? "", /not found/);
   assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" }, "/nonexistent"), null);
+});
+
+test("the planner's Android note lists exactly the libraries the starter and the build rules list", async () => {
+  const seen: string[] = [];
+  const { planBuild } = await import("../rick-job-builder/pipeline");
+  await planBuild("Android app", (async (sys: string) => { seen.push(sys); return "{}"; }) as never, { android: true });
+  for (const lib of ANDROID_TEMPLATE_LIBRARIES) assert.ok(seen[0]!.includes(lib), lib);
+  assert.match(seen[0]!, /foundation/);
 });
 
 test("the pipeline seeds the starter, plans as android and builds as android for an Android request; an iPhone request is left alone", async () => {

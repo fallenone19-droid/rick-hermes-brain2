@@ -32,6 +32,10 @@ try {
   let result;
   // An Android request (or an Android project already in this job) always takes the pipeline: only it knows how to compile one.
   const androidJob = (wantsAndroid(instruction) && androidBuildAvailable()) || detectProjectKind(repoPath) === "android";
+  if (detectProjectKind(repoPath) === "android" && !androidBuildAvailable()) {
+    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this is an Android project but the Android build tools (JDK, Gradle, SDK) or the sandbox are not available on this machine, so nothing was changed" }));
+    process.exit(1);
+  }
   if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
     result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, undefined, runAcceptance);
   } else {

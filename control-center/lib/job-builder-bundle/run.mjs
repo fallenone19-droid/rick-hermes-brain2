@@ -1336,7 +1336,8 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
   let acceptance = result.ok && checkAcceptance ? checkAcceptance(opts.repoPath) : void 0;
   let repairs = 0;
   const testsFailing = (r) => r.ok && r.testsPassed === false && Boolean(r.testCmd);
-  while (result.ok && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
+  const toolsMissing = (r) => r.ok && r.android !== void 0 && r.android.seconds === 0 && !r.android.ok && /not found|not available/.test(r.testTail ?? "");
+  while (result.ok && !toolsMissing(result) && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
     const parts = [];
     if (testsFailing(result) && result.ok && result.testCmd) parts.push(buildRepairInstruction(result.testCmd, result.testTail));
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
@@ -1484,7 +1485,9 @@ function parsePlan(text) {
     steps
   };
 }
-var PLAN_ANDROID_NOTE = '\n\nThis request is for an ANDROID app. Set kind to "android". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: only Compose UI, Material3, activity-compose, core-ktx, okhttp and JUnit exist, so plan only features that need nothing else (no Room, no Navigation library, no images from the internet, no icons library). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.';
+var PLAN_ANDROID_NOTE = `
+
+This request is for an ANDROID app. Set kind to "android". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: the only libraries that exist are ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}, so plan only features that need nothing else (no Room, no Navigation library, no images from the internet). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.`;
 async function planBuild(request, ask, o = {}) {
   try {
     const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:
@@ -1672,6 +1675,10 @@ try {
   let pipelineInfo;
   let result;
   const androidJob = wantsAndroid(instruction) && androidBuildAvailable() || detectProjectKind(repoPath) === "android";
+  if (detectProjectKind(repoPath) === "android" && !androidBuildAvailable()) {
+    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this is an Android project but the Android build tools (JDK, Gradle, SDK) or the sandbox are not available on this machine, so nothing was changed" }));
+    process.exit(1);
+  }
   if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
     result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, void 0, runAcceptance);
   } else {

@@ -471,3 +471,17 @@ test("runBuildTurn verifies an Android project through the host build, not throu
   assert.match(src, /opts\.kind === "android"\) return androidTurnResult\(result, await buildAndroidProject\(repoPath\)\)/);
   assert.match(src, /opts\.kind === "android" \? null : detectTestCommand\(repoPath\)/);
 });
+
+test("Android: when the build tools are missing the result is returned once, with the reason, and no repair turns are spent", async () => {
+  const base = { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [{ status: "M", path: "a.kt" }], addedLines: 1, tail: "", commitSha: "a", testCmd: null, testsPassed: null, testTail: null };
+  const missing = androidTurnResult(base, { ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the Android build tools (JDK, Gradle, SDK, offline cache) were not found on this machine", seconds: 0, reason: "not found" });
+  let turns = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "go", kind: "android" }, (async () => { turns++; return missing; }) as never);
+  assert.strictEqual(turns, 1);
+  assert.ok(r.ok && r.testsPassed === false && /not found/.test(r.testTail ?? ""));
+  // a real compile failure (the build ran, took time) still gets its repair turns
+  const real = androidTurnResult(base, { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "e: Unresolved reference", seconds: 12 });
+  turns = 0;
+  await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "go", kind: "android" }, (async () => { turns++; return real; }) as never);
+  assert.strictEqual(turns, 5);
+});

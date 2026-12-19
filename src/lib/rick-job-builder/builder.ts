@@ -446,7 +446,9 @@ export async function runBuildTurnWithRepair(
   let acceptance: AcceptanceResult | undefined = result.ok && checkAcceptance ? checkAcceptance(opts.repoPath) : undefined;
   let repairs = 0;
   const testsFailing = (r: BuildTurnResult) => r.ok && r.testsPassed === false && Boolean(r.testCmd);
-  while (result.ok && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
+  // A missing toolchain cannot be fixed by the model: say so once instead of spending repair turns on it.
+  const toolsMissing = (r: BuildTurnResult) => r.ok && r.android !== undefined && r.android.seconds === 0 && !r.android.ok && /not found|not available/.test(r.testTail ?? "");
+  while (result.ok && !toolsMissing(result) && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
     const parts: string[] = [];
     if (testsFailing(result) && result.ok && result.testCmd) parts.push(buildRepairInstruction(result.testCmd, result.testTail));
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
