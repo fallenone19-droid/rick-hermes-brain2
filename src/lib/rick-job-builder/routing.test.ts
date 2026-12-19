@@ -9,10 +9,10 @@ import { buildAiderInvocation } from "./builder";
 import { startCloudModelRelay } from "./cloud-relay";
 
 test("missing or broken routing file means the old defaults", () => {
-  assert.deepEqual(readRouting({ RICK_MODEL_ROUTING_FILE: "/nonexistent/x.json" }), ROUTING_DEFAULTS);
+  assert.deepEqual(readRouting({ RICK_JOB_BUILDER_MODELS_FILE: "/nonexistent/x.json" }), ROUTING_DEFAULTS);
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rt-")), "r.json");
   fs.writeFileSync(f, "{ not json");
-  assert.deepEqual(readRouting({ RICK_MODEL_ROUTING_FILE: f }), ROUTING_DEFAULTS);
+  assert.deepEqual(readRouting({ RICK_JOB_BUILDER_MODELS_FILE: f }), ROUTING_DEFAULTS);
 });
 
 test("routing file sets the build model, edit format and per-stage backend; bad values fall back", () => {

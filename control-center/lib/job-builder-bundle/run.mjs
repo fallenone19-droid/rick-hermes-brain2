@@ -1987,7 +1987,7 @@ function parseRouting(raw) {
   };
 }
 function readRouting(env = process.env) {
-  const file = env.RICK_MODEL_ROUTING_FILE || (hermesHomeDir(env) ? path10.join(hermesHomeDir(env), "RICK_MODEL_ROUTING.json") : "");
+  const file = env.RICK_JOB_BUILDER_MODELS_FILE || (hermesHomeDir(env) ? path10.join(hermesHomeDir(env), "RICK_JOB_BUILDER_MODELS.json") : "");
   if (!file) return ROUTING_DEFAULTS;
   try {
     return parseRouting(JSON.parse(fs8.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));

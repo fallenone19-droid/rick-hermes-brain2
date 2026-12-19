@@ -105,7 +105,7 @@ export function localAsk(baseUrl: string, model: string, o: { timeoutMs?: number
 }
 
 /**
- * The model call the pipeline uses: each stage goes where RICK_MODEL_ROUTING.json says (the 3090 or the cloud, which model),
+ * The model call the pipeline uses: each stage goes where RICK_JOB_BUILDER_MODELS.json says (the 3090 or the cloud, which model),
  * every call is counted in the token log, and a failed 3090 call is repeated in the cloud so a switched-off GPU never stops a build.
  */
 export function routedAsk(apiKey: string, routing: Routing = readRouting()): Ask {

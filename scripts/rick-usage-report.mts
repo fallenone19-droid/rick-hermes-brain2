@@ -1,7 +1,7 @@
 /**
  * Prints how many tokens (and dollars, where the price is known) Rick's chat builds used, by stage and model.
  *   npx tsx scripts/rick-usage-report.mts [--since 2026-12-19]   (default: the last 24 hours)
- * Reads <Hermes folder>/rick-token-usage/*.jsonl; prices come from RICK_MODEL_ROUTING.json.
+ * Reads <Hermes folder>/rick-token-usage/*.jsonl; prices come from RICK_JOB_BUILDER_MODELS.json.
  */
 import { readRouting } from "../src/lib/rick-job-builder/routing";
 import { readUsage, summarizeUsage } from "../src/lib/rick-job-builder/usage";
@@ -17,4 +17,4 @@ for (const r of s.rows) {
   console.log(`${r.stage.padEnd(12)} ${r.backend.padEnd(7)} ${r.model.padEnd(24)} ${String(r.calls).padStart(5)} ${String(r.promptTokens).padStart(8)} ${String(r.completionTokens).padStart(11)}   ${cost}`);
 }
 console.log(s.totalDollars === null ? "Total: no priced calls" : `Total (priced calls): $${s.totalDollars.toFixed(3)}`);
-if (s.unpriced.length) console.log(`No price known for: ${s.unpriced.join(", ")} (add it under "prices" in RICK_MODEL_ROUTING.json)`);
+if (s.unpriced.length) console.log(`No price known for: ${s.unpriced.join(", ")} (add it under "prices" in RICK_JOB_BUILDER_MODELS.json)`);

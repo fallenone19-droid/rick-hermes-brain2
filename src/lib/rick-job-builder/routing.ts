@@ -1,6 +1,6 @@
 /**
  * Which model does which job, and what it costs (Michael, 2026-12-19: "reduce usage for Ollama", then "change Rick's model to
- * Qwen3-Coder"). Read from RICK_MODEL_ROUTING.json in the Hermes folder at the start of every build, so a model can be changed
+ * Qwen3-Coder"). Read from RICK_JOB_BUILDER_MODELS.json in the Hermes folder at the start of every build, so a model can be changed
  * (or put back) by editing one file, with no code change. A missing or broken file means the defaults: everything on gpt-oss:120b
  * in the cloud, exactly as before.
  *
@@ -76,9 +76,9 @@ export function parseRouting(raw: unknown): Routing {
   };
 }
 
-/** Reads RICK_MODEL_ROUTING.json (or the file named by RICK_MODEL_ROUTING_FILE). Never throws. */
+/** Reads RICK_JOB_BUILDER_MODELS.json (or the file named by RICK_JOB_BUILDER_MODELS_FILE). Never throws. */
 export function readRouting(env: NodeJS.ProcessEnv = process.env): Routing {
-  const file = env.RICK_MODEL_ROUTING_FILE || (hermesHomeDir(env) ? path.join(hermesHomeDir(env), "RICK_MODEL_ROUTING.json") : "");
+  const file = env.RICK_JOB_BUILDER_MODELS_FILE || (hermesHomeDir(env) ? path.join(hermesHomeDir(env), "RICK_JOB_BUILDER_MODELS.json") : "");
   if (!file) return ROUTING_DEFAULTS;
   try {
     return parseRouting(JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));
