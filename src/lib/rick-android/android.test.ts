@@ -7,6 +7,7 @@ import test from "node:test";
 import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
+import { combineRequestAndAnswers } from "../rick-job-builder/clarify";
 import { ANDROID_RECIPES, partsNote, pickRecipes, PARTS_DIR } from "./recipes";
 import { addOptionalLibraries, seedRecipes, ANDROID_SHOT_CMD, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
@@ -487,18 +488,38 @@ fun greeting(): String = "Hello"
   }
 });
 
-test("the pipeline puts the parts the request names into a new Android project and tells the builder to use them", async () => {
-  const d = gitRepo();
-  try {
-    const seen: string[] = [];
-    const ask: Ask = async (sys) => (sys.includes("planner") ? JSON.stringify({ kind: "android", summary: "s", requirements: ["r"], steps: [{ title: "t", instruction: "do it" }] }) : '{"defects":[]}');
-    const build = async (o: { instruction: string }) => { seen.push(o.instruction); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: "gradle", testsPassed: true, testTail: null, repairTurns: 0 }; };
-    await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction: "Build an Android habit tracker.\n\nAnswer: daily reminders, a weekly bar chart, bottom tabs" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => true });
-    for (const f of ["Reminders.kt", "Charts.kt", "BottomTabs.kt"]) assert.ok(fs.existsSync(path.join(d, PARTS_DIR, f)), f);
-    assert.match(seen[0]!, /READY-MADE PARTS/);
-    assert.match(seen[0]!, /AppBottomTabs\(/);
-    assert.match(fs.readFileSync(path.join(d, "app/src/main/AndroidManifest.xml"), "utf8"), /ReminderReceiver/);
-  } finally {
-    fs.rmSync(d, { recursive: true, force: true });
-  }
+test("the pipeline puts into a new Android project the parts the PERSON asked for, not the ones Rick's questions mention, and not the ones they turned down", async () => {
+  const questions = ["I would include habits, daily reminders, a weekly bar chart and bottom tabs. Anything to add or remove?", "Bottom tabs, or one main list with an add button?"];
+  const run = async (answer: string) => {
+    const d = gitRepo();
+    try {
+      const seen: string[] = [];
+      const ask: Ask = async (sys) => (sys.includes("planner") ? JSON.stringify({ kind: "android", summary: "s", requirements: ["r"], steps: [{ title: "t", instruction: "do it" }] }) : '{"defects":[]}');
+      const build = async (o: { instruction: string }) => { seen.push(o.instruction); return { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [], addedLines: 0, tail: "", commitSha: null, testCmd: "gradle", testsPassed: true, testTail: null, repairTurns: 0 }; };
+      const instruction = combineRequestAndAnswers("Build an Android habit tracker", questions, answer);
+      await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }), androidAvailable: () => true });
+      const files = fs.existsSync(path.join(d, PARTS_DIR)) ? fs.readdirSync(path.join(d, PARTS_DIR)).sort() : [];
+      return { files, note: seen[0]!, manifest: fs.readFileSync(path.join(d, "app/src/main/AndroidManifest.xml"), "utf8") };
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  };
+  const declined = await run("1 one main list with an add button, no chart, no reminders, keep it simple");
+  assert.deepStrictEqual(declined.files, [], "nothing the person did not ask for");
+  assert.ok(!/READY-MADE PARTS/.test(declined.note));
+  assert.ok(!/POST_NOTIFICATIONS/.test(declined.manifest));
+  const wanted = await run("yes to reminders every morning and a bar chart of the week, bottom tabs please");
+  assert.deepStrictEqual(wanted.files, ["BottomTabs.kt", "Charts.kt", "Reminders.kt"]);
+  assert.match(wanted.note, /READY-MADE PARTS/);
+  assert.match(wanted.note, /AppBottomTabs\(/);
+  assert.match(wanted.manifest, /ReminderReceiver/);
+  assert.match(wanted.manifest, /BOOT_COMPLETED/);
+});
+
+test("pickRecipes leaves out a part the person turned down and keeps one they asked for in the same sentence", () => {
+  const names = (t: string) => pickRecipes(t).map((r) => r.name);
+  assert.deepStrictEqual(names("no reminders, but I want a chart"), ["charts"]);
+  assert.deepStrictEqual(names("remove the calendar and skip tabs"), []);
+  assert.deepStrictEqual(names("without any search. dark mode setting and share button"), ["share", "settings"]);
+  assert.deepStrictEqual(names("reminders please"), ["reminders"]);
 });

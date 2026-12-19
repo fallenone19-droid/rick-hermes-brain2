@@ -907,11 +907,14 @@ fun MonthGrid(year: Int, month: Int, marked: Set<Int>, modifier: Modifier = Modi
     usage: [
       "Reminders.scheduleDaily(context, id: Int, title: String, text: String, hour: Int, minute: Int): a notification every day at that time (24 h clock), works when the app is closed; the same id replaces the old one",
       "Reminders.cancel(context, id: Int)",
-      "rememberNotificationPermissionRequest(): () -> Unit : call the returned function (for example when the person turns reminders on) to ask for the notification permission; the permission and receiver are ALREADY in AndroidManifest.xml, do not add them again and do not write your own receiver"
+      "rememberNotificationPermissionRequest(): () -> Unit : call the returned function (for example when the person turns reminders on) to ask for the notification permission; the permissions and receivers (including one that restores reminders after the phone restarts) are ALREADY in AndroidManifest.xml, do not add them again and do not write your own receiver"
     ],
     manifest: {
-      permissions: ['<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'],
-      application: ['<receiver android:name="com.rickapp.app.parts.ReminderReceiver" android:exported="false" />']
+      permissions: ['<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'],
+      application: [
+        '<receiver android:name="com.rickapp.app.parts.ReminderReceiver" android:exported="false" />',
+        '<receiver android:name="com.rickapp.app.parts.BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>'
+      ]
     },
     files: {
       "Reminders.kt": P + `import android.Manifest
@@ -940,7 +943,24 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.restoreAll(context)
+    }
+}
+
 object Reminders {
+    private fun prefs(context: Context) = context.getSharedPreferences("rick_reminders", Context.MODE_PRIVATE)
+
+    /** Puts every saved reminder back (an alarm does not survive a restart). Called by BootReceiver. */
+    fun restoreAll(context: Context) {
+        val p = prefs(context)
+        for (id in p.getStringSet("ids", emptySet()).orEmpty()) {
+            val n = id.toIntOrNull() ?: continue
+            scheduleDaily(context, n, p.getString("title" + id, "Reminder") ?: "Reminder", p.getString("text" + id, "") ?: "", p.getInt("hour" + id, 9), p.getInt("minute" + id, 0))
+        }
+    }
+
     fun show(context: Context, id: Int, title: String, text: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
@@ -969,12 +989,19 @@ object Reminders {
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
         alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, at.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+        val p = prefs(context)
+        p.edit()
+            .putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() + id.toString())
+            .putString("title" + id, title).putString("text" + id, text).putInt("hour" + id, hour).putInt("minute" + id, minute)
+            .apply()
     }
 
     fun cancel(context: Context, id: Int) {
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java)
         alarms.cancel(PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        val p = prefs(context)
+        p.edit().putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() - id.toString()).apply()
     }
 }
 
@@ -993,7 +1020,7 @@ fun rememberNotificationPermissionRequest(): () -> Unit {
   },
   {
     name: "swipe",
-    when: /\b(swipe|swiping|delete|remove|dismiss)\b/i,
+    when: /\b(swipe|swiping|swipes|delete)\b/i,
     usage: ["SwipeToDelete(onDelete: () -> Unit) { content }: wrap a list row so swiping it left shows a red delete background and calls onDelete"],
     files: {
       "SwipeToDelete.kt": P + `import androidx.compose.foundation.background
@@ -1263,8 +1290,17 @@ class PrefsStore(context: Context, name: String = "app") {
     }
   }
 ];
+var NEGATION = /\b(no|not|without|don'?t|do\s+not|dont|skip|never|nothing|remove|drop|cut|leave\s+out|instead\s+of)\b/i;
+function wanted(re, text) {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+  for (const m of text.matchAll(g)) {
+    const clause = text.slice(Math.max(0, m.index - 40), m.index).split(/[.,;!?\n]|\bbut\b|\band\b/i).pop() ?? "";
+    if (!NEGATION.test(clause)) return true;
+  }
+  return false;
+}
 function pickRecipes(text) {
-  return ANDROID_RECIPES.filter((r) => r.when.test(text)).slice(0, 8);
+  return ANDROID_RECIPES.filter((r) => wanted(r.when, text)).slice(0, 8);
 }
 function partsNote(recipes) {
   if (!recipes.length) return "";
@@ -2289,6 +2325,96 @@ function finalizeBuildTurn(opts) {
 import fs10 from "node:fs";
 import https2 from "node:https";
 import path12 from "node:path";
+
+// src/lib/rick-job-builder/clarify.ts
+var CLARIFY_MAX_QUESTIONS = 7;
+var CLARIFY_MIN_QUESTIONS = 3;
+var CLARIFY_SYSTEM = `You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. Answer with ONE JSON object and nothing else: {"questions":["...","..."]}
+Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: plain words a non-programmer can answer in one line; never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; where a sensible default exists, offer it in the question (for example: "Should it save the list on the phone so it is still there tomorrow? I would say yes."); put the most important question first.
+If the thing has screens (an app, a website, a game, a tool a person looks at), ask 6 or 7 questions and ALWAYS cover these three first, each with concrete choices the person can pick from:
+  FEATURES: name the 4 to 6 features you would include for this request and ask what to add or take out (for example: "I would include habits, daily check-offs, streaks, reminders and a history chart. Anything to add or remove?").
+  LOOK: ask the style and colors with 3 options (for example: "What look: clean and light, dark and sleek, or colorful and playful? Any favorite color?").
+  LAYOUT: ask how it is organized with 2 or 3 options (for example: "Bottom tabs for Today, History and Settings, or one main list with an add button, or a dashboard first?").
+Then use the remaining questions for who uses it, what it must remember, and anything it must not do. A small tool with no screens (a script, a calculation) needs only 3 to 5 questions about what it does.`;
+var JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;
+function skipsClarify(request) {
+  return JUST_BUILD.test(request);
+}
+function isJustBuild(answer) {
+  const t = answer.trim();
+  return t.length <= 60 && JUST_BUILD.test(t);
+}
+function parseQuestions(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) return [];
+  let j;
+  try {
+    j = JSON.parse(m[0]);
+  } catch {
+    return [];
+  }
+  const raw = j?.questions;
+  if (!Array.isArray(raw)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const q of raw) {
+    if (typeof q !== "string") continue;
+    const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
+    if (t.length < 8) continue;
+    const withMark = t.includes("?") ? t : `${t}?`;
+    if (seen.has(withMark.toLowerCase())) continue;
+    seen.add(withMark.toLowerCase());
+    out.push(withMark);
+    if (out.length === CLARIFY_MAX_QUESTIONS) break;
+  }
+  return out.length >= 2 ? out : [];
+}
+async function askClarifyingQuestions(request, ask) {
+  try {
+    const text = await ask(CLARIFY_SYSTEM, `The request:
+${request.trim().slice(0, 4e3)}`);
+    return { questions: parseQuestions(text) };
+  } catch {
+    return { questions: [] };
+  }
+}
+function personsWords(combined) {
+  const q = combined.indexOf("\n\nQuestions Rick asked");
+  if (q < 0) return combined;
+  const a = combined.indexOf("\n\nAnswer:\n", q);
+  const request = combined.slice(0, q);
+  if (a >= 0) return `${request}
+${combined.slice(a + "\n\nAnswer:\n".length)}`;
+  return request;
+}
+function renderQuestions(questions) {
+  const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `Before I build it, a few questions so I get it right:
+
+${list}
+
+Answer in one message (short is fine, like "1 yes, 2 no"). Or say "just build it" and I will pick sensible choices and list them for you.`;
+}
+function questionsToNote(questions) {
+  return questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+}
+function combineRequestAndAnswers(request, questions, answer) {
+  if (isJustBuild(answer)) {
+    return `${request.trim()}
+
+The person said to build it without further questions. Choose sensible defaults for anything left open and state each as an assumption.`;
+  }
+  const qa = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `${request.trim()}
+
+Questions Rick asked, and the person's answer (answers may refer to questions by number; follow the answers exactly, and for any question they did not answer choose a sensible default and state it as an assumption):
+${qa}
+
+Answer:
+${answer.trim()}`;
+}
+
+// src/lib/rick-job-builder/pipeline.ts
 var PLAN_FILE = "PLAN.md";
 var PIPELINE_MAX_STEPS = 4;
 var REVIEW_MAX_FILE_BYTES = 12e3;
@@ -2488,7 +2614,7 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
   const androidOk = (deps.androidAvailable ?? androidBuildAvailable)();
   const androidNew = !existing && androidOk && wantsAndroid(request);
   const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
-  const recipes = androidNew ? pickRecipes(request) : [];
+  const recipes = androidNew ? pickRecipes(personsWords(request)) : [];
   if (androidNew) seedAndroidTemplate(opts.repoPath, { recipes });
   const parts = partsNote(recipes);
   const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
@@ -2536,85 +2662,6 @@ function describePipeline(p) {
   if (p.assumptions.length) s += ` Things I assumed, tell me if wrong: ${p.assumptions.join("; ")}.`;
   if (p.stoppedAt) s += ` I stopped at ${p.stoppedAt}.`;
   return s;
-}
-
-// src/lib/rick-job-builder/clarify.ts
-var CLARIFY_MAX_QUESTIONS = 7;
-var CLARIFY_MIN_QUESTIONS = 3;
-var CLARIFY_SYSTEM = `You are Rick's intake step. A person asked a coding agent to build something. Before anything is built, write the questions that need answering so the result is exactly what they want. Answer with ONE JSON object and nothing else: {"questions":["...","..."]}
-Write ${CLARIFY_MIN_QUESTIONS} to ${CLARIFY_MAX_QUESTIONS} questions. Rules: plain words a non-programmer can answer in one line; never ask what the request already says; never ask about code, frameworks or libraries; each question stands alone and ends with a question mark; where a sensible default exists, offer it in the question (for example: "Should it save the list on the phone so it is still there tomorrow? I would say yes."); put the most important question first.
-If the thing has screens (an app, a website, a game, a tool a person looks at), ask 6 or 7 questions and ALWAYS cover these three first, each with concrete choices the person can pick from:
-  FEATURES: name the 4 to 6 features you would include for this request and ask what to add or take out (for example: "I would include habits, daily check-offs, streaks, reminders and a history chart. Anything to add or remove?").
-  LOOK: ask the style and colors with 3 options (for example: "What look: clean and light, dark and sleek, or colorful and playful? Any favorite color?").
-  LAYOUT: ask how it is organized with 2 or 3 options (for example: "Bottom tabs for Today, History and Settings, or one main list with an add button, or a dashboard first?").
-Then use the remaining questions for who uses it, what it must remember, and anything it must not do. A small tool with no screens (a script, a calculation) needs only 3 to 5 questions about what it does.`;
-var JUST_BUILD = /\b(just\s+build(\s+it)?|no\s+questions|don'?t\s+ask|do\s+not\s+ask|skip\s+(the\s+)?questions|you\s+decide|your\s+call|surprise\s+me|whatever\s+you\s+think|up\s+to\s+you)\b/i;
-function skipsClarify(request) {
-  return JUST_BUILD.test(request);
-}
-function isJustBuild(answer) {
-  const t = answer.trim();
-  return t.length <= 60 && JUST_BUILD.test(t);
-}
-function parseQuestions(text) {
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) return [];
-  let j;
-  try {
-    j = JSON.parse(m[0]);
-  } catch {
-    return [];
-  }
-  const raw = j?.questions;
-  if (!Array.isArray(raw)) return [];
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const q of raw) {
-    if (typeof q !== "string") continue;
-    const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
-    if (t.length < 8) continue;
-    const withMark = t.includes("?") ? t : `${t}?`;
-    if (seen.has(withMark.toLowerCase())) continue;
-    seen.add(withMark.toLowerCase());
-    out.push(withMark);
-    if (out.length === CLARIFY_MAX_QUESTIONS) break;
-  }
-  return out.length >= 2 ? out : [];
-}
-async function askClarifyingQuestions(request, ask) {
-  try {
-    const text = await ask(CLARIFY_SYSTEM, `The request:
-${request.trim().slice(0, 4e3)}`);
-    return { questions: parseQuestions(text) };
-  } catch {
-    return { questions: [] };
-  }
-}
-function renderQuestions(questions) {
-  const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-  return `Before I build it, a few questions so I get it right:
-
-${list}
-
-Answer in one message (short is fine, like "1 yes, 2 no"). Or say "just build it" and I will pick sensible choices and list them for you.`;
-}
-function questionsToNote(questions) {
-  return questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-}
-function combineRequestAndAnswers(request, questions, answer) {
-  if (isJustBuild(answer)) {
-    return `${request.trim()}
-
-The person said to build it without further questions. Choose sensible defaults for anything left open and state each as an assumption.`;
-  }
-  const qa = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
-  return `${request.trim()}
-
-Questions Rick asked, and the person's answer (answers may refer to questions by number; follow the answers exactly, and for any question they did not answer choose a sensible default and state it as an assumption):
-${qa}
-
-Answer:
-${answer.trim()}`;
 }
 
 // scripts/rick-job-builder-run.mts

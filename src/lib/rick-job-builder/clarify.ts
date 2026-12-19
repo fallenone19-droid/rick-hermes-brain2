@@ -78,6 +78,21 @@ export async function askClarifyingQuestions(request: string, ask: Ask): Promise
   }
 }
 
+/**
+ * Only what the PERSON said: the original request plus their answer, never Rick's own questions (which name features such as
+ * charts or reminders whether or not the person wants them). Used to decide which ready-made parts a build gets.
+ * Text that is not a combined request is returned unchanged.
+ */
+export function personsWords(combined: string): string {
+  const q = combined.indexOf("\n\nQuestions Rick asked");
+  if (q < 0) return combined;
+  const a = combined.indexOf("\n\nAnswer:\n", q);
+  const request = combined.slice(0, q);
+  if (a >= 0) return `${request}\n${combined.slice(a + "\n\nAnswer:\n".length)}`;
+  // "just build it": nothing the person wanted or refused beyond the request
+  return request;
+}
+
 /** The message Rick posts in the chat. Numbered so the answer can be "1 yes, 2 no, 3 blue". */
 export function renderQuestions(questions: string[]): string {
   const list = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");

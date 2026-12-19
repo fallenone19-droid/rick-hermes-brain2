@@ -215,11 +215,14 @@ fun MonthGrid(year: Int, month: Int, marked: Set<Int>, modifier: Modifier = Modi
     usage: [
       "Reminders.scheduleDaily(context, id: Int, title: String, text: String, hour: Int, minute: Int): a notification every day at that time (24 h clock), works when the app is closed; the same id replaces the old one",
       "Reminders.cancel(context, id: Int)",
-      "rememberNotificationPermissionRequest(): () -> Unit : call the returned function (for example when the person turns reminders on) to ask for the notification permission; the permission and receiver are ALREADY in AndroidManifest.xml, do not add them again and do not write your own receiver",
+      "rememberNotificationPermissionRequest(): () -> Unit : call the returned function (for example when the person turns reminders on) to ask for the notification permission; the permissions and receivers (including one that restores reminders after the phone restarts) are ALREADY in AndroidManifest.xml, do not add them again and do not write your own receiver",
     ],
     manifest: {
-      permissions: ['<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'],
-      application: ['<receiver android:name="com.rickapp.app.parts.ReminderReceiver" android:exported="false" />'],
+      permissions: ['<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'],
+      application: [
+        '<receiver android:name="com.rickapp.app.parts.ReminderReceiver" android:exported="false" />',
+        '<receiver android:name="com.rickapp.app.parts.BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>',
+      ],
     },
     files: {
       "Reminders.kt":
@@ -250,7 +253,24 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.restoreAll(context)
+    }
+}
+
 object Reminders {
+    private fun prefs(context: Context) = context.getSharedPreferences("rick_reminders", Context.MODE_PRIVATE)
+
+    /** Puts every saved reminder back (an alarm does not survive a restart). Called by BootReceiver. */
+    fun restoreAll(context: Context) {
+        val p = prefs(context)
+        for (id in p.getStringSet("ids", emptySet()).orEmpty()) {
+            val n = id.toIntOrNull() ?: continue
+            scheduleDaily(context, n, p.getString("title" + id, "Reminder") ?: "Reminder", p.getString("text" + id, "") ?: "", p.getInt("hour" + id, 9), p.getInt("minute" + id, 0))
+        }
+    }
+
     fun show(context: Context, id: Int, title: String, text: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
@@ -279,12 +299,19 @@ object Reminders {
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
         alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, at.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+        val p = prefs(context)
+        p.edit()
+            .putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() + id.toString())
+            .putString("title" + id, title).putString("text" + id, text).putInt("hour" + id, hour).putInt("minute" + id, minute)
+            .apply()
     }
 
     fun cancel(context: Context, id: Int) {
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java)
         alarms.cancel(PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        val p = prefs(context)
+        p.edit().putStringSet("ids", p.getStringSet("ids", emptySet()).orEmpty() - id.toString()).apply()
     }
 }
 
@@ -303,7 +330,7 @@ fun rememberNotificationPermissionRequest(): () -> Unit {
   },
   {
     name: "swipe",
-    when: /\b(swipe|swiping|delete|remove|dismiss)\b/i,
+    when: /\b(swipe|swiping|swipes|delete)\b/i,
     usage: ["SwipeToDelete(onDelete: () -> Unit) { content }: wrap a list row so swiping it left shows a red delete background and calls onDelete"],
     files: {
       "SwipeToDelete.kt":
@@ -586,9 +613,21 @@ class PrefsStore(context: Context, name: String = "app") {
   },
 ];
 
-/** The recipes an app needs, from the request plus the person's answers. At most 8, in list order. */
+const NEGATION = /\b(no|not|without|don'?t|do\s+not|dont|skip|never|nothing|remove|drop|cut|leave\s+out|instead\s+of)\b/i;
+
+/** True when at least one mention of the part is NOT turned down ("no reminders", "remove the chart", "skip tabs"): looks only at the same clause. */
+function wanted(re: RegExp, text: string): boolean {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+  for (const m of text.matchAll(g)) {
+    const clause = text.slice(Math.max(0, m.index - 40), m.index).split(/[.,;!?\n]|\bbut\b|\band\b/i).pop() ?? "";
+    if (!NEGATION.test(clause)) return true;
+  }
+  return false;
+}
+
+/** The recipes an app needs, from the person's own words (their request and answers, NOT Rick's questions). A part they turned down is left out. At most 8. */
 export function pickRecipes(text: string): Recipe[] {
-  return ANDROID_RECIPES.filter((r) => r.when.test(text)).slice(0, 8);
+  return ANDROID_RECIPES.filter((r) => wanted(r.when, text)).slice(0, 8);
 }
 
 /** The sentence block added to every build instruction when parts were put in the project. Empty when none. */

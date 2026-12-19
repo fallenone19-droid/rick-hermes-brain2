@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { askClarifyingQuestions, combineRequestAndAnswers, isJustBuild, parseQuestions, questionsFromNote, questionsToNote, renderQuestions, skipsClarify } from "./clarify";
+import { askClarifyingQuestions, combineRequestAndAnswers, isJustBuild, parseQuestions, personsWords, questionsFromNote, questionsToNote, renderQuestions, skipsClarify } from "./clarify";
 
 describe("parseQuestions", () => {
   it("takes up to 7 clean questions, numbers and missing question marks fixed, duplicates dropped", () => {
@@ -80,5 +80,21 @@ describe("the intake brief", () => {
     assert.match(system, /LAYOUT:/);
     assert.match(system, /6 or 7 questions/);
     assert.match(system, /3 to 5 questions about what it does/);
+  });
+});
+
+describe("personsWords", () => {
+  it("keeps the request and the answer and drops Rick's questions", () => {
+    const c = combineRequestAndAnswers("Build me a habit app", ["Want a chart and reminders?", "Bottom tabs?"], "no chart, one list");
+    const w = personsWords(c);
+    assert.match(w, /Build me a habit app/);
+    assert.match(w, /no chart, one list/);
+    assert.doesNotMatch(w, /Want a chart and reminders/);
+    assert.doesNotMatch(w, /Bottom tabs\?/);
+  });
+  it("on a just-build-it request keeps only the request, and leaves a plain request alone", () => {
+    const c = combineRequestAndAnswers("Build me a habit app", ["Want a chart?"], "just build it");
+    assert.match(personsWords(c), /Build me a habit app/);
+    assert.equal(personsWords("plain request with charts"), "plain request with charts");
   });
 });
