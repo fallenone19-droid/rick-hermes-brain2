@@ -41,10 +41,13 @@ describe("recoverInterruptedBuilds", () => {
     assert.equal(recoverInterruptedBuilds({ post: () => assert.fail("second start must not repeat the message") }), 0);
   });
 
-  it("leaves alone: jobs that finished, jobs with only plain notes, archived jobs", () => {
+  it("leaves alone: jobs that finished, jobs waiting on the person's answer to Rick's questions, jobs with only plain notes, archived jobs", () => {
     const done = job("Done");
     addJobNote(done.jobId, BIND, "build it", { role: "build-request" });
     addJobNote(done.jobId, BIND, "Built.", { role: "build-result" });
+    const asking = job("Asking");
+    addJobNote(asking.jobId, BIND, "Started from chat: build me an app", { role: "build-request" });
+    addJobNote(asking.jobId, BIND, "1. Who is it for?", { role: "clarify-questions" });
     const plain = job("Plain");
     addJobNote(plain.jobId, BIND, "remember the logo", { role: "note" });
     const gone = job("Gone");
