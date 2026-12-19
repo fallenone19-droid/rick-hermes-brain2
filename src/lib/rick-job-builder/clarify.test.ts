@@ -60,3 +60,10 @@ describe("skipping and answering", () => {
     assert.match(msg, /just build it/);
   });
 });
+
+describe("question marks", () => {
+  it("a question that already has its mark in the middle gets no extra one at the end", () => {
+    const qs = parseQuestions(JSON.stringify({ questions: ["Should it send reminders? I would say yes.", "Light or dark theme", "Who is it for?"] }));
+    assert.deepStrictEqual(qs, ["Should it send reminders? I would say yes.", "Light or dark theme?", "Who is it for?"]);
+  });
+});

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildTaskText, type BuildTurnResult } from "./builder";
-import { describePipeline, extractJson, parsePlan, parseReview, PIPELINE_MAX_STEPS, PLAN_FILE, planBuild, renderPlan, reviewFixInstruction, runPipeline, stepInstruction, type Ask } from "./pipeline";
+import { describePipeline, extractJson, REVIEW_ANDROID_NOTE, reviewBuild, parsePlan, parseReview, PIPELINE_MAX_STEPS, PLAN_FILE, planBuild, renderPlan, reviewFixInstruction, runPipeline, stepInstruction, type Ask } from "./pipeline";
 
 const okResult = (o: Partial<Extract<BuildTurnResult, { ok: true }>> = {}): Extract<BuildTurnResult, { ok: true }> => ({ ok: true, exitCode: 0, timedOut: false, filesChanged: [{ status: "A", path: "index.html" }], addedLines: 10, tail: "", commitSha: "abc", testCmd: "npm test", testsPassed: true, testTail: null, repairTurns: 0, ...o });
 const repo = (files: Record<string, string> = { "README.md": "# x\n" }) => {
@@ -206,4 +206,27 @@ test("renderPlan lists the request, requirements, assumptions and numbered steps
   const md = renderPlan("build X", parsePlan(PLAN2)!);
   assert.match(md, /## Assumptions made for you\n- no login/);
   assert.match(md, /1\. \*\*logic\*\*: write the list logic/);
+});
+
+test("the reviewer judges the look of an Android app (design kit, spacing, empty state, AppPreview) and not of anything else", async () => {
+  const seen: string[] = [];
+  const ask: Ask = async (system) => {
+    seen.push(system);
+    return '{"verdict":"ok","defects":[]}';
+  };
+  const android = repo({ "README.md": "# x\n", "settings.gradle.kts": "include(\":app\")\n", "Main.kt": "fun main() {}\n" });
+  fs.mkdirSync(path.join(android, "app"), { recursive: true });
+  fs.writeFileSync(path.join(android, "app", "build.gradle.kts"), "plugins {}\n");
+  const web = repo({ "README.md": "# x\n", "index.html": "<p>hi</p>\n" });
+  try {
+    await reviewBuild({ repoPath: android, request: "a habit app", plan: null, result: okResult(), ask });
+    await reviewBuild({ repoPath: web, request: "a page", plan: null, result: okResult(), ask });
+    assert.ok(seen[0]!.includes(REVIEW_ANDROID_NOTE), "Android project: look rules added");
+    assert.match(REVIEW_ANDROID_NOTE, /AppTheme\.kt/);
+    assert.match(REVIEW_ANDROID_NOTE, /AppPreview\(\)/);
+    assert.ok(!seen[1]!.includes(REVIEW_ANDROID_NOTE), "a web project is reviewed as before");
+  } finally {
+    fs.rmSync(android, { recursive: true, force: true });
+    fs.rmSync(web, { recursive: true, force: true });
+  }
 });

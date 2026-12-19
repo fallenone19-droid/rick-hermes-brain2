@@ -793,6 +793,8 @@ dependencies {
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="App"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -810,53 +812,236 @@ dependencies {
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { AppScreen() } }
+        setContent { AppTheme { AppScreen() } }
     }
 }
 `,
   "app/src/main/kotlin/com/rickapp/app/AppScreen.kt": `package com.rickapp.app
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
-/** The app's main screen. Keep it callable with NO arguments: a picture of it is taken for the person who asked for the app. */
+/** The real main screen, wired to the app's real data. MainActivity shows this one. */
 @Composable
 fun AppScreen() {
-    Greeting(greeting())
+    HomeContent(greeting())
+}
+
+/**
+ * The SAME screen drawn with made-up sample data and nothing that needs Android (no database, no ViewModel, no Context):
+ * a picture of it is taken on the JVM and shown to the person who asked. Keep it callable with NO arguments.
+ */
+@Composable
+fun AppPreview() {
+    HomeContent(greeting())
+}
+
+/** A screen is a plain function of what it shows (state in, events out), so both AppScreen and AppPreview can draw it. */
+@Composable
+fun HomeContent(message: String) {
+    AppScaffold(title = "App") { padding: PaddingValues ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SectionTitle("Welcome")
+            AppCard { Text(message, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge) }
+            EmptyState(Icons.Filled.Check, "Nothing here yet", "Add your first item to get started.")
+        }
+    }
 }
 
 /** Keep logic in plain functions like this one (no Android types) so JVM unit tests can check it. */
 fun greeting(): String = "Hello"
+`,
+  "app/src/main/kotlin/com/rickapp/app/AppTheme.kt": `package com.rickapp.app
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/*
+ * The app's look. Every screen is built from this kit so the whole app looks designed and consistent:
+ *   AppTheme { ... }            colors (light + dark), rounded shapes, type scale. Change the colors below to give the app its own identity.
+ *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button, screen background.
+ *   AppCard { }                 a rounded card for each item or group.
+ *   SectionTitle("...")         a small heading above a group.
+ *   EmptyState(icon, title, hint)  what a list shows when it has nothing yet.
+ */
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF3F51B5), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0E4FF), onPrimaryContainer = Color(0xFF0E1A5C),
+    secondary = Color(0xFF00897B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCDEFEA), onSecondaryContainer = Color(0xFF00201C),
+    background = Color(0xFFF6F7FB), onBackground = Color(0xFF1B1B1F),
+    surface = Color.White, onSurface = Color(0xFF1B1B1F),
+    surfaceVariant = Color(0xFFE6E7F2), onSurfaceVariant = Color(0xFF45464F),
+    error = Color(0xFFBA1A1A),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFFB7C0FF), onPrimary = Color(0xFF1A2475),
+    primaryContainer = Color(0xFF2D3A94), onPrimaryContainer = Color(0xFFE0E4FF),
+    secondary = Color(0xFF7FD6CB), onSecondary = Color(0xFF00382F),
+    secondaryContainer = Color(0xFF005046), onSecondaryContainer = Color(0xFFCDEFEA),
+    background = Color(0xFF121317), onBackground = Color(0xFFE4E2E6),
+    surface = Color(0xFF1B1C21), onSurface = Color(0xFFE4E2E6),
+    surfaceVariant = Color(0xFF2C2D36), onSurfaceVariant = Color(0xFFC6C6D0),
+    error = Color(0xFFFFB4AB),
+)
+
+private val AppTypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
+)
+
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+)
 
 @Composable
-fun Greeting(text: String) {
-    Text(text)
+fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = AppTypography, shapes = AppShapes) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppScaffold(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
+        },
+        floatingActionButton = {
+            if (onAdd != null) {
+                androidx.compose.material3.FloatingActionButton(onClick = onAdd, containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add")
+                }
+            }
+        },
+        content = content,
+    )
+}
+
+@Composable
+fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
 }
 `,
   "app/src/test/kotlin/com/rickapp/app/ScreenshotTest.kt": `package com.rickapp.app
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import org.junit.Rule
 import org.junit.Test
 
-/** Draws AppScreen() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
+/** Draws AppPreview() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
 class ScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
     @Test
     fun mainScreen() {
-        paparazzi.snapshot { MaterialTheme { Surface(Modifier.fillMaxSize()) { AppScreen() } } }
+        paparazzi.snapshot { AppTheme { AppPreview() } }
     }
 }
 `,
@@ -871,6 +1056,30 @@ class GreetingTest {
         assertEquals("Hello", greeting())
     }
 }
+`,
+  "app/src/main/res/drawable/ic_launcher_background.xml": `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#3F51B5" android:pathData="M0,0h108v108h-108z" />
+</vector>
+`,
+  "app/src/main/res/drawable/ic_launcher_foreground.xml": `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M34,56L40,50L47,57L68,36L74,42L47,69Z" />
+</vector>
+`,
+  "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
 `,
   "build.gradle.kts": `plugins {
     id("com.android.application") version "8.5.2" apply false
@@ -951,10 +1160,11 @@ function seedAndroidTemplate(repoPath2, o = {}) {
 var STANDING_ANDROID_DIRECTIVE = `
 
 This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
-- The app's main screen must be the parameterless composable \`AppScreen()\` in AppScreen.kt (MainActivity already calls it): a picture of it is drawn on the JVM and shown to the person who asked, so it must render with no arguments and without a real Android Context (keep storage behind a parameter with a default, or load it lazily in a button handler, not at the top of AppScreen). Never delete or edit ScreenshotTest.kt.
+- Two entry points in AppScreen.kt. \`AppScreen()\` is the real main screen (MainActivity shows it; it may use the database, ViewModels, navigation). \`AppPreview()\` is a parameterless composable that draws the SAME main screen with made-up SAMPLE data (3 to 6 realistic items, not an empty list) and nothing that needs Android: no Context, no database, no ViewModel, no AlarmManager. A picture of AppPreview() is drawn on the JVM and shown to the person who asked, so it must render on its own. To make that possible write every screen as a plain stateless function of what it shows (\`fun HabitListContent(habits: List<Habit>, onToggle: (Habit) -> Unit, onAdd: () -> Unit)\`): AppScreen() collects the real state and calls it, AppPreview() calls it with sample data. Never delete or edit ScreenshotTest.kt.
+- DESIGN. The starter has a design kit in AppTheme.kt: \`AppTheme { }\` (light and dark colors, rounded shapes, type scale), \`AppScaffold(title, onBack, onAdd) { padding -> }\`, \`AppCard { }\`, \`SectionTitle("...")\`, \`EmptyState(icon, title, hint)\`. Build EVERY screen from them: a top bar with a clear title, content inside \`Modifier.padding(padding).padding(16.dp)\` with 12 to 16 dp between items, each item in an AppCard, headings with MaterialTheme.typography (titleMedium, bodyMedium), colors only from MaterialTheme.colorScheme (never hard-coded black/white text), a floating add button (onAdd) when the screen adds things, and an EmptyState when a list is empty. Make the app feel finished: a real name in the top bar (also set android:label in AndroidManifest.xml), icons (Icons.Filled.* core icons) next to actions, big tap targets (at least 48 dp), clear buttons (Button for the main action, OutlinedButton or TextButton for the rest), form fields with labels and sensible keyboard types, and a short sentence of feedback for what just happened. You may change the colors at the top of AppTheme.kt so the app has its own identity (keep contrast readable), and the two colors in res/drawable/ic_launcher_background.xml and ic_launcher_foreground.xml for the app icon.
 - Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
 - The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):
-` + ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") + "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.\n- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
+` + ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") + "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n- Do not add other drawable or mipmap resources, XML layouts or themes; draw everything in Compose (the starter already has the app icon files). You may change the app label in AndroidManifest.xml.\n- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
 function digestGradleOutput(out, max = 1800) {
   const lines = out.split("\n").map((l) => l.replace(/\r$/, ""));
   const keep = [];
@@ -1646,6 +1856,10 @@ function checksLine(r) {
   const ac = !a ? "" : a.status === "passed" ? `; its answer checks pass (${a.cases.length})` : a.status === "failed" ? "; its answer checks FAIL" : "";
   return t + ac;
 }
+var REVIEW_ANDROID_NOTE = '\n\nThis is an ANDROID app and its look is part of the review. Also report as MAJOR any of: a screen that is not built from the design kit in AppTheme.kt (AppTheme, AppScaffold, AppCard, SectionTitle, EmptyState) or uses hard-coded colors instead of MaterialTheme.colorScheme; a list or main screen with no padding or spacing (plain Text lines stacked edge to edge); no empty state for a list that can be empty; a screen that adds things but has no clear add button; tap targets that are tiny; AppPreview() missing, empty, or not drawing the SAME main screen with realistic sample data (it must not use a database, ViewModel or Context); the app still named "App" with the default icon colors when the request names a product. A bare, unstyled screen is a major defect even if it works.';
+function isAndroidProject(repoPath2) {
+  return fs10.existsSync(path12.join(repoPath2, "app", "build.gradle.kts")) && fs10.existsSync(path12.join(repoPath2, "settings.gradle.kts"));
+}
 async function reviewBuild(o) {
   try {
     const spec = o.plan ? `Spec:
@@ -1654,7 +1868,7 @@ ${o.plan.requirements.map((r) => `- ${r}`).join("\n")}
 ` : "";
     const files = filesForReview(o.repoPath);
     if (!files) return null;
-    return parseReview(await o.ask(REVIEW_SYSTEM, `The user's request:
+    return parseReview(await o.ask(REVIEW_SYSTEM + (isAndroidProject(o.repoPath) ? REVIEW_ANDROID_NOTE : ""), `The user's request:
 ${o.request.trim()}
 
 ${spec}What the automatic checks said: ${checksLine(o.result)}.
@@ -1768,7 +1982,7 @@ function parseQuestions(text) {
     if (typeof q !== "string") continue;
     const t = q.replace(/\s+/g, " ").trim().replace(/^\d+[.)]\s*/, "").slice(0, 300);
     if (t.length < 8) continue;
-    const withMark = t.endsWith("?") ? t : `${t}?`;
+    const withMark = t.includes("?") ? t : `${t}?`;
     if (seen.has(withMark.toLowerCase())) continue;
     seen.add(withMark.toLowerCase());
     out.push(withMark);

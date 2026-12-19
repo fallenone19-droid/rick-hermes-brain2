@@ -200,12 +200,22 @@ function checksLine(r: Extract<BuildTurnResult, { ok: true }>): string {
   return t + ac;
 }
 
+/** Added to the reviewer's rules for an Android app: the look counts as part of "works" (the person is going to hold it in their hand). */
+export const REVIEW_ANDROID_NOTE =
+  "\n\nThis is an ANDROID app and its look is part of the review. Also report as MAJOR any of: a screen that is not built from the design kit in AppTheme.kt (AppTheme, AppScaffold, AppCard, SectionTitle, EmptyState) or uses hard-coded colors instead of MaterialTheme.colorScheme; " +
+  "a list or main screen with no padding or spacing (plain Text lines stacked edge to edge); no empty state for a list that can be empty; a screen that adds things but has no clear add button; tap targets that are tiny; " +
+  "AppPreview() missing, empty, or not drawing the SAME main screen with realistic sample data (it must not use a database, ViewModel or Context); the app still named \"App\" with the default icon colors when the request names a product. A bare, unstyled screen is a major defect even if it works.";
+
+function isAndroidProject(repoPath: string): boolean {
+  return fs.existsSync(path.join(repoPath, "app", "build.gradle.kts")) && fs.existsSync(path.join(repoPath, "settings.gradle.kts"));
+}
+
 export async function reviewBuild(o: { repoPath: string; request: string; plan: Plan | null; result: Extract<BuildTurnResult, { ok: true }>; ask: Ask }): Promise<Review | null> {
   try {
     const spec = o.plan ? `Spec:\n${o.plan.requirements.map((r) => `- ${r}`).join("\n")}\n\n` : "";
     const files = filesForReview(o.repoPath);
     if (!files) return null;
-    return parseReview(await o.ask(REVIEW_SYSTEM, `The user's request:\n${o.request.trim()}\n\n${spec}What the automatic checks said: ${checksLine(o.result)}.\n\nThe files:\n\n${files}`));
+    return parseReview(await o.ask(REVIEW_SYSTEM + (isAndroidProject(o.repoPath) ? REVIEW_ANDROID_NOTE : ""), `The user's request:\n${o.request.trim()}\n\n${spec}What the automatic checks said: ${checksLine(o.result)}.\n\nThe files:\n\n${files}`));
   } catch {
     return null;
   }

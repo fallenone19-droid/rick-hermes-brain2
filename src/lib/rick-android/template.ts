@@ -90,6 +90,8 @@ dependencies {
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="App"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -107,53 +109,236 @@ dependencies {
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { AppScreen() } }
+        setContent { AppTheme { AppScreen() } }
     }
 }
 `,
   "app/src/main/kotlin/com/rickapp/app/AppScreen.kt": `package com.rickapp.app
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
-/** The app's main screen. Keep it callable with NO arguments: a picture of it is taken for the person who asked for the app. */
+/** The real main screen, wired to the app's real data. MainActivity shows this one. */
 @Composable
 fun AppScreen() {
-    Greeting(greeting())
+    HomeContent(greeting())
+}
+
+/**
+ * The SAME screen drawn with made-up sample data and nothing that needs Android (no database, no ViewModel, no Context):
+ * a picture of it is taken on the JVM and shown to the person who asked. Keep it callable with NO arguments.
+ */
+@Composable
+fun AppPreview() {
+    HomeContent(greeting())
+}
+
+/** A screen is a plain function of what it shows (state in, events out), so both AppScreen and AppPreview can draw it. */
+@Composable
+fun HomeContent(message: String) {
+    AppScaffold(title = "App") { padding: PaddingValues ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SectionTitle("Welcome")
+            AppCard { Text(message, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge) }
+            EmptyState(Icons.Filled.Check, "Nothing here yet", "Add your first item to get started.")
+        }
+    }
 }
 
 /** Keep logic in plain functions like this one (no Android types) so JVM unit tests can check it. */
 fun greeting(): String = "Hello"
+`,
+  "app/src/main/kotlin/com/rickapp/app/AppTheme.kt": `package com.rickapp.app
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/*
+ * The app's look. Every screen is built from this kit so the whole app looks designed and consistent:
+ *   AppTheme { ... }            colors (light + dark), rounded shapes, type scale. Change the colors below to give the app its own identity.
+ *   AppScaffold(title) { pad -> }  top bar, optional back arrow, optional floating button, screen background.
+ *   AppCard { }                 a rounded card for each item or group.
+ *   SectionTitle("...")         a small heading above a group.
+ *   EmptyState(icon, title, hint)  what a list shows when it has nothing yet.
+ */
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF3F51B5), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0E4FF), onPrimaryContainer = Color(0xFF0E1A5C),
+    secondary = Color(0xFF00897B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCDEFEA), onSecondaryContainer = Color(0xFF00201C),
+    background = Color(0xFFF6F7FB), onBackground = Color(0xFF1B1B1F),
+    surface = Color.White, onSurface = Color(0xFF1B1B1F),
+    surfaceVariant = Color(0xFFE6E7F2), onSurfaceVariant = Color(0xFF45464F),
+    error = Color(0xFFBA1A1A),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFFB7C0FF), onPrimary = Color(0xFF1A2475),
+    primaryContainer = Color(0xFF2D3A94), onPrimaryContainer = Color(0xFFE0E4FF),
+    secondary = Color(0xFF7FD6CB), onSecondary = Color(0xFF00382F),
+    secondaryContainer = Color(0xFF005046), onSecondaryContainer = Color(0xFFCDEFEA),
+    background = Color(0xFF121317), onBackground = Color(0xFFE4E2E6),
+    surface = Color(0xFF1B1C21), onSurface = Color(0xFFE4E2E6),
+    surfaceVariant = Color(0xFF2C2D36), onSurfaceVariant = Color(0xFFC6C6D0),
+    error = Color(0xFFFFB4AB),
+)
+
+private val AppTypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
+)
+
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+)
 
 @Composable
-fun Greeting(text: String) {
-    Text(text)
+fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = AppTypography, shapes = AppShapes) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppScaffold(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
+        },
+        floatingActionButton = {
+            if (onAdd != null) {
+                androidx.compose.material3.FloatingActionButton(onClick = onAdd, containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add")
+                }
+            }
+        },
+        content = content,
+    )
+}
+
+@Composable
+fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
 }
 `,
   "app/src/test/kotlin/com/rickapp/app/ScreenshotTest.kt": `package com.rickapp.app
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import org.junit.Rule
 import org.junit.Test
 
-/** Draws AppScreen() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
+/** Draws AppPreview() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
 class ScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
     @Test
     fun mainScreen() {
-        paparazzi.snapshot { MaterialTheme { Surface(Modifier.fillMaxSize()) { AppScreen() } } }
+        paparazzi.snapshot { AppTheme { AppPreview() } }
     }
 }
 `,
@@ -168,6 +353,30 @@ class GreetingTest {
         assertEquals("Hello", greeting())
     }
 }
+`,
+  "app/src/main/res/drawable/ic_launcher_background.xml": `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#3F51B5" android:pathData="M0,0h108v108h-108z" />
+</vector>
+`,
+  "app/src/main/res/drawable/ic_launcher_foreground.xml": `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M34,56L40,50L47,57L68,36L74,42L47,69Z" />
+</vector>
+`,
+  "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
 `,
   "build.gradle.kts": `plugins {
     id("com.android.application") version "8.5.2" apply false
