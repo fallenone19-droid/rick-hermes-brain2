@@ -90,6 +90,8 @@ export async function runResearchHandler(
   };
 }
 
+export const SIMULATED_CODING_WARNING = "SIMULATED — this handler writes a canned sample file and test, not the requested feature. Real coding runs through the Job builder.";
+
 export async function runCodingHandler(
   ctx: HandlerContext,
 ): Promise<WorkerResult> {
@@ -139,16 +141,18 @@ export async function runCodingHandler(
     workerTaskId: ctx.task.id,
     workerId: ctx.worker.id,
     status: ok ? "SUCCESS" : "FAILED",
+    // Honest label (CODING AUDIT 2026-12-18): no model writes this code. A fixed sample file passes a fixed sample test; real coding is the
+    // Job builder (src/lib/rick-job-builder). Anything reading this result must not treat it as proof that a feature was built.
     summary: ok
-      ? "Feature implemented + targeted tests passed"
-      : `Tests failed: ${testRun.errorCategory ?? testRun.status}`,
+      ? "SIMULATED coding run: a fixed sample file passed a fixed sample test. No model wrote any code and nothing real was built."
+      : `SIMULATED coding run failed: ${testRun.errorCategory ?? testRun.status}`,
     outputs: {
       fileRefs: [path.join(dir, "feature.js")],
       artifactRefs: [],
     },
     verificationSuggested: ["run_local_ui_or_unit_verify"],
-    warnings: [],
-    confidence: ok ? "HIGH" : "LOW",
+    warnings: [SIMULATED_CODING_WARNING],
+    confidence: "LOW",
     completedAt: new Date().toISOString(),
   };
 }
