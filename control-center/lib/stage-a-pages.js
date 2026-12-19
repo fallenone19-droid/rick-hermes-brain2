@@ -216,7 +216,7 @@ export function jobDetailPageHtml(opts = {}) {
 </div>`;
   }
   const notes = Array.isArray(opts.notes) ? opts.notes : [];
-  const noteLabel = { "build-request": "You asked Rick to build", "build-result": "Rick", "clarify-questions": "Rick asked" };
+  const noteLabel = { "build-request": "You asked Rick to build", "build-result": "Rick" };
   const notesHtml = notes.length
     ? notes
         .map((n) => {
