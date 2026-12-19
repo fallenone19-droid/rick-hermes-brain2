@@ -16,6 +16,7 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { usageFromBody } from "./usage";
 
 export const CLOUD_RELAY_HOST = "ollama.com";
 export const ALLOWED_PATH = "/v1/chat/completions";
@@ -39,7 +40,7 @@ export function pinModel(bodyText: string, allowedModel: string): string {
   return JSON.stringify(parsed);
 }
 
-export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string }): Promise<CloudModelRelay> {
+export function startCloudModelRelay(opts: { apiKey: string; allowedModel: string; /** Called with the token counts of each answer that carries them (the token log). */ onUsage?: (u: { promptTokens: number; completionTokens: number; cachedTokens?: number }) => void; /** Tests only: a plain-http upstream in place of Ollama Cloud. */ testUpstream?: { host: string; port: number } }): Promise<CloudModelRelay> {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));
@@ -74,10 +75,11 @@ export function startCloudModelRelay(opts: { apiKey: string; allowedModel: strin
         res.end("refused: body was not valid JSON");
         return;
       }
-      const up = https.request(
+      const doRequest = opts.testUpstream ? http.request : https.request;
+      const up = doRequest(
         {
-          host: CLOUD_RELAY_HOST,
-          port: 443,
+          host: opts.testUpstream?.host ?? CLOUD_RELAY_HOST,
+          port: opts.testUpstream?.port ?? 443,
           method: "POST",
           path: ALLOWED_PATH,
           headers: {
@@ -89,6 +91,15 @@ export function startCloudModelRelay(opts: { apiKey: string; allowedModel: strin
         },
         (r) => {
           res.writeHead(r.statusCode ?? 502, { "content-type": r.headers["content-type"] ?? "application/json" });
+          // count the tokens as the answer passes through (Aider runs with --no-stream, so the body is one JSON object)
+          const seen: Buffer[] = [];
+          let seenBytes = 0;
+          r.on("data", (c: Buffer) => { if (seenBytes < 4 * 1024 * 1024) { seen.push(c); seenBytes += c.length; } });
+          r.on("end", () => {
+            if (!opts.onUsage) return;
+            const u = usageFromBody(Buffer.concat(seen).toString("utf8"));
+            if (u) try { opts.onUsage(u); } catch { /* the log never breaks a build */ }
+          });
           r.pipe(res);
         },
       );

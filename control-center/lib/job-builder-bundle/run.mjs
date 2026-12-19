@@ -2,9 +2,9 @@
 
 // src/lib/rick-job-builder/builder.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import fs9 from "node:fs";
+import fs11 from "node:fs";
 import os5 from "node:os";
-import path11 from "node:path";
+import path13 from "node:path";
 
 // src/lib/rick-job-builder/acceptance.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -1934,11 +1934,111 @@ function assertContainedJobRepo(repoPath2, jobsRepoRoot2) {
 }
 
 // src/lib/rick-job-builder/cloud-relay.ts
-import fs8 from "node:fs";
+import fs10 from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import os4 from "node:os";
+import path12 from "node:path";
+
+// src/lib/rick-job-builder/usage.ts
+import fs9 from "node:fs";
+import path11 from "node:path";
+
+// src/lib/rick-job-builder/routing.ts
+import fs8 from "node:fs";
 import path10 from "node:path";
+var DEFAULT_MODEL = "gpt-oss:120b";
+var DEFAULT_LOCAL_URL = "http://100.66.64.8:11434";
+var ROUTING_DEFAULTS = {
+  buildModel: DEFAULT_MODEL,
+  editFormat: null,
+  followupEditFormat: null,
+  buildMaxMinutes: 10,
+  stages: { clarify: { backend: "cloud", model: DEFAULT_MODEL }, plan: { backend: "cloud", model: DEFAULT_MODEL }, review: { backend: "cloud", model: DEFAULT_MODEL } },
+  localUrl: DEFAULT_LOCAL_URL,
+  // Ollama's pricing page (2026-12): gpt-oss:120b $0.15 in / $0.014 cached in / $0.60 out per million tokens.
+  prices: { [DEFAULT_MODEL]: { in: 0.15, cachedIn: 0.014, out: 0.6 } }
+};
+var MODEL_NAME = /^[A-Za-z0-9][\w./:-]{0,80}$/;
+function hermesHomeDir(env = process.env) {
+  return env.HERMES_HOME || (env.LOCALAPPDATA ? path10.join(env.LOCALAPPDATA, "hermes") : "");
+}
+function route(raw, d) {
+  const r = raw ?? {};
+  return { backend: r.backend === "local" ? "local" : "cloud", model: typeof r.model === "string" && MODEL_NAME.test(r.model) ? r.model : d.model };
+}
+function parseRouting(raw) {
+  const d = ROUTING_DEFAULTS;
+  const r = raw ?? {};
+  const stagesRaw = r.stages ?? {};
+  const prices = { ...d.prices };
+  for (const [name, p] of Object.entries(r.prices ?? {})) {
+    if (!MODEL_NAME.test(name) || typeof p?.in !== "number" || typeof p?.out !== "number" || p.in < 0 || p.out < 0) continue;
+    prices[name] = { in: p.in, out: p.out, ...typeof p.cachedIn === "number" && p.cachedIn >= 0 ? { cachedIn: p.cachedIn } : {} };
+  }
+  const minutes = typeof r.buildMaxMinutes === "number" && r.buildMaxMinutes >= 2 && r.buildMaxMinutes <= 45 ? Math.floor(r.buildMaxMinutes) : d.buildMaxMinutes;
+  return {
+    buildModel: typeof r.buildModel === "string" && MODEL_NAME.test(r.buildModel) ? r.buildModel : d.buildModel,
+    editFormat: r.editFormat === "whole" || r.editFormat === "diff" || r.editFormat === "udiff" ? r.editFormat : null,
+    followupEditFormat: r.followupEditFormat === "whole" || r.followupEditFormat === "diff" || r.followupEditFormat === "udiff" ? r.followupEditFormat : null,
+    buildMaxMinutes: minutes,
+    stages: { clarify: route(stagesRaw.clarify, d.stages.clarify), plan: route(stagesRaw.plan, d.stages.plan), review: route(stagesRaw.review, d.stages.review) },
+    // only an Ollama address on this PC or the Tailscale network: this file must never point a prompt at an unknown host
+    localUrl: typeof r.localUrl === "string" && /^http:\/\/(100\.\d+\.\d+\.\d+|127\.0\.0\.1|localhost)(:\d+)?$/.test(r.localUrl) ? r.localUrl : d.localUrl,
+    prices
+  };
+}
+function readRouting(env = process.env) {
+  const file = env.RICK_JOB_BUILDER_MODELS_FILE || (hermesHomeDir(env) ? path10.join(hermesHomeDir(env), "RICK_JOB_BUILDER_MODELS.json") : "");
+  if (!file) return ROUTING_DEFAULTS;
+  try {
+    return parseRouting(JSON.parse(fs8.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));
+  } catch {
+    return ROUTING_DEFAULTS;
+  }
+}
+
+// src/lib/rick-job-builder/usage.ts
+var usageDir = (env = process.env) => hermesHomeDir(env) ? path11.join(hermesHomeDir(env), "rick-token-usage") : "";
+function logUsage(rec, env = process.env) {
+  try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
+    const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
+    if (!dir) return;
+    const at = rec.at ?? (/* @__PURE__ */ new Date()).toISOString();
+    fs9.mkdirSync(dir, { recursive: true });
+    fs9.appendFileSync(path11.join(dir, `${at.slice(0, 10)}.jsonl`), `${JSON.stringify({ ...rec, at })}
+`, "utf8");
+  } catch {
+  }
+}
+function usageFromBody(text) {
+  try {
+    const u = JSON.parse(text).usage;
+    const cached = u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens;
+    if (typeof u?.prompt_tokens === "number" && typeof u?.completion_tokens === "number") return { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens, ...typeof cached === "number" ? { cachedTokens: cached } : {} };
+  } catch {
+  }
+  return null;
+}
+function repairCauseLabel(tail) {
+  const lines = String(tail ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const hit = lines.find((l) => /^e: |error:|Error:|Unresolved reference|Type mismatch|Cannot find|expected .* but saw|AssertionError|SyntaxError|ReferenceError|TypeError/.test(l)) ?? lines.find((l) => /FAILED|not ok|fail/i.test(l)) ?? lines[0] ?? "no output";
+  return hit.replace(/file:\/\/\S+\/(\S+?\.kt)/g, "$1").replace(/[:(]\d+(:\d+)?\)?/g, "").replace(/'[^']{0,60}'/g, "'\u2026'").slice(0, 140);
+}
+function logRepairCause(rec, env = process.env) {
+  try {
+    if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
+    const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
+    if (!dir) return;
+    fs9.mkdirSync(dir, { recursive: true });
+    fs9.appendFileSync(path11.join(dir, "repair-causes.jsonl"), `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...rec })}
+`, "utf8");
+  } catch {
+  }
+}
+
+// src/lib/rick-job-builder/cloud-relay.ts
 var CLOUD_RELAY_HOST = "ollama.com";
 var ALLOWED_PATH = "/v1/chat/completions";
 var UPSTREAM_TIMEOUT_MS = 18e4;
@@ -1955,8 +2055,8 @@ function startCloudModelRelay(opts) {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));
-  const dir = fs8.mkdtempSync(path10.join(os4.tmpdir(), "jb-relay-"));
-  const socketPath = path10.join(dir, "m.sock");
+  const dir = fs10.mkdtempSync(path12.join(os4.tmpdir(), "jb-relay-"));
+  const socketPath = path12.join(dir, "m.sock");
   const server = http.createServer((req, res) => {
     if (!isRequestAllowed(req.method, req.url)) {
       res.writeHead(403, { "content-type": "text/plain" });
@@ -1986,10 +2086,11 @@ function startCloudModelRelay(opts) {
         res.end("refused: body was not valid JSON");
         return;
       }
-      const up = https.request(
+      const doRequest = opts.testUpstream ? http.request : https.request;
+      const up = doRequest(
         {
-          host: CLOUD_RELAY_HOST,
-          port: 443,
+          host: opts.testUpstream?.host ?? CLOUD_RELAY_HOST,
+          port: opts.testUpstream?.port ?? 443,
           method: "POST",
           path: ALLOWED_PATH,
           headers: {
@@ -2001,6 +2102,22 @@ function startCloudModelRelay(opts) {
         },
         (r) => {
           res.writeHead(r.statusCode ?? 502, { "content-type": r.headers["content-type"] ?? "application/json" });
+          const seen = [];
+          let seenBytes = 0;
+          r.on("data", (c) => {
+            if (seenBytes < 4 * 1024 * 1024) {
+              seen.push(c);
+              seenBytes += c.length;
+            }
+          });
+          r.on("end", () => {
+            if (!opts.onUsage) return;
+            const u = usageFromBody(Buffer.concat(seen).toString("utf8"));
+            if (u) try {
+              opts.onUsage(u);
+            } catch {
+            }
+          });
           r.pipe(res);
         }
       );
@@ -2017,7 +2134,7 @@ function startCloudModelRelay(opts) {
     server.on("error", reject);
     server.listen(socketPath, () => resolve({ socketPath, close: () => {
       server.close();
-      fs8.rmSync(dir, { recursive: true, force: true });
+      fs10.rmSync(dir, { recursive: true, force: true });
     } }));
   });
 }
@@ -2025,8 +2142,7 @@ function startCloudModelRelay(opts) {
 // src/lib/rick-job-builder/builder.ts
 var JOB_BUILDER_MODEL = "gpt-oss:120b";
 var JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
-var JOB_BUILDER_VENV_DIR = path11.join(os5.homedir(), ".rick-toolkit", "venvs", "code");
-var JOB_BUILDER_MAX_MINUTES = 10;
+var JOB_BUILDER_VENV_DIR = path13.join(os5.homedir(), ".rick-toolkit", "venvs", "code");
 var JOB_BUILDER_MAX_ADDED_LINES = 4e3;
 var IN_BOX_RELAY_PORT = 11535;
 var TEST_VERIFY_TIMEOUT_MS = 2 * 6e4;
@@ -2034,8 +2150,8 @@ var STANDING_TEST_DIRECTIVE = "\n\nAlso: write real automated tests for what you
 var STANDING_DELIVERABLE_DIRECTIVE = "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript file with no dependencies that index.html loads and the tests import (end it with `if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use it, starting with: double-click index.html.";
 var STANDING_ACCEPTANCE_DIRECTIVE = '\n\nAlso: write `acceptance.json` in the repository root: 2 to 4 short real-use cases that a browser will replay by clicking your page, to prove it gives the right results. Format: {"cases":[{"name":"adds two numbers","steps":[{"click":"2"},{"click":"+"},{"click":"3"},{"click":"="},{"expect":"5","in":"#display"}]}]}. Step kinds: {"click": the visible text of a button or link, or a CSS selector starting with # . or [}, {"type": text, "into": selector}, {"select": option text, "in": selector}, {"expect": text, "in": selector (leave out "in" for the whole page)}, {"expectNot": text}. Every case must end with at least one expect that checks a real result, using the exact labels and ids that are in your index.html. Update it whenever you change what the page does.';
 function writeTaskFile(homeDir, instruction2, hasExistingProject = false, kind = "web") {
-  const messageFile = path11.join(homeDir, "task.txt");
-  fs9.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject, kind), "utf8");
+  const messageFile = path13.join(homeDir, "task.txt");
+  fs11.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject, kind), "utf8");
   return messageFile;
 }
 function buildTaskText(instruction2, hasExistingProject = false, kind = "web") {
@@ -2054,24 +2170,24 @@ function git2(cwd, args) {
   });
 }
 function snapshotGitConfig(repoPath2) {
-  return fs9.readFileSync(path11.join(repoPath2, ".git", "config"), "utf8");
+  return fs11.readFileSync(path13.join(repoPath2, ".git", "config"), "utf8");
 }
 function restoreGitConfig(repoPath2, snapshot) {
-  const configPath = path11.join(repoPath2, ".git", "config");
+  const configPath = path13.join(repoPath2, ".git", "config");
   let isPlainFile = false;
   try {
-    isPlainFile = fs9.lstatSync(configPath).isFile();
+    isPlainFile = fs11.lstatSync(configPath).isFile();
   } catch {
     isPlainFile = false;
   }
-  if (!isPlainFile) fs9.rmSync(configPath, { force: true });
-  fs9.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
+  if (!isPlainFile) fs11.rmSync(configPath, { force: true });
+  fs11.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
 }
 function detectTestCommand(repoPath2) {
-  const pkgPath = path11.join(repoPath2, "package.json");
-  if (fs9.existsSync(pkgPath)) {
+  const pkgPath = path13.join(repoPath2, "package.json");
+  if (fs11.existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(fs9.readFileSync(pkgPath, "utf8"));
+      const pkg = JSON.parse(fs11.readFileSync(pkgPath, "utf8"));
       const script = pkg?.scripts?.test;
       if (typeof script === "string" && script.trim() && !/no test specified/i.test(script)) {
         return "npm test --silent";
@@ -2083,14 +2199,14 @@ function detectTestCommand(repoPath2) {
     if (depth > 3) return false;
     let entries;
     try {
-      entries = fs9.readdirSync(dir, { withFileTypes: true });
+      entries = fs11.readdirSync(dir, { withFileTypes: true });
     } catch {
       return false;
     }
     for (const e of entries) {
       if (e.isDirectory()) {
         if ([".git", "node_modules", "__pycache__", ".venv"].includes(e.name)) continue;
-        if (hasPythonTestFiles(path11.join(dir, e.name), depth + 1)) return true;
+        if (hasPythonTestFiles(path13.join(dir, e.name), depth + 1)) return true;
       } else if (/^(test_.*|.*_test)\.py$/.test(e.name)) {
         return true;
       }
@@ -2106,7 +2222,7 @@ async function verifyBuildTestsInSandbox(repoPath2) {
   const r = await runInSandbox({
     workdir: repoPath2,
     workdirMode: "rw",
-    roBindsAfterWorkdir: [path11.join(repoPath2, ".git")],
+    roBindsAfterWorkdir: [path13.join(repoPath2, ".git")],
     unshareNet: true,
     env: checkEnv({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8" }),
     argv: ["/bin/sh", "-c", testCmd],
@@ -2128,10 +2244,10 @@ function listProjectFilesForChat(repoPath2) {
     if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(name)) continue;
     let buf;
     try {
-      const abs = path11.join(repoPath2, name);
-      const st = fs9.lstatSync(abs);
+      const abs = path13.join(repoPath2, name);
+      const st = fs11.lstatSync(abs);
       if (!st.isFile() || st.size > JOB_BUILDER_CHAT_MAX_FILE_BYTES || total + st.size > JOB_BUILDER_CHAT_MAX_TOTAL_BYTES) continue;
-      buf = fs9.readFileSync(abs);
+      buf = fs11.readFileSync(abs);
     } catch {
       continue;
     }
@@ -2141,10 +2257,24 @@ function listProjectFilesForChat(repoPath2) {
   }
   return out;
 }
+function focusFilesFor(all, text, extra = []) {
+  const mentioned = all.filter((f) => {
+    const base = f.split("/").pop() ?? f;
+    return base.length >= 3 && (text.includes(f) || text.includes(base));
+  });
+  if (!mentioned.length) return null;
+  const set = new Set(mentioned);
+  if (extra.length && extra.length <= 6) {
+    for (const f of extra) if (all.includes(f)) set.add(f);
+  }
+  set.add(PROJECT_MEMORY_FILE);
+  return all.filter((f) => set.has(f));
+}
 function buildAiderInvocation(o) {
+  const litellmModel = o.model ? `openai/${o.model}` : JOB_BUILDER_LITELLM_MODEL;
   return {
     argv: aiderArgs(
-      { model: JOB_BUILDER_LITELLM_MODEL },
+      { model: litellmModel },
       {
         venvDir: o.venvDir,
         messageFile: o.messageFile,
@@ -2153,6 +2283,7 @@ function buildAiderInvocation(o) {
         // --no-git: the box keeps .git read-only on purpose, so Aider's own `git add` of every new file died there
         // (live Rick wrote nothing); the host commits the result itself in finalizeBuildTurn.
         extraArgs: [
+          ...o.editFormat ? ["--edit-format", o.editFormat] : [],
           "--no-git",
           "--openai-api-base",
           `${o.boxApiBase}/v1`,
@@ -2163,16 +2294,22 @@ function buildAiderInvocation(o) {
         ]
       }
     ),
-    settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" })
+    settingsYaml: aiderModelSettings({ model: litellmModel, reasoningEffort: "low" })
   };
 }
 function prepareTurnInputs(o) {
-  const chatFiles = listProjectFilesForChat(o.repoPath);
-  const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
-  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
-  const settingsFile = path11.join(o.homeDir, "model-settings.yml");
-  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
-  fs9.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  const allFiles = listProjectFilesForChat(o.repoPath);
+  const hasExistingProject = allFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
+  const chatFiles = o.focusFiles?.some((f) => f !== PROJECT_MEMORY_FILE) ? allFiles.filter((f) => o.focusFiles.includes(f)) : allFiles;
+  const hidden = allFiles.filter((f) => !chatFiles.includes(f));
+  const instruction2 = hidden.length ? `${o.instruction}
+
+The project also has these other files, not shown here to save space (do not recreate them; only change one if the fix needs it):
+${hidden.join("\n")}` : o.instruction;
+  const messageFile = writeTaskFile(o.homeDir, instruction2, hasExistingProject, o.kind ?? "web");
+  const settingsFile = path13.join(o.homeDir, "model-settings.yml");
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? o.followupEditFormat ?? o.editFormat : o.editFormat });
+  fs11.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
 function androidTurnResult(result, b) {
@@ -2194,10 +2331,15 @@ async function runBuildTurn(opts) {
   const baseSha = git2(repoPath2, ["rev-parse", "HEAD"]).stdout.trim();
   const gitConfigSnapshot = snapshotGitConfig(repoPath2);
   const testCmd = opts.kind === "android" ? null : detectTestCommand(repoPath2);
-  const homeDir = fs9.mkdtempSync(path11.join(os5.tmpdir(), "jb-home-"));
+  const homeDir = fs11.mkdtempSync(path13.join(os5.tmpdir(), "jb-home-"));
   try {
-    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind });
-    const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
+    const routing = readRouting();
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, followupEditFormat: routing.followupEditFormat, focusFiles: opts.focusFiles });
+    const relay = await startCloudModelRelay({
+      apiKey,
+      allowedModel: routing.buildModel,
+      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, ...u.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, job: path13.basename(repoPath2) })
+    });
     let runResult;
     try {
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv2];
@@ -2206,7 +2348,7 @@ async function runBuildTurn(opts) {
         workdirMode: "rw",
         // .git is carved out read-only even though the rest of the repo is read-write: the agent must never be
         // able to write a hook, a config-based command trigger, or turn .git itself into a symlink (L-009 follow-up).
-        roBindsAfterWorkdir: [path11.join(repoPath2, ".git")],
+        roBindsAfterWorkdir: [path13.join(repoPath2, ".git")],
         homeDir,
         venvDir: JOB_BUILDER_VENV_DIR,
         unshareNet: true,
@@ -2216,7 +2358,7 @@ async function runBuildTurn(opts) {
           ...checkEnv({ AIDER_ANALYTICS: "false", AIDER_CHECK_UPDATE: "false" })
         },
         argv: shellArgv,
-        timeoutMs: JOB_BUILDER_MAX_MINUTES * 6e4
+        timeoutMs: routing.buildMaxMinutes * 6e4
       });
     } finally {
       relay.close();
@@ -2227,7 +2369,7 @@ async function runBuildTurn(opts) {
     const verified = await verifyBuildTestsInSandbox(repoPath2);
     return { ...result, ...verified };
   } finally {
-    fs9.rmSync(homeDir, { recursive: true, force: true });
+    fs11.rmSync(homeDir, { recursive: true, force: true });
   }
 }
 var JOB_BUILDER_MAX_REPAIR_TURNS = 2;
@@ -2250,7 +2392,10 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
     const prev = result;
     const prevAcceptance = acceptance;
-    const next = await runTurn({ ...opts, instruction: parts.join("\n\n") });
+    if (testsFailing(result) && result.ok) logRepairCause({ kind: opts.kind ?? "web", label: repairCauseLabel(result.testTail), job: path13.basename(opts.repoPath) });
+    const repairText = parts.join("\n\n");
+    const focusFiles = focusFilesFor(listProjectFilesForChat(opts.repoPath), repairText, prev.ok ? prev.filesChanged.map((f) => f.path) : []);
+    const next = await runTurn({ ...opts, instruction: repairText, stage: "repair", focusFiles });
     if (!next.ok) break;
     repairs += 1;
     const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));
@@ -2279,7 +2424,7 @@ function finalizeBuildTurn(opts) {
   restoreGitConfig(repoPath2, gitConfigSnapshot);
   let keptNotes = null;
   try {
-    keptNotes = fs9.readFileSync(path11.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
+    keptNotes = fs11.readFileSync(path13.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
   } catch {
     keptNotes = null;
   }
@@ -2294,7 +2439,7 @@ function finalizeBuildTurn(opts) {
     git2(repoPath2, ["clean", "-q", "-fd"]);
     if (keptNotes !== null) {
       try {
-        fs9.writeFileSync(path11.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
+        fs11.writeFileSync(path13.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
       } catch {
       }
     }
@@ -2322,9 +2467,10 @@ function finalizeBuildTurn(opts) {
 }
 
 // src/lib/rick-job-builder/pipeline.ts
-import fs10 from "node:fs";
+import fs12 from "node:fs";
+import http2 from "node:http";
 import https2 from "node:https";
-import path12 from "node:path";
+import path14 from "node:path";
 
 // src/lib/rick-job-builder/clarify.ts
 var CLARIFY_MAX_QUESTIONS = 7;
@@ -2372,7 +2518,7 @@ function parseQuestions(text) {
 async function askClarifyingQuestions(request, ask) {
   try {
     const text = await ask(CLARIFY_SYSTEM, `The request:
-${request.trim().slice(0, 4e3)}`);
+${request.trim().slice(0, 4e3)}`, "clarify");
     return { questions: parseQuestions(text) };
   } catch {
     return { questions: [] };
@@ -2421,9 +2567,10 @@ var REVIEW_MAX_FILE_BYTES = 12e3;
 var REVIEW_MAX_TOTAL_BYTES = 6e4;
 function cloudAsk(apiKey, o = {}) {
   const key = apiKey.trim();
-  return (system, user) => new Promise((resolve, reject) => {
+  return (system, user, stage) => new Promise((resolve, reject) => {
     if (!key) return reject(new Error("no API key"));
-    const body = JSON.stringify({ model: o.model ?? JOB_BUILDER_MODEL, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
+    const model = o.model ?? JOB_BUILDER_MODEL;
+    const body = JSON.stringify({ model, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
     const req = https2.request(
       { host: "ollama.com", port: 443, method: "POST", path: "/v1/chat/completions", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), authorization: `Bearer ${key}` }, timeout: o.timeoutMs ?? 18e4 },
       (res) => {
@@ -2432,8 +2579,11 @@ function cloudAsk(apiKey, o = {}) {
         res.on("end", () => {
           try {
             if ((res.statusCode ?? 0) >= 400) return reject(new Error(`model server answered ${res.statusCode}`));
-            const j = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            const raw = Buffer.concat(chunks).toString("utf8");
+            const j = JSON.parse(raw);
             const text = j.choices?.[0]?.message?.content;
+            const u = usageFromBody(raw);
+            logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...u?.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, ...u ? {} : { estimated: true } });
             if (!text) return reject(new Error("model sent no text"));
             resolve(text);
           } catch (e) {
@@ -2446,6 +2596,54 @@ function cloudAsk(apiKey, o = {}) {
     req.on("error", reject);
     req.end(body);
   });
+}
+function localAsk(baseUrl, model, o = {}) {
+  const u = new URL(baseUrl);
+  return (system, user, stage) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({ model, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
+    const req = http2.request(
+      { host: u.hostname, port: u.port || 80, method: "POST", path: "/v1/chat/completions", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) }, timeout: o.timeoutMs ?? 24e4 },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          try {
+            if ((res.statusCode ?? 0) >= 400) return reject(new Error(`local model server answered ${res.statusCode}`));
+            const raw = Buffer.concat(chunks).toString("utf8");
+            const text = JSON.parse(raw).choices?.[0]?.message?.content;
+            const usage = usageFromBody(raw);
+            logUsage({ stage: stage ?? "ask", backend: "local", model, promptTokens: usage?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: usage?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...usage ? {} : { estimated: true } });
+            if (!text) return reject(new Error("local model sent no text"));
+            resolve(text);
+          } catch (e) {
+            reject(e instanceof Error ? e : new Error(String(e)));
+          }
+        });
+      }
+    );
+    req.setTimeout(o.timeoutMs ?? 24e4, () => req.destroy(new Error("local model call timed out")));
+    req.on("socket", (sock) => {
+      const t = setTimeout(() => req.destroy(new Error("3090 not reachable")), 5e3);
+      sock.once("connect", () => clearTimeout(t));
+      sock.once("close", () => clearTimeout(t));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+function routedAsk(apiKey, routing = readRouting(), deps = {}) {
+  const local = deps.local ?? localAsk;
+  const cloud = deps.cloud ?? cloudAsk;
+  return async (system, user, stage) => {
+    const r = stage ? routing.stages[stage] : { backend: "cloud", model: routing.stages.plan.model };
+    if (r.backend === "local") {
+      try {
+        return await local(routing.localUrl, r.model)(system, user, stage);
+      } catch {
+      }
+    }
+    return cloud(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
+  };
 }
 var PLAN_SYSTEM = `You are the planner for a coding agent that builds small programs with no network. Read the user's request and answer with ONE JSON object and nothing else:
 {"kind":"web"|"code","summary":"...","requirements":["..."],"assumptions":["..."],"steps":[{"title":"...","instruction":"..."}]}
@@ -2489,7 +2687,7 @@ async function planBuild(request, ask, o = {}) {
   try {
     const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:
 
-${request}`));
+${request}`, "plan"));
     return plan && o.android ? { ...plan, kind: "android" } : plan;
   } catch {
     return null;
@@ -2547,7 +2745,7 @@ function filesForReview(repoPath2) {
     if (f === PLAN_FILE || f === PROJECT_MEMORY_FILE || f === "README.md" || f === "acceptance.json") continue;
     let text;
     try {
-      text = fs10.readFileSync(path12.join(repoPath2, f), "utf8");
+      text = fs12.readFileSync(path14.join(repoPath2, f), "utf8");
     } catch {
       continue;
     }
@@ -2568,7 +2766,7 @@ function checksLine(r) {
 }
 var REVIEW_ANDROID_NOTE = '\n\nThis is an ANDROID app and its look is part of the review. Also report as MAJOR any of: a screen that is not built from the design kit in AppTheme.kt (AppTheme, AppScaffold, AppCard, SectionTitle, EmptyState) or uses hard-coded colors instead of MaterialTheme.colorScheme; a list or main screen with no padding or spacing (plain Text lines stacked edge to edge); no empty state for a list that can be empty; a screen that adds things but has no clear add button; tap targets that are tiny; AppPreview() missing, empty, or not drawing the SAME main screen with realistic sample data (it must not use a database, ViewModel or Context); the app still named "App" with the default icon colors when the request names a product. A bare, unstyled screen is a major defect even if it works.';
 function isAndroidProject(repoPath2) {
-  return fs10.existsSync(path12.join(repoPath2, "app", "build.gradle.kts")) && fs10.existsSync(path12.join(repoPath2, "settings.gradle.kts"));
+  return fs12.existsSync(path14.join(repoPath2, "app", "build.gradle.kts")) && fs12.existsSync(path14.join(repoPath2, "settings.gradle.kts"));
 }
 async function reviewBuild(o) {
   try {
@@ -2585,7 +2783,7 @@ ${spec}What the automatic checks said: ${checksLine(o.result)}.
 
 The files:
 
-${files}`));
+${files}`, "review"));
   } catch {
     return null;
   }
@@ -2595,7 +2793,7 @@ function reviewFixInstruction(review) {
   return "A reviewer read your work and found these problems. Fix each one, keep everything else working, keep the tests and acceptance checks passing, and update them if the behaviour changes:\n" + major.map((d, i) => `${i + 1}. ${d.what}${d.fix ? ` (suggested fix: ${d.fix})` : ""}`).join("\n");
 }
 function detectProjectKind(repoPath2) {
-  return fs10.existsSync(path12.join(repoPath2, "app", "build.gradle.kts")) && fs10.existsSync(path12.join(repoPath2, "settings.gradle.kts")) ? "android" : null;
+  return fs12.existsSync(path14.join(repoPath2, "app", "build.gradle.kts")) && fs12.existsSync(path14.join(repoPath2, "settings.gradle.kts")) ? "android" : null;
 }
 function merge(prev, next) {
   if (!prev) return next;
@@ -2606,7 +2804,7 @@ function merge(prev, next) {
   }
   return { ...next, filesChanged: [...byPath.values()], addedLines: prev.addedLines + next.addedLines, commitSha: next.commitSha ?? prev.commitSha, repairTurns: (prev.repairTurns ?? 0) + (next.repairTurns ?? 0) };
 }
-async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") }) {
+async function runPipeline(opts, deps = { ask: routedAsk(process.env.OLLAMA_API_KEY ?? "") }) {
   const build = deps.build ?? runBuildTurnWithRepair;
   const check = deps.checkAcceptance ?? runAcceptance;
   const request = opts.instruction;
@@ -2618,7 +2816,7 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
   if (androidNew) seedAndroidTemplate(opts.repoPath, { recipes });
   const parts = partsNote(recipes);
   const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
-  if (plan) fs10.writeFileSync(path12.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
+  if (plan) fs12.writeFileSync(path14.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
   if (androidNew) info.kind = "android";
   let acc = null;
@@ -2644,7 +2842,8 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
     info.majorDefects = review.defects.filter((d) => d.severity === "major").length;
     if (review.verdict === "fix") {
       info.fixTurn = true;
-      const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind }, void 0, check);
+      const fixText = reviewFixInstruction(review);
+      const fix = await build({ ...opts, instruction: fixText, kind, stage: "review-fix", focusFiles: focusFilesFor(listProjectFilesForChat(opts.repoPath), fixText) }, void 0, check);
       if (fix.ok) {
         acc = merge(acc, fix);
         info.fixApplied = fix.testsPassed !== false && fix.acceptance?.status !== "failed";
@@ -2689,7 +2888,7 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 if (argv.includes("--clarify")) {
   try {
     const androidWithoutTools = wantsAndroid(instruction) && !androidBuildAvailable();
-    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] } : await askClarifyingQuestions(instruction, cloudAsk(process.env.OLLAMA_API_KEY ?? ""));
+    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] } : await askClarifyingQuestions(instruction, routedAsk(process.env.OLLAMA_API_KEY ?? ""));
     console.log(JSON.stringify({ ok: true, clarify: { questions, note: questionsToNote(questions), message: questions.length ? renderQuestions(questions) : "" } }));
     process.exit(0);
   } catch (e) {
@@ -2708,7 +2907,7 @@ try {
   if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
     result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, void 0, runAcceptance);
   } else {
-    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") });
+    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: routedAsk(process.env.OLLAMA_API_KEY ?? "") });
     result = piped.result;
     pipelineInfo = piped.pipeline;
   }

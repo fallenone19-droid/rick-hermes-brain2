@@ -11,6 +11,7 @@
  * review are extras: if either fails (no answer, bad JSON) the build carries on as a plain one-step build.
  */
 import fs from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { androidBuildAvailable, seedAndroidTemplate, wantsAndroid } from "../rick-android/android";
@@ -18,8 +19,10 @@ import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE_LIBRARIES } from "../rick-
 import { partsNote, pickRecipes } from "../rick-android/recipes";
 import { personsWords } from "./clarify";
 import { runAcceptance, type AcceptanceResult } from "./acceptance";
-import { JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
+import { focusFilesFor, JOB_BUILDER_MODEL, listProjectFilesForChat, runBuildTurnWithRepair, type BuildTurnResult, type ProjectKind, type RunBuildTurnOpts } from "./builder";
 import { PROJECT_MEMORY_FILE } from "./project-memory";
+import { readRouting, type Routing, type Stage } from "./routing";
+import { logUsage, usageFromBody } from "./usage";
 
 export const PLAN_FILE = "PLAN.md";
 export const PIPELINE_MAX_STEPS = 4;
@@ -27,14 +30,15 @@ const REVIEW_MAX_FILE_BYTES = 12_000;
 const REVIEW_MAX_TOTAL_BYTES = 60_000;
 
 /** One model call with a system and a user message, returning the text. Injectable so tests never touch the network. */
-export type Ask = (system: string, user: string) => Promise<string>;
+export type Ask = (system: string, user: string, stage?: Stage) => Promise<string>;
 
 export function cloudAsk(apiKey: string, o: { model?: string; timeoutMs?: number } = {}): Ask {
   const key = apiKey.trim();
-  return (system, user) =>
+  return (system, user, stage) =>
     new Promise((resolve, reject) => {
       if (!key) return reject(new Error("no API key"));
-      const body = JSON.stringify({ model: o.model ?? JOB_BUILDER_MODEL, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
+      const model = o.model ?? JOB_BUILDER_MODEL;
+      const body = JSON.stringify({ model, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
       const req = https.request(
         { host: "ollama.com", port: 443, method: "POST", path: "/v1/chat/completions", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), authorization: `Bearer ${key}` }, timeout: o.timeoutMs ?? 180_000 },
         (res) => {
@@ -43,8 +47,11 @@ export function cloudAsk(apiKey: string, o: { model?: string; timeoutMs?: number
           res.on("end", () => {
             try {
               if ((res.statusCode ?? 0) >= 400) return reject(new Error(`model server answered ${res.statusCode}`));
-              const j = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { choices?: Array<{ message?: { content?: string } }> };
+              const raw = Buffer.concat(chunks).toString("utf8");
+              const j = JSON.parse(raw) as { choices?: Array<{ message?: { content?: string } }> };
               const text = j.choices?.[0]?.message?.content;
+              const u = usageFromBody(raw);
+              logUsage({ stage: stage ?? "ask", backend: "cloud", model, promptTokens: u?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: u?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...(u?.cachedTokens !== undefined ? { cachedTokens: u.cachedTokens } : {}), ...(u ? {} : { estimated: true }) });
               if (!text) return reject(new Error("model sent no text"));
               resolve(text);
             } catch (e) {
@@ -57,6 +64,64 @@ export function cloudAsk(apiKey: string, o: { model?: string; timeoutMs?: number
       req.on("error", reject);
       req.end(body);
     });
+}
+
+/** The same call against Ollama on the 3090 (plain http over Tailscale). Short connect time: a switched-off 3090 must not hold a build up. */
+export function localAsk(baseUrl: string, model: string, o: { timeoutMs?: number } = {}): Ask {
+  const u = new URL(baseUrl);
+  return (system, user, stage) =>
+    new Promise((resolve, reject) => {
+      const body = JSON.stringify({ model, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
+      const req = http.request(
+        { host: u.hostname, port: u.port || 80, method: "POST", path: "/v1/chat/completions", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) }, timeout: o.timeoutMs ?? 240_000 },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => chunks.push(c));
+          res.on("end", () => {
+            try {
+              if ((res.statusCode ?? 0) >= 400) return reject(new Error(`local model server answered ${res.statusCode}`));
+              const raw = Buffer.concat(chunks).toString("utf8");
+              const text = (JSON.parse(raw) as { choices?: Array<{ message?: { content?: string } }> }).choices?.[0]?.message?.content;
+              const usage = usageFromBody(raw);
+              logUsage({ stage: stage ?? "ask", backend: "local", model, promptTokens: usage?.promptTokens ?? Math.ceil((system.length + user.length) / 4), completionTokens: usage?.completionTokens ?? Math.ceil((text ?? "").length / 4), ...(usage ? {} : { estimated: true }) });
+              if (!text) return reject(new Error("local model sent no text"));
+              resolve(text);
+            } catch (e) {
+              reject(e instanceof Error ? e : new Error(String(e)));
+            }
+          });
+        },
+      );
+      req.setTimeout(o.timeoutMs ?? 240_000, () => req.destroy(new Error("local model call timed out")));
+      // a 3090 that is off or asleep answers nothing: give up after 5 s of connecting and let the caller fall back to the cloud
+      req.on("socket", (sock) => {
+        const t = setTimeout(() => req.destroy(new Error("3090 not reachable")), 5000);
+        sock.once("connect", () => clearTimeout(t));
+        sock.once("close", () => clearTimeout(t));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+}
+
+/**
+ * The model call the pipeline uses: each stage goes where RICK_JOB_BUILDER_MODELS.json says (the 3090 or the cloud, which model),
+ * every call is counted in the token log, and a failed 3090 call is repeated in the cloud so a switched-off GPU never stops a build.
+ */
+export function routedAsk(apiKey: string, routing: Routing = readRouting(), deps: { local?: typeof localAsk; cloud?: typeof cloudAsk } = {}): Ask {
+  const local = deps.local ?? localAsk;
+  const cloud = deps.cloud ?? cloudAsk;
+  return async (system, user, stage) => {
+    const r = stage ? routing.stages[stage] : { backend: "cloud" as const, model: routing.stages.plan.model };
+    if (r.backend === "local") {
+      try {
+        return await local(routing.localUrl, r.model)(system, user, stage);
+      } catch {
+        /* fall back to the cloud below */
+      }
+    }
+    return cloud(apiKey, { model: r.backend === "cloud" ? r.model : JOB_BUILDER_MODEL })(system, user, stage);
+  };
 }
 
 export type Plan = {
@@ -133,7 +198,7 @@ const PLAN_ANDROID_NOTE =
 
 export async function planBuild(request: string, ask: Ask, o: { android?: boolean } = {}): Promise<Plan | null> {
   try {
-    const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:\n\n${request}`));
+    const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:\n\n${request}`, "plan"));
     return plan && o.android ? { ...plan, kind: "android" } : plan;
   } catch {
     return null;
@@ -217,7 +282,7 @@ export async function reviewBuild(o: { repoPath: string; request: string; plan: 
     const spec = o.plan ? `Spec:\n${o.plan.requirements.map((r) => `- ${r}`).join("\n")}\n\n` : "";
     const files = filesForReview(o.repoPath);
     if (!files) return null;
-    return parseReview(await o.ask(REVIEW_SYSTEM + (isAndroidProject(o.repoPath) ? REVIEW_ANDROID_NOTE : ""), `The user's request:\n${o.request.trim()}\n\n${spec}What the automatic checks said: ${checksLine(o.result)}.\n\nThe files:\n\n${files}`));
+    return parseReview(await o.ask(REVIEW_SYSTEM + (isAndroidProject(o.repoPath) ? REVIEW_ANDROID_NOTE : ""), `The user's request:\n${o.request.trim()}\n\n${spec}What the automatic checks said: ${checksLine(o.result)}.\n\nThe files:\n\n${files}`, "review"));
   } catch {
     return null;
   }
@@ -265,7 +330,7 @@ function merge(prev: Extract<BuildTurnResult, { ok: true }> | null, next: Extrac
 
 export async function runPipeline(
   opts: RunBuildTurnOpts,
-  deps: { ask: Ask; build?: typeof runBuildTurnWithRepair; checkAcceptance?: (repoPath: string) => AcceptanceResult; androidAvailable?: () => boolean } = { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") },
+  deps: { ask: Ask; build?: typeof runBuildTurnWithRepair; checkAcceptance?: (repoPath: string) => AcceptanceResult; androidAvailable?: () => boolean } = { ask: routedAsk(process.env.OLLAMA_API_KEY ?? "") },
 ): Promise<PipelineResult> {
   const build = deps.build ?? runBuildTurnWithRepair;
   const check = deps.checkAcceptance ?? runAcceptance;
@@ -310,7 +375,8 @@ export async function runPipeline(
     info.majorDefects = review.defects.filter((d) => d.severity === "major").length;
     if (review.verdict === "fix") {
       info.fixTurn = true;
-      const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind }, undefined, check);
+      const fixText = reviewFixInstruction(review);
+      const fix = await build({ ...opts, instruction: fixText, kind, stage: "review-fix", focusFiles: focusFilesFor(listProjectFilesForChat(opts.repoPath), fixText) }, undefined, check);
       // A fix turn that fails outright must not throw away the working build before it.
       if (fix.ok) {
         acc = merge(acc, fix);
