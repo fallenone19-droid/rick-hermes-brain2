@@ -9,7 +9,7 @@
 import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
 import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
-import { cloudAsk, describePipeline, detectProjectKind, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
+import { describePipeline, detectProjectKind, routedAsk, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
 import { androidBuildAvailable, describeApk, wantsAndroid } from "../src/lib/rick-android/android";
 import { askClarifyingQuestions, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
 
@@ -43,7 +43,7 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 if (argv.includes("--clarify")) {
   try {
     const androidWithoutTools = wantsAndroid(instruction) && !androidBuildAvailable();
-    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] as string[] } : await askClarifyingQuestions(instruction, cloudAsk(process.env.OLLAMA_API_KEY ?? ""));
+    const { questions } = androidWithoutTools || skipsClarify(instruction) ? { questions: [] as string[] } : await askClarifyingQuestions(instruction, routedAsk(process.env.OLLAMA_API_KEY ?? ""));
     console.log(JSON.stringify({ ok: true, clarify: { questions, note: questionsToNote(questions), message: questions.length ? renderQuestions(questions) : "" } }));
     process.exit(0);
   } catch (e) {
@@ -66,7 +66,7 @@ try {
   if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
     result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, undefined, runAcceptance);
   } else {
-    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") });
+    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: routedAsk(process.env.OLLAMA_API_KEY ?? "") });
     result = piped.result;
     pipelineInfo = piped.pipeline;
   }

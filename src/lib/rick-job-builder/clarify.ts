@@ -71,7 +71,7 @@ export function parseQuestions(text: string): string[] {
 
 export async function askClarifyingQuestions(request: string, ask: Ask): Promise<ClarifyResult> {
   try {
-    const text = await ask(CLARIFY_SYSTEM, `The request:\n${request.trim().slice(0, 4000)}`);
+    const text = await ask(CLARIFY_SYSTEM, `The request:\n${request.trim().slice(0, 4000)}`, "clarify");
     return { questions: parseQuestions(text) };
   } catch {
     return { questions: [] };

@@ -25,6 +25,8 @@ import { agentEnv, bwrapAvailable, checkEnv } from "../rick-local-worker/sandbox
 import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE, type AndroidBuildResult } from "../rick-android/android";
 import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
+import { readRouting, type Routing } from "./routing";
+import { logUsage } from "./usage";
 
 export const JOB_BUILDER_MODEL = "gpt-oss:120b";
 /**
@@ -298,20 +300,21 @@ export function listProjectFilesForChat(repoPath: string): string[] {
   return out;
 }
 
-export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string; files?: string[] }): { argv: string[]; settingsYaml: string } {
+export function buildAiderInvocation(o: { venvDir: string; messageFile: string; settingsFile: string; testCmd: string | null; boxApiBase: string; files?: string[]; model?: string; editFormat?: Routing["editFormat"] }): { argv: string[]; settingsYaml: string } {
+  const litellmModel = o.model ? `openai/${o.model}` : JOB_BUILDER_LITELLM_MODEL;
   return {
     argv: aiderArgs(
-      { model: JOB_BUILDER_LITELLM_MODEL },
+      { model: litellmModel },
       {
         venvDir: o.venvDir, messageFile: o.messageFile, settingsFile: o.settingsFile, testCmd: o.testCmd ?? undefined,
         // --no-git: the box keeps .git read-only on purpose, so Aider's own `git add` of every new file died there
         // (live Rick wrote nothing); the host commits the result itself in finalizeBuildTurn.
-        extraArgs: ["--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key",
+        extraArgs: [...(o.editFormat ? ["--edit-format", o.editFormat] : []), "--no-git", "--openai-api-base", `${o.boxApiBase}/v1`, "--openai-api-key", "unused-the-relay-injects-the-real-key",
           // The project's own files go into the chat so a follow-up turn can see and edit them ("--" ends the flags).
           ...(o.files?.length ? ["--", ...o.files] : [])],
       },
     ),
-    settingsYaml: aiderModelSettings({ model: JOB_BUILDER_LITELLM_MODEL, reasoningEffort: "low" }),
+    settingsYaml: aiderModelSettings({ model: litellmModel, reasoningEffort: "low" }),
   };
 }
 
@@ -320,14 +323,14 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
  * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
  * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
  */
-export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind }): {
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind; model?: string; editFormat?: Routing["editFormat"] }): {
   messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
 } {
   const chatFiles = listProjectFilesForChat(o.repoPath);
   const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
   const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
-  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
+  const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: o.editFormat });
   fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
@@ -342,6 +345,8 @@ export type RunBuildTurnOpts = {
   apiKey?: string;
   /** What is being built; defaults to "web". The planner (pipeline.ts) decides it for a new project. */
   kind?: ProjectKind;
+  /** Label for the token log: "build" (default), "review-fix"... A repair turn is logged as "repair". */
+  stage?: string;
 };
 
 /**
@@ -376,9 +381,13 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const testCmd = opts.kind === "android" ? null : detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
-    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind });
+    const routing = readRouting();
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat });
 
-    const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
+    const relay = await startCloudModelRelay({
+      apiKey, allowedModel: routing.buildModel,
+      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, job: path.basename(repoPath) }),
+    });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
     try {
       const shellArgv = ["/bin/sh", "-c", `${JOB_BUILDER_VENV_DIR}/bin/python3.12 -c "$MODEL_RELAY_SRC" & sleep 0.5; exec "$@"`, "sh", ...argv];
@@ -397,7 +406,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
           ...checkEnv({ AIDER_ANALYTICS: "false", AIDER_CHECK_UPDATE: "false" }),
         },
         argv: shellArgv,
-        timeoutMs: JOB_BUILDER_MAX_MINUTES * 60_000,
+        timeoutMs: routing.buildMaxMinutes * 60_000,
       });
     } finally {
       relay.close();
@@ -454,7 +463,7 @@ export async function runBuildTurnWithRepair(
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
     const prev = result;
     const prevAcceptance = acceptance;
-    const next = await runTurn({ ...opts, instruction: parts.join("\n\n") });
+    const next = await runTurn({ ...opts, instruction: parts.join("\n\n"), stage: "repair" });
     if (!next.ok) break;
     repairs += 1;
     const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));
