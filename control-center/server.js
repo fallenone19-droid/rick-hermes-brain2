@@ -203,6 +203,7 @@ import {
 } from "./lib/multi-agent.js";
 import {
   sendRickChat,
+  insertChatMessage,
   serializeChatMessage,
   chatActivityLabelForRoute,
   chatConnectionStatus,
@@ -266,6 +267,7 @@ import {
 } from "./lib/chat-jobs.js";
 import {
   startBuildTurn,
+  recoverInterruptedBuilds,
   jobBuildInFlight,
   startJobPreview,
   stopJobPreview,
@@ -3848,6 +3850,16 @@ if (BIND.tailscale === "absent") console.log("Tailscale address not found: liste
 
 server.listen(PORT, BIND.hosts[0], () => {
   warmPcStats();
+  // A build the last run was in the middle of will never report back: say so in its job and its chat, once, at start.
+  try {
+    recoverInterruptedBuilds({
+      post: (job, bind, content) => {
+        if (job.sourceChatThreadId) insertChatMessage(job.sourceChatThreadId, "assistant", `"${job.name}" — ${content}`, { jobId: job.jobId, buildResult: true }, { callerBindKey: bind });
+      },
+    });
+  } catch (err) {
+    console.error("interrupted-build recovery failed:", err && err.message ? err.message : err);
+  }
   if (process.env.RICK_CC_HOME_SNAPSHOT !== "0") enableHeavySnapshot();
   console.log(`Rick Control Center Stage 1 http://${BIND.hosts[0]}:${PORT}`);
   // Item #8: arm wake consumer ONLY after exclusive listen ownership.

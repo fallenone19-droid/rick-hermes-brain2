@@ -717,6 +717,19 @@ import path8 from "node:path";
 // src/lib/rick-android/template.ts
 var ANDROID_TEMPLATE_PACKAGE = "com.rickapp.app";
 var ANDROID_TEMPLATE_LIBRARIES = ["androidx.compose.ui", "androidx.compose.foundation (layouts, lazy lists, KeyboardOptions)", "androidx.compose.material3", "material-icons-core (Icons.Filled.Add, Delete, Check and the other core icons only)", "androidx.activity:activity-compose", "androidx.core:core-ktx", "okhttp 4.12", "junit 4.13.2 and org.json (tests)"];
+var ANDROID_OPTIONAL_LIBRARIES = [
+  { name: "navigation", use: "screens with a back stack (NavHost, rememberNavController)", lines: ['implementation("androidx.navigation:navigation-compose:2.8.0")'] },
+  { name: "viewmodel", use: "ViewModel, viewModel(), collectAsStateWithLifecycle", lines: ['implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")', 'implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")'] },
+  {
+    name: "room",
+    use: "a real on-device database (@Entity, @Dao, @Database, suspend queries)",
+    lines: ['implementation("androidx.room:room-runtime:2.6.1")', 'implementation("androidx.room:room-ktx:2.6.1")', 'ksp("androidx.room:room-compiler:2.6.1")'],
+    plugin: 'id("com.google.devtools.ksp")'
+  },
+  { name: "datastore", use: "small saved settings (Preferences DataStore)", lines: ['implementation("androidx.datastore:datastore-preferences:1.1.1")'] },
+  { name: "coil", use: "loading and showing images from a URL (AsyncImage)", lines: ['implementation("io.coil-kt:coil-compose:2.7.0")'] },
+  { name: "coroutines-test", use: "unit-testing suspend functions (runTest)", lines: ['testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")'] }
+];
 var ANDROID_TEMPLATE = {
   "app/build.gradle.kts": `plugins {
     id("com.android.application")
@@ -743,6 +756,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Compressed dex in the APK: with the libraries above it is 10 MB instead of 58 MB (fits a chat attachment); debug builds only need it to install.
+    packaging { dex { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
     }
@@ -752,6 +767,7 @@ android {
 }
 
 // ONLY these libraries are available: the build has no network and resolves from a fixed offline cache.
+// More (navigation, viewmodel, room, datastore, coil) can be added: see ANDROID_OPTIONAL_LIBRARIES for the exact lines.
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
     implementation(composeBom)
@@ -822,6 +838,7 @@ class GreetingTest {
   "build.gradle.kts": `plugins {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.25" apply false
+    id("com.google.devtools.ksp") version "1.9.25-1.0.20" apply false
 }
 `,
   "gradle.properties": `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
@@ -896,12 +913,8 @@ var STANDING_ANDROID_DIRECTIVE = `
 
 This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
 - Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
-- The build has NO network and a fixed offline library cache. The ONLY libraries you may use are those already in app/build.gradle.kts (${ANDROID_TEMPLATE_LIBRARIES.join(", ")}). Do not add dependencies or plugins and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No Room, no Navigation library, no ViewModel library, no Coil, no icons-extended: use plain Compose state (remember/mutableStateOf), plain Kotlin classes and a simple \`when\` on a screen name for navigation. Store data in SharedPreferences or a file.
-- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).
-- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.
-- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.
-- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.
-- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).`;
+- The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):
+` + ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") + "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.\n- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
 function digestGradleOutput(out, max = 1800) {
   const lines = out.split("\n").map((l) => l.replace(/\r$/, ""));
   const keep = [];
@@ -1488,7 +1501,7 @@ function parsePlan(text) {
 }
 var PLAN_ANDROID_NOTE = `
 
-This request is for an ANDROID app. Set kind to "android". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: the only libraries that exist are ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}, so plan only features that need nothing else (no Room, no Navigation library, no images from the internet). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.`;
+This request is for an ANDROID app. Set kind to "android". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: the only libraries that exist are ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}, plus these on request: ${ANDROID_OPTIONAL_LIBRARIES.map((l) => `${l.name} (${l.use})`).join("; ")}. Plan only features that need nothing else (no Hilt, no Retrofit, no Firebase, no icons-extended). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.`;
 async function planBuild(request, ask, o = {}) {
   try {
     const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:
