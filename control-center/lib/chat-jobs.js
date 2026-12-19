@@ -174,6 +174,23 @@ export function listJobs(tenantBindKey) {
 }
 
 /**
+ * Open jobs whose newest build-related note is a build REQUEST with no result after it, with the tenant that owns each. At server start
+ * nothing is running yet, so each of these is a build that the restart (or a crash) cut off; job-builder-api.js recoverInterruptedBuilds
+ * tells the person. Plain notes (role "note") are ignored; questions Rick is waiting on (role "clarify-questions") are not interrupted builds.
+ */
+export function listInterruptedBuildJobs() {
+  ensureSchema();
+  return getDbInternal()
+    .prepare(
+      `SELECT j.*, (SELECT n.role FROM chat_job_notes n WHERE n.job_id = j.job_id AND n.role != 'note' ORDER BY n.created_at DESC, n.rowid DESC LIMIT 1) AS last_role
+       FROM chat_jobs j WHERE j.status = 'OPEN'`,
+    )
+    .all()
+    .filter((r) => r.last_role === "build-request")
+    .map((r) => ({ job: row(r), tenantBindKey: r.tenant_bind_key }));
+}
+
+/**
  * The job a main chat thread currently points at: the newest OPEN job whose sourceChatThreadId is this thread,
  * or null if this chat never auto-started one (or every job it started is archived). Read-only — never creates
  * or reuses a job; a new build request from the same chat always gets its own fresh lane via createJob.

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { addJobNote, getJob, jobsRepoRoot, listJobNotes } from "./chat-jobs.js";
+import { addJobNote, getJob, jobsRepoRoot, listInterruptedBuildJobs, listJobNotes } from "./chat-jobs.js";
 import { readKillSwitch } from "./kill-switch.js";
 import { saveChatFile } from "./chat-files.js";
 import { createZip, collectZipEntries } from "./zip-writer.js";
@@ -196,6 +196,35 @@ export function pendingClarification(jobId, tenantBindKey) {
     .map((l) => l.replace(/^\d+\.\s*/, "").trim())
     .filter(Boolean);
   return questions.length ? { request, questions } : null;
+}
+
+/** What the person is told when a restart cut a build off. Exported for the test. */
+export const INTERRUPTED_BUILD_MESSAGE =
+  "Rick was restarted while this was being built, so that build did not finish and nothing from it was delivered. What the earlier steps saved in the project is still there. " +
+  "Send the same request again, or say \"continue\", and Rick builds on top of it.";
+
+/**
+ * Run once when the server starts: every job that is waiting on a build result nobody is going to deliver (the process that was
+ * building it is gone) gets an honest result note, and `hooks.post(job, tenantBindKey, content)` puts the same words in its chat.
+ * Without this the person waits forever for an answer that never comes. Returns how many jobs were closed out.
+ */
+export function recoverInterruptedBuilds(hooks = {}) {
+  let n = 0;
+  for (const { job, tenantBindKey } of listInterruptedBuildJobs()) {
+    if (buildsInFlight.has(job.jobId)) continue;
+    try {
+      addJobNote(job.jobId, tenantBindKey, INTERRUPTED_BUILD_MESSAGE, { role: "build-result" });
+      n += 1;
+    } catch {
+      continue; // job vanished or the database refused: leave it, the next start tries again
+    }
+    try {
+      hooks.post?.(job, tenantBindKey, INTERRUPTED_BUILD_MESSAGE);
+    } catch {
+      // the chat thread may be archived; the note on the job has the message
+    }
+  }
+  return n;
 }
 
 /** Plain-English for every refusalReason builder.ts can return — Michael never sees a raw internal code. */
