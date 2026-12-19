@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES, ANDROID_TEMPLATE_PACKAGE } from "./template";
+import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES, ANDROID_TEMPLATE_PACKAGE } from "./template";
 
 export const ANDROID_BUILD_TIMEOUT_MS = 12 * 60_000;
 export const ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDebug";
@@ -64,14 +64,28 @@ export function seedAndroidTemplate(repoPath: string, o: { commit?: boolean } = 
   git(repoPath, ["commit", "-q", "-m", "Android starter app"]);
 }
 
+/** Adds optional libraries to a project's app/build.gradle.kts the way the build rules tell the model to (plugin line, dependency lines). Used by tests and the one-time cache download. */
+export function addOptionalLibraries(repoPath: string, names: string[] | "all" = "all"): void {
+  const gradle = path.join(repoPath, "app/build.gradle.kts");
+  let g = fs.readFileSync(gradle, "utf8");
+  for (const l of ANDROID_OPTIONAL_LIBRARIES) {
+    if (names !== "all" && !names.includes(l.name)) continue;
+    if (l.plugin) g = g.replace('id("org.jetbrains.kotlin.android")\n}', `id("org.jetbrains.kotlin.android")\n    ${l.plugin}\n}`);
+    g = g.replace('    testImplementation("junit:junit:4.13.2")', `    ${l.lines.join("\n    ")}\n    testImplementation("junit:junit:4.13.2")`);
+  }
+  fs.writeFileSync(gradle, g);
+}
+
 /** The standing rules for an Android build turn (replaces the web-app rules). */
 export const STANDING_ANDROID_DIRECTIVE =
   "\n\nThis is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository " +
   `(package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:\n` +
   "- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.\n" +
-  `- The build has NO network and a fixed offline library cache. The ONLY libraries you may use are those already in app/build.gradle.kts (${ANDROID_TEMPLATE_LIBRARIES.join(", ")}). ` +
-  "Do not add dependencies or plugins and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No Room, no Navigation library, no ViewModel library, no Coil, no icons-extended: " +
-  "use plain Compose state (remember/mutableStateOf), plain Kotlin classes and a simple `when` on a screen name for navigation. Store data in SharedPreferences or a file.\n" +
+  `- The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. ` +
+  "Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):\n" +
+  ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") +
+  "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. " +
+  "Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n" +
   "- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), " +
   "androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n" +
   "- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n" +
