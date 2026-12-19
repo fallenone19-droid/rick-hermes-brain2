@@ -52,7 +52,7 @@ test("seedAndroidTemplate writes the starter and commits it (the first turn is a
 test("the starter includes foundation and the core icons (a model's first compile failure was KeyboardOptions) and the rules name them", () => {
   assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /compose\.foundation:foundation/);
   assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /material-icons-core/);
-  assert.match(STANDING_ANDROID_DIRECTIVE, /KeyboardOptions/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /androidx\.compose\.foundation\.text\.KeyboardOptions \(NOT ui\.text\.input\)/);
   assert.equal(repairCap("android"), 4);
   assert.equal(repairCap("web"), 2);
   assert.equal(repairCap(undefined), 2);
@@ -87,7 +87,7 @@ test("buildAndroidProject reports a clear reason when the tools are missing, and
   const r = await buildAndroidProject(tmp(), { tool: null });
   assert.strictEqual(r.ran, false);
   assert.match(r.reason ?? "", /not found/);
-  assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" }, "/nonexistent"), null);
+  assert.strictEqual(findAndroidToolchain({ RICK_ANDROID_BUILD_DIR: "/nonexistent" } as NodeJS.ProcessEnv, "/nonexistent"), null);
 });
 
 test("the planner's Android note lists exactly the libraries the starter and the build rules list", async () => {

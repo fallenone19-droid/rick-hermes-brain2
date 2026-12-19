@@ -897,6 +897,7 @@ var STANDING_ANDROID_DIRECTIVE = `
 This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
 - Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
 - The build has NO network and a fixed offline library cache. The ONLY libraries you may use are those already in app/build.gradle.kts (${ANDROID_TEMPLATE_LIBRARIES.join(", ")}). Do not add dependencies or plugins and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No Room, no Navigation library, no ViewModel library, no Coil, no icons-extended: use plain Compose state (remember/mutableStateOf), plain Kotlin classes and a simple \`when\` on a screen name for navigation. Store data in SharedPreferences or a file.
+- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).
 - You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.
 - Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.
 - Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.
@@ -1614,7 +1615,7 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
   const androidNew = !existing && androidOk && wantsAndroid(request);
   const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
   if (androidNew) seedAndroidTemplate(opts.repoPath);
-  const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false };
+  const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
   if (plan) fs10.writeFileSync(path12.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
   if (androidNew) info.kind = "android";
@@ -1642,7 +1643,10 @@ async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_K
     if (review.verdict === "fix") {
       info.fixTurn = true;
       const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind }, void 0, check);
-      if (fix.ok) acc = merge(acc, fix);
+      if (fix.ok) {
+        acc = merge(acc, fix);
+        info.fixApplied = fix.testsPassed !== false && fix.acceptance?.status !== "failed";
+      }
     }
   }
   return { result: acc, pipeline: info };
@@ -1651,7 +1655,7 @@ function describePipeline(p) {
   if (!p) return "";
   const bits = [];
   if (p.planned) bits.push(`planned it as ${p.steps} step${p.steps === 1 ? "" : "s"}`);
-  if (p.reviewed) bits.push(p.fixTurn ? `a reviewer found ${p.majorDefects} real problem${p.majorDefects === 1 ? "" : "s"} and I fixed ${p.majorDefects === 1 ? "it" : "them"}` : p.defectsFound ? "a reviewer found only minor points" : "a reviewer found no problems");
+  if (p.reviewed) bits.push(p.fixTurn ? `a reviewer found ${p.majorDefects} real problem${p.majorDefects === 1 ? "" : "s"} and I ${p.fixApplied ? "fixed " + (p.majorDefects === 1 ? "it" : "them") : "tried to fix " + (p.majorDefects === 1 ? "it" : "them") + " but the fix did not build or pass its checks"}` : p.defectsFound ? "a reviewer found only minor points" : "a reviewer found no problems");
   let s = bits.length ? ` I ${bits.join("; ")}.` : "";
   if (p.assumptions.length) s += ` Things I assumed, tell me if wrong: ${p.assumptions.join("; ")}.`;
   if (p.stoppedAt) s += ` I stopped at ${p.stoppedAt}.`;

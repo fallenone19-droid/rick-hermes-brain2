@@ -19,7 +19,8 @@ const arg = (n: string) => { const i = argv.indexOf(n); return i >= 0 && argv[i 
 
 async function selftest(): Promise<number> {
   let bad = 0;
-  for (const t of BENCHMARK_TASKS) {
+  const only = arg("--task");
+  for (const t of BENCHMARK_TASKS.filter((x) => !only || x.id === only || only.split(",").includes(x.id))) {
     const ref = fs.mkdtempSync(path.join(os.tmpdir(), "bench-ref-"));
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "bench-empty-"));
     try {
@@ -50,7 +51,7 @@ async function real(): Promise<number> {
   if (!out) { console.error("give --out <dir>"); return 2; }
   if (!process.env.OLLAMA_API_KEY) { console.error("OLLAMA_API_KEY is not set in this environment"); return 2; }
   const tier = Number(arg("--tier") || 0), group = arg("--group"), only = arg("--task"), limit = Number(arg("--limit") || 0);
-  let tasks = BENCHMARK_TASKS.filter((t) => (!tier || (t.tier ?? 1) === tier) && (!group || t.group === group) && (!only || t.id === only));
+  let tasks = BENCHMARK_TASKS.filter((t) => (!tier || (t.tier ?? 1) === tier) && (!group || t.group === group) && (!only || only.split(",").includes(t.id)));
   if (limit > 0) tasks = tasks.slice(0, limit);
   fs.mkdirSync(out, { recursive: true });
   const jobsRoot = path.join(out, "job-repos");

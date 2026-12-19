@@ -109,6 +109,28 @@ test("runPipeline: a major defect gets exactly one fix turn and the review is no
   }
 });
 
+test("describePipeline does not claim a fix that did not happen", () => {
+  const base = { planned: true, kind: "web" as const, steps: 1, assumptions: [], reviewed: true, defectsFound: 1, majorDefects: 1, fixTurn: true };
+  assert.match(describePipeline({ ...base, fixApplied: true }), /and I fixed it/);
+  assert.match(describePipeline({ ...base, fixApplied: false }), /tried to fix it but the fix did not build or pass its checks/);
+  assert.doesNotMatch(describePipeline({ ...base, fixApplied: false }), /and I fixed it/);
+});
+
+test("runPipeline: fixApplied is true only when the fix turn's own checks pass", async () => {
+  for (const [fixResult, expected] of [[okResult({ testsPassed: true }), true], [okResult({ testsPassed: false }), false], [({ ok: false, refusalReason: "timeout", detail: "x" } as unknown as BuildTurnResult), false]] as const) {
+    const d = repo();
+    try {
+      let n = 0;
+      const ask: Ask = async (sys) => (sys.includes("planner") ? "garbage" : '{"defects":[{"severity":"major","what":"x"}]}');
+      const build = async () => { if (++n === 1) { fs.writeFileSync(path.join(d, "index.html"), "<p>x</p>"); return okResult(); } return fixResult; };
+      const r = await runPipeline({ repoPath: d, jobsRepoRoot: path.dirname(d), instruction: "go" }, { ask, build: build as never, checkAcceptance: () => ({ status: "none", reason: "x" }) });
+      assert.strictEqual(r.pipeline.fixApplied, expected);
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  }
+});
+
 test("runPipeline: a failed fix turn keeps the working build", async () => {
   const d = repo();
   try {

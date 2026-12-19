@@ -233,6 +233,8 @@ export type PipelineInfo = {
   defectsFound: number;
   majorDefects: number;
   fixTurn: boolean;
+  /** The fix turn ran AND its result builds/passes; false when it failed outright or its checks still fail. */
+  fixApplied: boolean;
   /** Set when the build stopped part-way: which step and why. */
   stoppedAt?: string;
 };
@@ -262,7 +264,7 @@ export async function runPipeline(
   const androidNew = !existing && androidOk && wantsAndroid(request);
   const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
   if (androidNew) seedAndroidTemplate(opts.repoPath);
-  const info: PipelineInfo = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false };
+  const info: PipelineInfo = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
   if (plan) fs.writeFileSync(path.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind: ProjectKind | undefined = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
   if (androidNew) info.kind = "android";
@@ -295,7 +297,10 @@ export async function runPipeline(
       info.fixTurn = true;
       const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind }, undefined, check);
       // A fix turn that fails outright must not throw away the working build before it.
-      if (fix.ok) acc = merge(acc, fix);
+      if (fix.ok) {
+        acc = merge(acc, fix);
+        info.fixApplied = fix.testsPassed !== false && fix.acceptance?.status !== "failed";
+      }
     }
   }
   return { result: acc, pipeline: info };
@@ -306,7 +311,7 @@ export function describePipeline(p: PipelineInfo | undefined): string {
   if (!p) return "";
   const bits: string[] = [];
   if (p.planned) bits.push(`planned it as ${p.steps} step${p.steps === 1 ? "" : "s"}`);
-  if (p.reviewed) bits.push(p.fixTurn ? `a reviewer found ${p.majorDefects} real problem${p.majorDefects === 1 ? "" : "s"} and I fixed ${p.majorDefects === 1 ? "it" : "them"}` : p.defectsFound ? "a reviewer found only minor points" : "a reviewer found no problems");
+  if (p.reviewed) bits.push(p.fixTurn ? `a reviewer found ${p.majorDefects} real problem${p.majorDefects === 1 ? "" : "s"} and I ${p.fixApplied ? "fixed " + (p.majorDefects === 1 ? "it" : "them") : "tried to fix " + (p.majorDefects === 1 ? "it" : "them") + " but the fix did not build or pass its checks"}` : p.defectsFound ? "a reviewer found only minor points" : "a reviewer found no problems");
   let s = bits.length ? ` I ${bits.join("; ")}.` : "";
   if (p.assumptions.length) s += ` Things I assumed, tell me if wrong: ${p.assumptions.join("; ")}.`;
   if (p.stoppedAt) s += ` I stopped at ${p.stoppedAt}.`;

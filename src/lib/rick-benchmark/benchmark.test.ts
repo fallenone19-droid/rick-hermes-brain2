@@ -10,12 +10,12 @@ import { renderReport, runOneTask, summarize, type TaskRecord } from "./run";
 const rec = (o: Partial<TaskRecord>): TaskRecord => ({ id: "x", group: "js", tier: 1, startedAt: "2026-12-18T00:00:00Z", seconds: 1, built: true, refusal: null, filesChanged: 1, repairTurns: 0, ownTestsPassed: null, ownAcceptance: null, hiddenPassed: false, hiddenSkipped: false, hiddenDetail: "", ...o });
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bench-test-"));
 
-test("there are 30 tier-1 tasks (10 per group), 10 tier-2 web tasks and 6 tier-3 Android tasks, unique ids, and each names the file its check reads", () => {
-  assert.strictEqual(BENCHMARK_TASKS.length, 46);
-  assert.strictEqual(new Set(BENCHMARK_TASKS.map((t) => t.id)).size, 46);
+test("there are 30 tier-1 tasks (10 per group), 10 tier-2 web tasks and 9 tier-3 Android tasks (3 of them held out), unique ids, and each names the file its check reads", () => {
+  assert.strictEqual(BENCHMARK_TASKS.length, 49);
+  assert.strictEqual(new Set(BENCHMARK_TASKS.map((t) => t.id)).size, 49);
   for (const g of ["web", "js", "kotlin"]) assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.group === g && t.tier === 1).length, 10);
   assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.tier === 2).length, 10);
-  assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.tier === 3 && t.group === "android").length, 6);
+  assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.tier === 3 && t.group === "android").length, 9);
   assert.strictEqual(BENCHMARK_TASKS.filter((t) => t.followUp).length, 2);
   for (const t of BENCHMARK_TASKS) {
     assert.ok(Object.keys(t.reference).length > 0, t.id);
