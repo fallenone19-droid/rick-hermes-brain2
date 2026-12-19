@@ -1,0 +1,196 @@
+/**
+ * Android builds (Michael, 2026-12-18). The model (Aider, in its no-network box) cannot see a JDK, the Android SDK or Gradle, so it used to
+ * write Kotlin blind. Now the HOST compiles: after every turn the project is copied, built with Gradle in a second box (no network, /home
+ * hidden, the real Gradle cache visible only through a throw-away overlay so a build script can never change it), and the compiler errors
+ * or failing unit tests go back to the model as a repair turn, exactly like `node --test` failures do for a web app. A successful build
+ * leaves a debug APK for the chat to hand over.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runInSandbox } from "../rick-local-worker/agent";
+import { bwrapAvailable } from "../rick-local-worker/sandbox";
+import { ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES, ANDROID_TEMPLATE_PACKAGE } from "./template";
+
+export const ANDROID_BUILD_TIMEOUT_MS = 12 * 60_000;
+export const ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDebug";
+const BOX_GRADLE_HOME = "/tmp/rick-gradle-home";
+
+export type AndroidToolchain = { javaHome: string; gradleHome: string; sdk: string; gradleCache: string };
+
+/** Where the JDK, Gradle, the Android SDK and the offline cache are on this machine. Null if any is missing. */
+export function findAndroidToolchain(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): AndroidToolchain | null {
+  const root = env.RICK_ANDROID_BUILD_DIR || path.join(home, "rick-android-build");
+  const first = (dir: string, re: RegExp): string | null => {
+    try {
+      const n = fs.readdirSync(dir).filter((x) => re.test(x)).sort().pop();
+      return n ? path.join(dir, n) : null;
+    } catch {
+      return null;
+    }
+  };
+  const javaHome = env.RICK_JAVA_HOME || first(root, /^jdk-17/);
+  const gradleHome = env.RICK_GRADLE_HOME || (() => { const d = first(path.join(root, "gradle-dist"), /^gradle-8/); return d; })();
+  const sdk = env.RICK_ANDROID_SDK || path.join(home, "android-sdk");
+  const gradleCache = env.RICK_GRADLE_CACHE || path.join(home, ".gradle");
+  const ok = javaHome && fs.existsSync(path.join(javaHome, "bin", "java")) && gradleHome && fs.existsSync(path.join(gradleHome, "bin", "gradle")) && fs.existsSync(path.join(sdk, "platforms")) && fs.existsSync(path.join(gradleCache, "caches", "modules-2"));
+  return ok ? { javaHome: javaHome!, gradleHome: gradleHome!, sdk, gradleCache } : null;
+}
+
+export function androidBuildAvailable(): boolean {
+  return bwrapAvailable() && findAndroidToolchain() !== null;
+}
+
+/** True when the request is clearly for an Android app. Deliberately narrow: "android" or an APK, not a web page that mentions phones. */
+export function wantsAndroid(request: string): boolean {
+  const t = request.toLowerCase();
+  if (/\b(ios|iphone|ipad)\b/.test(t) && !/\bandroid\b/.test(t)) return false;
+  return /\bandroid\b/.test(t) || /\.apk\b|\bapk\b/.test(t) || /\bkotlin\b.*\b(app|application)\b|\bjetpack compose\b/.test(t);
+}
+
+const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "user.email=rick@localhost", "-c", "user.name=Rick Control Center", ...args], { cwd, stdio: "ignore" });
+
+/** Puts the starter project into a new job repo and commits it, so the model's first turn is a change to a working app. */
+export function seedAndroidTemplate(repoPath: string, o: { commit?: boolean } = {}): void {
+  for (const [rel, text] of Object.entries(ANDROID_TEMPLATE)) {
+    const abs = path.join(repoPath, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text, "utf8");
+  }
+  fs.writeFileSync(path.join(repoPath, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
+  if (o.commit === false) return;
+  git(repoPath, ["add", "-A"]);
+  git(repoPath, ["commit", "-q", "-m", "Android starter app"]);
+}
+
+/** The standing rules for an Android build turn (replaces the web-app rules). */
+export const STANDING_ANDROID_DIRECTIVE =
+  "\n\nThis is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository " +
+  `(package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:\n` +
+  "- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.\n" +
+  `- The build has NO network and a fixed offline library cache. The ONLY libraries you may use are those already in app/build.gradle.kts (${ANDROID_TEMPLATE_LIBRARIES.join(", ")}). ` +
+  "Do not add dependencies or plugins and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No Room, no Navigation library, no ViewModel library, no Coil, no icons-extended: " +
+  "use plain Compose state (remember/mutableStateOf), plain Kotlin classes and a simple `when` on a screen name for navigation. Store data in SharedPreferences or a file.\n" +
+  "- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), " +
+  "androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n" +
+  "- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n" +
+  "- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n" +
+  "- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.\n" +
+  "- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
+
+export type AndroidBuildResult = {
+  ran: boolean;
+  /** The whole build (compile + unit tests + APK) succeeded. */
+  ok: boolean;
+  /** true/false when unit tests were part of it; null when the build never got that far or there were none. */
+  testsPassed: boolean | null;
+  apkPath: string | null;
+  apkBytes: number;
+  /** The part of the output the model needs: compiler errors and failing tests. */
+  tail: string;
+  seconds: number;
+  reason?: string;
+};
+
+/** Pulls the useful lines (Kotlin errors, failing tests, Gradle's own "what went wrong") out of Gradle's very long output. Exported for tests. */
+export function digestGradleOutput(out: string, max = 1800): string {
+  const lines = out.split("\n").map((l) => l.replace(/\r$/, ""));
+  const keep: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (/^e: /.test(l) || /error:/.test(l) || /FAILED$/.test(l.trim()) || /^\s*(Caused by|java\.lang\.|org\.junit|AssertionError|expected:)/.test(l) || /No cached version|Could not resolve|Could not find/.test(l)) keep.push(l.replace(/^e: file:\/\/\/.*?\/app\/src\//, "e: app/src/").replace(/^e: \//, "e: "));
+    else if (/^\* What went wrong:/.test(l)) keep.push(l, lines[i + 1] ?? "", lines[i + 2] ?? "");
+  }
+  const text = [...new Set(keep.filter((x) => x.trim()))].join("\n");
+  return (text || out.slice(-max)).slice(0, max);
+}
+
+function copyTree(src: string, dest: string): void {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if ([".git", "build", ".gradle", ".rick-out", "node_modules"].includes(e.name) || e.isSymbolicLink()) continue;
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) copyTree(s, d);
+    else if (e.isFile() && fs.statSync(s).size < 2_000_000) fs.copyFileSync(s, d);
+  }
+}
+
+/** The stable temp path a job's APK is written to (one per job, overwritten by every build, removed by whoever hands it over). */
+export function apkOutPath(repoPath: string): string {
+  return path.join(os.tmpdir(), `rick-apk-${path.basename(repoPath).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
+}
+
+/** The exact box the Gradle build runs in. Exported so a test can look at the real options (no network, the cache only as an overlay). */
+export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutMs?: number): Parameters<typeof runInSandbox>[0] {
+  return {
+    workdir: proj,
+    workdirMode: "rw",
+    roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
+    // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
+    extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
+    unshareNet: true,
+    env: {
+      PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
+      JAVA_HOME: tool.javaHome, ANDROID_HOME: tool.sdk, ANDROID_SDK_ROOT: tool.sdk, GRADLE_USER_HOME: BOX_GRADLE_HOME,
+      HOME: "/tmp", LANG: "C.UTF-8", GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8",
+    },
+    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS,
+  };
+}
+
+/**
+ * Builds the project's debug APK and runs its unit tests, in a box. Works on a COPY: nothing the build writes (or any script in the
+ * build files does) reaches the job's repo. Never throws.
+ */
+export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: number; tool?: AndroidToolchain | null } = {}): Promise<AndroidBuildResult> {
+  const t0 = Date.now();
+  const fail = (reason: string): AndroidBuildResult => ({ ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: reason, seconds: Math.round((Date.now() - t0) / 1000), reason });
+  try {
+    const tool = o.tool === undefined ? findAndroidToolchain() : o.tool;
+    if (!tool) return fail("the Android build tools (JDK, Gradle, SDK, offline cache) were not found on this machine");
+    if (!bwrapAvailable()) return fail("the sandbox (bubblewrap) is not available");
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "rick-android-"));
+    try {
+      const proj = path.join(work, "p");
+      copyTree(repoPath, proj);
+      // the model must not point the build at some other SDK or a local Gradle install
+      fs.rmSync(path.join(proj, "local.properties"), { force: true });
+      const r = await runInSandbox({ ...androidBoxOptions(proj, tool, o.timeoutMs) });
+      const seconds = Math.round((Date.now() - t0) / 1000);
+      if (r.timedOut) return { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the build timed out", seconds };
+      const apk = path.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+      const built = r.exitCode === 0 && fs.existsSync(apk);
+      let apkPath: string | null = null;
+      let apkBytes = 0;
+      if (built) {
+        apkPath = apkOutPath(repoPath);
+        fs.copyFileSync(apk, apkPath);
+        apkBytes = fs.statSync(apkPath).size;
+      }
+      const resDir = path.join(proj, "app", "build", "test-results", "testDebugUnitTest");
+      const hadTests = fs.existsSync(resDir) && fs.readdirSync(resDir).some((f) => f.endsWith(".xml"));
+      const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
+      return {
+        ran: true, ok: built, apkPath, apkBytes, seconds,
+        testsPassed: built ? (hadTests ? true : null) : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
+        tail: built ? "" : digestGradleOutput(r.out),
+      };
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** One plain sentence for the chat about the APK. */
+export function describeApk(b: { apkBytes?: number; ok?: boolean } | undefined): string {
+  if (!b) return "";
+  if (!b.ok) return " The app does not build yet, so there is no APK.";
+  const mb = ((b.apkBytes ?? 0) / 1_000_000).toFixed(1);
+  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.`;
+  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.`;
+}

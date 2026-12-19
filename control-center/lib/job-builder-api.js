@@ -125,6 +125,10 @@ const BUILD_REFUSAL_MESSAGES = {
 };
 
 function testNoteFor(result) {
+  if (result.android) {
+    // The APK sentence (pipelineNote) says what worked; this only has to say what did not.
+    return result.android.ok ? "" : " The app does not build yet (or its unit tests fail), so there is no APK — check the job's notes before trusting this.";
+  }
   if (result.testsPassed === true) return ` Its own tests pass (\`${result.testCmd}\`).`;
   if (result.testsPassed === false) return ` Its own tests are still failing (\`${result.testCmd}\`) — check the job's notes before trusting this.`;
   return " No automated tests exist for this yet — ask it to add some, or check the result yourself before trusting it.";
@@ -163,7 +167,7 @@ export function summarizeBuildResult(result) {
     const testNote = testNoteFor(result);
     if (n === 0) return `Rick ran that turn but didn't change any files.${testNote}`;
     const names = result.filesChanged.slice(0, 8).map((f) => f.path).join(", ");
-    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.${testNote}${typeof result.lookNote === "string" ? result.lookNote : ""}`;
+    return `Rick changed ${n} file${n === 1 ? "" : "s"}: ${names}${n > 8 ? ", ..." : ""}.${testNote}${typeof result.lookNote === "string" ? result.lookNote : ""}${typeof result.pipelineNote === "string" ? result.pipelineNote : ""}`;
   }
   return BUILD_REFUSAL_MESSAGES[result.refusalReason] || "Rick couldn't finish that build turn.";
 }
@@ -177,6 +181,7 @@ export function summarizeBuildResult(result) {
 export function resultContentWithZip(result, job, tenantBindKey) {
   const content = summarizeBuildResult(result);
   const shotPath = result.look && result.look.ran ? result.look.screenshotPath : null;
+  const apkPath = result.android && typeof result.android.apkPath === "string" ? result.android.apkPath : null;
   try {
     if (!result.ok) return content;
     const entries = collectZipEntries(job.repoPath);
@@ -192,14 +197,24 @@ export function resultContentWithZip(result, job, tenantBindKey) {
     } catch {
       // no screenshot is not a lost build
     }
-    return `${content}${shotToken} [[file:${file.id}|${file.name}]]`;
+    let apkToken = "";
+    try {
+      if (apkPath && fs.existsSync(apkPath)) {
+        const apk = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}-debug.apk`, buffer: fs.readFileSync(apkPath) });
+        apkToken = ` [[file:${apk.id}|${apk.name}]]`;
+      }
+    } catch {
+      // an APK over the file limit is not a lost build: the source zip and the sentence above still say what happened
+    }
+    return `${content}${shotToken}${apkToken} [[file:${file.id}|${file.name}]]`;
   } catch {
     return content;
   } finally {
-    // The temporary screenshot goes on EVERY path out (refused, empty repo, zip too big), not only after it was stored.
-    if (shotPath) {
+    // The temporary screenshot and APK go on EVERY path out (refused, empty repo, zip too big), not only after they were stored.
+    for (const tmp of [shotPath, apkPath]) {
+      if (!tmp) continue;
       try {
-        fs.rmSync(shotPath, { force: true });
+        fs.rmSync(tmp, { force: true });
       } catch {
         /* already gone */
       }

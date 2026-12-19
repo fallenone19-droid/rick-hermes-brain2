@@ -9,6 +9,8 @@
 import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
 import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
+import { cloudAsk, describePipeline, detectProjectKind, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
+import { androidBuildAvailable, describeApk, wantsAndroid } from "../src/lib/rick-android/android";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -25,7 +27,23 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
 }
 
 try {
-  const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, undefined, runAcceptance);
+  // Plan, build step by step, review (pipeline.ts). Stays OFF until the benchmark shows it helps: RICK_BUILD_PIPELINE=1 turns it on.
+  let pipelineInfo: PipelineInfo | undefined;
+  let result;
+  // An Android request (or an Android project already in this job) always takes the pipeline: only it knows how to compile one.
+  const androidJob = (wantsAndroid(instruction) && androidBuildAvailable()) || detectProjectKind(repoPath) === "android";
+  // Asked for Android (or already an Android project) but the tools are not here: say so, never quietly hand back a web page.
+  if ((wantsAndroid(instruction) || detectProjectKind(repoPath) === "android") && !androidBuildAvailable()) {
+    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this needs the Android build tools (JDK, Gradle, SDK) and the sandbox, which are not available on this machine, so nothing was built" }));
+    process.exit(1);
+  }
+  if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
+    result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, undefined, runAcceptance);
+  } else {
+    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") });
+    result = piped.result;
+    pipelineInfo = piped.pipeline;
+  }
   // Eyes + score record, as one tested function. Never allowed to break the build's own result.
   let extra: Record<string, unknown> = {};
   try {
@@ -33,7 +51,7 @@ try {
   } catch {
     // the check is an extra; a failure in it must never turn a finished build into a failed one
   }
-  const out: Record<string, unknown> = { ...result, ...extra };
+  const out: Record<string, unknown> = { ...result, ...extra, ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) : "") } : {}) };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

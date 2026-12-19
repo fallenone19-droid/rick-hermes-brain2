@@ -2,9 +2,9 @@
 
 // src/lib/rick-job-builder/builder.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import fs8 from "node:fs";
-import os4 from "node:os";
-import path10 from "node:path";
+import fs9 from "node:fs";
+import os5 from "node:os";
+import path11 from "node:path";
 
 // src/lib/rick-job-builder/acceptance.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -430,6 +430,13 @@ function runAcceptance(repoPath2) {
   try {
     const spec = readAcceptanceSpec(repoPath2);
     if (!spec.ok) return { status: spec.status, reason: spec.reason };
+    return runAcceptanceCases(repoPath2, spec.cases);
+  } catch (e) {
+    return { status: "could_not_run", reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+function runAcceptanceCases(repoPath2, cases0) {
+  try {
     const index = path4.join(repoPath2, "index.html");
     if (!fs4.existsSync(index)) return { status: "could_not_run", reason: "there is no index.html to run the acceptance cases against" };
     const browser = candidateBrowsers()[0];
@@ -439,7 +446,7 @@ function runAcceptance(repoPath2) {
     const work = fs4.mkdtempSync(path4.join(root, "rick-accept-"));
     try {
       const cases = [];
-      for (const [n, c] of spec.cases.entries()) {
+      for (const [n, c] of cases0.entries()) {
         const dir = path4.join(work, `case${n}`);
         const copied = copyProject(repoPath2, dir);
         if (!copied.ok) return { status: "could_not_run", reason: copied.reason ?? "could not copy the project" };
@@ -616,6 +623,7 @@ function sandboxArgs(o) {
   for (const b of o.roBindsAfterWorkdir ?? []) args.push("--ro-bind", b, b);
   if (o.homeDir) args.push("--bind", o.homeDir, o.homeDir);
   for (const [src, dest] of o.binds ?? []) args.push("--bind", src, dest);
+  args.push(...o.extraBwrapArgs ?? []);
   args.push("--chdir", o.workdir, "--clearenv");
   for (const [k, v] of Object.entries(o.env)) args.push("--setenv", k, v);
   return args;
@@ -700,40 +708,331 @@ function aiderArgs(cfg, o) {
   ];
 }
 
-// src/lib/rick-job-builder/containment.ts
+// src/lib/rick-android/android.ts
+import { execFileSync } from "node:child_process";
 import fs6 from "node:fs";
+import os3 from "node:os";
 import path8 from "node:path";
+
+// src/lib/rick-android/template.ts
+var ANDROID_TEMPLATE_PACKAGE = "com.rickapp.app";
+var ANDROID_TEMPLATE_LIBRARIES = ["androidx.compose.ui", "androidx.compose.foundation (layouts, lazy lists, KeyboardOptions)", "androidx.compose.material3", "material-icons-core (Icons.Filled.Add, Delete, Check and the other core icons only)", "androidx.activity:activity-compose", "androidx.core:core-ktx", "okhttp 4.12", "junit 4.13.2 and org.json (tests)"];
+var ANDROID_TEMPLATE = {
+  "app/build.gradle.kts": `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.rickapp.app"
+    compileSdk = 34
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+
+    defaultConfig {
+        applicationId = "com.rickapp.app"
+        minSdk = 31
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.15"
+    }
+}
+
+// ONLY these libraries are available: the build has no network and resolves from a fixed offline cache.
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
+    implementation(composeBom)
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}
+`,
+  "app/src/main/AndroidManifest.xml": `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:label="App"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`,
+  "app/src/main/kotlin/com/rickapp/app/MainActivity.kt": `package com.rickapp.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { Greeting(greeting()) } }
+    }
+}
+
+/** Keep logic in plain functions like this one (no Android types) so JVM unit tests can check it. */
+fun greeting(): String = "Hello"
+
+@Composable
+fun Greeting(text: String) {
+    Text(text)
+}
+`,
+  "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt": `package com.rickapp.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class GreetingTest {
+    @Test
+    fun greetingSaysHello() {
+        assertEquals("Hello", greeting())
+    }
+}
+`,
+  "build.gradle.kts": `plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.25" apply false
+}
+`,
+  "gradle.properties": `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+`,
+  "settings.gradle.kts": `pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "RickApp"
+include(":app")
+`
+};
+
+// src/lib/rick-android/android.ts
+var ANDROID_BUILD_TIMEOUT_MS = 12 * 6e4;
+var ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDebug";
+var BOX_GRADLE_HOME = "/tmp/rick-gradle-home";
+function findAndroidToolchain(env = process.env, home = os3.homedir()) {
+  const root = env.RICK_ANDROID_BUILD_DIR || path8.join(home, "rick-android-build");
+  const first = (dir, re) => {
+    try {
+      const n = fs6.readdirSync(dir).filter((x) => re.test(x)).sort().pop();
+      return n ? path8.join(dir, n) : null;
+    } catch {
+      return null;
+    }
+  };
+  const javaHome = env.RICK_JAVA_HOME || first(root, /^jdk-17/);
+  const gradleHome = env.RICK_GRADLE_HOME || (() => {
+    const d = first(path8.join(root, "gradle-dist"), /^gradle-8/);
+    return d;
+  })();
+  const sdk = env.RICK_ANDROID_SDK || path8.join(home, "android-sdk");
+  const gradleCache = env.RICK_GRADLE_CACHE || path8.join(home, ".gradle");
+  const ok = javaHome && fs6.existsSync(path8.join(javaHome, "bin", "java")) && gradleHome && fs6.existsSync(path8.join(gradleHome, "bin", "gradle")) && fs6.existsSync(path8.join(sdk, "platforms")) && fs6.existsSync(path8.join(gradleCache, "caches", "modules-2"));
+  return ok ? { javaHome, gradleHome, sdk, gradleCache } : null;
+}
+function androidBuildAvailable() {
+  return bwrapAvailable() && findAndroidToolchain() !== null;
+}
+function wantsAndroid(request) {
+  const t = request.toLowerCase();
+  if (/\b(ios|iphone|ipad)\b/.test(t) && !/\bandroid\b/.test(t)) return false;
+  return /\bandroid\b/.test(t) || /\.apk\b|\bapk\b/.test(t) || /\bkotlin\b.*\b(app|application)\b|\bjetpack compose\b/.test(t);
+}
+var git = (cwd, args) => execFileSync("git", ["-c", "user.email=rick@localhost", "-c", "user.name=Rick Control Center", ...args], { cwd, stdio: "ignore" });
+function seedAndroidTemplate(repoPath2, o = {}) {
+  for (const [rel, text] of Object.entries(ANDROID_TEMPLATE)) {
+    const abs = path8.join(repoPath2, rel);
+    fs6.mkdirSync(path8.dirname(abs), { recursive: true });
+    fs6.writeFileSync(abs, text, "utf8");
+  }
+  fs6.writeFileSync(path8.join(repoPath2, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
+  if (o.commit === false) return;
+  git(repoPath2, ["add", "-A"]);
+  git(repoPath2, ["commit", "-q", "-m", "Android starter app"]);
+}
+var STANDING_ANDROID_DIRECTIVE = `
+
+This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
+- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
+- The build has NO network and a fixed offline library cache. The ONLY libraries you may use are those already in app/build.gradle.kts (${ANDROID_TEMPLATE_LIBRARIES.join(", ")}). Do not add dependencies or plugins and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No Room, no Navigation library, no ViewModel library, no Coil, no icons-extended: use plain Compose state (remember/mutableStateOf), plain Kotlin classes and a simple \`when\` on a screen name for navigation. Store data in SharedPreferences or a file.
+- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).
+- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.
+- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.
+- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.
+- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).`;
+function digestGradleOutput(out, max = 1800) {
+  const lines = out.split("\n").map((l) => l.replace(/\r$/, ""));
+  const keep = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^e: /.test(l) || /error:/.test(l) || /FAILED$/.test(l.trim()) || /^\s*(Caused by|java\.lang\.|org\.junit|AssertionError|expected:)/.test(l) || /No cached version|Could not resolve|Could not find/.test(l)) keep.push(l.replace(/^e: file:\/\/\/.*?\/app\/src\//, "e: app/src/").replace(/^e: \//, "e: "));
+    else if (/^\* What went wrong:/.test(l)) keep.push(l, lines[i + 1] ?? "", lines[i + 2] ?? "");
+  }
+  const text = [...new Set(keep.filter((x) => x.trim()))].join("\n");
+  return (text || out.slice(-max)).slice(0, max);
+}
+function copyTree(src, dest) {
+  fs6.mkdirSync(dest, { recursive: true });
+  for (const e of fs6.readdirSync(src, { withFileTypes: true })) {
+    if ([".git", "build", ".gradle", ".rick-out", "node_modules"].includes(e.name) || e.isSymbolicLink()) continue;
+    const s = path8.join(src, e.name);
+    const d = path8.join(dest, e.name);
+    if (e.isDirectory()) copyTree(s, d);
+    else if (e.isFile() && fs6.statSync(s).size < 2e6) fs6.copyFileSync(s, d);
+  }
+}
+function apkOutPath(repoPath2) {
+  return path8.join(os3.tmpdir(), `rick-apk-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
+}
+function androidBoxOptions(proj, tool, timeoutMs) {
+  return {
+    workdir: proj,
+    workdirMode: "rw",
+    roBinds: [tool.javaHome, tool.gradleHome, tool.sdk],
+    // the real Gradle cache is the read-only lower layer; everything the build writes goes to a throw-away upper layer
+    extraBwrapArgs: ["--overlay-src", tool.gradleCache, "--tmp-overlay", BOX_GRADLE_HOME],
+    unshareNet: true,
+    env: {
+      PATH: `${tool.javaHome}/bin:${tool.gradleHome}/bin:/usr/local/bin:/usr/bin:/bin`,
+      JAVA_HOME: tool.javaHome,
+      ANDROID_HOME: tool.sdk,
+      ANDROID_SDK_ROOT: tool.sdk,
+      GRADLE_USER_HOME: BOX_GRADLE_HOME,
+      HOME: "/tmp",
+      LANG: "C.UTF-8",
+      GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8"
+    },
+    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS
+  };
+}
+async function buildAndroidProject(repoPath2, o = {}) {
+  const t0 = Date.now();
+  const fail = (reason) => ({ ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: reason, seconds: Math.round((Date.now() - t0) / 1e3), reason });
+  try {
+    const tool = o.tool === void 0 ? findAndroidToolchain() : o.tool;
+    if (!tool) return fail("the Android build tools (JDK, Gradle, SDK, offline cache) were not found on this machine");
+    if (!bwrapAvailable()) return fail("the sandbox (bubblewrap) is not available");
+    const work = fs6.mkdtempSync(path8.join(os3.tmpdir(), "rick-android-"));
+    try {
+      const proj = path8.join(work, "p");
+      copyTree(repoPath2, proj);
+      fs6.rmSync(path8.join(proj, "local.properties"), { force: true });
+      const r = await runInSandbox({ ...androidBoxOptions(proj, tool, o.timeoutMs) });
+      const seconds = Math.round((Date.now() - t0) / 1e3);
+      if (r.timedOut) return { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the build timed out", seconds };
+      const apk = path8.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+      const built = r.exitCode === 0 && fs6.existsSync(apk);
+      let apkPath = null;
+      let apkBytes = 0;
+      if (built) {
+        apkPath = apkOutPath(repoPath2);
+        fs6.copyFileSync(apk, apkPath);
+        apkBytes = fs6.statSync(apkPath).size;
+      }
+      const resDir = path8.join(proj, "app", "build", "test-results", "testDebugUnitTest");
+      const hadTests = fs6.existsSync(resDir) && fs6.readdirSync(resDir).some((f) => f.endsWith(".xml"));
+      const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
+      return {
+        ran: true,
+        ok: built,
+        apkPath,
+        apkBytes,
+        seconds,
+        testsPassed: built ? hadTests ? true : null : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
+        tail: built ? "" : digestGradleOutput(r.out)
+      };
+    } finally {
+      fs6.rmSync(work, { recursive: true, force: true });
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+function describeApk(b) {
+  if (!b) return "";
+  if (!b.ok) return " The app does not build yet, so there is no APK.";
+  const mb = ((b.apkBytes ?? 0) / 1e6).toFixed(1);
+  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.`;
+  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.`;
+}
+
+// src/lib/rick-job-builder/containment.ts
+import fs7 from "node:fs";
+import path9 from "node:path";
 var JobBuilderContainmentError = class extends Error {
 };
 function assertContainedJobRepo(repoPath2, jobsRepoRoot2) {
   let root;
   try {
-    root = fs6.realpathSync(jobsRepoRoot2);
+    root = fs7.realpathSync(jobsRepoRoot2);
   } catch (e) {
     throw new JobBuilderContainmentError(`job-repos root does not exist: ${e.message}`);
   }
   let real;
   try {
-    real = fs6.realpathSync(repoPath2);
+    real = fs7.realpathSync(repoPath2);
   } catch (e) {
     throw new JobBuilderContainmentError(`job repo path does not exist: ${e.message}`);
   }
-  const rel = path8.relative(root, real);
-  if (rel === "" || rel.startsWith("..") || path8.isAbsolute(rel)) {
+  const rel = path9.relative(root, real);
+  if (rel === "" || rel.startsWith("..") || path9.isAbsolute(rel)) {
     throw new JobBuilderContainmentError(`job repo path escapes job-repos root: ${repoPath2}`);
   }
-  if (rel.includes(path8.sep)) {
+  if (rel.includes(path9.sep)) {
     throw new JobBuilderContainmentError(`job repo path is not a direct child of job-repos root: ${repoPath2}`);
   }
   return real;
 }
 
 // src/lib/rick-job-builder/cloud-relay.ts
-import fs7 from "node:fs";
+import fs8 from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import os3 from "node:os";
-import path9 from "node:path";
+import os4 from "node:os";
+import path10 from "node:path";
 var CLOUD_RELAY_HOST = "ollama.com";
 var ALLOWED_PATH = "/v1/chat/completions";
 var UPSTREAM_TIMEOUT_MS = 18e4;
@@ -750,8 +1049,8 @@ function startCloudModelRelay(opts) {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));
-  const dir = fs7.mkdtempSync(path9.join(os3.tmpdir(), "jb-relay-"));
-  const socketPath = path9.join(dir, "m.sock");
+  const dir = fs8.mkdtempSync(path10.join(os4.tmpdir(), "jb-relay-"));
+  const socketPath = path10.join(dir, "m.sock");
   const server = http.createServer((req, res) => {
     if (!isRequestAllowed(req.method, req.url)) {
       res.writeHead(403, { "content-type": "text/plain" });
@@ -812,7 +1111,7 @@ function startCloudModelRelay(opts) {
     server.on("error", reject);
     server.listen(socketPath, () => resolve({ socketPath, close: () => {
       server.close();
-      fs7.rmSync(dir, { recursive: true, force: true });
+      fs8.rmSync(dir, { recursive: true, force: true });
     } }));
   });
 }
@@ -820,7 +1119,7 @@ function startCloudModelRelay(opts) {
 // src/lib/rick-job-builder/builder.ts
 var JOB_BUILDER_MODEL = "gpt-oss:120b";
 var JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
-var JOB_BUILDER_VENV_DIR = path10.join(os4.homedir(), ".rick-toolkit", "venvs", "code");
+var JOB_BUILDER_VENV_DIR = path11.join(os5.homedir(), ".rick-toolkit", "venvs", "code");
 var JOB_BUILDER_MAX_MINUTES = 10;
 var JOB_BUILDER_MAX_ADDED_LINES = 4e3;
 var IN_BOX_RELAY_PORT = 11535;
@@ -828,17 +1127,19 @@ var TEST_VERIFY_TIMEOUT_MS = 2 * 6e4;
 var STANDING_TEST_DIRECTIVE = "\n\nAlso: write real automated tests for what you build, using only what is already installed (you have no network access, so nothing can be installed right now) \u2014 for JavaScript/TypeScript, Node's own built-in test runner (files run via `node --test`, with a 'test' script in package.json set to exactly that; do not add jest, mocha or vitest, they are not installed and cannot be); for Python, the standard library's own unittest module (files named test_*.py or *_test.py; do not add pytest, it is not installed and cannot be). Run them yourself and make sure they pass before you finish. If this is the first turn and there is nothing to test yet, set up that test convention now, even with just one real test, so later turns can build on it. If you truly cannot write or run a meaningful test for this (e.g. a GUI-only desktop app), say so plainly in your summary instead of claiming it was tested.";
 var STANDING_DELIVERABLE_DIRECTIVE = "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript file with no dependencies that index.html loads and the tests import (end it with `if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use it, starting with: double-click index.html.";
 var STANDING_ACCEPTANCE_DIRECTIVE = '\n\nAlso: write `acceptance.json` in the repository root: 2 to 4 short real-use cases that a browser will replay by clicking your page, to prove it gives the right results. Format: {"cases":[{"name":"adds two numbers","steps":[{"click":"2"},{"click":"+"},{"click":"3"},{"click":"="},{"expect":"5","in":"#display"}]}]}. Step kinds: {"click": the visible text of a button or link, or a CSS selector starting with # . or [}, {"type": text, "into": selector}, {"select": option text, "in": selector}, {"expect": text, "in": selector (leave out "in" for the whole page)}, {"expectNot": text}. Every case must end with at least one expect that checks a real result, using the exact labels and ids that are in your index.html. Update it whenever you change what the page does.';
-function writeTaskFile(homeDir, instruction2, hasExistingProject = false) {
-  const messageFile = path10.join(homeDir, "task.txt");
-  fs8.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject), "utf8");
+function writeTaskFile(homeDir, instruction2, hasExistingProject = false, kind = "web") {
+  const messageFile = path11.join(homeDir, "task.txt");
+  fs9.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject, kind), "utf8");
   return messageFile;
 }
-function buildTaskText(instruction2, hasExistingProject = false) {
+function buildTaskText(instruction2, hasExistingProject = false, kind = "web") {
+  if (kind === "android") return instruction2 + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_ANDROID_DIRECTIVE;
+  if (kind === "code") return instruction2 + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_TEST_DIRECTIVE;
   return instruction2 + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE + STANDING_ACCEPTANCE_DIRECTIVE;
 }
 var EXISTING_PROJECT_DIRECTIVE = "\n\nThis project already exists and its files are in this chat. Change and extend what is there as asked; keep everything it already does and its look and layout unless told otherwise. Do not start over or replace it with something simpler. Return every file you change in full, using its existing file name. `PROJECT_NOTES.md`, if it is there, is Rick's own log of the earlier requests and what the checks said about each result: read it, use it to see what was asked before and what is still failing, but do not edit it.";
 var GIT_HOST_TIMEOUT_MS = 6e4;
-function git(cwd, args) {
+function git2(cwd, args) {
   return spawnSync4("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
     cwd,
     encoding: "utf8",
@@ -847,24 +1148,24 @@ function git(cwd, args) {
   });
 }
 function snapshotGitConfig(repoPath2) {
-  return fs8.readFileSync(path10.join(repoPath2, ".git", "config"), "utf8");
+  return fs9.readFileSync(path11.join(repoPath2, ".git", "config"), "utf8");
 }
 function restoreGitConfig(repoPath2, snapshot) {
-  const configPath = path10.join(repoPath2, ".git", "config");
+  const configPath = path11.join(repoPath2, ".git", "config");
   let isPlainFile = false;
   try {
-    isPlainFile = fs8.lstatSync(configPath).isFile();
+    isPlainFile = fs9.lstatSync(configPath).isFile();
   } catch {
     isPlainFile = false;
   }
-  if (!isPlainFile) fs8.rmSync(configPath, { force: true });
-  fs8.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
+  if (!isPlainFile) fs9.rmSync(configPath, { force: true });
+  fs9.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
 }
 function detectTestCommand(repoPath2) {
-  const pkgPath = path10.join(repoPath2, "package.json");
-  if (fs8.existsSync(pkgPath)) {
+  const pkgPath = path11.join(repoPath2, "package.json");
+  if (fs9.existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(fs8.readFileSync(pkgPath, "utf8"));
+      const pkg = JSON.parse(fs9.readFileSync(pkgPath, "utf8"));
       const script = pkg?.scripts?.test;
       if (typeof script === "string" && script.trim() && !/no test specified/i.test(script)) {
         return "npm test --silent";
@@ -876,14 +1177,14 @@ function detectTestCommand(repoPath2) {
     if (depth > 3) return false;
     let entries;
     try {
-      entries = fs8.readdirSync(dir, { withFileTypes: true });
+      entries = fs9.readdirSync(dir, { withFileTypes: true });
     } catch {
       return false;
     }
     for (const e of entries) {
       if (e.isDirectory()) {
         if ([".git", "node_modules", "__pycache__", ".venv"].includes(e.name)) continue;
-        if (hasPythonTestFiles(path10.join(dir, e.name), depth + 1)) return true;
+        if (hasPythonTestFiles(path11.join(dir, e.name), depth + 1)) return true;
       } else if (/^(test_.*|.*_test)\.py$/.test(e.name)) {
         return true;
       }
@@ -899,7 +1200,7 @@ async function verifyBuildTestsInSandbox(repoPath2) {
   const r = await runInSandbox({
     workdir: repoPath2,
     workdirMode: "rw",
-    roBindsAfterWorkdir: [path10.join(repoPath2, ".git")],
+    roBindsAfterWorkdir: [path11.join(repoPath2, ".git")],
     unshareNet: true,
     env: checkEnv({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8" }),
     argv: ["/bin/sh", "-c", testCmd],
@@ -911,7 +1212,7 @@ var JOB_BUILDER_CHAT_MAX_FILES = 20;
 var JOB_BUILDER_CHAT_MAX_FILE_BYTES = 4e4;
 var JOB_BUILDER_CHAT_MAX_TOTAL_BYTES = 1e5;
 function listProjectFilesForChat(repoPath2) {
-  const ls = git(repoPath2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  const ls = git2(repoPath2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   if (ls.status !== 0) return [];
   const out = [];
   let total = 0;
@@ -921,10 +1222,10 @@ function listProjectFilesForChat(repoPath2) {
     if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(name)) continue;
     let buf;
     try {
-      const abs = path10.join(repoPath2, name);
-      const st = fs8.lstatSync(abs);
+      const abs = path11.join(repoPath2, name);
+      const st = fs9.lstatSync(abs);
       if (!st.isFile() || st.size > JOB_BUILDER_CHAT_MAX_FILE_BYTES || total + st.size > JOB_BUILDER_CHAT_MAX_TOTAL_BYTES) continue;
-      buf = fs8.readFileSync(abs);
+      buf = fs9.readFileSync(abs);
     } catch {
       continue;
     }
@@ -962,11 +1263,14 @@ function buildAiderInvocation(o) {
 function prepareTurnInputs(o) {
   const chatFiles = listProjectFilesForChat(o.repoPath);
   const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
-  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
-  const settingsFile = path10.join(o.homeDir, "model-settings.yml");
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
+  const settingsFile = path11.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
-  fs8.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  fs9.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
+}
+function androidTurnResult(result, b) {
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
 }
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
@@ -979,14 +1283,14 @@ async function runBuildTurn(opts) {
   if (!apiKey) {
     return { ok: false, refusalReason: "ollama_api_key_not_configured", detail: "OLLAMA_API_KEY is not configured in this process" };
   }
-  git(repoPath2, ["config", "core.hooksPath", "/dev/null"]);
-  git(repoPath2, ["config", "core.fsmonitor", "false"]);
-  const baseSha = git(repoPath2, ["rev-parse", "HEAD"]).stdout.trim();
+  git2(repoPath2, ["config", "core.hooksPath", "/dev/null"]);
+  git2(repoPath2, ["config", "core.fsmonitor", "false"]);
+  const baseSha = git2(repoPath2, ["rev-parse", "HEAD"]).stdout.trim();
   const gitConfigSnapshot = snapshotGitConfig(repoPath2);
-  const testCmd = detectTestCommand(repoPath2);
-  const homeDir = fs8.mkdtempSync(path10.join(os4.tmpdir(), "jb-home-"));
+  const testCmd = opts.kind === "android" ? null : detectTestCommand(repoPath2);
+  const homeDir = fs9.mkdtempSync(path11.join(os5.tmpdir(), "jb-home-"));
   try {
-    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
+    const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind });
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult;
     try {
@@ -996,7 +1300,7 @@ async function runBuildTurn(opts) {
         workdirMode: "rw",
         // .git is carved out read-only even though the rest of the repo is read-write: the agent must never be
         // able to write a hook, a config-based command trigger, or turn .git itself into a symlink (L-009 follow-up).
-        roBindsAfterWorkdir: [path10.join(repoPath2, ".git")],
+        roBindsAfterWorkdir: [path11.join(repoPath2, ".git")],
         homeDir,
         venvDir: JOB_BUILDER_VENV_DIR,
         unshareNet: true,
@@ -1013,13 +1317,16 @@ async function runBuildTurn(opts) {
     }
     const result = finalizeBuildTurn({ repoPath: repoPath2, baseSha, instruction: instruction2, gitConfigSnapshot, runResult, testCmd });
     if (!result.ok) return result;
+    if (opts.kind === "android") return androidTurnResult(result, await buildAndroidProject(repoPath2));
     const verified = await verifyBuildTestsInSandbox(repoPath2);
     return { ...result, ...verified };
   } finally {
-    fs8.rmSync(homeDir, { recursive: true, force: true });
+    fs9.rmSync(homeDir, { recursive: true, force: true });
   }
 }
 var JOB_BUILDER_MAX_REPAIR_TURNS = 2;
+var JOB_BUILDER_MAX_REPAIR_TURNS_ANDROID = 4;
+var repairCap = (kind) => kind === "android" ? JOB_BUILDER_MAX_REPAIR_TURNS_ANDROID : JOB_BUILDER_MAX_REPAIR_TURNS;
 function buildRepairInstruction(testCmd, testTail) {
   return `The automated tests for this project fail when run with \`${testCmd}\`. Fix the project so they pass. Do not delete tests or weaken them just to get a pass. Common causes: the test file uses \`import\`/\`export\` in a CommonJS project (use \`require\` and \`module.exports\`, or the other way round consistently); it calls \`expect(...)\`, which Node's test runner does not have (use \`const assert = require('node:assert')\` and \`assert.strictEqual\`); it imports a name the module does not export. Here is the end of the test output:
 
@@ -1030,7 +1337,8 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
   let acceptance = result.ok && checkAcceptance ? checkAcceptance(opts.repoPath) : void 0;
   let repairs = 0;
   const testsFailing = (r) => r.ok && r.testsPassed === false && Boolean(r.testCmd);
-  while (result.ok && (testsFailing(result) || acceptance?.status === "failed") && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
+  const toolsMissing = (r) => r.ok && r.android !== void 0 && r.android.seconds === 0 && !r.android.ok && /not found|not available/.test(r.testTail ?? "");
+  while (result.ok && !toolsMissing(result) && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
     const parts = [];
     if (testsFailing(result) && result.ok && result.testCmd) parts.push(buildRepairInstruction(result.testCmd, result.testTail));
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
@@ -1065,22 +1373,22 @@ function finalizeBuildTurn(opts) {
   restoreGitConfig(repoPath2, gitConfigSnapshot);
   let keptNotes = null;
   try {
-    keptNotes = fs8.readFileSync(path10.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
+    keptNotes = fs9.readFileSync(path11.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
   } catch {
     keptNotes = null;
   }
-  git(repoPath2, ["add", "-A"]);
-  const files = git(repoPath2, ["diff", "--cached", "--name-status", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).map((l) => {
+  git2(repoPath2, ["add", "-A"]);
+  const files = git2(repoPath2, ["diff", "--cached", "--name-status", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).map((l) => {
     const [status, ...rest] = l.split("	");
     return { status: status[0], path: rest.join("	") };
   }).filter((f) => f.path !== PROJECT_MEMORY_FILE);
-  const addedLines = git(repoPath2, ["diff", "--cached", "--numstat", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).reduce((sum, l) => sum + (Number(l.split("	")[0]) || 0), 0);
+  const addedLines = git2(repoPath2, ["diff", "--cached", "--numstat", "--no-renames", baseSha]).stdout.split("\n").filter(Boolean).reduce((sum, l) => sum + (Number(l.split("	")[0]) || 0), 0);
   if (addedLines > JOB_BUILDER_MAX_ADDED_LINES) {
-    git(repoPath2, ["reset", "-q", "--hard", baseSha]);
-    git(repoPath2, ["clean", "-q", "-fd"]);
+    git2(repoPath2, ["reset", "-q", "--hard", baseSha]);
+    git2(repoPath2, ["clean", "-q", "-fd"]);
     if (keptNotes !== null) {
       try {
-        fs8.writeFileSync(path10.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
+        fs9.writeFileSync(path11.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
       } catch {
       }
     }
@@ -1088,8 +1396,8 @@ function finalizeBuildTurn(opts) {
   }
   let commitSha = null;
   if (files.length > 0) {
-    const commit = git(repoPath2, ["-c", "user.email=rick@localhost", "-c", "user.name=Rick (Level 2)", "commit", "-q", "-m", `Rick: ${instruction2.slice(0, 72)}`]);
-    commitSha = commit.status === 0 ? git(repoPath2, ["rev-parse", "HEAD"]).stdout.trim() : null;
+    const commit = git2(repoPath2, ["-c", "user.email=rick@localhost", "-c", "user.name=Rick (Level 2)", "commit", "-q", "-m", `Rick: ${instruction2.slice(0, 72)}`]);
+    commitSha = commit.status === 0 ? git2(repoPath2, ["rev-parse", "HEAD"]).stdout.trim() : null;
   }
   return {
     ok: true,
@@ -1107,6 +1415,253 @@ function finalizeBuildTurn(opts) {
   };
 }
 
+// src/lib/rick-job-builder/pipeline.ts
+import fs10 from "node:fs";
+import https2 from "node:https";
+import path12 from "node:path";
+var PLAN_FILE = "PLAN.md";
+var PIPELINE_MAX_STEPS = 4;
+var REVIEW_MAX_FILE_BYTES = 12e3;
+var REVIEW_MAX_TOTAL_BYTES = 6e4;
+function cloudAsk(apiKey, o = {}) {
+  const key = apiKey.trim();
+  return (system, user) => new Promise((resolve, reject) => {
+    if (!key) return reject(new Error("no API key"));
+    const body = JSON.stringify({ model: o.model ?? JOB_BUILDER_MODEL, stream: false, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] });
+    const req = https2.request(
+      { host: "ollama.com", port: 443, method: "POST", path: "/v1/chat/completions", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), authorization: `Bearer ${key}` }, timeout: o.timeoutMs ?? 18e4 },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          try {
+            if ((res.statusCode ?? 0) >= 400) return reject(new Error(`model server answered ${res.statusCode}`));
+            const j = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            const text = j.choices?.[0]?.message?.content;
+            if (!text) return reject(new Error("model sent no text"));
+            resolve(text);
+          } catch (e) {
+            reject(e instanceof Error ? e : new Error(String(e)));
+          }
+        });
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("model call timed out")));
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+var PLAN_SYSTEM = `You are the planner for a coding agent that builds small programs with no network. Read the user's request and answer with ONE JSON object and nothing else:
+{"kind":"web"|"code","summary":"...","requirements":["..."],"assumptions":["..."],"steps":[{"title":"...","instruction":"..."}]}
+kind: "web" = something a person opens and clicks (a web page/app); "code" = functions, a library or a command-line tool with no page. requirements: 3 to 10 short, testable statements of what it must do, including edge cases the request implies. assumptions: every choice you had to make because the request was vague (names, features, look); at most 6; empty if none. steps: the build order. A small program is ONE step. Use 2 to ${PIPELINE_MAX_STEPS} steps only when it clearly has separate parts (for example: data and logic first, then the screen, then extra features); each step must leave the project working and tested. Each step's instruction says exactly what to build in that step, in the user's own words and ids where they gave any. Never invent features the user did not ask for.`;
+var REVIEW_SYSTEM = `You are a strict code reviewer for a program built by an agent. You are given the user's request, the spec, the files, and what the automatic checks said. Find real defects only: behaviour that contradicts the request or spec, edge cases that would give wrong results, features that are missing, code that cannot work. Do not comment on style, naming or things the request did not ask for. Answer with ONE JSON object and nothing else:
+{"verdict":"ok"|"fix","defects":[{"severity":"major"|"minor","what":"...","fix":"..."}]}
+Use "fix" only if there is at least one major defect. A major defect is one the user would notice as wrong or missing. At most 6 defects.`;
+function extractJson(text) {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+  const cands = [fenced?.[1], text].filter((x) => Boolean(x));
+  for (const c of cands) {
+    const start = c.indexOf("{");
+    const end = c.lastIndexOf("}");
+    if (start < 0 || end <= start) continue;
+    try {
+      return JSON.parse(c.slice(start, end + 1));
+    } catch {
+    }
+  }
+  return null;
+}
+var strs = (v, max, len) => Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim().length > 0).map((x) => x.replace(/\s+/g, " ").trim().slice(0, len)).slice(0, max) : [];
+function parsePlan(text) {
+  const j = extractJson(text);
+  if (!j || typeof j !== "object") return null;
+  const rawSteps = Array.isArray(j.steps) ? j.steps : [];
+  const steps = rawSteps.map((s) => s && typeof s === "object" ? s : null).filter((s) => Boolean(s) && typeof s.instruction === "string" && String(s.instruction).trim().length > 0).slice(0, PIPELINE_MAX_STEPS).map((s, i) => ({ title: typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 80) : `Step ${i + 1}`, instruction: String(s.instruction).trim().slice(0, 2e3) }));
+  if (!steps.length) return null;
+  return {
+    kind: j.kind === "code" ? "code" : j.kind === "android" ? "android" : "web",
+    summary: typeof j.summary === "string" ? j.summary.trim().slice(0, 400) : "",
+    requirements: strs(j.requirements, 10, 300),
+    assumptions: strs(j.assumptions, 6, 300),
+    steps
+  };
+}
+var PLAN_ANDROID_NOTE = `
+
+This request is for an ANDROID app. Set kind to "android". It is built in Kotlin with Jetpack Compose on a ready starter project that has NO network: the only libraries that exist are ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}, so plan only features that need nothing else (no Room, no Navigation library, no images from the internet). Keep the real logic in plain Kotlin functions that unit tests can check, and the screens in Compose.`;
+async function planBuild(request, ask, o = {}) {
+  try {
+    const plan = parsePlan(await ask(PLAN_SYSTEM + (o.android ? PLAN_ANDROID_NOTE : ""), `The user's request:
+
+${request}`));
+    return plan && o.android ? { ...plan, kind: "android" } : plan;
+  } catch {
+    return null;
+  }
+}
+function renderPlan(request, plan) {
+  const list = (xs) => xs.length ? xs.map((x) => `- ${x}`).join("\n") : "- (none)";
+  return [
+    "# Plan",
+    "",
+    "## Request",
+    request.trim(),
+    "",
+    "## What is being built",
+    plan.summary || "(no summary)",
+    "",
+    `## Kind
+${plan.kind}`,
+    "",
+    "## Requirements",
+    list(plan.requirements),
+    "",
+    "## Assumptions made for you",
+    list(plan.assumptions),
+    "",
+    "## Build steps",
+    plan.steps.map((s, i) => `${i + 1}. **${s.title}**: ${s.instruction}`).join("\n"),
+    ""
+  ].join("\n");
+}
+function stepInstruction(request, plan, index) {
+  const s = plan.steps[index];
+  const total = plan.steps.length;
+  const req = plan.requirements.length ? `
+
+The finished program must satisfy:
+${plan.requirements.map((r) => `- ${r}`).join("\n")}` : "";
+  if (total === 1) return `${request.trim()}${req}`;
+  return `${request.trim()}${req}
+
+This is built in ${total} steps: ${plan.steps.map((x, i) => `${i + 1}) ${x.title}`).join("; ")}.
+Do ONLY step ${index + 1} now: ${s.instruction}
+Keep it working and tested at the end of this step; do not build the later steps yet.`;
+}
+function parseReview(text) {
+  const j = extractJson(text);
+  if (!j || typeof j !== "object") return null;
+  const defects = (Array.isArray(j.defects) ? j.defects : []).map((d) => d && typeof d === "object" ? d : null).filter((d) => Boolean(d) && typeof d.what === "string").slice(0, 6).map((d) => ({ severity: d.severity === "major" ? "major" : "minor", what: String(d.what).trim().slice(0, 400), fix: typeof d.fix === "string" ? d.fix.trim().slice(0, 400) : "" }));
+  return { verdict: defects.some((d) => d.severity === "major") ? "fix" : "ok", defects };
+}
+function filesForReview(repoPath2) {
+  let total = 0;
+  const parts = [];
+  for (const f of listProjectFilesForChat(repoPath2)) {
+    if (f === PLAN_FILE || f === PROJECT_MEMORY_FILE || f === "README.md" || f === "acceptance.json") continue;
+    let text;
+    try {
+      text = fs10.readFileSync(path12.join(repoPath2, f), "utf8");
+    } catch {
+      continue;
+    }
+    const clipped = text.length > REVIEW_MAX_FILE_BYTES ? `${text.slice(0, REVIEW_MAX_FILE_BYTES)}
+/* ...cut... */` : text;
+    if (total + clipped.length > REVIEW_MAX_TOTAL_BYTES) break;
+    total += clipped.length;
+    parts.push(`=== ${f} ===
+${clipped}`);
+  }
+  return parts.join("\n\n");
+}
+function checksLine(r) {
+  const t = r.testsPassed === true ? `the builder's own tests pass (${r.testCmd})` : r.testsPassed === false ? "the builder's own tests FAIL" : "there are no automated tests";
+  const a = r.acceptance;
+  const ac = !a ? "" : a.status === "passed" ? `; its answer checks pass (${a.cases.length})` : a.status === "failed" ? "; its answer checks FAIL" : "";
+  return t + ac;
+}
+async function reviewBuild(o) {
+  try {
+    const spec = o.plan ? `Spec:
+${o.plan.requirements.map((r) => `- ${r}`).join("\n")}
+
+` : "";
+    const files = filesForReview(o.repoPath);
+    if (!files) return null;
+    return parseReview(await o.ask(REVIEW_SYSTEM, `The user's request:
+${o.request.trim()}
+
+${spec}What the automatic checks said: ${checksLine(o.result)}.
+
+The files:
+
+${files}`));
+  } catch {
+    return null;
+  }
+}
+function reviewFixInstruction(review) {
+  const major = review.defects.filter((d) => d.severity === "major");
+  return "A reviewer read your work and found these problems. Fix each one, keep everything else working, keep the tests and acceptance checks passing, and update them if the behaviour changes:\n" + major.map((d, i) => `${i + 1}. ${d.what}${d.fix ? ` (suggested fix: ${d.fix})` : ""}`).join("\n");
+}
+function detectProjectKind(repoPath2) {
+  return fs10.existsSync(path12.join(repoPath2, "app", "build.gradle.kts")) && fs10.existsSync(path12.join(repoPath2, "settings.gradle.kts")) ? "android" : null;
+}
+function merge(prev, next) {
+  if (!prev) return next;
+  const byPath = new Map(prev.filesChanged.map((f) => [f.path, f]));
+  for (const f of next.filesChanged) {
+    const before = byPath.get(f.path);
+    byPath.set(f.path, before?.status === "A" && f.status === "M" ? before : f);
+  }
+  return { ...next, filesChanged: [...byPath.values()], addedLines: prev.addedLines + next.addedLines, commitSha: next.commitSha ?? prev.commitSha, repairTurns: (prev.repairTurns ?? 0) + (next.repairTurns ?? 0) };
+}
+async function runPipeline(opts, deps = { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") }) {
+  const build = deps.build ?? runBuildTurnWithRepair;
+  const check = deps.checkAcceptance ?? runAcceptance;
+  const request = opts.instruction;
+  const existing = listProjectFilesForChat(opts.repoPath).some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE && f !== PLAN_FILE);
+  const androidOk = (deps.androidAvailable ?? androidBuildAvailable)();
+  const androidNew = !existing && androidOk && wantsAndroid(request);
+  const plan = existing ? null : await planBuild(request, deps.ask, { android: androidNew });
+  if (androidNew) seedAndroidTemplate(opts.repoPath);
+  const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
+  if (plan) fs10.writeFileSync(path12.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
+  const kind = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
+  if (androidNew) info.kind = "android";
+  let acc = null;
+  const total = plan?.steps.length ?? 1;
+  for (let i = 0; i < total; i++) {
+    const instruction2 = plan ? stepInstruction(request, plan, i) : request;
+    const r = await build({ ...opts, instruction: instruction2, kind }, void 0, check);
+    if (!r.ok) {
+      info.stoppedAt = `step ${i + 1} of ${total}${plan ? ` (${plan.steps[i].title})` : ""}: ${r.refusalReason}`;
+      return { result: acc ? { ...acc, acceptance: acc.acceptance } : r, pipeline: info };
+    }
+    acc = merge(acc, r);
+    if (r.testsPassed === false || r.acceptance?.status === "failed") {
+      info.stoppedAt = `step ${i + 1} of ${total}: its checks still fail after the repair turns`;
+      return { result: acc, pipeline: info };
+    }
+  }
+  if (!acc) return { result: { ok: false, refusalReason: "error", detail: "the pipeline built nothing" }, pipeline: info };
+  const review = await reviewBuild({ repoPath: opts.repoPath, request, plan, result: acc, ask: deps.ask });
+  if (review) {
+    info.reviewed = true;
+    info.defectsFound = review.defects.length;
+    info.majorDefects = review.defects.filter((d) => d.severity === "major").length;
+    if (review.verdict === "fix") {
+      info.fixTurn = true;
+      const fix = await build({ ...opts, instruction: reviewFixInstruction(review), kind }, void 0, check);
+      if (fix.ok) {
+        acc = merge(acc, fix);
+        info.fixApplied = fix.testsPassed !== false && fix.acceptance?.status !== "failed";
+      }
+    }
+  }
+  return { result: acc, pipeline: info };
+}
+function describePipeline(p) {
+  if (!p) return "";
+  const bits = [];
+  if (p.planned) bits.push(`planned it as ${p.steps} step${p.steps === 1 ? "" : "s"}`);
+  if (p.reviewed) bits.push(p.fixTurn ? `a reviewer found ${p.majorDefects} real problem${p.majorDefects === 1 ? "" : "s"} and I ${p.fixApplied ? "fixed " + (p.majorDefects === 1 ? "it" : "them") : "tried to fix " + (p.majorDefects === 1 ? "it" : "them") + " but the fix did not build or pass its checks"}` : p.defectsFound ? "a reviewer found only minor points" : "a reviewer found no problems");
+  let s = bits.length ? ` I ${bits.join("; ")}.` : "";
+  if (p.assumptions.length) s += ` Things I assumed, tell me if wrong: ${p.assumptions.join("; ")}.`;
+  if (p.stoppedAt) s += ` I stopped at ${p.stoppedAt}.`;
+  return s;
+}
+
 // scripts/rick-job-builder-run.mts
 var argv = process.argv.slice(2);
 var arg = (name) => {
@@ -1121,13 +1676,26 @@ if (!repoPath || !jobsRepoRoot || !instruction) {
   process.exit(1);
 }
 try {
-  const result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, void 0, runAcceptance);
+  let pipelineInfo;
+  let result;
+  const androidJob = wantsAndroid(instruction) && androidBuildAvailable() || detectProjectKind(repoPath) === "android";
+  if ((wantsAndroid(instruction) || detectProjectKind(repoPath) === "android") && !androidBuildAvailable()) {
+    console.log(JSON.stringify({ ok: false, refusalReason: "error", detail: "this needs the Android build tools (JDK, Gradle, SDK) and the sandbox, which are not available on this machine, so nothing was built" }));
+    process.exit(1);
+  }
+  if (process.env.RICK_BUILD_PIPELINE !== "1" && !androidJob) {
+    result = await runBuildTurnWithRepair({ repoPath, jobsRepoRoot, instruction }, void 0, runAcceptance);
+  } else {
+    const piped = await runPipeline({ repoPath, jobsRepoRoot, instruction }, { ask: cloudAsk(process.env.OLLAMA_API_KEY ?? "") });
+    result = piped.result;
+    pipelineInfo = piped.pipeline;
+  }
   let extra = {};
   try {
     extra = lookAndScore({ repoPath, jobsRepoRoot, result, instruction });
   } catch {
   }
-  const out = { ...result, ...extra };
+  const out = { ...result, ...extra, ...pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) : "") } : {} };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

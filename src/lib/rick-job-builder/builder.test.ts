@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
-import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, writeTaskFile, runBuildTurnWithRepair, buildRepairInstruction, JOB_BUILDER_MAX_REPAIR_TURNS, listProjectFilesForChat, prepareTurnInputs, JOB_BUILDER_VENV_DIR, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
+import { detectTestCommand, finalizeBuildTurn, restoreGitConfig, snapshotGitConfig, verifyBuildTestsInSandbox, buildAiderInvocation, buildTaskText, androidTurnResult, writeTaskFile, runBuildTurnWithRepair, buildRepairInstruction, JOB_BUILDER_MAX_REPAIR_TURNS, listProjectFilesForChat, prepareTurnInputs, JOB_BUILDER_VENV_DIR, JOB_BUILDER_MODEL, JOB_BUILDER_MAX_ADDED_LINES } from "./builder";
 
 test("every build is told to deliver something a Windows user can open by double-click, plus real tests", () => {
   const t = buildTaskText("build me a calculator");
@@ -438,4 +438,50 @@ test("a brand-new job (only the stub README) is a first turn: no follow-up rule"
     assert.equal(t.hasExistingProject, false);
     assert.doesNotMatch(fs.readFileSync(t.messageFile, "utf8"), /Do not start over/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test("Android: a failed host build is reported as failing tests with the compiler's own words, and that is what triggers a repair turn", async () => {
+  const base = { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [{ status: "M", path: "app/src/main/kotlin/com/rickapp/app/Logic.kt" }], addedLines: 5, tail: "", commitSha: "abc", testCmd: null, testsPassed: null, testTail: null };
+  const bad = androidTurnResult(base, { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "e: app/src/main/kotlin/com/rickapp/app/Logic.kt:3:5 Unresolved reference: foo", seconds: 9 });
+  assert.strictEqual(bad.testsPassed, false);
+  assert.match(bad.testTail ?? "", /Unresolved reference: foo/);
+  assert.strictEqual(bad.android?.ok, false);
+  assert.strictEqual(bad.android?.apkPath, null);
+  const good = androidTurnResult(base, { ran: true, ok: true, testsPassed: true, apkPath: "/tmp/x.apk", apkBytes: 99, tail: "", seconds: 9 });
+  assert.strictEqual(good.testsPassed, true);
+  assert.strictEqual(good.testTail, null);
+  assert.strictEqual(good.android?.apkPath, "/tmp/x.apk");
+  // a build that did not even run (no tools) is a failure too, never a silent pass
+  assert.strictEqual(androidTurnResult(base, { ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "tools not found", seconds: 0, reason: "tools not found" }).testsPassed, false);
+  // the repair loop: the failure goes back to the model with its compiler text, up to the Android cap, then stops
+  const instructions: string[] = [];
+  const runTurn = async (o: { instruction: string }) => { instructions.push(o.instruction); return bad; };
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "build it", kind: "android" }, runTurn as never);
+  assert.strictEqual(instructions.length, 1 + 4);
+  assert.match(instructions[1]!, /Unresolved reference: foo/);
+  assert.ok(r.ok && r.testsPassed === false && r.repairTurns === 4);
+  // web builds keep the old cap
+  instructions.length = 0;
+  await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "build it" }, (async (o: { instruction: string }) => { instructions.push(o.instruction); return { ...bad, testCmd: "npm test" }; }) as never);
+  assert.strictEqual(instructions.length, 1 + JOB_BUILDER_MAX_REPAIR_TURNS);
+});
+
+test("runBuildTurn verifies an Android project through the host build, not through the web test command", () => {
+  const src = fs.readFileSync(new URL("./builder.ts", import.meta.url), "utf8");
+  assert.match(src, /opts\.kind === "android"\) return androidTurnResult\(result, await buildAndroidProject\(repoPath\)\)/);
+  assert.match(src, /opts\.kind === "android" \? null : detectTestCommand\(repoPath\)/);
+});
+
+test("Android: when the build tools are missing the result is returned once, with the reason, and no repair turns are spent", async () => {
+  const base = { ok: true as const, exitCode: 0, timedOut: false, filesChanged: [{ status: "M", path: "a.kt" }], addedLines: 1, tail: "", commitSha: "a", testCmd: null, testsPassed: null, testTail: null };
+  const missing = androidTurnResult(base, { ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the Android build tools (JDK, Gradle, SDK, offline cache) were not found on this machine", seconds: 0, reason: "not found" });
+  let turns = 0;
+  const r = await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "go", kind: "android" }, (async () => { turns++; return missing; }) as never);
+  assert.strictEqual(turns, 1);
+  assert.ok(r.ok && r.testsPassed === false && /not found/.test(r.testTail ?? ""));
+  // a real compile failure (the build ran, took time) still gets its repair turns
+  const real = androidTurnResult(base, { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "e: Unresolved reference", seconds: 12 });
+  turns = 0;
+  await runBuildTurnWithRepair({ repoPath: "/x", jobsRepoRoot: "/x", instruction: "go", kind: "android" }, (async () => { turns++; return real; }) as never);
+  assert.strictEqual(turns, 5);
 });

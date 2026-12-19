@@ -22,6 +22,7 @@ import { aiderArgs, aiderModelSettings } from "../rick-local-worker/aider";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
 import { agentEnv, bwrapAvailable, checkEnv } from "../rick-local-worker/sandbox";
+import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE, type AndroidBuildResult } from "../rick-android/android";
 import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
 
@@ -68,6 +69,8 @@ export type BuildTurnResult =
       repairTurns?: number;
       /** The replay of acceptance.json in a real browser (acceptance.ts), after the last turn. Absent when the check was not wired in. */
       acceptance?: AcceptanceResult;
+      /** Android builds only: the host's Gradle build of the project (compile + unit tests + debug APK). */
+      android?: { ok: boolean; apkPath: string | null; apkBytes: number; seconds: number };
     }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
@@ -118,16 +121,23 @@ export const STANDING_ACCEPTANCE_DIRECTIVE =
   "result, using the exact labels and ids that are in your index.html. Update it whenever you change what the page does.";
 
 /** Writes the task file Aider is given (request + standing rules) into homeDir and returns its path. Exported so a test can pin that runBuildTurn really uses it. */
-export function writeTaskFile(homeDir: string, instruction: string, hasExistingProject = false): string {
+export function writeTaskFile(homeDir: string, instruction: string, hasExistingProject = false, kind: ProjectKind = "web"): string {
   const messageFile = path.join(homeDir, "task.txt");
-  fs.writeFileSync(messageFile, buildTaskText(instruction, hasExistingProject), "utf8");
+  fs.writeFileSync(messageFile, buildTaskText(instruction, hasExistingProject, kind), "utf8");
   return messageFile;
 }
 
 /** The full task text the sandboxed agent gets: the request, then the standing deliverable and test rules. Exported for tests. */
-export function buildTaskText(instruction: string, hasExistingProject = false): string {
+export function buildTaskText(instruction: string, hasExistingProject = false, kind: ProjectKind = "web"): string {
+  // "code" = a plain code module or library (no page to open): the web-app rules would only add an index.html, a README
+  // about double-clicking and an acceptance.json nobody asked for (the first benchmark's Kotlin and JS tasks got exactly that).
+  if (kind === "android") return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_ANDROID_DIRECTIVE;
+  if (kind === "code") return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_TEST_DIRECTIVE;
   return instruction + (hasExistingProject ? EXISTING_PROJECT_DIRECTIVE : "") + STANDING_DELIVERABLE_DIRECTIVE + STANDING_TEST_DIRECTIVE + STANDING_ACCEPTANCE_DIRECTIVE;
 }
+
+/** What is being built decides which standing rules apply. "web" (the default, and what every chat build was), "code" (a module with no page) or "android" (Kotlin + Compose from the starter project, compiled by the host). */
+export type ProjectKind = "web" | "code" | "android";
 
 /**
  * Follow-up turns: "make it more advanced" came back as a different, simpler app because the agent could not see the
@@ -310,12 +320,12 @@ export function buildAiderInvocation(o: { venvDir: string; messageFile: string; 
  * standing rules, plus the follow-up rule when the project already has files), the model settings file, the project
  * files that go into the chat, and the full argv. Writes task.txt and model-settings.yml into homeDir. Exported for tests.
  */
-export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string }): {
+export function prepareTurnInputs(o: { repoPath: string; homeDir: string; instruction: string; testCmd: string | null; boxApiBase: string; kind?: ProjectKind }): {
   messageFile: string; settingsFile: string; chatFiles: string[]; hasExistingProject: boolean; argv: string[];
 } {
   const chatFiles = listProjectFilesForChat(o.repoPath);
   const hasExistingProject = chatFiles.some((f) => f !== "README.md" && f !== PROJECT_MEMORY_FILE);
-  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject);
+  const messageFile = writeTaskFile(o.homeDir, o.instruction, hasExistingProject, o.kind ?? "web");
   const settingsFile = path.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles });
   fs.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
@@ -330,7 +340,18 @@ export type RunBuildTurnOpts = {
   instruction: string;
   /** Defaults to process.env.OLLAMA_API_KEY (same source Rick's own chat uses) — injected for tests only. */
   apiKey?: string;
+  /** What is being built; defaults to "web". The planner (pipeline.ts) decides it for a new project. */
+  kind?: ProjectKind;
 };
+
+/**
+ * What an Android turn's result says once the HOST has built the project: a failed build (compile error, failing unit test, no APK)
+ * is reported as failing tests with the compiler's own words, which is exactly what makes runBuildTurnWithRepair send it back to the
+ * model. Pulled out, with the build result passed in, so a test can pin that rule. Exported for tests.
+ */
+export function androidTurnResult(result: Extract<BuildTurnResult, { ok: true }>, b: AndroidBuildResult): Extract<BuildTurnResult, { ok: true }> {
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
+}
 
 /** One turn: Rick (gpt-oss:120b, sandboxed) edits the job's own repo per `instruction`, then the host commits the result. */
 export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnResult> {
@@ -352,10 +373,10 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
   const baseSha = git(repoPath, ["rev-parse", "HEAD"]).stdout.trim();
   const gitConfigSnapshot = snapshotGitConfig(repoPath);
 
-  const testCmd = detectTestCommand(repoPath);
+  const testCmd = opts.kind === "android" ? null : detectTestCommand(repoPath);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "jb-home-"));
   try {
-    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}` });
+    const { argv } = prepareTurnInputs({ repoPath, homeDir, instruction, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind });
 
     const relay = await startCloudModelRelay({ apiKey, allowedModel: JOB_BUILDER_MODEL });
     let runResult: { exitCode: number | null; timedOut: boolean; out: string };
@@ -384,6 +405,7 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
 
     const result = finalizeBuildTurn({ repoPath, baseSha, instruction, gitConfigSnapshot, runResult, testCmd });
     if (!result.ok) return result;
+    if (opts.kind === "android") return androidTurnResult(result, await buildAndroidProject(repoPath));
     const verified = await verifyBuildTestsInSandbox(repoPath);
     return { ...result, ...verified };
   } finally {
@@ -393,6 +415,9 @@ export async function runBuildTurn(opts: RunBuildTurnOpts): Promise<BuildTurnRes
 
 /** How many times a failing test run is handed back to Rick before the result is reported as still failing. */
 export const JOB_BUILDER_MAX_REPAIR_TURNS = 2;
+/** Compile errors are routine for Kotlin written without a compiler in reach, so an Android build gets more repair turns. */
+export const JOB_BUILDER_MAX_REPAIR_TURNS_ANDROID = 4;
+export const repairCap = (kind?: ProjectKind): number => (kind === "android" ? JOB_BUILDER_MAX_REPAIR_TURNS_ANDROID : JOB_BUILDER_MAX_REPAIR_TURNS);
 
 /** The instruction for a repair turn: the failing output plus the mistakes this model actually makes. Exported for tests. */
 export function buildRepairInstruction(testCmd: string, testTail: string | null): string {
@@ -421,7 +446,9 @@ export async function runBuildTurnWithRepair(
   let acceptance: AcceptanceResult | undefined = result.ok && checkAcceptance ? checkAcceptance(opts.repoPath) : undefined;
   let repairs = 0;
   const testsFailing = (r: BuildTurnResult) => r.ok && r.testsPassed === false && Boolean(r.testCmd);
-  while (result.ok && (testsFailing(result) || acceptance?.status === "failed") && repairs < JOB_BUILDER_MAX_REPAIR_TURNS) {
+  // A missing toolchain cannot be fixed by the model: say so once instead of spending repair turns on it.
+  const toolsMissing = (r: BuildTurnResult) => r.ok && r.android !== undefined && r.android.seconds === 0 && !r.android.ok && /not found|not available/.test(r.testTail ?? "");
+  while (result.ok && !toolsMissing(result) && (testsFailing(result) || acceptance?.status === "failed") && repairs < repairCap(opts.kind)) {
     const parts: string[] = [];
     if (testsFailing(result) && result.ok && result.testCmd) parts.push(buildRepairInstruction(result.testCmd, result.testTail));
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));

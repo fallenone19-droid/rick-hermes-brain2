@@ -81,6 +81,7 @@ function sandboxArgs(o) {
   for (const b of o.roBindsAfterWorkdir ?? []) args.push("--ro-bind", b, b);
   if (o.homeDir) args.push("--bind", o.homeDir, o.homeDir);
   for (const [src, dest] of o.binds ?? []) args.push("--bind", src, dest);
+  args.push(...o.extraBwrapArgs ?? []);
   args.push("--chdir", o.workdir, "--clearenv");
   for (const [k, v] of Object.entries(o.env)) args.push("--setenv", k, v);
   return args;
