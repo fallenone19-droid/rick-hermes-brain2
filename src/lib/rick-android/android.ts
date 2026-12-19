@@ -15,6 +15,8 @@ import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIE
 
 export const ANDROID_BUILD_TIMEOUT_MS = 12 * 60_000;
 export const ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDebug";
+/** The picture step: only the screenshot test, switched on with -Pshots (the normal run excludes it). */
+export const ANDROID_SHOT_CMD = 'gradle --offline :app:testDebugUnitTest --tests "*ScreenshotTest" -Pshots';
 const BOX_GRADLE_HOME = "/tmp/rick-gradle-home";
 
 export type AndroidToolchain = { javaHome: string; gradleHome: string; sdk: string; gradleCache: string };
@@ -70,7 +72,7 @@ export function addOptionalLibraries(repoPath: string, names: string[] | "all" =
   let g = fs.readFileSync(gradle, "utf8");
   for (const l of ANDROID_OPTIONAL_LIBRARIES) {
     if (names !== "all" && !names.includes(l.name)) continue;
-    if (l.plugin) g = g.replace('id("org.jetbrains.kotlin.android")\n}', `id("org.jetbrains.kotlin.android")\n    ${l.plugin}\n}`);
+    if (l.plugin) g = g.replace(/^plugins \{\n([\s\S]*?)\n\}/, (_m, body: string) => `plugins {\n${body}\n    ${l.plugin}\n}`);
     g = g.replace('    testImplementation("junit:junit:4.13.2")', `    ${l.lines.join("\n    ")}\n    testImplementation("junit:junit:4.13.2")`);
   }
   fs.writeFileSync(gradle, g);
@@ -80,6 +82,7 @@ export function addOptionalLibraries(repoPath: string, names: string[] | "all" =
 export const STANDING_ANDROID_DIRECTIVE =
   "\n\nThis is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository " +
   `(package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:\n` +
+  "- The app's main screen must be the parameterless composable `AppScreen()` in AppScreen.kt (MainActivity already calls it): a picture of it is drawn on the JVM and shown to the person who asked, so it must render with no arguments and without a real Android Context (keep storage behind a parameter with a default, or load it lazily in a button handler, not at the top of AppScreen). Never delete or edit ScreenshotTest.kt.\n" +
   "- Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.\n" +
   `- The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. ` +
   "Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):\n" +
@@ -101,6 +104,8 @@ export type AndroidBuildResult = {
   testsPassed: boolean | null;
   apkPath: string | null;
   apkBytes: number;
+  /** A PNG of the app's main screen (AppScreen(), drawn on the JVM), or null if it could not be drawn. Never makes the build fail. */
+  screenshotPath?: string | null;
   /** The part of the output the model needs: compiler errors and failing tests. */
   tail: string;
   seconds: number;
@@ -132,12 +137,35 @@ function copyTree(src: string, dest: string): void {
 }
 
 /** The stable temp path a job's APK is written to (one per job, overwritten by every build, removed by whoever hands it over). */
+export function shotOutPath(repoPath: string): string {
+  return path.join(os.tmpdir(), `rick-shot-${path.basename(repoPath).replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
+}
+const SHOT_TIMEOUT_MS = 4 * 60_000;
+
+/** Draws the app's main screen (ScreenshotTest, Paparazzi on the JVM, no emulator) in its own box and returns the PNG, or null. Never throws. */
+async function takeScreenshot(proj: string, repoPath: string, tool: AndroidToolchain): Promise<string | null> {
+  try {
+    if (!fs.existsSync(path.join(proj, "app", "src", "test", "kotlin", "com", "rickapp", "app", "ScreenshotTest.kt"))) return null; // an older project without the starter's picture test
+    const r = await runInSandbox({ ...androidBoxOptions(proj, tool, SHOT_TIMEOUT_MS, ANDROID_SHOT_CMD) });
+    if (r.timedOut || r.exitCode !== 0) return null;
+    const dir = path.join(proj, "app", "build", "reports", "paparazzi", "debug", "images");
+    if (!fs.existsSync(dir)) return null;
+    const pngs = fs.readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    if (!pngs.length) return null;
+    const out = shotOutPath(repoPath);
+    fs.copyFileSync(path.join(dir, pngs[0]!.f), out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export function apkOutPath(repoPath: string): string {
   return path.join(os.tmpdir(), `rick-apk-${path.basename(repoPath).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
 }
 
 /** The exact box the Gradle build runs in. Exported so a test can look at the real options (no network, the cache only as an overlay). */
-export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutMs?: number): Parameters<typeof runInSandbox>[0] {
+export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutMs?: number, cmd: string = ANDROID_BUILD_CMD): Parameters<typeof runInSandbox>[0] {
   return {
     workdir: proj,
     workdirMode: "rw",
@@ -150,7 +178,7 @@ export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutM
       JAVA_HOME: tool.javaHome, ANDROID_HOME: tool.sdk, ANDROID_SDK_ROOT: tool.sdk, GRADLE_USER_HOME: BOX_GRADLE_HOME,
       HOME: "/tmp", LANG: "C.UTF-8", GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8",
     },
-    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    argv: ["/bin/sh", "-c", `${cmd} --no-daemon --console=plain 2>&1`],
     timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS,
   };
 }
@@ -159,7 +187,7 @@ export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutM
  * Builds the project's debug APK and runs its unit tests, in a box. Works on a COPY: nothing the build writes (or any script in the
  * build files does) reaches the job's repo. Never throws.
  */
-export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: number; tool?: AndroidToolchain | null } = {}): Promise<AndroidBuildResult> {
+export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: number; tool?: AndroidToolchain | null; screenshot?: boolean } = {}): Promise<AndroidBuildResult> {
   const t0 = Date.now();
   const fail = (reason: string): AndroidBuildResult => ({ ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: reason, seconds: Math.round((Date.now() - t0) / 1000), reason });
   try {
@@ -184,11 +212,12 @@ export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: num
         fs.copyFileSync(apk, apkPath);
         apkBytes = fs.statSync(apkPath).size;
       }
+      const screenshotPath = built && o.screenshot !== false ? await takeScreenshot(proj, repoPath, tool) : null;
       const resDir = path.join(proj, "app", "build", "test-results", "testDebugUnitTest");
       const hadTests = fs.existsSync(resDir) && fs.readdirSync(resDir).some((f) => f.endsWith(".xml"));
       const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
       return {
-        ran: true, ok: built, apkPath, apkBytes, seconds,
+        ran: true, ok: built, apkPath, apkBytes, seconds, screenshotPath,
         testsPassed: built ? (hadTests ? true : null) : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
         tail: built ? "" : digestGradleOutput(r.out),
       };
@@ -201,10 +230,11 @@ export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: num
 }
 
 /** One plain sentence for the chat about the APK. */
-export function describeApk(b: { apkBytes?: number; ok?: boolean } | undefined): string {
+export function describeApk(b: { apkBytes?: number; ok?: boolean; screenshotPath?: string | null } | undefined): string {
   if (!b) return "";
   if (!b.ok) return " The app does not build yet, so there is no APK.";
   const mb = ((b.apkBytes ?? 0) / 1_000_000).toFixed(1);
-  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.`;
-  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.`;
+  const pic = b.screenshotPath ? " The picture is the main screen drawn without a phone, so it shows the layout, not how it behaves." : " I could not draw a picture of its main screen.";
+  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.${pic}`;
+  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.${pic}`;
 }

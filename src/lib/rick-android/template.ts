@@ -31,6 +31,12 @@ export const ANDROID_TEMPLATE: Record<string, string> = {
   "app/build.gradle.kts": `plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("app.cash.paparazzi")
+}
+
+// The screen picture (ScreenshotTest) is taken by a separate Gradle run with -Pshots, so a screen that cannot be drawn on the JVM never fails the real build.
+tasks.withType<Test>().configureEach {
+    if (!project.hasProperty("shots")) exclude("**/ScreenshotTest*")
 }
 
 android {
@@ -102,14 +108,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Greeting(greeting()) } }
+        setContent { MaterialTheme { AppScreen() } }
     }
+}
+`,
+  "app/src/main/kotlin/com/rickapp/app/AppScreen.kt": `package com.rickapp.app
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+/** The app's main screen. Keep it callable with NO arguments: a picture of it is taken for the person who asked for the app. */
+@Composable
+fun AppScreen() {
+    Greeting(greeting())
 }
 
 /** Keep logic in plain functions like this one (no Android types) so JVM unit tests can check it. */
@@ -118,6 +133,28 @@ fun greeting(): String = "Hello"
 @Composable
 fun Greeting(text: String) {
     Text(text)
+}
+`,
+  "app/src/test/kotlin/com/rickapp/app/ScreenshotTest.kt": `package com.rickapp.app
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import org.junit.Rule
+import org.junit.Test
+
+/** Draws AppScreen() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
+class ScreenshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test
+    fun mainScreen() {
+        paparazzi.snapshot { MaterialTheme { Surface(Modifier.fillMaxSize()) { AppScreen() } } }
+    }
 }
 `,
   "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt": `package com.rickapp.app
@@ -136,6 +173,7 @@ class GreetingTest {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.25" apply false
     id("com.google.devtools.ksp") version "1.9.25-1.0.20" apply false
+    id("app.cash.paparazzi") version "1.3.4" apply false
 }
 `,
   "gradle.properties": `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8

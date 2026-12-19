@@ -7,7 +7,7 @@ import test from "node:test";
 import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
-import { addOptionalLibraries, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
+import { addOptionalLibraries, ANDROID_SHOT_CMD, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "andr-test-"));
@@ -81,6 +81,8 @@ test("describeApk is honest: no APK when the build failed, a size note when it i
   assert.match(describeApk({ ok: true, apkBytes: 23_300_000 }), /23\.3 MB\) is attached/);
   assert.match(describeApk({ ok: true, apkBytes: 30_000_000 }), /too big to attach/);
   assert.strictEqual(describeApk(undefined), "");
+  assert.match(describeApk({ ok: true, apkBytes: 10_000_000, screenshotPath: "/tmp/x.png" }), /main screen drawn without a phone/);
+  assert.match(describeApk({ ok: true, apkBytes: 10_000_000, screenshotPath: null }), /could not draw a picture/);
 });
 
 test("buildAndroidProject reports a clear reason when the tools are missing, and never throws", async () => {
@@ -155,6 +157,12 @@ test("REAL build: the starter compiles offline in the box, its test passes, and 
     assert.strictEqual(ok.testsPassed, true);
     assert.ok(ok.apkPath && fs.existsSync(ok.apkPath) && ok.apkBytes > 1_000_000);
     fs.rmSync(ok.apkPath!, { force: true });
+    // the app's main screen was drawn on the JVM: a real PNG (not blank-sized junk)
+    assert.ok(ok.screenshotPath && fs.existsSync(ok.screenshotPath), "a picture of AppScreen() comes back");
+    const png = fs.readFileSync(ok.screenshotPath!);
+    assert.strictEqual(png.subarray(1, 4).toString("latin1"), "PNG");
+    assert.ok(png.length > 1000);
+    fs.rmSync(ok.screenshotPath!, { force: true });
     // the build never touches the job's own repo
     assert.strictEqual(execFileSync("git", ["status", "--porcelain"], { cwd: d, encoding: "utf8" }).trim(), "");
     // a compile error comes back as a readable error, not an APK
@@ -179,6 +187,35 @@ test("REAL build: the starter compiles offline in the box, its test passes, and 
   } finally {
     fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+test("REAL build: a screen that cannot be drawn on the JVM costs only the picture, never the build (skipped when the tools are not here)", async (ctx) => {
+  if (!androidBuildAvailable()) return ctx.skip("Android build tools or bubblewrap not available");
+  const d = gitRepo();
+  try {
+    seedAndroidTemplate(d);
+    fs.writeFileSync(path.join(d, "app/src/main/kotlin/com/rickapp/app/AppScreen.kt"), `package com.rickapp.app
+import androidx.compose.runtime.Composable
+@Composable
+fun AppScreen() { throw IllegalStateException("needs a real device") }
+fun greeting(): String = "Hello"
+`);
+    const r = await buildAndroidProject(d);
+    assert.strictEqual(r.ok, true, r.tail);
+    assert.strictEqual(r.testsPassed, true);
+    assert.strictEqual(r.screenshotPath, null);
+    if (r.apkPath) fs.rmSync(r.apkPath, { force: true });
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the starter's picture test is excluded from the normal run and the rules name AppScreen()", () => {
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /hasProperty\("shots"\)/);
+  assert.match(ANDROID_TEMPLATE["app/build.gradle.kts"]!, /id\("app\.cash\.paparazzi"\)/);
+  assert.match(ANDROID_TEMPLATE["build.gradle.kts"]!, /app\.cash\.paparazzi.*1\.3\.4/);
+  assert.match(STANDING_ANDROID_DIRECTIVE, /parameterless composable `AppScreen\(\)`/);
+  assert.match(ANDROID_SHOT_CMD, /-Pshots/);
 });
 
 test("REAL build: every optional library resolves offline and compiles, including Room through ksp, and the APK stays small (skipped when the tools are not here)", async (ctx) => {

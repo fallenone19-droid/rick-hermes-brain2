@@ -734,6 +734,12 @@ var ANDROID_TEMPLATE = {
   "app/build.gradle.kts": `plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("app.cash.paparazzi")
+}
+
+// The screen picture (ScreenshotTest) is taken by a separate Gradle run with -Pshots, so a screen that cannot be drawn on the JVM never fails the real build.
+tasks.withType<Test>().configureEach {
+    if (!project.hasProperty("shots")) exclude("**/ScreenshotTest*")
 }
 
 android {
@@ -805,14 +811,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Greeting(greeting()) } }
+        setContent { MaterialTheme { AppScreen() } }
     }
+}
+`,
+  "app/src/main/kotlin/com/rickapp/app/AppScreen.kt": `package com.rickapp.app
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+/** The app's main screen. Keep it callable with NO arguments: a picture of it is taken for the person who asked for the app. */
+@Composable
+fun AppScreen() {
+    Greeting(greeting())
 }
 
 /** Keep logic in plain functions like this one (no Android types) so JVM unit tests can check it. */
@@ -821,6 +836,28 @@ fun greeting(): String = "Hello"
 @Composable
 fun Greeting(text: String) {
     Text(text)
+}
+`,
+  "app/src/test/kotlin/com/rickapp/app/ScreenshotTest.kt": `package com.rickapp.app
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import org.junit.Rule
+import org.junit.Test
+
+/** Draws AppScreen() on the JVM (no emulator) to a PNG. Run only by the host's picture step; do not delete or edit it. */
+class ScreenshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test
+    fun mainScreen() {
+        paparazzi.snapshot { MaterialTheme { Surface(Modifier.fillMaxSize()) { AppScreen() } } }
+    }
 }
 `,
   "app/src/test/kotlin/com/rickapp/app/GreetingTest.kt": `package com.rickapp.app
@@ -839,6 +876,7 @@ class GreetingTest {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.25" apply false
     id("com.google.devtools.ksp") version "1.9.25-1.0.20" apply false
+    id("app.cash.paparazzi") version "1.3.4" apply false
 }
 `,
   "gradle.properties": `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
@@ -868,6 +906,7 @@ include(":app")
 // src/lib/rick-android/android.ts
 var ANDROID_BUILD_TIMEOUT_MS = 12 * 6e4;
 var ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDebug";
+var ANDROID_SHOT_CMD = 'gradle --offline :app:testDebugUnitTest --tests "*ScreenshotTest" -Pshots';
 var BOX_GRADLE_HOME = "/tmp/rick-gradle-home";
 function findAndroidToolchain(env = process.env, home = os3.homedir()) {
   const root = env.RICK_ANDROID_BUILD_DIR || path8.join(home, "rick-android-build");
@@ -912,6 +951,7 @@ function seedAndroidTemplate(repoPath2, o = {}) {
 var STANDING_ANDROID_DIRECTIVE = `
 
 This is an ANDROID app written in Kotlin with Jetpack Compose, built on the starter project already in this repository (package ${ANDROID_TEMPLATE_PACKAGE}, minSdk 31). Rules:
+- The app's main screen must be the parameterless composable \`AppScreen()\` in AppScreen.kt (MainActivity already calls it): a picture of it is drawn on the JVM and shown to the person who asked, so it must render with no arguments and without a real Android Context (keep storage behind a parameter with a default, or load it lazily in a button handler, not at the top of AppScreen). Never delete or edit ScreenshotTest.kt.
 - Add your screens and logic as .kt files under app/src/main/kotlin/com/rickapp/app/. Keep MainActivity.kt as the launcher activity and change what it shows.
 - The build has NO network and a fixed offline library cache. Already in app/build.gradle.kts: ${ANDROID_TEMPLATE_LIBRARIES.join(", ")}. Also available, but ONLY by adding exactly the lines below to app/build.gradle.kts (copy them character for character; any other library or version cannot be downloaded and the build fails):
 ` + ANDROID_OPTIONAL_LIBRARIES.map((l) => `    * ${l.name} (${l.use}): ${l.plugin ? `add ${l.plugin} to the plugins { } block of app/build.gradle.kts and ` : ""}add to dependencies { }: ${l.lines.join(" ; ")}`).join("\n") + "\n  Do not add any other dependency or plugin and do not edit settings.gradle.kts, the root build.gradle.kts or gradle.properties. No icons-extended (use the core icons or draw shapes in Compose), no Hilt/Dagger, no Retrofit, no Firebase. Without those libraries use plain Compose state (remember/mutableStateOf) and a simple `when` on a screen name for navigation, and SharedPreferences or a file for data.\n- Exact imports that are easy to get wrong: androidx.compose.foundation.text.KeyboardOptions (NOT ui.text.input), androidx.compose.ui.text.input.KeyboardType, androidx.compose.foundation.lazy.LazyColumn, androidx.compose.foundation.layout.* (Column, Row, Box, Spacer, padding, fillMaxWidth), androidx.compose.runtime.* (remember, mutableStateOf, getValue, setValue), androidx.compose.ui.Modifier, androidx.compose.ui.unit.dp, androidx.compose.material.icons.Icons and androidx.compose.material.icons.filled.* (core icons only).\n- You cannot run the build yourself. After you finish, the project is compiled and its unit tests are run, and every compiler error or failing test is sent back to you to fix, so write careful, simple, compiling Kotlin and use only APIs you are sure exist.\n- Put the app's real logic (calculations, rules, parsing, data handling) in plain Kotlin functions and classes with no Android types, in their own files, and write JUnit4 tests for it in app/src/test/kotlin/com/rickapp/app/ (org.junit.Test, org.junit.Assert; no Robolectric, no mockito, no kotlin.test). Replace the sample GreetingTest.\n- Do not use drawable or mipmap resources, XML layouts or themes you would have to create; draw everything in Compose. You may change the app label in AndroidManifest.xml.\n- Replace the README.md with what the app does and how to install the APK (copy it to the phone and open it, allow installs from this source).";
@@ -936,10 +976,30 @@ function copyTree(src, dest) {
     else if (e.isFile() && fs6.statSync(s).size < 2e6) fs6.copyFileSync(s, d);
   }
 }
+function shotOutPath(repoPath2) {
+  return path8.join(os3.tmpdir(), `rick-shot-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
+}
+var SHOT_TIMEOUT_MS = 4 * 6e4;
+async function takeScreenshot(proj, repoPath2, tool) {
+  try {
+    if (!fs6.existsSync(path8.join(proj, "app", "src", "test", "kotlin", "com", "rickapp", "app", "ScreenshotTest.kt"))) return null;
+    const r = await runInSandbox({ ...androidBoxOptions(proj, tool, SHOT_TIMEOUT_MS, ANDROID_SHOT_CMD) });
+    if (r.timedOut || r.exitCode !== 0) return null;
+    const dir = path8.join(proj, "app", "build", "reports", "paparazzi", "debug", "images");
+    if (!fs6.existsSync(dir)) return null;
+    const pngs = fs6.readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => ({ f, t: fs6.statSync(path8.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    if (!pngs.length) return null;
+    const out = shotOutPath(repoPath2);
+    fs6.copyFileSync(path8.join(dir, pngs[0].f), out);
+    return out;
+  } catch {
+    return null;
+  }
+}
 function apkOutPath(repoPath2) {
   return path8.join(os3.tmpdir(), `rick-apk-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
 }
-function androidBoxOptions(proj, tool, timeoutMs) {
+function androidBoxOptions(proj, tool, timeoutMs, cmd = ANDROID_BUILD_CMD) {
   return {
     workdir: proj,
     workdirMode: "rw",
@@ -957,7 +1017,7 @@ function androidBoxOptions(proj, tool, timeoutMs) {
       LANG: "C.UTF-8",
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dfile.encoding=UTF-8"
     },
-    argv: ["/bin/sh", "-c", `${ANDROID_BUILD_CMD} --no-daemon --console=plain 2>&1`],
+    argv: ["/bin/sh", "-c", `${cmd} --no-daemon --console=plain 2>&1`],
     timeoutMs: timeoutMs ?? ANDROID_BUILD_TIMEOUT_MS
   };
 }
@@ -985,6 +1045,7 @@ async function buildAndroidProject(repoPath2, o = {}) {
         fs6.copyFileSync(apk, apkPath);
         apkBytes = fs6.statSync(apkPath).size;
       }
+      const screenshotPath = built && o.screenshot !== false ? await takeScreenshot(proj, repoPath2, tool) : null;
       const resDir = path8.join(proj, "app", "build", "test-results", "testDebugUnitTest");
       const hadTests = fs6.existsSync(resDir) && fs6.readdirSync(resDir).some((f) => f.endsWith(".xml"));
       const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
@@ -994,6 +1055,7 @@ async function buildAndroidProject(repoPath2, o = {}) {
         apkPath,
         apkBytes,
         seconds,
+        screenshotPath,
         testsPassed: built ? hadTests ? true : null : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
         tail: built ? "" : digestGradleOutput(r.out)
       };
@@ -1008,8 +1070,9 @@ function describeApk(b) {
   if (!b) return "";
   if (!b.ok) return " The app does not build yet, so there is no APK.";
   const mb = ((b.apkBytes ?? 0) / 1e6).toFixed(1);
-  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.`;
-  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.`;
+  const pic = b.screenshotPath ? " The picture is the main screen drawn without a phone, so it shows the layout, not how it behaves." : " I could not draw a picture of its main screen.";
+  if ((b.apkBytes ?? 0) > 25 * 1024 * 1024) return ` The app compiles and its unit tests pass, but the debug APK (${mb} MB) is too big to attach here.${pic}`;
+  return ` The app compiles, its unit tests pass, and a debug APK (${mb} MB) is attached: copy it to your phone and open it.${pic}`;
 }
 
 // src/lib/rick-job-builder/containment.ts
@@ -1283,7 +1346,7 @@ function prepareTurnInputs(o) {
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
 function androidTurnResult(result, b) {
-  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null } };
 }
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
