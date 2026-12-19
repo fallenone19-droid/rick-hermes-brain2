@@ -291,7 +291,8 @@ export function summarizeBuildResult(result) {
  */
 export function resultContentWithZip(result, job, tenantBindKey) {
   const content = summarizeBuildResult(result);
-  const shotPath = result.look && result.look.ran ? result.look.screenshotPath : null;
+  // Web: the browser check's picture. Android: the app's main screen drawn on the JVM (Paparazzi).
+  const shotPath = (result.look && result.look.ran ? result.look.screenshotPath : null) || (result.android && typeof result.android.screenshotPath === "string" ? result.android.screenshotPath : null);
   const apkPath = result.android && typeof result.android.apkPath === "string" ? result.android.apkPath : null;
   try {
     if (!result.ok) return content;

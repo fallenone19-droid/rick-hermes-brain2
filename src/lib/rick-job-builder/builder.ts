@@ -70,7 +70,7 @@ export type BuildTurnResult =
       /** The replay of acceptance.json in a real browser (acceptance.ts), after the last turn. Absent when the check was not wired in. */
       acceptance?: AcceptanceResult;
       /** Android builds only: the host's Gradle build of the project (compile + unit tests + debug APK). */
-      android?: { ok: boolean; apkPath: string | null; apkBytes: number; seconds: number };
+      android?: { ok: boolean; apkPath: string | null; apkBytes: number; seconds: number; /** PNG of the main screen drawn on the JVM, or null */ screenshotPath?: string | null };
     }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
@@ -350,7 +350,7 @@ export type RunBuildTurnOpts = {
  * model. Pulled out, with the build result passed in, so a test can pin that rule. Exported for tests.
  */
 export function androidTurnResult(result: Extract<BuildTurnResult, { ok: true }>, b: AndroidBuildResult): Extract<BuildTurnResult, { ok: true }> {
-  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds } };
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null } };
 }
 
 /** One turn: Rick (gpt-oss:120b, sandboxed) edits the job's own repo per `instruction`, then the host commits the result. */

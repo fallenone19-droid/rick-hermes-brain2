@@ -179,6 +179,21 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.equal(fs.existsSync(apk), false, "the temporary APK is removed once stored");
     });
 
+    it("an Android build's main-screen picture is attached too (before the APK) and its temporary file is removed", () => {
+      const job = createJob(BIND, "Habit app", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "README.md"), "# Habit app");
+      const shot = path.join(os.tmpdir(), `andr-shot-${process.pid}.png`);
+      fs.writeFileSync(shot, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(500, 1)]));
+      const apk = path.join(os.tmpdir(), `andr-shot-apk-${process.pid}.apk`);
+      fs.writeFileSync(apk, Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(2000, 7)]));
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "a.kt" }], testsPassed: true, testCmd: "gradle", android: { ok: true, apkPath: apk, apkBytes: 2004, seconds: 30, screenshotPath: shot } }, job, BIND);
+      const tokens = [...content.matchAll(/\[\[file:(cf_[0-9a-f]{24})\|([^\[\]|\n]+)\]\]/g)];
+      assert.deepEqual(tokens.map((t) => t[2]), [`${job.slug}-screenshot.png`, `${job.slug}-debug.apk`, `${job.slug}.zip`]);
+      assert.deepEqual([...readChatFileBytes(tokens[0][1], BIND).bytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+      assert.equal(fs.existsSync(shot), false);
+      assert.equal(fs.existsSync(apk), false);
+    });
+
     it("a failed Android build says so plainly and attaches no APK, and still removes a stale temp APK", () => {
       const job = createJob(BIND, "Habit app", { audit: false });
       fs.writeFileSync(path.join(job.repoPath, "README.md"), "# x");
