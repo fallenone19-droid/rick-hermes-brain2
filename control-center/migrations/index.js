@@ -816,4 +816,36 @@ export const migrations = [
       `);
     },
   },
+
+  {
+    version: 16,
+    name: "016_assistant_memory_and_reminders",
+    up(db) {
+      // Durable memory across chat threads ("basic tools to be a normal AI assistant", Michael 2026-12-20):
+      // a fact saved in one conversation is visible in a brand-new one. Deliberately NOT tenant-scoped beyond
+      // tenant_bind_key — one household/owner, not a multi-tenant notes system.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS assistant_memory (
+          memory_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_assistant_memory_tenant
+          ON assistant_memory (tenant_bind_key, created_at);
+
+        CREATE TABLE IF NOT EXISTS assistant_reminders (
+          reminder_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          message TEXT NOT NULL,
+          due_at TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'PENDING',
+          created_at TEXT NOT NULL,
+          sent_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_assistant_reminders_due
+          ON assistant_reminders (status, due_at);
+      `);
+    },
+  },
 ];

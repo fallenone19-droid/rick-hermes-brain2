@@ -18,6 +18,11 @@ import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { RICK_SECURITY_TOOLS, executeRickSecurityTool } from "./rick-security-tools.js";
+import { ASSISTANT_EXTRA_TOOLS, executeAssistantExtraTool } from "./assistant-extra-tools.js";
+import { recentMemoryForPrompt } from "./assistant-memory.js";
+
+const ALL_RICK_SECURITY_TOOLS = [...RICK_SECURITY_TOOLS, ...ASSISTANT_EXTRA_TOOLS];
+const EXTRA_TOOL_NAMES = new Set(ASSISTANT_EXTRA_TOOLS.map((t) => t.function.name));
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
@@ -722,7 +727,8 @@ export function tryLocalReportAnswer(text) {
  * System prompt for glm-5.3 — includes compact canonical permanent-agent registry facts.
  * Exported for focused tests; do not invent agent counts when registry is unavailable.
  */
-export function buildContextSystem() {
+export function buildContextSystem(tenantBindKey) {
+  const memoryBlock = tenantBindKey ? recentMemoryForPrompt(tenantBindKey) : "";
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
   let tasks = [];
@@ -874,6 +880,8 @@ export function buildContextSystem() {
     `Canonical permanent agents: ${agentRegistryLine}`,
     formatVaultSessionPrompt(),
     formatLiveChatFacts(buildLiveChatFacts()),
+    "You also have save_memory/list_memory/forget_memory (facts that carry into brand-new conversations, not just this one), create_reminder/list_reminders/cancel_reminder (dueAt is an ISO 8601 timestamp), web_search (for anything you don't already have a URL for — fetch_url alone can't find a new page; note: free/keyless search engines often block scraped requests with a CAPTCHA, so treat a 'no results' reply as possibly blocked, not necessarily a real empty result), and attach_file_to_chat (for a real downloadable file — use this, not pasting text inline, for anything meant to be downloaded/run/kept as a file).",
+    ...(memoryBlock ? [`Things you've been asked to remember across conversations:\n${memoryBlock}`] : []),
   ].join("\n");
 }
 
@@ -2081,13 +2089,13 @@ async function executeRickChatRoutes(ctx) {
     );
     const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
     const toolMessages = [
-      { role: "system", content: buildContextSystem() },
+      { role: "system", content: buildContextSystem(tenantBindKey) },
       ...history.filter((m) => m.role !== "system"),
     ];
     const body = {
       model: effectiveModel,
       messages: toolMessages,
-      tools: RICK_SECURITY_TOOLS,
+      tools: ALL_RICK_SECURITY_TOOLS,
       temperature: 0.4,
       stream: true,
     };
@@ -2178,7 +2186,9 @@ async function executeRickChatRoutes(ctx) {
           try { fnArgs = JSON.parse(c?.function?.arguments || "{}"); } catch { /* model sent bad JSON */ }
           pushChatStream(lifecycleCtx.clientRequestId, `\n[running ${fnName}(${JSON.stringify(fnArgs).slice(0, 200)})]\n`);
           // eslint-disable-next-line no-await-in-loop
-          const out = await executeRickSecurityTool(fnName, fnArgs);
+          const out = EXTRA_TOOL_NAMES.has(fnName)
+            ? await executeAssistantExtraTool(fnName, fnArgs, { tenantBindKey })
+            : await executeRickSecurityTool(fnName, fnArgs);
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
         }
         if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }

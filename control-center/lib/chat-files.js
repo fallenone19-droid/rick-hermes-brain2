@@ -32,6 +32,26 @@ export const FILE_TYPES = Object.freeze({
   csv: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
   json: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
   log: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  // Code/config files a chat build produces (Michael, 2026-12-20: "put the file in the chat" should work for these too).
+  py: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  js: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  mjs: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  ts: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  html: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  css: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  sh: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  bat: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  java: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  kt: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  c: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  cpp: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  go: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  rs: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  yaml: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  yml: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  toml: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  xml: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
+  sql: { mime: "text/plain; charset=utf-8", kind: "text", inline: true },
   mp3: { mime: "audio/mpeg", kind: "audio", inline: true },
   m4a: { mime: "audio/mp4", kind: "audio", inline: true },
   wav: { mime: "audio/wav", kind: "audio", inline: true },
@@ -39,10 +59,11 @@ export const FILE_TYPES = Object.freeze({
   mp4: { mime: "video/mp4", kind: "video", inline: true },
   webm: { mime: "video/webm", kind: "video", inline: true },
   zip: { mime: "application/zip", kind: "archive", inline: false },
-  // An APK is a zip file; Rick hands back the Android apps he builds this way. Always a download, never shown in the page.
+  // An APK is a zip file; Morty hands back the Android apps he builds this way. Always a download, never shown in the page.
   apk: { mime: "application/vnd.android.package-archive", kind: "archive", inline: false },
-  // An Android App Bundle (what Google Play takes for a new app) is a zip too. Download only.
-  aab: { mime: "application/octet-stream", kind: "archive", inline: false },
+  // Office formats are ZIP containers internally — same magic-byte check as zip, via the "document" kind below.
+  docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", kind: "document", inline: false },
+  xlsx: { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind: "document", inline: false },
 });
 
 export const CHAT_FILE_ERRORS = Object.freeze({
@@ -119,8 +140,9 @@ export function contentMatches(ext, buf) {
     case "webm":
       return startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3]);
     case "apk":
-    case "aab":
     case "zip":
+    case "docx":
+    case "xlsx":
       // PK\x03\x04 (normal) or PK\x05\x06 (empty archive's end-of-central-directory record alone).
       return startsWith(buf, [0x50, 0x4b, 0x03, 0x04]) || startsWith(buf, [0x50, 0x4b, 0x05, 0x06]);
     default:
@@ -243,7 +265,7 @@ export function fileTextForModel(fileId, tenantBindKey, maxChars = MODEL_TEXT_MA
   const got = readChatFileBytes(fileId, tenantBindKey);
   if (!got) return null;
   const { row, bytes } = got;
-  if (row.kind !== "text") return `[Attached ${row.kind} "${row.name}" (${row.size_bytes} bytes). Rick cannot read this kind of file yet; ask the person to describe it.]`;
+  if (row.kind !== "text") return `[Attached ${row.kind} "${row.name}" (${row.size_bytes} bytes). Morty cannot read this kind of file yet; ask the person to describe it.]`;
   const full = bytes.toString("utf8");
   const text = full.slice(0, maxChars);
   const cut = full.length > maxChars ? " (cut)" : "";
