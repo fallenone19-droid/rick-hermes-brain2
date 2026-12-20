@@ -161,6 +161,8 @@ import { picturePath as appTestLabPicture, readAppTestLab, renderAppTestLabHtml,
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
+import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
+import { askMorty } from "./lib/rick-security-tools.js";
 import { incomeExperimentsPageHtml } from "./lib/income-experiments-page.js";
 import {
   createIncomeExperiment,
@@ -2409,6 +2411,26 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/chat" && method === "GET") return chatPage(req, res);
+  if (p === "/morty-chat" && method === "GET") {
+    if (!isBrowserAuthed(req)) { redirect(res, "/login"); return; }
+    return page(req, res, "Morty", mortyChatPageHtml({ csrf: getCsrf(req) }));
+  }
+  if (p === "/api/morty-chat" && method === "POST") {
+    if (!isBrowserAuthed(req)) { send(res, 401, { ok: false, error: "auth_required" }); return; }
+    const body = await readBody(req);
+    if (!assertCsrf(req, body)) { send(res, 403, { ok: false, error: "CSRF rejected" }); return; }
+    if (typeof body.message !== "string" || !body.message.trim()) {
+      send(res, 400, { ok: false, error: "message required" });
+      return;
+    }
+    const reply = await askMorty(body.message);
+    if (typeof reply === "string" && reply.startsWith("error:")) {
+      send(res, 502, { ok: false, error: reply });
+      return;
+    }
+    send(res, 200, { ok: true, reply });
+    return;
+  }
   if (p === "/chat" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;

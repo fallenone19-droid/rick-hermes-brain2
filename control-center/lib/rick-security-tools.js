@@ -114,7 +114,7 @@ const MORTY_INTERNAL_URL = process.env.MORTY_INTERNAL_URL || "http://127.0.0.1:8
 const MORTY_INTERNAL_TOKEN_FILE =
   process.env.MORTY_INTERNAL_TOKEN_FILE || "/home/omni/morty-center/control-center/data/internal-token.txt";
 
-async function askMorty(message) {
+export async function askMorty(message) {
   let token;
   try {
     token = fs.readFileSync(MORTY_INTERNAL_TOKEN_FILE, "utf8").trim();
