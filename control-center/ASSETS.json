@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "schema": "rick_asset_library_v1",
+  "productId": "rick-control-center",
+  "roadmapGoal": "only-licensed-or-self-made-assets",
+  "assets": [
+    {
+      "assetId": "ast_cc_pdf_parse",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "pdf-parse 2.4.5",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/mehmet-kozan/pdf-parse",
+      "licenseName": "Apache-2.0",
+      "modifiedByUs": false,
+      "notes": "Rick/Morty assistant tool read_document (PDF text extraction). package.json license field read from the installed package on 2026-12-20. First external npm dependency ever added to control-center — its own node_modules may not be covered by the existing Windows sync pipeline (scripts/sync-hermes.ps1 copies lib/public/server.js, not necessarily node_modules); flagged to Michael, not yet confirmed fixed for production.",
+      "recordedAt": "2026-12-20T00:00:00.000Z"
+    },
+    {
+      "assetId": "ast_cc_mammoth",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "mammoth 1.13.1",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/mwilliamson/mammoth.js",
+      "licenseName": "BSD-2-Clause",
+      "modifiedByUs": false,
+      "notes": "Rick/Morty assistant tool read_document (.docx text extraction). package.json license field read from the installed package on 2026-12-20.",
+      "recordedAt": "2026-12-20T00:00:00.000Z"
+    },
+    {
+      "assetId": "ast_cc_exceljs",
+      "kind": "software",
+      "provenance": "licensed",
+      "displayName": "exceljs 4.4.0",
+      "relPath": null,
+      "licenseProofRelPath": null,
+      "sourceUrl": "https://github.com/exceljs/exceljs",
+      "licenseName": "MIT",
+      "modifiedByUs": false,
+      "notes": "Rick/Morty assistant tool read_document (.xlsx text extraction). package.json license field read from the installed package on 2026-12-20. Pulls in ~206 transitive packages; top-level license confirmed MIT but the full transitive tree was not individually audited package-by-package (unlike the thorough tree-scan precedent in rick/toolkit/ASSETS.json's promptfoo entry) — flagged as a follow-up, not yet done.",
+      "recordedAt": "2026-12-20T00:00:00.000Z"
+    }
+  ],
+  "updatedAt": "2026-12-20T00:00:00.000Z"
+}

@@ -19,10 +19,12 @@ import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { RICK_SECURITY_TOOLS, executeRickSecurityTool } from "./rick-security-tools.js";
 import { ASSISTANT_EXTRA_TOOLS, executeAssistantExtraTool } from "./assistant-extra-tools.js";
+import { ASSISTANT_DOCUMENT_TOOLS, executeAssistantDocumentTool } from "./assistant-documents.js";
 import { recentMemoryForPrompt } from "./assistant-memory.js";
 
-const ALL_RICK_SECURITY_TOOLS = [...RICK_SECURITY_TOOLS, ...ASSISTANT_EXTRA_TOOLS];
+const ALL_RICK_SECURITY_TOOLS = [...RICK_SECURITY_TOOLS, ...ASSISTANT_EXTRA_TOOLS, ...ASSISTANT_DOCUMENT_TOOLS];
 const EXTRA_TOOL_NAMES = new Set(ASSISTANT_EXTRA_TOOLS.map((t) => t.function.name));
+const DOCUMENT_TOOL_NAMES = new Set(ASSISTANT_DOCUMENT_TOOLS.map((t) => t.function.name));
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
@@ -880,7 +882,7 @@ export function buildContextSystem(tenantBindKey) {
     `Canonical permanent agents: ${agentRegistryLine}`,
     formatVaultSessionPrompt(),
     formatLiveChatFacts(buildLiveChatFacts()),
-    "You also have save_memory/list_memory/forget_memory (facts that carry into brand-new conversations, not just this one), create_reminder/list_reminders/cancel_reminder (dueAt is an ISO 8601 timestamp), web_search (for anything you don't already have a URL for — fetch_url alone can't find a new page; note: free/keyless search engines often block scraped requests with a CAPTCHA, so treat a 'no results' reply as possibly blocked, not necessarily a real empty result), and attach_file_to_chat (for a real downloadable file — use this, not pasting text inline, for anything meant to be downloaded/run/kept as a file).",
+    "You also have save_memory/list_memory/forget_memory (facts that carry into brand-new conversations, not just this one), create_reminder/list_reminders/cancel_reminder (dueAt is an ISO 8601 timestamp), web_search (for anything you don't already have a URL for — fetch_url alone can't find a new page; note: free/keyless search engines often block scraped requests with a CAPTCHA, so treat a 'no results' reply as possibly blocked, not necessarily a real empty result), attach_file_to_chat (for a real downloadable file — use this, not pasting text inline, for anything meant to be downloaded/run/kept as a file), and read_document (PDF/docx/xlsx — read_file alone gives you garbage bytes for these).",
     ...(memoryBlock ? [`Things you've been asked to remember across conversations:\n${memoryBlock}`] : []),
   ].join("\n");
 }
@@ -2188,7 +2190,9 @@ async function executeRickChatRoutes(ctx) {
           // eslint-disable-next-line no-await-in-loop
           const out = EXTRA_TOOL_NAMES.has(fnName)
             ? await executeAssistantExtraTool(fnName, fnArgs, { tenantBindKey })
-            : await executeRickSecurityTool(fnName, fnArgs);
+            : DOCUMENT_TOOL_NAMES.has(fnName)
+              ? await executeAssistantDocumentTool(fnName, fnArgs)
+              : await executeRickSecurityTool(fnName, fnArgs);
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
         }
         if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }
