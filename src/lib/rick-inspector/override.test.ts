@@ -210,13 +210,19 @@ describe("password override", () => {
     assert.equal(await gateKind(f, sh(f.repo, "rev-parse", "HEAD")), "queued");
   });
 
-  it("expires after 24 hours", () => {
+  it("expires after 24 hours", async () => {
     const f = fixture();
     const t0 = new Date("2026-12-20T12:00:00Z");
     assert.equal(grant(f, undefined, t0).ok, true);
     const p = patchIdOf(f.repo, f.head);
     assert.ok(validOverride(f.hermes, 7, p, f.publicKeyPem, new Date(t0.getTime() + (OVERRIDE_HOURS - 1) * 3_600_000)));
     assert.equal(validOverride(f.hermes, 7, p, f.publicKeyPem, new Date(t0.getTime() + (OVERRIDE_HOURS + 1) * 3_600_000)), null);
+    // and through the doctor's real step: a minute before the 24 hours it passes, a minute after it does not
+    const f2 = fixture();
+    assert.equal(grant(f2, undefined, t0).ok, true);
+    const at = async (ms: number) => (await inspectInBackground({ ...gateArgs(f2), now: new Date(t0.getTime() + ms) })).kind;
+    assert.equal(await at(OVERRIDE_HOURS * 3_600_000 - 60_000), "pass");
+    assert.equal(await at(OVERRIDE_HOURS * 3_600_000 + 60_000), "queued");
   });
 
   it("does not carry over to another pull request; revoke moves the record instead of deleting it", async () => {

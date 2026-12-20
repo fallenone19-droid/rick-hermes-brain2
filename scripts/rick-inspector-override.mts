@@ -10,6 +10,7 @@
  * have to happen before anything lands. The password is read from the terminal (never an argument, never an environment variable) and
  * is stored nowhere: it unlocks the encrypted signing key in the Hermes folder, and the doctor checks each override against the public key on main.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { patchIdOf } from "../src/lib/rick-inspector/pass-cache";
@@ -68,6 +69,19 @@ function jobFor(pr: number): { headSha: string; repoDir: string; patchId: string
   }
   const headSha = String(job.headSha || "");
   const repoDir = String(job.repoDir || "");
+  // The job file sits in the Hermes folder, which a worker can write: the head it names must be the pull request's real head on origin.
+  const branch = String((job as { branch?: string }).branch || "");
+  let originHead = "";
+  try {
+    execFileSync("git", ["-C", repoDir, "fetch", "-q", "origin", branch], { timeout: 60_000, stdio: "ignore" });
+    originHead = execFileSync("git", ["-C", repoDir, "rev-parse", "FETCH_HEAD"], { encoding: "utf8", timeout: 20_000 }).trim();
+  } catch {
+    originHead = "";
+  }
+  if (!branch || !originHead || originHead !== headSha) {
+    console.error(`OVERRIDE_REFUSED: HEAD_MISMATCH: the job file names ${headSha.slice(0, 10) || "no head"} but origin/${branch || "?"} is at ${originHead.slice(0, 10) || "unknown"}. Run the gate again so the doctor records the current head.`);
+    process.exit(2);
+  }
   return { headSha, repoDir, patchId: headSha && repoDir ? patchIdOf(repoDir, headSha) : null };
 }
 
