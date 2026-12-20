@@ -134,6 +134,26 @@ describe("job builder api (pre-spawn validation only)", () => {
       assert.doesNotMatch(content, /\[\[file:/);
     });
 
+    it("a release attaches the signed APK, the App Bundle and the checklist, and every temporary file is removed afterwards; a failed release attaches nothing but is still cleaned up", () => {
+      const job = createJob(BIND, "Habit tracker", { audit: false });
+      fs.writeFileSync(path.join(job.repoPath, "README.md"), "# Habits");
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rel-api-"));
+      const mk = (name, bytes) => { const f = path.join(tmp, name); fs.writeFileSync(f, bytes); return f; };
+      const zipish = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+      const rel = { ok: true, apkPath: mk("r.apk", zipish), aabPath: mk("r.aab", zipish), checklistPath: mk("c.md", "# Release checklist") };
+      const content = resultContentWithZip({ ok: true, filesChanged: [{ path: "README.md" }], release: rel }, job, BIND);
+      const names = [...content.matchAll(/\[\[file:cf_[0-9a-f]{24}\|([^\[\]|\n]+)\]\]/g)].map((m) => m[1]);
+      assert.ok(names.some((n) => n.endsWith("-release.apk")), names.join(","));
+      assert.ok(names.some((n) => n.endsWith("-release.aab")), names.join(","));
+      assert.ok(names.some((n) => n.endsWith("-play-checklist.md")), names.join(","));
+      for (const f of [rel.apkPath, rel.aabPath, rel.checklistPath]) assert.equal(fs.existsSync(f), false, `${f} must be removed`);
+      const bad = { ok: false, apkPath: mk("b.apk", zipish), aabPath: null, checklistPath: mk("b.md", "x") };
+      const none = resultContentWithZip({ ok: true, filesChanged: [{ path: "README.md" }], release: bad }, job, BIND);
+      assert.doesNotMatch(none, /release\.apk|play-checklist/);
+      assert.equal(fs.existsSync(bad.apkPath), false);
+      assert.equal(fs.existsSync(bad.checklistPath), false);
+    });
+
     it("a successful build with real files attaches a real, downloadable zip of the job's repo", () => {
       const job = createJob(BIND, "Calculator app", { audit: false });
       fs.mkdirSync(path.join(job.repoPath, "src"), { recursive: true });

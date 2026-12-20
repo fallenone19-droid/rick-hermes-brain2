@@ -2944,6 +2944,9 @@ Rick built and signed this file. **Nothing was uploaded.** Publishing is your st
 ${perms}
 `;
 }
+function releaseWanted(o) {
+  return o.result.ok && o.result.android?.ok === true && o.result.testsPassed !== false && wantsRelease(o.personsText);
+}
 async function boxBuild(proj, tool) {
   const r = await runInSandbox({ ...androidBoxOptions(proj, tool, 12 * 6e4, ANDROID_RELEASE_CMD) });
   const dir = path15.join(proj, "app", "build", "outputs", "apk", "release");
@@ -3039,7 +3042,9 @@ async function buildRelease(repoPath2, deps) {
 }
 function releaseNote(r) {
   if (!r) return "";
-  return r.ok ? ` Release: ${r.detail}, signed${r.keyCreated ? " with a new key made for this app (back it up)" : ""}; the APK, the App Bundle for Play and a Play Store checklist are attached. Nothing was uploaded.` : ` Release: not made (${r.detail}).`;
+  if (!r.ok) return ` Release: not made (${r.detail}).`;
+  const files = r.aabPath ? "the APK, the App Bundle for Play and a Play Store checklist are attached" : "the APK and a Play Store checklist are attached (no App Bundle this time, so it cannot go to Play yet: ask again)";
+  return ` Release: ${r.detail}, signed${r.keyCreated ? " with a new key made for this app (back it up)" : ""}; ${files}. Nothing was uploaded.`;
 }
 
 // scripts/rick-job-builder-run.mts
@@ -3098,7 +3103,7 @@ try {
   let release = null;
   try {
     const tool = findAndroidToolchain();
-    if (result.ok && result.android?.ok && result.testsPassed !== false && tool && wantsRelease(personsWords(instruction)) && hermesHomeDir()) {
+    if (tool && hermesHomeDir() && releaseWanted({ result, personsText: personsWords(instruction) })) {
       release = await buildRelease(repoPath, { hermesHome: hermesHomeDir(), tool });
     }
   } catch {

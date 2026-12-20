@@ -110,6 +110,11 @@ ${perms}
 `;
 }
 
+/** Pure: a release is made only for a request that asks for one, on an app that built and passed its own checks. */
+export function releaseWanted(o: { result: { ok: boolean; testsPassed?: boolean | null; android?: { ok: boolean } }; personsText: string }): boolean {
+  return o.result.ok && o.result.android?.ok === true && o.result.testsPassed !== false && wantsRelease(o.personsText);
+}
+
 export type ReleaseResult = { ok: boolean; apkPath: string | null; /** The signed Android App Bundle, the format new apps must use on Play; null when it could not be made */ aabPath?: string | null; checklistPath: string | null; versionName: string; versionCode: number; detail: string; keyCreated: boolean };
 
 export type ReleaseDeps = { hermesHome: string; tool: AndroidToolchain; /** Runs the unsigned release build in the box, returns the unsigned APK path in the copy, or an error. */ buildUnsigned?: (proj: string) => Promise<{ apk: string | null; aab?: string | null; tail: string }> };
@@ -202,5 +207,7 @@ export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise
 
 export function releaseNote(r: ReleaseResult | null | undefined): string {
   if (!r) return "";
-  return r.ok ? ` Release: ${r.detail}, signed${r.keyCreated ? " with a new key made for this app (back it up)" : ""}; the APK, the App Bundle for Play and a Play Store checklist are attached. Nothing was uploaded.` : ` Release: not made (${r.detail}).`;
+  if (!r.ok) return ` Release: not made (${r.detail}).`;
+  const files = r.aabPath ? "the APK, the App Bundle for Play and a Play Store checklist are attached" : "the APK and a Play Store checklist are attached (no App Bundle this time, so it cannot go to Play yet: ask again)";
+  return ` Release: ${r.detail}, signed${r.keyCreated ? " with a new key made for this app (back it up)" : ""}; ${files}. Nothing was uploaded.`;
 }

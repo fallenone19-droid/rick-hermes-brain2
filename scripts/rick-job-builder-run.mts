@@ -11,7 +11,7 @@ import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
 import { describePipeline, detectProjectKind, routedAsk, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
 import { androidBuildAvailable, describeApk, findAndroidToolchain, wantsAndroid } from "../src/lib/rick-android/android";
-import { buildRelease, releaseNote, wantsRelease, type ReleaseResult } from "../src/lib/rick-android/release";
+import { buildRelease, releaseNote, releaseWanted, type ReleaseResult } from "../src/lib/rick-android/release";
 import { hermesHomeDir } from "../src/lib/rick-job-builder/routing";
 import { askClarifyingQuestions, personsWords, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
 
@@ -83,7 +83,7 @@ try {
   let release: ReleaseResult | null = null;
   try {
     const tool = findAndroidToolchain();
-    if (result.ok && result.android?.ok && result.testsPassed !== false && tool && wantsRelease(personsWords(instruction)) && hermesHomeDir()) {
+    if (tool && hermesHomeDir() && releaseWanted({ result, personsText: personsWords(instruction) })) {
       release = await buildRelease(repoPath, { hermesHome: hermesHomeDir(), tool });
     }
   } catch {
