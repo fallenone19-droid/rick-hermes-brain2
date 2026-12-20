@@ -8,6 +8,7 @@ import { pickLessons } from "../rick-report-card/feed";
 import { fixNote } from "./parse";
 import { inspectPullRequest } from "./inspect";
 import { cachedPass, patchIdOf, rememberPass } from "./pass-cache";
+import { OVERRIDE_MODEL } from "./override";
 import { failedVerdictsFor, readConfig, readQueue } from "./store";
 import { loadPackIndex, packForTask, readPackConfig, rubricForType } from "../rick-skill-packs/packs";
 import { appendMemory } from "../rick-skill-packs/memory";
@@ -44,6 +45,7 @@ export type GateDecision =
 /** Pure. The doctor-log line for a gate decision, or null when there is nothing new to say: a PASS that is the SAVED result (no new inspection, nothing spent) is not logged again. */
 export function passLogLine(pr: number, decision: GateDecision): string | null {
   if (decision.kind !== "pass" || decision.fromCache) return null;
+  if (decision.verdict.model === OVERRIDE_MODEL) return `Pull request ${pr} was let past the Inspector by Michael's password override (not an Inspector pass); it now goes to the Supervisor and the human gate.`;
   return `The Inspector passed pull request ${pr} (grade ${decision.verdict.grade}); it now goes to the Supervisor.`;
 }
 
