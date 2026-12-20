@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { bwrapAvailable } from "../rick-local-worker/sandbox";
 import { findAndroidToolchain, seedAndroidTemplate } from "./android";
 import { spawnSync } from "node:child_process";
-import { appIdOf, appNameOf, buildRelease, patchAppId, releaseAppId, STARTER_APP_ID, PLAY_MIN_TARGET_SDK, keysDir, manifestPermissions, nextVersion, patchVersion, releaseNote, releaseWanted, renderChecklist, wantsRelease } from "./release";
+import { appIdOf, appNameOf, displayAppName, signerSha256, verifyOutputSaysSigned, buildRelease, patchAppId, releaseAppId, STARTER_APP_ID, PLAY_MIN_TARGET_SDK, keysDir, manifestPermissions, nextVersion, patchVersion, releaseNote, releaseWanted, renderChecklist, wantsRelease } from "./release";
 
 test("only the person's words that ask for a store-ready app start a release", () => {
   for (const t of ["make a release build", "I want a signed apk", "get it ready for the play store", "publish the app", "release version please", "upload it to google play"]) assert.equal(wantsRelease(t), true, t);
@@ -69,7 +70,9 @@ test("with a stand-in builder: the key is made once and reused, versions count u
   const certOf = (apk: string) => { const v = spawnSync(path.join(bt, fs.readdirSync(bt).sort().pop()!, "apksigner"), ["verify", "--print-certs", apk], { encoding: "utf8", env: signerEnv }); assert.equal(v.status, 0, v.stderr); return /SHA-256 digest: ([0-9a-f]+)/.exec(v.stdout)![1]; };
   const certA = certOf(a.apkPath!);
   assert.ok(a.aabPath && fs.existsSync(a.aabPath), "an App Bundle comes with it");
-  assert.equal(spawnSync(path.join(tool.javaHome, "bin", "jarsigner"), ["-verify", a.aabPath!], { encoding: "utf8" }).status, 0, "the bundle is signed");
+  const jv = spawnSync(path.join(tool.javaHome, "bin", "jarsigner"), ["-verify", "-verbose", "-certs", a.aabPath!], { encoding: "utf8" });
+  assert.ok(verifyOutputSaysSigned(jv.stdout), "the bundle is really signed (not just exit 0)");
+  assert.equal(signerSha256(spawnSync(path.join(tool.javaHome, "bin", "keytool"), ["-printcert", "-jarfile", a.aabPath!], { encoding: "utf8" }).stdout), certA, "the bundle is signed by the same certificate as the APK");
   const keyBytes = fs.readFileSync(path.join(keysDir(home), "com.test.app.jks"));
   const b = await buildRelease(repo, { hermesHome: home, tool, buildUnsigned: mkApk });
   assert.equal(b.versionCode, 2);
@@ -176,4 +179,44 @@ test("the app's name comes from the manifest label (the real starter sets androi
   assert.equal(appNameOf("<application/>", '<resources><string name="app_name">Fallback</string></resources>'), "Fallback");
   assert.equal(appNameOf("<application/>", ""), null);
   assert.equal(PLAY_MIN_TARGET_SDK >= 35, true);
+});
+
+test("an unsigned bundle does not pass for signed (jarsigner exits 0 for it), and the checks name the right things", async (t) => {
+  assert.equal(verifyOutputSaysSigned("jar is unsigned.\n"), false);
+  assert.equal(verifyOutputSaysSigned("jar verified.\n"), false, "verified but no signature files listed");
+  assert.equal(verifyOutputSaysSigned("      m META-INF/RICK.SF\n      m META-INF/RICK.RSA\njar verified.\n"), true);
+  assert.equal(signerSha256("Certificate fingerprints:\n\t SHA1: AA:BB\n\t SHA256: AB:CD:EF:01"), "abcdef01");
+  assert.equal(signerSha256("no cert"), "");
+  assert.equal(displayAppName("App", "android-focus-timer"), "Focus Timer");
+  assert.equal(displayAppName(null, "android-habit_tracker"), "Habit Tracker");
+  assert.equal(displayAppName("Habits", "android-x"), "Habits");
+  const tool = findAndroidToolchain();
+  if (!tool) return;
+  // a jar that was never signed: jarsigner -verify exits 0, our check still says no
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "unsigned-"));
+  fs.writeFileSync(path.join(d, "x.txt"), "x");
+  const jar = path.join(d, "u.aab");
+  assert.equal(spawnSync(path.join(tool.javaHome, "bin", "jar"), ["cf", jar, "-C", d, "x.txt"]).status, 0);
+  const v = spawnSync(path.join(tool.javaHome, "bin", "jarsigner"), ["-verify", "-verbose", "-certs", jar], { encoding: "utf8" });
+  assert.equal(v.status, 0, "jarsigner itself says fine");
+  assert.equal(verifyOutputSaysSigned(v.stdout), false, "but it is not signed");
+});
+
+test("REAL: the release build runs in the box on the real starter and comes out as a signed APK and bundle with the app's own id", { timeout: 900_000 }, async (t) => {
+  const tool = findAndroidToolchain();
+  if (!tool || !bwrapAvailable()) return t.skip("no Android toolchain or sandbox on this machine");
+  const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "realrel-")), "android-focus-timer");
+  fs.mkdirSync(d);
+  seedAndroidTemplate(d, { commit: false });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "realrelh-"));
+  const r = await buildRelease(d, { hermesHome: home, tool });
+  assert.equal(r.ok, true, r.detail);
+  assert.ok(r.aabPath && fs.existsSync(r.aabPath), "the bundle was built and signed");
+  const md = fs.readFileSync(r.checklistPath!, "utf8");
+  assert.match(md, /com\.rickapp\.focustimer/);
+  assert.match(md, /# Release checklist: Focus Timer/);
+  const bt = path.join(tool.sdk, "build-tools");
+  const v = spawnSync(path.join(bt, fs.readdirSync(bt).sort().pop()!, "apksigner"), ["verify", r.apkPath!], { encoding: "utf8", env: { ...process.env, JAVA_HOME: tool.javaHome, PATH: `${tool.javaHome}/bin:${process.env.PATH}` } });
+  assert.equal(v.status, 0, v.stderr);
+  for (const f of [r.apkPath, r.aabPath, r.checklistPath]) fs.rmSync(f!, { force: true });
 });

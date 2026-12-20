@@ -2986,6 +2986,23 @@ var sdkTool = (tool, name) => {
     return null;
   }
 };
+function verifyOutputSaysSigned(out) {
+  return /jar verified\./.test(out) && !/jar is unsigned/i.test(out) && /META-INF\/RICK\.SF/.test(out) && /META-INF\/RICK\.RSA/.test(out);
+}
+function signerSha256(printcert) {
+  return (/SHA256:\s*([0-9A-Fa-f:]+)/.exec(printcert)?.[1] ?? "").replace(/:/g, "").toLowerCase();
+}
+function bundleSignedBy(aab, javaHome, apkCertSha256) {
+  const v = spawnSync5(path15.join(javaHome, "bin", "jarsigner"), ["-verify", "-verbose", "-certs", aab], { encoding: "utf8", timeout: 12e4 });
+  if (v.status !== 0 || !verifyOutputSaysSigned(v.stdout)) return false;
+  const c = spawnSync5(path15.join(javaHome, "bin", "keytool"), ["-printcert", "-jarfile", aab], { encoding: "utf8", timeout: 6e4 });
+  const sha = signerSha256(c.stdout);
+  return sha !== "" && apkCertSha256 !== "" && sha === apkCertSha256.toLowerCase();
+}
+function displayAppName(label, jobName) {
+  const fromJob = jobName.replace(/^android[-_ ]?/i, "").replace(/[-_]+/g, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase()) || "Rick app";
+  return !label || /^app$/i.test(label.trim()) ? fromJob : label;
+}
 async function buildRelease(repoPath2, deps) {
   const fail = (detail, extra = {}) => ({ ok: false, apkPath: null, checklistPath: null, versionName: "", versionCode: 0, detail, keyCreated: false, ...extra });
   const starterId = appIdOf(repoPath2);
@@ -3015,7 +3032,7 @@ async function buildRelease(repoPath2, deps) {
         return "";
       }
     };
-    const appName = appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")) ?? path15.basename(repoPath2);
+    const appName = displayAppName(appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")), path15.basename(repoPath2));
     const key = ensureReleaseKey(deps.hermesHome, pkg, deps.tool, appName);
     if ("error" in key) return fail(key.error);
     const proj = path15.join(work, "p");
@@ -3040,7 +3057,7 @@ async function buildRelease(repoPath2, deps) {
     if (built.aab) {
       const signedAab = path15.join(work, "signed.aab");
       const j = spawnSync5(path15.join(deps.tool.javaHome, "bin", "jarsigner"), ["-keystore", key.keystore, "-storepass:file", key.passFile, "-signedjar", signedAab, built.aab, "rick"], { encoding: "utf8", timeout: 18e4 });
-      const ok = j.status === 0 && spawnSync5(path15.join(deps.tool.javaHome, "bin", "jarsigner"), ["-verify", signedAab], { encoding: "utf8", timeout: 12e4 }).status === 0;
+      const ok = j.status === 0 && bundleSignedBy(signedAab, deps.tool.javaHome, certSha256);
       if (ok) {
         aabOut = path15.join(os6.tmpdir(), `rick-release-${safeId(path15.basename(repoPath2))}-v${v.versionCode}.aab`);
         fs13.copyFileSync(signedAab, aabOut);

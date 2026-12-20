@@ -170,6 +170,34 @@ const sdkTool = (tool: AndroidToolchain, name: string): string | null => {
   }
 };
 
+/**
+ * Pure: is this the output of `jarsigner -verify -verbose -certs` for a bundle that is really signed (not merely "no error": jarsigner
+ * exits 0 for an unsigned jar too)? It must say "jar verified.", must not say "jar is unsigned", and must list the key's signature files.
+ */
+export function verifyOutputSaysSigned(out: string): boolean {
+  return /jar verified\./.test(out) && !/jar is unsigned/i.test(out) && /META-INF\/RICK\.SF/.test(out) && /META-INF\/RICK\.RSA/.test(out);
+}
+
+/** Pure: the signer's SHA-256 from `keytool -printcert -jarfile` output, as lower-case hex without colons, or "". */
+export function signerSha256(printcert: string): string {
+  return (/SHA256:\s*([0-9A-Fa-f:]+)/.exec(printcert)?.[1] ?? "").replace(/:/g, "").toLowerCase();
+}
+
+/** The bundle is signed, and by the same certificate that signs the APK. */
+function bundleSignedBy(aab: string, javaHome: string, apkCertSha256: string): boolean {
+  const v = spawnSync(path.join(javaHome, "bin", "jarsigner"), ["-verify", "-verbose", "-certs", aab], { encoding: "utf8", timeout: 120_000 });
+  if (v.status !== 0 || !verifyOutputSaysSigned(v.stdout)) return false;
+  const c = spawnSync(path.join(javaHome, "bin", "keytool"), ["-printcert", "-jarfile", aab], { encoding: "utf8", timeout: 60_000 });
+  const sha = signerSha256(c.stdout);
+  return sha !== "" && apkCertSha256 !== "" && sha === apkCertSha256.toLowerCase();
+}
+
+/** Pure: the name shown to people. The starter's own label is the generic "App": then the job's name (Android prefix dropped) is used. */
+export function displayAppName(label: string | null, jobName: string): string {
+  const fromJob = jobName.replace(/^android[-_ ]?/i, "").replace(/[-_]+/g, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase()) || "Rick app";
+  return !label || /^app$/i.test(label.trim()) ? fromJob : label;
+}
+
 /** Builds, aligns and signs the release. Never throws; every failure comes back as detail. */
 export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise<ReleaseResult> {
   const fail = (detail: string, extra: Partial<ReleaseResult> = {}): ReleaseResult => ({ ok: false, apkPath: null, checklistPath: null, versionName: "", versionCode: 0, detail, keyCreated: false, ...extra });
@@ -192,7 +220,7 @@ export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise
     const patched = patchAppId(versioned, pkg);
     if (!patched) return fail("app/build.gradle.kts has no applicationId line to set");
     const read = (...parts: string[]) => { try { return fs.readFileSync(path.join(repoPath, ...parts), "utf8"); } catch { return ""; } };
-    const appName = appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")) ?? path.basename(repoPath);
+    const appName = displayAppName(appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")), path.basename(repoPath));
     const key = ensureReleaseKey(deps.hermesHome, pkg, deps.tool, appName);
     if ("error" in key) return fail(key.error);
 
@@ -221,7 +249,7 @@ export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise
     if (built.aab) {
       const signedAab = path.join(work, "signed.aab");
       const j = spawnSync(path.join(deps.tool.javaHome, "bin", "jarsigner"), ["-keystore", key.keystore, "-storepass:file", key.passFile, "-signedjar", signedAab, built.aab, "rick"], { encoding: "utf8", timeout: 180_000 });
-      const ok = j.status === 0 && spawnSync(path.join(deps.tool.javaHome, "bin", "jarsigner"), ["-verify", signedAab], { encoding: "utf8", timeout: 120_000 }).status === 0;
+      const ok = j.status === 0 && bundleSignedBy(signedAab, deps.tool.javaHome, certSha256);
       if (ok) {
         aabOut = path.join(os.tmpdir(), `rick-release-${safeId(path.basename(repoPath))}-v${v.versionCode}.aab`);
         fs.copyFileSync(signedAab, aabOut);
