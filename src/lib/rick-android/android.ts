@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runInSandbox } from "../rick-local-worker/agent";
+import { ANDROID_LINT_CMD, LINT_XML, lintAvailable, lintResultFrom, type LintResult } from "./lint";
 import { bwrapAvailable } from "../rick-local-worker/sandbox";
 import { PARTS_DIR, type Recipe } from "./recipes";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES, ANDROID_TEMPLATE_PACKAGE } from "./template";
@@ -131,6 +132,8 @@ export type AndroidBuildResult = {
   apkBytes: number;
   /** A PNG of the app's main screen (AppPreview(), drawn on the JVM), or null if it could not be drawn. Never makes the build fail. */
   screenshotPath?: string | null;
+  /** Android Lint on the built project (errors only fail a build); absent when the build itself failed. */
+  lint?: LintResult | null;
   /** The part of the output the model needs: compiler errors and failing tests. */
   tail: string;
   seconds: number;
@@ -212,7 +215,7 @@ export function androidBoxOptions(proj: string, tool: AndroidToolchain, timeoutM
  * Builds the project's debug APK and runs its unit tests, in a box. Works on a COPY: nothing the build writes (or any script in the
  * build files does) reaches the job's repo. Never throws.
  */
-export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: number; tool?: AndroidToolchain | null; screenshot?: boolean } = {}): Promise<AndroidBuildResult> {
+export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: number; tool?: AndroidToolchain | null; screenshot?: boolean; lint?: boolean } = {}): Promise<AndroidBuildResult> {
   const t0 = Date.now();
   const fail = (reason: string): AndroidBuildResult => ({ ran: false, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: reason, seconds: Math.round((Date.now() - t0) / 1000), reason });
   try {
@@ -238,11 +241,12 @@ export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: num
         apkBytes = fs.statSync(apkPath).size;
       }
       const screenshotPath = built && o.screenshot !== false ? await takeScreenshot(proj, repoPath, tool) : null;
+      const lint = built && o.lint !== false ? await runLint(proj, tool) : null;
       const resDir = path.join(proj, "app", "build", "test-results", "testDebugUnitTest");
       const hadTests = fs.existsSync(resDir) && fs.readdirSync(resDir).some((f) => f.endsWith(".xml"));
       const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
       return {
-        ran: true, ok: built, apkPath, apkBytes, seconds, screenshotPath,
+        ran: true, ok: built, apkPath, apkBytes, seconds, screenshotPath, lint,
         testsPassed: built ? (hadTests ? true : null) : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
         tail: built ? "" : digestGradleOutput(r.out),
       };
@@ -255,6 +259,22 @@ export async function buildAndroidProject(repoPath: string, o: { timeoutMs?: num
 }
 
 /** One plain sentence for the chat about the APK. */
+/** Lint on the already-built copy. Never throws; anything that stops it is "not run", never "clean". */
+async function runLint(proj: string, tool: AndroidToolchain): Promise<LintResult> {
+  const t0 = Date.now();
+  const secs = () => Math.round((Date.now() - t0) / 1000);
+  if (!lintAvailable(tool)) return lintResultFrom(null, 0, "Android Lint's libraries are not in the offline build cache");
+  try {
+    fs.rmSync(path.join(proj, LINT_XML), { force: true });
+    const r = await runInSandbox({ ...androidBoxOptions(proj, tool, 6 * 60_000, ANDROID_LINT_CMD) });
+    if (r.timedOut) return lintResultFrom(null, secs(), "Lint timed out");
+    const xmlFile = path.join(proj, LINT_XML);
+    return lintResultFrom(fs.existsSync(xmlFile) ? fs.readFileSync(xmlFile, "utf8").split(`${proj}/`).join("") : null, secs(), `Lint did not finish: ${digestGradleOutput(r.out).slice(0, 200)}`);
+  } catch (e) {
+    return lintResultFrom(null, secs(), e instanceof Error ? e.message.slice(0, 200) : String(e));
+  }
+}
+
 export function describeApk(b: { apkBytes?: number; ok?: boolean; screenshotPath?: string | null } | undefined): string {
   if (!b) return "";
   if (!b.ok) return " The app does not build yet, so there is no APK.";

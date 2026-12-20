@@ -23,6 +23,7 @@ import { runInSandbox } from "../rick-local-worker/agent";
 import { BOX_SOCKET, IN_BOX_RELAY } from "../rick-local-worker/relay";
 import { agentEnv, bwrapAvailable, checkEnv } from "../rick-local-worker/sandbox";
 import { ANDROID_BUILD_CMD, buildAndroidProject, STANDING_ANDROID_DIRECTIVE, type AndroidBuildResult } from "../rick-android/android";
+import { lintFailureText, type LintResult } from "../rick-android/lint";
 import { assertContainedJobRepo } from "./containment";
 import { startCloudModelRelay } from "./cloud-relay";
 import { readRouting, type Routing } from "./routing";
@@ -72,7 +73,7 @@ export type BuildTurnResult =
       /** The replay of acceptance.json in a real browser (acceptance.ts), after the last turn. Absent when the check was not wired in. */
       acceptance?: AcceptanceResult;
       /** Android builds only: the host's Gradle build of the project (compile + unit tests + debug APK). */
-      android?: { ok: boolean; apkPath: string | null; apkBytes: number; seconds: number; /** PNG of the main screen drawn on the JVM, or null */ screenshotPath?: string | null };
+      android?: { ok: boolean; apkPath: string | null; apkBytes: number; seconds: number; /** PNG of the main screen drawn on the JVM, or null */ screenshotPath?: string | null; /** Android Lint on the built app, or null when it was not run */ lint?: LintResult | null };
     }
   | { ok: false; refusalReason: BuildTurnRefusalReason; detail: string };
 
@@ -380,7 +381,9 @@ export type RunBuildTurnOpts = {
  * model. Pulled out, with the build result passed in, so a test can pin that rule. Exported for tests.
  */
 export function androidTurnResult(result: Extract<BuildTurnResult, { ok: true }>, b: AndroidBuildResult): Extract<BuildTurnResult, { ok: true }> {
-  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? (b.testsPassed ?? true) : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null } };
+  // Lint ERRORS on an app that builds are real defects: the repair loop gets them like a compile error. Warnings and "not run" never fail a build.
+  const lintFailed = b.ok && b.lint?.status === "errors";
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: lintFailed ? false : b.ok ? (b.testsPassed ?? true) : false, testTail: lintFailed ? lintFailureText(b.lint!).slice(-1500) : b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null, lint: b.lint ?? null } };
 }
 
 /** One turn: Rick (gpt-oss:120b, sandboxed) edits the job's own repo per `instruction`, then the host commits the result. */
