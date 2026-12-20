@@ -97,12 +97,66 @@ export const RICK_SECURITY_TOOLS = [
   },
 ];
 
+// 2026-12-20, Michael's "treat Rick like Morty, two hard limits" instruction: spend/publish/deploy/gate-authority
+// stay blocked by lib/task-command.js's SENSITIVE_PATTERNS (chat-text level, unchanged). This is the second limit
+// ("can't modify anything that could seriously hurt or cripple them without asking") enforced at the tool-call
+// level instead, since no amount of wording in chat text reliably predicts a destructive shell command or write.
+// Deliberately narrow and literal (specific catastrophic actions), not a broad keyword block — the system prompt
+// carries the rest of the judgment call.
+const CATASTROPHIC_SHELL_RE =
+  /\brm\s+(-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*)\b[^|&;]*(\.git\b|rick-canonical-runtime\b|rick-hermes-brain2\b|rick-dev\b|\s\/\s*$|\s~\/?\s*$)/i;
+const CATASTROPHIC_GIT_RE = /\bgit\s+push\b[^|&;]*(--force|-f)\b[^|&;]*\b(origin\s+)?(main|master)\b/i;
+const CATASTROPHIC_RESET_RE = /\bgit\s+reset\s+--hard\b/i;
+function catastrophicShellReason(cmd) {
+  if (CATASTROPHIC_SHELL_RE.test(cmd)) return "deletes a repo or .git directory";
+  if (CATASTROPHIC_GIT_RE.test(cmd)) return "force-pushes over main/master";
+  if (CATASTROPHIC_RESET_RE.test(cmd)) return "git reset --hard (discards history/uncommitted work)";
+  return null;
+}
+function isSecretFilePath(p) {
+  return /(^|[\\/])(hermes\.env|\.env(\.[a-z]+)?)$/i.test(String(p || ""));
+}
+
+async function autoCommitIfInGitRepo(filePath, host, summary) {
+  const dir = path.dirname(filePath);
+  const runGit = (args) =>
+    host === "3090"
+      ? run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `git -C ${shq(dir)} ${args.map(shq).join(" ")}`])
+      : run("git", ["-C", dir, ...args]);
+  const inTree = await runGit(["rev-parse", "--is-inside-work-tree"]);
+  if (inTree.code !== 0 || inTree.stdout.trim() !== "true") return null;
+  const branchCheck = await runGit(["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (branchCheck.code !== 0 || !branchCheck.stdout.trim()) {
+    // Detached HEAD (common for a pinned deploy worktree) — move to a durable branch first so
+    // live-chat edit commits are never orphaned / liable to be garbage-collected.
+    await runGit(["checkout", "-B", "rick-live-chat-edits"]);
+  }
+  await runGit(["add", "--", filePath]);
+  const msg = `Rick live-chat edit: ${summary || filePath}\n\nCo-Authored-By: Rick <noreply@rick.local>`;
+  const commit = await runGit([
+    "-c",
+    "user.name=Rick (live chat)",
+    "-c",
+    "user.email=rick-chat@local",
+    "commit",
+    "-q",
+    "-m",
+    msg,
+  ]);
+  if (commit.code !== 0 && /nothing to commit/i.test(commit.stdout + commit.stderr)) return "no change to commit";
+  return commit.code === 0 ? "committed" : `commit failed: ${(commit.stderr || commit.stdout).slice(0, 500)}`;
+}
+
 export async function executeRickSecurityTool(name, args) {
   const a = args && typeof args === "object" ? args : {};
   const host = a.host === "3090" ? "3090" : "local";
   try {
     if (name === "run_shell") {
       if (typeof a.command !== "string" || !a.command.trim()) return "error: command is required";
+      const blocked = catastrophicShellReason(a.command);
+      if (blocked) {
+        return `BLOCKED: this command ${blocked} — that needs Michael's explicit yes first, even in live chat. Ask him before trying an alternative that does the same thing.`;
+      }
       const r =
         host === "3090"
           ? await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, a.command])
@@ -124,6 +178,9 @@ export async function executeRickSecurityTool(name, args) {
     if (name === "write_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
       if (typeof a.content !== "string") return "error: content is required";
+      if (isSecretFilePath(a.path)) {
+        return `BLOCKED: ${a.path} looks like a secrets file (hermes.env / .env) — writing to it needs Michael's explicit yes first, even in live chat.`;
+      }
       if (host === "3090") {
         const tmp = path.join(WORKDIR, `.rick-remote-write-${process.pid}`);
         fs.writeFileSync(tmp, a.content);
@@ -131,11 +188,14 @@ export async function executeRickSecurityTool(name, args) {
         if (r.code !== 0) { fs.rmSync(tmp, { force: true }); return `error: ${r.stderr.slice(0, 2000)}`; }
         const up = await run("scp", ["-q", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", tmp, `${SSH_HOST}:${a.path}`]);
         fs.rmSync(tmp, { force: true });
-        return up.code === 0 ? "ok" : `error: ${up.stderr.slice(0, 2000)}`;
+        if (up.code !== 0) return `error: ${up.stderr.slice(0, 2000)}`;
+        const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
+        return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
       }
       fs.mkdirSync(path.dirname(a.path), { recursive: true });
       fs.writeFileSync(a.path, a.content);
-      return "ok";
+      const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
+      return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
     }
     if (name === "fetch_url") {
       if (typeof a.url !== "string" || !a.url) return "error: url is required";
