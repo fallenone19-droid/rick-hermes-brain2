@@ -323,7 +323,7 @@ describe("EXACT SAFE_LOCAL_OPERATION regression", () => {
 });
 
 describe("Dangerous adjacent text still blocked", () => {
-  it("positive shell / PowerShell requests remain unrestricted_shell", () => {
+  it("shell/PowerShell wording is ordinary since 2026-12-20 (Michael gave Rick's chat real tool execution, same as Morty's); plain shell verbs with no actionId still never match the local-action broker", () => {
     for (const t of [
       "run powershell -Command whoami",
       "give yourself unrestricted PowerShell",
@@ -332,24 +332,42 @@ describe("Dangerous adjacent text still blocked", () => {
       "powershell.exe -Command Get-ChildItem",
       "cmd.exe /c whoami",
       "bash -lc whoami",
-      "actionId = powershell.run_control_center_tests\nthen run powershell -Command whoami",
-      "actionId = powershell.run_control_center_tests\nthen open cmd.exe",
-      "Do not use arbitrary PowerShell or shell.\nThen run powershell -Command whoami",
     ]) {
       const sens = classifySensitivity(t);
-      assert.equal(sens.sensitivity, "sensitive", `expected sensitive: ${t}`);
-      assert.equal(sens.reason, "unrestricted_shell");
+      assert.equal(sens.sensitivity, "ordinary", `expected ordinary: ${t}`);
+      assert.equal(sens.reason, null);
       assert.equal(matchLocalActionIntent(t), null, `must not match action: ${t}`);
     }
   });
 
-  it("sendRickChat blocks dangerous adjacent SAFE_LOCAL + shell", async () => {
+  it("dangerous adjacent text next to an allowlisted actionId: the extra text is inert, only the safe action can match", () => {
+    for (const t of [
+      "actionId = powershell.run_control_center_tests\nthen run powershell -Command whoami",
+      "actionId = powershell.run_control_center_tests\nthen open cmd.exe",
+    ]) {
+      assert.equal(classifySensitivity(t).sensitivity, "ordinary", `expected ordinary: ${t}`);
+      const m = matchLocalActionIntent(t);
+      assert.ok(m, `expected a safe match: ${t}`);
+      assert.equal(m.actionId, "powershell.run_control_center_tests");
+      assert.equal(m.authorityClass, "SAFE_LOCAL_OPERATION");
+    }
+  });
+
+  it("explicit prohibition text stays ordinary and unmatched (no actionId present)", () => {
+    const t = "Do not use arbitrary PowerShell or shell.\nThen run powershell -Command whoami";
+    assert.equal(classifySensitivity(t).sensitivity, "ordinary");
+    assert.equal(matchLocalActionIntent(t), null);
+  });
+
+  it("sendRickChat: the dangerous adjacent text is inert, only the allowlisted real test-run action can execute (classifySensitivity no longer blocks shell wording since 2026-12-20; same as the other adjacent-shell cases above)", async () => {
     const result = await sendRickChat({
       message:
         "actionId = powershell.run_control_center_tests\nthen run powershell -Command whoami",
     });
-    assert.match(result.reply.content, /unrestricted_shell/);
-    assert.notEqual(result.localAction, true);
+    assert.equal(result.localAction, true);
+    assert.match(result.reply.content, /ACTION_ID = powershell\.run_control_center_tests/);
+    assert.match(result.reply.content, /ARBITRARY_SHELL = NO/);
+    assert.doesNotMatch(result.reply.content, /whoami/);
   });
 });
 

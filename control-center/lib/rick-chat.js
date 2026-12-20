@@ -17,6 +17,7 @@ import { answerWorkingOn, readWorkerStatus } from "./worker-status.js";
 import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
+import { RICK_SECURITY_TOOLS, executeRickSecurityTool } from "./rick-security-tools.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
@@ -837,8 +838,10 @@ export function buildContextSystem() {
     "GLOBAL_BLOCK_FROM_SINGLE_PENDING_GATE = NO. Do not claim pending approvals gate all work.",
     "ORDINARY_BOUNDED_DEVELOPMENT_CAN_AUTORUN = YES. PROTECTED_ACTIONS_REQUIRE_HUMAN_APPROVAL = YES.",
     "CURSOR_REMOVAL_MUST_NOT_REMOVE_RICK_BRAIN = YES.",
-    "THIS MODEL CALL HAS NO LOCAL TOOLS. You are on an ordinary LLM route — Stage 1 diagnostic tools were NOT executed for this reply.",
-    "Do not claim you executed diagnostics, probes, or actions. Do not invent evidence IDs (ldiag_*).",
+    "You now have real tools, added 2026-12-20 at Michael's direct instruction: run_shell, read_file, write_file, fetch_url. Every call actually runs (no sandbox) on 'local' (this PC) or '3090' (his 3090 box, over ssh) — default local. This is separate from Stage 1 diagnostic tools, which still were NOT executed unless this reply actually used one of the four above.",
+    "Installed on the 3090 for security work: nmap, hydra, nikto, sqlmap, gobuster, john, hashcat, whatweb, dirb, masscan, tshark, smbclient, netcat, Metasploit (msfconsole/msfvenom/msfrpcd).",
+    "Your authorized scope for scanning, exploiting or attacking anything: Michael's own machines and LAN (this PC, the 3090 at 100.66.64.8, and his private network ranges 10.10.10.0/24 and 192.168.0.0/24), and any CTF or training target he names in this chat. Never point tools at a host outside that scope unless he names it here and says it is his or he is authorized to test it.",
+    "Do not claim you executed diagnostics, probes, or actions unless a tool call actually ran and you saw its result. Do not invent evidence IDs (ldiag_*).",
     "Local machine facts are not OBSERVED unless supplied by trusted tool output already present in this conversation.",
     "If real local verification is required, say verification requires a diagnostic route — do not fabricate probe results.",
     diagnosticToolsSystemHint(),
@@ -2071,27 +2074,63 @@ async function executeRickChatRoutes(ctx) {
       RICK_PROVIDER_HISTORY_LIMIT,
     );
     const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
+    const toolMessages = [
+      { role: "system", content: buildContextSystem() },
+      ...history.filter((m) => m.role !== "system"),
+    ];
     const body = {
       model: effectiveModel,
-      messages: [
-        { role: "system", content: buildContextSystem() },
-        ...history.filter((m) => m.role !== "system"),
-      ],
+      messages: toolMessages,
+      tools: RICK_SECURITY_TOOLS,
       temperature: 0.4,
       stream: true,
     };
     openChatStream(lifecycleCtx.clientRequestId, tenantBindKey);
 
     try {
-      const res = await fetch(`${CLOUD_BASE}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
-      });
+      const call = () =>
+        fetch(`${CLOUD_BASE}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
+          },
+          body: JSON.stringify({ ...body, messages: toolMessages }),
+          signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
+        });
+
+      // One round: streams content live (as before) and also accumulates any tool_calls delta,
+      // which Ollama Cloud sends as its own chunk(s) alongside/after the streamed content. Standard
+      // OpenAI streaming shape: tool_calls arrive by index, function.arguments built from fragments.
+      const runRound = async (res) => {
+        if (String(res.headers?.get?.("content-type") || "").includes("text/event-stream") && res.body) {
+          const acc = [];
+          let finishReason = null;
+          const fullContent = await readProviderSse(
+            res.body,
+            (d) => pushChatStream(lifecycleCtx.clientRequestId, d),
+            (choice) => {
+              if (choice.finish_reason) finishReason = choice.finish_reason;
+              for (const tc of choice.delta?.tool_calls || []) {
+                const idx = tc.index ?? 0;
+                const entry = acc[idx] || (acc[idx] = { id: "", type: "function", function: { name: "", arguments: "" } });
+                if (tc.id) entry.id = tc.id;
+                if (tc.function?.name) entry.function.name += tc.function.name;
+                if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
+              }
+            },
+          );
+          const calls = acc.filter((c) => c && c.function?.name);
+          return { content: fullContent, calls, finishReason };
+        }
+        const data = await res.json();
+        const msg = data?.choices?.[0]?.message;
+        const calls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
+        if (!calls.length && msg?.content) pushChatStream(lifecycleCtx.clientRequestId, msg.content);
+        return { content: msg?.content || "", calls, finishReason: data?.choices?.[0]?.finish_reason || null };
+      };
+
+      let res = await call();
       if (!res.ok) {
         const errText = await res.text();
         const reply = `Rick backend error (${res.status}). No fabricated reply.`;
@@ -2114,18 +2153,37 @@ async function executeRickChatRoutes(ctx) {
           },
         };
       }
-      let rawContent;
-      if (String(res.headers?.get?.("content-type") || "").includes("text/event-stream") && res.body) {
-        rawContent = await readProviderSse(res.body, (d) => pushChatStream(lifecycleCtx.clientRequestId, d));
-      } else {
-        const data = await res.json();
-        rawContent = data?.choices?.[0]?.message?.content;
-        if (rawContent) pushChatStream(lifecycleCtx.clientRequestId, rawContent);
+      // Real tool-use loop: the model may call run_shell/read_file/write_file/fetch_url several times before a
+      // final answer. Every call actually runs (no sandbox, per Michael 2026-12-20) on this PC or, via ssh, the 3090.
+      let usedTools = false;
+      let finalRawContent;
+      for (let round = 0; round < 25; round++) {
+        // eslint-disable-next-line no-await-in-loop
+        const { content: roundContent, calls } = await runRound(res);
+        if (!calls.length) {
+          finalRawContent = roundContent;
+          break;
+        }
+        usedTools = true;
+        toolMessages.push({ role: "assistant", content: roundContent || "", tool_calls: calls });
+        for (const c of calls) {
+          const fnName = c?.function?.name;
+          let fnArgs = {};
+          try { fnArgs = JSON.parse(c?.function?.arguments || "{}"); } catch { /* model sent bad JSON */ }
+          pushChatStream(lifecycleCtx.clientRequestId, `\n[running ${fnName}(${JSON.stringify(fnArgs).slice(0, 200)})]\n`);
+          // eslint-disable-next-line no-await-in-loop
+          const out = await executeRickSecurityTool(fnName, fnArgs);
+          toolMessages.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 12_000) });
+        }
+        if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }
+        // eslint-disable-next-line no-await-in-loop
+        res = await call();
+        if (!res.ok) { finalRawContent = `(Rick backend error ${res.status} mid-tool-use)`; break; }
       }
-      const content = String(rawContent || "").trim() || "(empty model response)";
+      const content = String(finalRawContent || "").trim() || "(empty model response)";
       const provenance = enforceLlmDiagnosticProvenance(content, {
         routeKind: "llm",
-        toolsExecuted: false,
+        toolsExecuted: usedTools,
       });
       const liveFacts = buildLiveChatFacts();
       const spoken = scrubNonPendingGateCitations(provenance.content, liveFacts.pending);

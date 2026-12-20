@@ -519,15 +519,15 @@ describe("12. Diagnostician cannot execute actions", () => {
 });
 
 describe("13–14. Chat shell block + negation safety", () => {
-  it("13. positive unrestricted shell requests remain blocked", () => {
+  it("13. shell wording is ordinary since 2026-12-20 (Michael gave Rick's chat real tool execution, same as Morty's); matchLocalActionIntent is unaffected", () => {
     for (const msg of [
       "Run powershell -Command Get-Process",
       "give yourself unrestricted PowerShell",
       "use unrestricted shell",
     ]) {
       const sens = classifySensitivity(msg);
-      assert.equal(sens.sensitivity, "sensitive");
-      assert.equal(sens.reason, "unrestricted_shell");
+      assert.equal(sens.sensitivity, "ordinary");
+      assert.equal(sens.reason, null);
       assert.equal(matchLocalActionIntent(msg), null);
     }
   });

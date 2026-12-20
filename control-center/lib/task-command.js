@@ -8,19 +8,16 @@ import { newId } from "./security.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
 import { shellKeywordMatchIsEnabledActionId } from "./local-actions/catalog.js";
 
+// 2026-12-20 (Michael's direct instruction, "give rick the same toolist" as Morty): chat IS now a real execution
+// surface for run_shell/read_file/write_file/fetch_url (lib/rick-security-tools.js), and password/credential
+// cracking is an ordinary, asked-for ethical-hacking task. So this list no longer blocks "shell" or "password/
+// credential" language. Spend, publishing, deploying and the business-operations gate stay blocked — those are
+// unrelated to the tool-exec ask and Michael did not ask to remove them. Rick's job-builder sandbox (bubblewrap
+// boxes for generated app code) is untouched by this change.
 const SENSITIVE_PATTERNS = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
   { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
   { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
-  {
-    re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i,
-    reason: "unrestricted_shell",
-    /** Negation-aware: "do not use arbitrary shell" is not a shell request. */
-    respectNegation: true,
-    /** Stage 2A.1: exact enabled actionId namespace is not unrestricted shell. */
-    respectEnabledActionId: true,
-  },
-  { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
 ];
 
