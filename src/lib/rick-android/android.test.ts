@@ -8,6 +8,8 @@ import { buildTaskText, repairCap } from "../rick-job-builder/builder";
 import { detectProjectKind, runPipeline, type Ask } from "../rick-job-builder/pipeline";
 import { runInSandbox } from "../rick-local-worker/agent";
 import { combineRequestAndAnswers } from "../rick-job-builder/clarify";
+import { lintAvailable } from "./lint";
+import { bwrapAvailable } from "../rick-local-worker/sandbox";
 import { ANDROID_RECIPES, partsNote, pickRecipes, PARTS_DIR } from "./recipes";
 import { addOptionalLibraries, seedRecipes, ANDROID_SHOT_CMD, androidBoxOptions, androidBuildAvailable, buildAndroidProject, describeApk, digestGradleOutput, findAndroidToolchain, seedAndroidTemplate, STANDING_ANDROID_DIRECTIVE, wantsAndroid } from "./android";
 import { ANDROID_OPTIONAL_LIBRARIES, ANDROID_TEMPLATE, ANDROID_TEMPLATE_LIBRARIES } from "./template";
@@ -522,4 +524,24 @@ test("pickRecipes leaves out a part the person turned down and keeps one they as
   assert.deepStrictEqual(names("remove the calendar and skip tabs"), []);
   assert.deepStrictEqual(names("without any search. dark mode setting and share button"), ["share", "settings"]);
   assert.deepStrictEqual(names("reminders please"), ["reminders"]);
+});
+
+test("REAL lint: a clean app has no lint errors, and an app that calls a newer Android than it targets gets its error with file and line", { timeout: 600_000 }, async (t) => {
+  const tool = findAndroidToolchain();
+  if (!tool || !lintAvailable(tool) || !bwrapAvailable()) return t.skip("no Android toolchain, Lint libraries or sandbox on this machine");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "lint-real-"));
+  try {
+    seedAndroidTemplate(d, { commit: false });
+    const clean = await buildAndroidProject(d, { screenshot: false });
+    assert.ok(clean.ok);
+    assert.strictEqual(clean.lint?.status, "clean");
+    const f = path.join(d, "app/src/main/kotlin/com/rickapp/app/MainActivity.kt");
+    fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("override fun onCreate(savedInstanceState: Bundle?) {\n", 'override fun onCreate(savedInstanceState: Bundle?) {\n        packageManager.getPackageInfo("x", android.content.pm.PackageManager.PackageInfoFlags.of(0))\n'));
+    const bad = await buildAndroidProject(d, { screenshot: false });
+    assert.ok(bad.ok, "it still compiles");
+    assert.strictEqual(bad.lint?.status, "errors");
+    assert.ok(bad.lint!.errors.some((e) => e.id === "NewApi" && e.file === "app/src/main/kotlin/com/rickapp/app/MainActivity.kt" && e.line > 0));
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
 });

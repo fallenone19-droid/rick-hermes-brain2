@@ -2,9 +2,9 @@
 
 // src/lib/rick-job-builder/builder.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import fs11 from "node:fs";
+import fs12 from "node:fs";
 import os5 from "node:os";
-import path13 from "node:path";
+import path14 from "node:path";
 
 // src/lib/rick-job-builder/acceptance.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -710,9 +710,55 @@ function aiderArgs(cfg, o) {
 
 // src/lib/rick-android/android.ts
 import { execFileSync } from "node:child_process";
-import fs6 from "node:fs";
+import fs7 from "node:fs";
 import os3 from "node:os";
+import path9 from "node:path";
+
+// src/lib/rick-android/lint.ts
+import fs6 from "node:fs";
 import path8 from "node:path";
+var ANDROID_LINT_CMD = "gradle --offline :app:lintDebug";
+var LINT_XML = path8.join("app", "build", "reports", "lint-results-debug.xml");
+function lintAvailable(tool) {
+  try {
+    return fs6.existsSync(path8.join(tool.gradleCache, "caches", "modules-2", "files-2.1", "com.android.tools.lint", "lint-gradle"));
+  } catch {
+    return false;
+  }
+}
+var unescapeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+function parseLintXml(xml) {
+  const out = [];
+  const re = /<issue\b([^>]*?)(\/>|>([\s\S]*?)<\/issue>)/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const attrs = m[1] ?? "";
+    const attr = (n) => new RegExp(`\\b${n}="([^"]*)"`).exec(attrs)?.[1];
+    const severity = attr("severity");
+    if (severity !== "Fatal" && severity !== "Error" && severity !== "Warning" && severity !== "Informational") continue;
+    const loc = /<location\b[^>]*?\bfile="([^"]*)"(?:[^>]*?\bline="(\d+)")?/.exec(m[3] ?? "");
+    out.push({ id: attr("id") ?? "?", severity, message: unescapeXml(attr("message") ?? "").slice(0, 300), file: unescapeXml(loc?.[1] ?? "").replace(/^\/.*?\/(app\/(?:src|build)\/)/, "$1"), line: Number(loc?.[2] ?? 0) });
+  }
+  return out;
+}
+function lintResultFrom(xml, seconds, notRunWhy = "") {
+  if (xml === null) return { status: "not_run", errors: [], warningCount: 0, detail: notRunWhy || "Lint produced no report", seconds };
+  const issues = parseLintXml(xml);
+  const errors = issues.filter((i) => i.severity === "Fatal" || i.severity === "Error");
+  const warningCount = issues.length - errors.length;
+  return { status: errors.length ? "errors" : "clean", errors, warningCount, detail: errors.length ? `${errors.length} error${errors.length === 1 ? "" : "s"}` : "no errors", seconds };
+}
+function lintFailureText(l) {
+  const lines = l.errors.slice(0, 12).map((e) => `- ${e.file}${e.line ? `:${e.line}` : ""}: ${e.message} [${e.id}]`);
+  return `Android Lint found ${l.errors.length} error${l.errors.length === 1 ? "" : "s"} in the app (the app compiles, but these are real defects):
+${lines.join("\n")}
+Fix each one. Do not turn lint off or add suppressions just to hide it.`;
+}
+function lintNote(l) {
+  if (!l) return "";
+  if (l.status === "not_run") return ` Lint: not run (${l.detail}).`;
+  const w = l.warningCount ? `, ${l.warningCount} warning${l.warningCount === 1 ? "" : "s"}` : "";
+  return l.status === "clean" ? ` Lint: no errors${w}.` : ` Lint FOUND ${l.detail}${w}.`;
+}
 
 // src/lib/rick-android/recipes.ts
 var PARTS_DIR = "app/src/main/kotlin/com/rickapp/app/parts";
@@ -1717,23 +1763,23 @@ var ANDROID_BUILD_CMD = "gradle --offline :app:testDebugUnitTest :app:assembleDe
 var ANDROID_SHOT_CMD = 'gradle --offline :app:testDebugUnitTest --tests "*ScreenshotTest" -Pshots';
 var BOX_GRADLE_HOME = "/tmp/rick-gradle-home";
 function findAndroidToolchain(env = process.env, home = os3.homedir()) {
-  const root = env.RICK_ANDROID_BUILD_DIR || path8.join(home, "rick-android-build");
+  const root = env.RICK_ANDROID_BUILD_DIR || path9.join(home, "rick-android-build");
   const first = (dir, re) => {
     try {
-      const n = fs6.readdirSync(dir).filter((x) => re.test(x)).sort().pop();
-      return n ? path8.join(dir, n) : null;
+      const n = fs7.readdirSync(dir).filter((x) => re.test(x)).sort().pop();
+      return n ? path9.join(dir, n) : null;
     } catch {
       return null;
     }
   };
   const javaHome = env.RICK_JAVA_HOME || first(root, /^jdk-17/);
   const gradleHome = env.RICK_GRADLE_HOME || (() => {
-    const d = first(path8.join(root, "gradle-dist"), /^gradle-8/);
+    const d = first(path9.join(root, "gradle-dist"), /^gradle-8/);
     return d;
   })();
-  const sdk = env.RICK_ANDROID_SDK || path8.join(home, "android-sdk");
-  const gradleCache = env.RICK_GRADLE_CACHE || path8.join(home, ".gradle");
-  const ok = javaHome && fs6.existsSync(path8.join(javaHome, "bin", "java")) && gradleHome && fs6.existsSync(path8.join(gradleHome, "bin", "gradle")) && fs6.existsSync(path8.join(sdk, "platforms")) && fs6.existsSync(path8.join(gradleCache, "caches", "modules-2"));
+  const sdk = env.RICK_ANDROID_SDK || path9.join(home, "android-sdk");
+  const gradleCache = env.RICK_GRADLE_CACHE || path9.join(home, ".gradle");
+  const ok = javaHome && fs7.existsSync(path9.join(javaHome, "bin", "java")) && gradleHome && fs7.existsSync(path9.join(gradleHome, "bin", "gradle")) && fs7.existsSync(path9.join(sdk, "platforms")) && fs7.existsSync(path9.join(gradleCache, "caches", "modules-2"));
   return ok ? { javaHome, gradleHome, sdk, gradleCache } : null;
 }
 function androidBuildAvailable() {
@@ -1747,34 +1793,34 @@ function wantsAndroid(request) {
 var git = (cwd, args) => execFileSync("git", ["-c", "user.email=rick@localhost", "-c", "user.name=Rick Control Center", ...args], { cwd, stdio: "ignore" });
 function seedAndroidTemplate(repoPath2, o = {}) {
   for (const [rel, text] of Object.entries(ANDROID_TEMPLATE)) {
-    const abs = path8.join(repoPath2, rel);
-    fs6.mkdirSync(path8.dirname(abs), { recursive: true });
-    fs6.writeFileSync(abs, text, "utf8");
+    const abs = path9.join(repoPath2, rel);
+    fs7.mkdirSync(path9.dirname(abs), { recursive: true });
+    fs7.writeFileSync(abs, text, "utf8");
   }
-  fs6.writeFileSync(path8.join(repoPath2, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
+  fs7.writeFileSync(path9.join(repoPath2, ".gitignore"), "build/\n.gradle/\nlocal.properties\n*.apk\n.rick-out/\n", "utf8");
   if (o.recipes?.length) seedRecipes(repoPath2, o.recipes);
   if (o.commit === false) return;
   git(repoPath2, ["add", "-A"]);
   git(repoPath2, ["commit", "-q", "-m", "Android starter app"]);
 }
 function seedRecipes(repoPath2, recipes) {
-  const dir = path8.join(repoPath2, PARTS_DIR);
-  fs6.mkdirSync(dir, { recursive: true });
+  const dir = path9.join(repoPath2, PARTS_DIR);
+  fs7.mkdirSync(dir, { recursive: true });
   const perms = [];
   const children = [];
   for (const r of recipes) {
-    for (const [name, text] of Object.entries(r.files)) fs6.writeFileSync(path8.join(dir, name), text, "utf8");
+    for (const [name, text] of Object.entries(r.files)) fs7.writeFileSync(path9.join(dir, name), text, "utf8");
     perms.push(...r.manifest?.permissions ?? []);
     children.push(...r.manifest?.application ?? []);
   }
   if (!perms.length && !children.length) return;
-  const mf = path8.join(repoPath2, "app/src/main/AndroidManifest.xml");
-  let x = fs6.readFileSync(mf, "utf8");
+  const mf = path9.join(repoPath2, "app/src/main/AndroidManifest.xml");
+  let x = fs7.readFileSync(mf, "utf8");
   if (perms.length) x = x.replace(/(\s*<uses-permission android:name="android.permission.INTERNET" \/>)/, `$1
     ${perms.join("\n    ")}`);
   if (children.length) x = x.replace(/(\s*<\/application>)/, `
         ${children.join("\n        ")}$1`);
-  fs6.writeFileSync(mf, x, "utf8");
+  fs7.writeFileSync(mf, x, "utf8");
 }
 var STANDING_ANDROID_DIRECTIVE = `
 
@@ -1797,37 +1843,37 @@ function digestGradleOutput(out, max = 1800) {
   return (text || out.slice(-max)).slice(0, max);
 }
 function copyTree(src, dest) {
-  fs6.mkdirSync(dest, { recursive: true });
-  for (const e of fs6.readdirSync(src, { withFileTypes: true })) {
+  fs7.mkdirSync(dest, { recursive: true });
+  for (const e of fs7.readdirSync(src, { withFileTypes: true })) {
     if ([".git", "build", ".gradle", ".rick-out", "node_modules"].includes(e.name) || e.isSymbolicLink()) continue;
-    const s = path8.join(src, e.name);
-    const d = path8.join(dest, e.name);
+    const s = path9.join(src, e.name);
+    const d = path9.join(dest, e.name);
     if (e.isDirectory()) copyTree(s, d);
-    else if (e.isFile() && fs6.statSync(s).size < 2e6) fs6.copyFileSync(s, d);
+    else if (e.isFile() && fs7.statSync(s).size < 2e6) fs7.copyFileSync(s, d);
   }
 }
 function shotOutPath(repoPath2) {
-  return path8.join(os3.tmpdir(), `rick-shot-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
+  return path9.join(os3.tmpdir(), `rick-shot-${path9.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
 }
 var SHOT_TIMEOUT_MS = 4 * 6e4;
 async function takeScreenshot(proj, repoPath2, tool) {
   try {
-    if (!fs6.existsSync(path8.join(proj, "app", "src", "test", "kotlin", "com", "rickapp", "app", "ScreenshotTest.kt"))) return null;
+    if (!fs7.existsSync(path9.join(proj, "app", "src", "test", "kotlin", "com", "rickapp", "app", "ScreenshotTest.kt"))) return null;
     const r = await runInSandbox({ ...androidBoxOptions(proj, tool, SHOT_TIMEOUT_MS, ANDROID_SHOT_CMD) });
     if (r.timedOut || r.exitCode !== 0) return null;
-    const dir = path8.join(proj, "app", "build", "reports", "paparazzi", "debug", "images");
-    if (!fs6.existsSync(dir)) return null;
-    const pngs = fs6.readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => ({ f, t: fs6.statSync(path8.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    const dir = path9.join(proj, "app", "build", "reports", "paparazzi", "debug", "images");
+    if (!fs7.existsSync(dir)) return null;
+    const pngs = fs7.readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => ({ f, t: fs7.statSync(path9.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
     if (!pngs.length) return null;
     const out = shotOutPath(repoPath2);
-    fs6.copyFileSync(path8.join(dir, pngs[0].f), out);
+    fs7.copyFileSync(path9.join(dir, pngs[0].f), out);
     return out;
   } catch {
     return null;
   }
 }
 function apkOutPath(repoPath2) {
-  return path8.join(os3.tmpdir(), `rick-apk-${path8.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
+  return path9.join(os3.tmpdir(), `rick-apk-${path9.basename(repoPath2).replace(/[^A-Za-z0-9._-]/g, "_")}.apk`);
 }
 function androidBoxOptions(proj, tool, timeoutMs, cmd = ANDROID_BUILD_CMD) {
   return {
@@ -1858,26 +1904,27 @@ async function buildAndroidProject(repoPath2, o = {}) {
     const tool = o.tool === void 0 ? findAndroidToolchain() : o.tool;
     if (!tool) return fail("the Android build tools (JDK, Gradle, SDK, offline cache) were not found on this machine");
     if (!bwrapAvailable()) return fail("the sandbox (bubblewrap) is not available");
-    const work = fs6.mkdtempSync(path8.join(os3.tmpdir(), "rick-android-"));
+    const work = fs7.mkdtempSync(path9.join(os3.tmpdir(), "rick-android-"));
     try {
-      const proj = path8.join(work, "p");
+      const proj = path9.join(work, "p");
       copyTree(repoPath2, proj);
-      fs6.rmSync(path8.join(proj, "local.properties"), { force: true });
+      fs7.rmSync(path9.join(proj, "local.properties"), { force: true });
       const r = await runInSandbox({ ...androidBoxOptions(proj, tool, o.timeoutMs) });
       const seconds = Math.round((Date.now() - t0) / 1e3);
       if (r.timedOut) return { ran: true, ok: false, testsPassed: null, apkPath: null, apkBytes: 0, tail: "the build timed out", seconds };
-      const apk = path8.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
-      const built = r.exitCode === 0 && fs6.existsSync(apk);
+      const apk = path9.join(proj, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+      const built = r.exitCode === 0 && fs7.existsSync(apk);
       let apkPath = null;
       let apkBytes = 0;
       if (built) {
         apkPath = apkOutPath(repoPath2);
-        fs6.copyFileSync(apk, apkPath);
-        apkBytes = fs6.statSync(apkPath).size;
+        fs7.copyFileSync(apk, apkPath);
+        apkBytes = fs7.statSync(apkPath).size;
       }
       const screenshotPath = built && o.screenshot !== false ? await takeScreenshot(proj, repoPath2, tool) : null;
-      const resDir = path8.join(proj, "app", "build", "test-results", "testDebugUnitTest");
-      const hadTests = fs6.existsSync(resDir) && fs6.readdirSync(resDir).some((f) => f.endsWith(".xml"));
+      const lint = built && o.lint !== false ? await runLint(proj, tool) : null;
+      const resDir = path9.join(proj, "app", "build", "test-results", "testDebugUnitTest");
+      const hadTests = fs7.existsSync(resDir) && fs7.readdirSync(resDir).some((f) => f.endsWith(".xml"));
       const compiled = /> Task :app:compileDebugKotlin/.test(r.out) && !/(^|\n)e: /.test(r.out);
       return {
         ran: true,
@@ -1886,14 +1933,29 @@ async function buildAndroidProject(repoPath2, o = {}) {
         apkBytes,
         seconds,
         screenshotPath,
+        lint,
         testsPassed: built ? hadTests ? true : null : (compiled || hadTests) && /FAILED|There were failing tests/.test(r.out) ? false : null,
         tail: built ? "" : digestGradleOutput(r.out)
       };
     } finally {
-      fs6.rmSync(work, { recursive: true, force: true });
+      fs7.rmSync(work, { recursive: true, force: true });
     }
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+async function runLint(proj, tool) {
+  const t0 = Date.now();
+  const secs = () => Math.round((Date.now() - t0) / 1e3);
+  if (!lintAvailable(tool)) return lintResultFrom(null, 0, "Android Lint's libraries are not in the offline build cache");
+  try {
+    fs7.rmSync(path9.join(proj, LINT_XML), { force: true });
+    const r = await runInSandbox({ ...androidBoxOptions(proj, tool, 6 * 6e4, ANDROID_LINT_CMD) });
+    if (r.timedOut) return lintResultFrom(null, secs(), "Lint timed out");
+    const xmlFile = path9.join(proj, LINT_XML);
+    return lintResultFrom(fs7.existsSync(xmlFile) ? fs7.readFileSync(xmlFile, "utf8").split(`${proj}/`).join("") : null, secs(), `Lint did not finish: ${digestGradleOutput(r.out).slice(0, 200)}`);
+  } catch (e) {
+    return lintResultFrom(null, secs(), e instanceof Error ? e.message.slice(0, 200) : String(e));
   }
 }
 function describeApk(b) {
@@ -1906,47 +1968,47 @@ function describeApk(b) {
 }
 
 // src/lib/rick-job-builder/containment.ts
-import fs7 from "node:fs";
-import path9 from "node:path";
+import fs8 from "node:fs";
+import path10 from "node:path";
 var JobBuilderContainmentError = class extends Error {
 };
 function assertContainedJobRepo(repoPath2, jobsRepoRoot2) {
   let root;
   try {
-    root = fs7.realpathSync(jobsRepoRoot2);
+    root = fs8.realpathSync(jobsRepoRoot2);
   } catch (e) {
     throw new JobBuilderContainmentError(`job-repos root does not exist: ${e.message}`);
   }
   let real;
   try {
-    real = fs7.realpathSync(repoPath2);
+    real = fs8.realpathSync(repoPath2);
   } catch (e) {
     throw new JobBuilderContainmentError(`job repo path does not exist: ${e.message}`);
   }
-  const rel = path9.relative(root, real);
-  if (rel === "" || rel.startsWith("..") || path9.isAbsolute(rel)) {
+  const rel = path10.relative(root, real);
+  if (rel === "" || rel.startsWith("..") || path10.isAbsolute(rel)) {
     throw new JobBuilderContainmentError(`job repo path escapes job-repos root: ${repoPath2}`);
   }
-  if (rel.includes(path9.sep)) {
+  if (rel.includes(path10.sep)) {
     throw new JobBuilderContainmentError(`job repo path is not a direct child of job-repos root: ${repoPath2}`);
   }
   return real;
 }
 
 // src/lib/rick-job-builder/cloud-relay.ts
-import fs10 from "node:fs";
+import fs11 from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import os4 from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 
 // src/lib/rick-job-builder/usage.ts
-import fs9 from "node:fs";
-import path11 from "node:path";
+import fs10 from "node:fs";
+import path12 from "node:path";
 
 // src/lib/rick-job-builder/routing.ts
-import fs8 from "node:fs";
-import path10 from "node:path";
+import fs9 from "node:fs";
+import path11 from "node:path";
 var DEFAULT_MODEL = "gpt-oss:120b";
 var DEFAULT_LOCAL_URL = "http://100.66.64.8:11434";
 var ROUTING_DEFAULTS = {
@@ -1961,7 +2023,7 @@ var ROUTING_DEFAULTS = {
 };
 var MODEL_NAME = /^[A-Za-z0-9][\w./:-]{0,80}$/;
 function hermesHomeDir(env = process.env) {
-  return env.HERMES_HOME || (env.LOCALAPPDATA ? path10.join(env.LOCALAPPDATA, "hermes") : "");
+  return env.HERMES_HOME || (env.LOCALAPPDATA ? path11.join(env.LOCALAPPDATA, "hermes") : "");
 }
 function route(raw, d) {
   const r = raw ?? {};
@@ -1989,25 +2051,25 @@ function parseRouting(raw) {
   };
 }
 function readRouting(env = process.env) {
-  const file = env.RICK_JOB_BUILDER_MODELS_FILE || (hermesHomeDir(env) ? path10.join(hermesHomeDir(env), "RICK_JOB_BUILDER_MODELS.json") : "");
+  const file = env.RICK_JOB_BUILDER_MODELS_FILE || (hermesHomeDir(env) ? path11.join(hermesHomeDir(env), "RICK_JOB_BUILDER_MODELS.json") : "");
   if (!file) return ROUTING_DEFAULTS;
   try {
-    return parseRouting(JSON.parse(fs8.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));
+    return parseRouting(JSON.parse(fs9.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));
   } catch {
     return ROUTING_DEFAULTS;
   }
 }
 
 // src/lib/rick-job-builder/usage.ts
-var usageDir = (env = process.env) => hermesHomeDir(env) ? path11.join(hermesHomeDir(env), "rick-token-usage") : "";
+var usageDir = (env = process.env) => hermesHomeDir(env) ? path12.join(hermesHomeDir(env), "rick-token-usage") : "";
 function logUsage(rec, env = process.env) {
   try {
     if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
     const at = rec.at ?? (/* @__PURE__ */ new Date()).toISOString();
-    fs9.mkdirSync(dir, { recursive: true });
-    fs9.appendFileSync(path11.join(dir, `${at.slice(0, 10)}.jsonl`), `${JSON.stringify({ ...rec, at })}
+    fs10.mkdirSync(dir, { recursive: true });
+    fs10.appendFileSync(path12.join(dir, `${at.slice(0, 10)}.jsonl`), `${JSON.stringify({ ...rec, at })}
 `, "utf8");
   } catch {
   }
@@ -2031,8 +2093,8 @@ function logRepairCause(rec, env = process.env) {
     if (process.env.NODE_TEST_CONTEXT && !env.RICK_TOKEN_USAGE_DIR) return;
     const dir = env.RICK_TOKEN_USAGE_DIR || usageDir(env);
     if (!dir) return;
-    fs9.mkdirSync(dir, { recursive: true });
-    fs9.appendFileSync(path11.join(dir, "repair-causes.jsonl"), `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...rec })}
+    fs10.mkdirSync(dir, { recursive: true });
+    fs10.appendFileSync(path12.join(dir, "repair-causes.jsonl"), `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...rec })}
 `, "utf8");
   } catch {
   }
@@ -2055,8 +2117,8 @@ function startCloudModelRelay(opts) {
   const apiKey = opts.apiKey.trim();
   if (!apiKey) return Promise.reject(new Error("OLLAMA_API_KEY not configured"));
   if (!opts.allowedModel.trim()) return Promise.reject(new Error("allowedModel required"));
-  const dir = fs10.mkdtempSync(path12.join(os4.tmpdir(), "jb-relay-"));
-  const socketPath = path12.join(dir, "m.sock");
+  const dir = fs11.mkdtempSync(path13.join(os4.tmpdir(), "jb-relay-"));
+  const socketPath = path13.join(dir, "m.sock");
   const server = http.createServer((req, res) => {
     if (!isRequestAllowed(req.method, req.url)) {
       res.writeHead(403, { "content-type": "text/plain" });
@@ -2134,7 +2196,7 @@ function startCloudModelRelay(opts) {
     server.on("error", reject);
     server.listen(socketPath, () => resolve({ socketPath, close: () => {
       server.close();
-      fs10.rmSync(dir, { recursive: true, force: true });
+      fs11.rmSync(dir, { recursive: true, force: true });
     } }));
   });
 }
@@ -2142,7 +2204,7 @@ function startCloudModelRelay(opts) {
 // src/lib/rick-job-builder/builder.ts
 var JOB_BUILDER_MODEL = "gpt-oss:120b";
 var JOB_BUILDER_LITELLM_MODEL = `openai/${JOB_BUILDER_MODEL}`;
-var JOB_BUILDER_VENV_DIR = path13.join(os5.homedir(), ".rick-toolkit", "venvs", "code");
+var JOB_BUILDER_VENV_DIR = path14.join(os5.homedir(), ".rick-toolkit", "venvs", "code");
 var JOB_BUILDER_MAX_ADDED_LINES = 4e3;
 var IN_BOX_RELAY_PORT = 11535;
 var TEST_VERIFY_TIMEOUT_MS = 2 * 6e4;
@@ -2150,8 +2212,8 @@ var STANDING_TEST_DIRECTIVE = "\n\nAlso: write real automated tests for what you
 var STANDING_DELIVERABLE_DIRECTIVE = "\n\nAlso: unless the request clearly asks for something else, deliver it so a person on Windows can use it by double-clicking one file, with nothing to install and no terminal: a web app made of plain HTML, CSS and JavaScript files, with `index.html` in the repository root, that works when opened straight from disk (no server, no build step, no network, no CDN or external links). Load scripts with ordinary <script src> tags, not type=\"module\" (browsers block modules opened from disk). Keep the logic in a separate plain JavaScript file with no dependencies that index.html loads and the tests import (end it with `if (typeof module !== 'undefined') module.exports = { ... }` so Node can test it). A command-line-only or Python-only program does not count as an app for Windows. Replace the stub README.md with how to open and use it, starting with: double-click index.html.";
 var STANDING_ACCEPTANCE_DIRECTIVE = '\n\nAlso: write `acceptance.json` in the repository root: 2 to 4 short real-use cases that a browser will replay by clicking your page, to prove it gives the right results. Format: {"cases":[{"name":"adds two numbers","steps":[{"click":"2"},{"click":"+"},{"click":"3"},{"click":"="},{"expect":"5","in":"#display"}]}]}. Step kinds: {"click": the visible text of a button or link, or a CSS selector starting with # . or [}, {"type": text, "into": selector}, {"select": option text, "in": selector}, {"expect": text, "in": selector (leave out "in" for the whole page)}, {"expectNot": text}. Every case must end with at least one expect that checks a real result, using the exact labels and ids that are in your index.html. Update it whenever you change what the page does.';
 function writeTaskFile(homeDir, instruction2, hasExistingProject = false, kind = "web") {
-  const messageFile = path13.join(homeDir, "task.txt");
-  fs11.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject, kind), "utf8");
+  const messageFile = path14.join(homeDir, "task.txt");
+  fs12.writeFileSync(messageFile, buildTaskText(instruction2, hasExistingProject, kind), "utf8");
   return messageFile;
 }
 function buildTaskText(instruction2, hasExistingProject = false, kind = "web") {
@@ -2170,24 +2232,24 @@ function git2(cwd, args) {
   });
 }
 function snapshotGitConfig(repoPath2) {
-  return fs11.readFileSync(path13.join(repoPath2, ".git", "config"), "utf8");
+  return fs12.readFileSync(path14.join(repoPath2, ".git", "config"), "utf8");
 }
 function restoreGitConfig(repoPath2, snapshot) {
-  const configPath = path13.join(repoPath2, ".git", "config");
+  const configPath = path14.join(repoPath2, ".git", "config");
   let isPlainFile = false;
   try {
-    isPlainFile = fs11.lstatSync(configPath).isFile();
+    isPlainFile = fs12.lstatSync(configPath).isFile();
   } catch {
     isPlainFile = false;
   }
-  if (!isPlainFile) fs11.rmSync(configPath, { force: true });
-  fs11.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
+  if (!isPlainFile) fs12.rmSync(configPath, { force: true });
+  fs12.writeFileSync(configPath, snapshot, { encoding: "utf8", flag: isPlainFile ? "w" : "wx" });
 }
 function detectTestCommand(repoPath2) {
-  const pkgPath = path13.join(repoPath2, "package.json");
-  if (fs11.existsSync(pkgPath)) {
+  const pkgPath = path14.join(repoPath2, "package.json");
+  if (fs12.existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(fs11.readFileSync(pkgPath, "utf8"));
+      const pkg = JSON.parse(fs12.readFileSync(pkgPath, "utf8"));
       const script = pkg?.scripts?.test;
       if (typeof script === "string" && script.trim() && !/no test specified/i.test(script)) {
         return "npm test --silent";
@@ -2199,14 +2261,14 @@ function detectTestCommand(repoPath2) {
     if (depth > 3) return false;
     let entries;
     try {
-      entries = fs11.readdirSync(dir, { withFileTypes: true });
+      entries = fs12.readdirSync(dir, { withFileTypes: true });
     } catch {
       return false;
     }
     for (const e of entries) {
       if (e.isDirectory()) {
         if ([".git", "node_modules", "__pycache__", ".venv"].includes(e.name)) continue;
-        if (hasPythonTestFiles(path13.join(dir, e.name), depth + 1)) return true;
+        if (hasPythonTestFiles(path14.join(dir, e.name), depth + 1)) return true;
       } else if (/^(test_.*|.*_test)\.py$/.test(e.name)) {
         return true;
       }
@@ -2222,7 +2284,7 @@ async function verifyBuildTestsInSandbox(repoPath2) {
   const r = await runInSandbox({
     workdir: repoPath2,
     workdirMode: "rw",
-    roBindsAfterWorkdir: [path13.join(repoPath2, ".git")],
+    roBindsAfterWorkdir: [path14.join(repoPath2, ".git")],
     unshareNet: true,
     env: checkEnv({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LANG: "C.UTF-8" }),
     argv: ["/bin/sh", "-c", testCmd],
@@ -2244,10 +2306,10 @@ function listProjectFilesForChat(repoPath2) {
     if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(name)) continue;
     let buf;
     try {
-      const abs = path13.join(repoPath2, name);
-      const st = fs11.lstatSync(abs);
+      const abs = path14.join(repoPath2, name);
+      const st = fs12.lstatSync(abs);
       if (!st.isFile() || st.size > JOB_BUILDER_CHAT_MAX_FILE_BYTES || total + st.size > JOB_BUILDER_CHAT_MAX_TOTAL_BYTES) continue;
-      buf = fs11.readFileSync(abs);
+      buf = fs12.readFileSync(abs);
     } catch {
       continue;
     }
@@ -2307,13 +2369,14 @@ function prepareTurnInputs(o) {
 The project also has these other files, not shown here to save space (do not recreate them; only change one if the fix needs it):
 ${hidden.join("\n")}` : o.instruction;
   const messageFile = writeTaskFile(o.homeDir, instruction2, hasExistingProject, o.kind ?? "web");
-  const settingsFile = path13.join(o.homeDir, "model-settings.yml");
+  const settingsFile = path14.join(o.homeDir, "model-settings.yml");
   const inv = buildAiderInvocation({ venvDir: JOB_BUILDER_VENV_DIR, messageFile, settingsFile, testCmd: o.testCmd, boxApiBase: o.boxApiBase, files: chatFiles, model: o.model, editFormat: hasExistingProject ? o.followupEditFormat ?? o.editFormat : o.editFormat });
-  fs11.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
+  fs12.writeFileSync(settingsFile, inv.settingsYaml, "utf8");
   return { messageFile, settingsFile, chatFiles, hasExistingProject, argv: inv.argv };
 }
 function androidTurnResult(result, b) {
-  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: b.ok ? b.testsPassed ?? true : false, testTail: b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null } };
+  const lintFailed = b.ok && b.lint?.status === "errors";
+  return { ...result, testCmd: ANDROID_BUILD_CMD, testsPassed: lintFailed ? false : b.ok ? b.testsPassed ?? true : false, testTail: lintFailed ? lintFailureText(b.lint).slice(-1500) : b.ok ? null : b.tail.slice(-1500), android: { ok: b.ok, apkPath: b.apkPath, apkBytes: b.apkBytes, seconds: b.seconds, screenshotPath: b.screenshotPath ?? null, lint: b.lint ?? null } };
 }
 async function runBuildTurn(opts) {
   const instruction2 = String(opts.instruction || "").trim();
@@ -2331,14 +2394,14 @@ async function runBuildTurn(opts) {
   const baseSha = git2(repoPath2, ["rev-parse", "HEAD"]).stdout.trim();
   const gitConfigSnapshot = snapshotGitConfig(repoPath2);
   const testCmd = opts.kind === "android" ? null : detectTestCommand(repoPath2);
-  const homeDir = fs11.mkdtempSync(path13.join(os5.tmpdir(), "jb-home-"));
+  const homeDir = fs12.mkdtempSync(path14.join(os5.tmpdir(), "jb-home-"));
   try {
     const routing = readRouting();
     const { argv: argv2 } = prepareTurnInputs({ repoPath: repoPath2, homeDir, instruction: instruction2, testCmd, boxApiBase: `http://127.0.0.1:${IN_BOX_RELAY_PORT}`, kind: opts.kind, model: routing.buildModel, editFormat: routing.editFormat, followupEditFormat: routing.followupEditFormat, focusFiles: opts.focusFiles });
     const relay = await startCloudModelRelay({
       apiKey,
       allowedModel: routing.buildModel,
-      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, ...u.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, job: path13.basename(repoPath2) })
+      onUsage: (u) => logUsage({ stage: opts.stage ?? "build", backend: "cloud", model: routing.buildModel, promptTokens: u.promptTokens, completionTokens: u.completionTokens, ...u.cachedTokens !== void 0 ? { cachedTokens: u.cachedTokens } : {}, job: path14.basename(repoPath2) })
     });
     let runResult;
     try {
@@ -2348,7 +2411,7 @@ async function runBuildTurn(opts) {
         workdirMode: "rw",
         // .git is carved out read-only even though the rest of the repo is read-write: the agent must never be
         // able to write a hook, a config-based command trigger, or turn .git itself into a symlink (L-009 follow-up).
-        roBindsAfterWorkdir: [path13.join(repoPath2, ".git")],
+        roBindsAfterWorkdir: [path14.join(repoPath2, ".git")],
         homeDir,
         venvDir: JOB_BUILDER_VENV_DIR,
         unshareNet: true,
@@ -2369,7 +2432,7 @@ async function runBuildTurn(opts) {
     const verified = await verifyBuildTestsInSandbox(repoPath2);
     return { ...result, ...verified };
   } finally {
-    fs11.rmSync(homeDir, { recursive: true, force: true });
+    fs12.rmSync(homeDir, { recursive: true, force: true });
   }
 }
 var JOB_BUILDER_MAX_REPAIR_TURNS = 2;
@@ -2392,7 +2455,7 @@ async function runBuildTurnWithRepair(opts, runTurn = runBuildTurn, checkAccepta
     if (acceptance?.status === "failed") parts.push(buildAcceptanceRepairText(acceptance));
     const prev = result;
     const prevAcceptance = acceptance;
-    if (testsFailing(result) && result.ok) logRepairCause({ kind: opts.kind ?? "web", label: repairCauseLabel(result.testTail), job: path13.basename(opts.repoPath) });
+    if (testsFailing(result) && result.ok) logRepairCause({ kind: opts.kind ?? "web", label: repairCauseLabel(result.testTail), job: path14.basename(opts.repoPath) });
     const repairText = parts.join("\n\n");
     const focusFiles = focusFilesFor(listProjectFilesForChat(opts.repoPath), repairText, prev.ok ? prev.filesChanged.map((f) => f.path) : []);
     const next = await runTurn({ ...opts, instruction: repairText, stage: "repair", focusFiles });
@@ -2424,7 +2487,7 @@ function finalizeBuildTurn(opts) {
   restoreGitConfig(repoPath2, gitConfigSnapshot);
   let keptNotes = null;
   try {
-    keptNotes = fs11.readFileSync(path13.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
+    keptNotes = fs12.readFileSync(path14.join(repoPath2, PROJECT_MEMORY_FILE), "utf8");
   } catch {
     keptNotes = null;
   }
@@ -2439,7 +2502,7 @@ function finalizeBuildTurn(opts) {
     git2(repoPath2, ["clean", "-q", "-fd"]);
     if (keptNotes !== null) {
       try {
-        fs11.writeFileSync(path13.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
+        fs12.writeFileSync(path14.join(repoPath2, PROJECT_MEMORY_FILE), keptNotes, "utf8");
       } catch {
       }
     }
@@ -2467,10 +2530,10 @@ function finalizeBuildTurn(opts) {
 }
 
 // src/lib/rick-job-builder/pipeline.ts
-import fs12 from "node:fs";
+import fs13 from "node:fs";
 import http2 from "node:http";
 import https2 from "node:https";
-import path14 from "node:path";
+import path15 from "node:path";
 
 // src/lib/rick-job-builder/clarify.ts
 var CLARIFY_MAX_QUESTIONS = 7;
@@ -2745,7 +2808,7 @@ function filesForReview(repoPath2) {
     if (f === PLAN_FILE || f === PROJECT_MEMORY_FILE || f === "README.md" || f === "acceptance.json") continue;
     let text;
     try {
-      text = fs12.readFileSync(path14.join(repoPath2, f), "utf8");
+      text = fs13.readFileSync(path15.join(repoPath2, f), "utf8");
     } catch {
       continue;
     }
@@ -2766,7 +2829,7 @@ function checksLine(r) {
 }
 var REVIEW_ANDROID_NOTE = '\n\nThis is an ANDROID app and its look is part of the review. Also report as MAJOR any of: a screen that is not built from the design kit in AppTheme.kt (AppTheme, AppScaffold, AppCard, SectionTitle, EmptyState) or uses hard-coded colors instead of MaterialTheme.colorScheme; a list or main screen with no padding or spacing (plain Text lines stacked edge to edge); no empty state for a list that can be empty; a screen that adds things but has no clear add button; tap targets that are tiny; AppPreview() missing, empty, or not drawing the SAME main screen with realistic sample data (it must not use a database, ViewModel or Context); the app still named "App" with the default icon colors when the request names a product. A bare, unstyled screen is a major defect even if it works.';
 function isAndroidProject(repoPath2) {
-  return fs12.existsSync(path14.join(repoPath2, "app", "build.gradle.kts")) && fs12.existsSync(path14.join(repoPath2, "settings.gradle.kts"));
+  return fs13.existsSync(path15.join(repoPath2, "app", "build.gradle.kts")) && fs13.existsSync(path15.join(repoPath2, "settings.gradle.kts"));
 }
 async function reviewBuild(o) {
   try {
@@ -2793,7 +2856,7 @@ function reviewFixInstruction(review) {
   return "A reviewer read your work and found these problems. Fix each one, keep everything else working, keep the tests and acceptance checks passing, and update them if the behaviour changes:\n" + major.map((d, i) => `${i + 1}. ${d.what}${d.fix ? ` (suggested fix: ${d.fix})` : ""}`).join("\n");
 }
 function detectProjectKind(repoPath2) {
-  return fs12.existsSync(path14.join(repoPath2, "app", "build.gradle.kts")) && fs12.existsSync(path14.join(repoPath2, "settings.gradle.kts")) ? "android" : null;
+  return fs13.existsSync(path15.join(repoPath2, "app", "build.gradle.kts")) && fs13.existsSync(path15.join(repoPath2, "settings.gradle.kts")) ? "android" : null;
 }
 function merge(prev, next) {
   if (!prev) return next;
@@ -2816,7 +2879,7 @@ async function runPipeline(opts, deps = { ask: routedAsk(process.env.OLLAMA_API_
   if (androidNew) seedAndroidTemplate(opts.repoPath, { recipes });
   const parts = partsNote(recipes);
   const info = { planned: Boolean(plan), kind: plan?.kind ?? "web", steps: plan?.steps.length ?? 1, assumptions: plan?.assumptions ?? [], reviewed: false, defectsFound: 0, majorDefects: 0, fixTurn: false, fixApplied: false };
-  if (plan) fs12.writeFileSync(path14.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
+  if (plan) fs13.writeFileSync(path15.join(opts.repoPath, PLAN_FILE), renderPlan(request, plan), "utf8");
   const kind = androidNew ? "android" : existing ? detectProjectKind(opts.repoPath) ?? opts.kind : plan?.kind ?? opts.kind;
   if (androidNew) info.kind = "android";
   let acc = null;
@@ -2916,7 +2979,7 @@ try {
     extra = lookAndScore({ repoPath, jobsRepoRoot, result, instruction });
   } catch {
   }
-  const out = { ...result, ...extra, ...pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) : "") } : {} };
+  const out = { ...result, ...extra, ...pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") } : {} };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

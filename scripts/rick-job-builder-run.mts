@@ -11,6 +11,7 @@ import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
 import { describePipeline, detectProjectKind, routedAsk, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
 import { androidBuildAvailable, describeApk, wantsAndroid } from "../src/lib/rick-android/android";
+import { lintNote } from "../src/lib/rick-android/lint";
 import { askClarifyingQuestions, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
 
 const argv = process.argv.slice(2);
@@ -77,7 +78,7 @@ try {
   } catch {
     // the check is an extra; a failure in it must never turn a finished build into a failed one
   }
-  const out: Record<string, unknown> = { ...result, ...extra, ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) : "") } : {}) };
+  const out: Record<string, unknown> = { ...result, ...extra, ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") } : {}) };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
