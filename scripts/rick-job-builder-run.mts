@@ -11,6 +11,7 @@ import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
 import { describePipeline, detectProjectKind, routedAsk, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
 import { androidBuildAvailable, describeApk, findAndroidToolchain, wantsAndroid } from "../src/lib/rick-android/android";
+import { lintNote } from "../src/lib/rick-android/lint";
 import { buildRelease, releaseNote, releaseWanted, type ReleaseResult } from "../src/lib/rick-android/release";
 import { hermesHomeDir } from "../src/lib/rick-job-builder/routing";
 import { askClarifyingQuestions, personsWords, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
@@ -89,7 +90,7 @@ try {
   } catch {
     // a release that could not be made is reported by its own note; it never turns a finished build into a failed one
   }
-  const out: Record<string, unknown> = { ...result, ...extra, ...(release ? { release } : {}), ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) : "") + releaseNote(release) } : {}) };
+  const out: Record<string, unknown> = { ...result, ...extra, ...(release ? { release } : {}), ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") + releaseNote(release) } : {}) };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
