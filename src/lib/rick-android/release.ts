@@ -47,7 +47,7 @@ export const PLAY_MIN_TARGET_SDK = 35;
 /** Pure: the app's display name from the manifest's android:label (resolving @string/name against strings.xml), else strings.xml app_name, else null. */
 export function appNameOf(manifest: string, strings: string): string | null {
   const str = (n: string) => new RegExp(`<string\\s+name="${n}"[^>]*>([^<]*)</string>`).exec(strings)?.[1]?.trim() || null;
-  const label = /<application\b[^>]*?android:label="([^"]*)"/s.exec(manifest)?.[1];
+  const label = /<application\b[^>]*?android:label="([^"]*)"/.exec(manifest)?.[1];
   if (label) {
     const ref = /^@string\/(\w+)$/.exec(label);
     return ref ? str(ref[1]!) : label.trim() || null;

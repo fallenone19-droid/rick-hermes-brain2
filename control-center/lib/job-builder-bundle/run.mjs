@@ -2890,7 +2890,7 @@ function patchAppId(gradle, id) {
 var PLAY_MIN_TARGET_SDK = 35;
 function appNameOf(manifest, strings) {
   const str = (n) => new RegExp(`<string\\s+name="${n}"[^>]*>([^<]*)</string>`).exec(strings)?.[1]?.trim() || null;
-  const label = /<application\b[^>]*?android:label="([^"]*)"/s.exec(manifest)?.[1];
+  const label = /<application\b[^>]*?android:label="([^"]*)"/.exec(manifest)?.[1];
   if (label) {
     const ref = /^@string\/(\w+)$/.exec(label);
     return ref ? str(ref[1]) : label.trim() || null;
