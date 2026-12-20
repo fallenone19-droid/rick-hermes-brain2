@@ -19,6 +19,7 @@ import { createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, ge
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { patchIdOf } from "./pass-cache";
 import { inspectorDir } from "./store";
 import type { InspectionVerdict } from "./types";
 
@@ -159,6 +160,30 @@ export function grantOverride(opts: { hermesHome: string; pr: number; patchId: s
   writeJson(overrideFile(h, opts.pr), record);
   audit(h, { event: "granted", pr: opts.pr, patchId: opts.patchId, headSha: opts.headSha, reason }, now);
   return { ok: true, record };
+}
+
+export type OverrideTarget = { ok: true; headSha: string; repoDir: string; branch: string; patchId: string | null } | { ok: false; code: "NO_JOB_FILE" | "WRONG_REPO" | "HEAD_MISMATCH"; detail: string };
+
+/**
+ * Which patch a grant would sign. The job file sits in the Hermes folder, which a worker can write, so it is only a hint:
+ * the repository must be the doctor's own (never the one the job file names), and the head must be the branch's real head on origin.
+ */
+export function resolveOverrideTarget(opts: { hermesHome: string; pr: number; doctorRepo: string }): OverrideTarget {
+  const job = readJson<{ headSha?: string; repoDir?: string; branch?: string }>(path.join(inspectorDir(opts.hermesHome), "jobs", `pr-${opts.pr}.job.json`));
+  if (!job) return { ok: false, code: "NO_JOB_FILE", detail: `No inspection job file for pull request ${opts.pr}; run the gate once first so the doctor records which patch it judged.` };
+  const headSha = String(job.headSha || "");
+  const branch = String(job.branch || "");
+  const same = (a: string, b: string) => path.resolve(a) === path.resolve(b);
+  if (!job.repoDir || !same(job.repoDir, opts.doctorRepo)) return { ok: false, code: "WRONG_REPO", detail: `The job file names the repository ${job.repoDir || "(none)"}, not the doctor's ${opts.doctorRepo}.` };
+  let originHead = "";
+  try {
+    originHead = execFileSync("git", ["-C", opts.doctorRepo, "ls-remote", "origin", `refs/heads/${branch}`], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] }).split(/\s+/)[0] ?? "";
+    if (originHead) execFileSync("git", ["-C", opts.doctorRepo, "fetch", "-q", "origin", branch], { timeout: 60_000, stdio: "ignore" });
+  } catch {
+    originHead = "";
+  }
+  if (!branch || !headSha || originHead !== headSha) return { ok: false, code: "HEAD_MISMATCH", detail: `The job file names ${headSha.slice(0, 10) || "no head"} but origin/${branch || "?"} is at ${originHead.slice(0, 10) || "unknown"}. Run the gate again so the doctor records the current head.` };
+  return { ok: true, headSha, repoDir: opts.doctorRepo, branch, patchId: patchIdOf(opts.doctorRepo, headSha) };
 }
 
 /** Moves the record aside (nothing is deleted). */

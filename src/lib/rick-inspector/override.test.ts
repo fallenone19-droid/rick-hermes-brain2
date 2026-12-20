@@ -12,7 +12,7 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { inspectInBackground } from "./background";
 import { passLogLine } from "./gate";
-import { OVERRIDE_HOURS, OVERRIDE_PUBLIC_KEY_REL, grantOverride, overrideKeyState, pinnedOverridePublicKey, revokeOverride, setOverridePassword, validOverride, verifyOverridePassword } from "./override";
+import { OVERRIDE_HOURS, OVERRIDE_PUBLIC_KEY_REL, grantOverride, overrideKeyState, pinnedOverridePublicKey, resolveOverrideTarget, revokeOverride, setOverridePassword, validOverride, verifyOverridePassword } from "./override";
 import { patchIdOf } from "./pass-cache";
 
 const made: string[] = [];
@@ -229,6 +229,9 @@ describe("password override", () => {
     const f = fixture();
     assert.equal(grant(f).ok, true);
     assert.equal(await gateKind(f, f.head, 8), "queued");
+    // the genuine, untouched record copied under pull request 8 (same patch): still pull request 7's
+    fs.copyFileSync(recordFile(f), recordFile(f, 8));
+    assert.equal(await gateKind(f, f.head, 8), "queued");
     assert.equal(revokeOverride(f.hermes, 7), true);
     assert.ok(!fs.existsSync(recordFile(f)));
     assert.equal(fs.readdirSync(path.join(path.dirname(recordFile(f)), "revoked")).length, 1);
@@ -246,6 +249,30 @@ describe("password override", () => {
     const log = fs.readFileSync(path.join(f.hermes, "rick-inspections", "override-audit.jsonl"), "utf8");
     for (const ev of ["password_set", "grant_refused", "granted", "used"]) assert.match(log, new RegExp(ev));
     assert.ok(!log.includes("correct horse"));
+  });
+
+  it("grant only signs the doctor's own repository at the branch's real head on origin", () => {
+    const f = fixture();
+    const origin = tmp("ovr-origin-");
+    sh(origin, "init", "-q", "--bare");
+    sh(f.repo, "remote", "add", "origin", origin);
+    sh(f.repo, "push", "-q", "origin", "feature");
+    const jobs = path.join(f.hermes, "rick-inspections", "jobs");
+    fs.mkdirSync(jobs, { recursive: true });
+    const job = (o: Record<string, unknown>) => fs.writeFileSync(path.join(jobs, "pr-7.job.json"), JSON.stringify({ headSha: f.head, repoDir: f.repo, branch: "feature", ...o }));
+    const target = () => resolveOverrideTarget({ hermesHome: f.hermes, pr: 7, doctorRepo: f.repo });
+    job({});
+    const good = target();
+    assert.equal(good.ok && good.patchId, patchIdOf(f.repo, f.head));
+    job({ headSha: sh(f.repo, "rev-parse", "origin/main") }); // a head that is not the branch's head on origin
+    const stale = target();
+    assert.equal(stale.ok === false && stale.code, "HEAD_MISMATCH");
+    job({ repoDir: tmp("ovr-fake-repo-") }); // a job file pointing at some other repository
+    const fake = target();
+    assert.equal(fake.ok === false && fake.code, "WRONG_REPO");
+    fs.rmSync(path.join(jobs, "pr-7.job.json"));
+    const none = target();
+    assert.equal(none.ok === false && none.code, "NO_JOB_FILE");
   });
 
   it("the command refuses a password that is piped in instead of typed at a terminal", () => {
