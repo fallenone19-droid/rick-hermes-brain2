@@ -73,6 +73,15 @@ describe("chat files (real database and disk)", () => {
     assert.throws(() => saveChatFile({ tenantBindKey: BIND, name: "x.apk", buffer: Buffer.from("<html><script>alert(1)</script></html>") }), (e) => e.code === E.CONTENT || /CONTENT/.test(String(e.message)));
   });
 
+  it("an Android App Bundle (.aab) is accepted as a zip-shaped download only; an HTML file renamed .aab is refused", () => {
+    const f = saveChatFile({ tenantBindKey: BIND, name: "habits-release.aab", buffer: Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(100, 1)]) });
+    assert.equal(f.kind, "archive");
+    assert.equal(f.inline, false);
+    const h = serveHeaders(getChatFileForTenant(f.id, BIND));
+    assert.match(h["Content-Disposition"], /^attachment/);
+    assert.throws(() => saveChatFile({ tenantBindKey: BIND, name: "x.aab", buffer: Buffer.from("<html><script>alert(1)</script></html>") }), (e) => e.code === E.CONTENT || /CONTENT/.test(String(e.message)));
+  });
+
   it("size caps: one file and the whole tenant", () => {
     assert.throws(() => saveChatFile({ tenantBindKey: BIND, name: "big.txt", buffer: Buffer.alloc(MAX_FILE_BYTES + 1, 97) }), (e) => e.code === E.TOO_BIG);
     saveChatFile({ tenantBindKey: BIND, name: "ok.txt", buffer: Buffer.from("hello") });

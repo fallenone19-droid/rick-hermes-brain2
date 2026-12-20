@@ -24,6 +24,37 @@ export function appIdOf(repoPath: string): string | null {
   }
 }
 
+/** The id every app built from the starter starts with: fine for trying, impossible to publish (all apps would share it). */
+export const STARTER_APP_ID = "com.rickapp.app";
+
+/** Pure: the id a release uses. An app that already has its own id keeps it; one still on the starter's id gets com.rickapp.<job name> (letters and digits only, never starting with a digit). */
+export function releaseAppId(appId: string, jobName: string): string {
+  if (appId !== STARTER_APP_ID) return appId;
+  let slug = jobName.toLowerCase().replace(/^android[-_]?/, "").replace(/[^a-z0-9]+/g, "");
+  if (!slug) slug = "app";
+  if (/^\d/.test(slug)) slug = `app${slug}`;
+  return `com.rickapp.${slug.slice(0, 30)}`;
+}
+
+/** Pure: sets applicationId in app/build.gradle.kts. Null when there is no such line. */
+export function patchAppId(gradle: string, id: string): string | null {
+  return /applicationId\s*=\s*"[^"]*"/.test(gradle) ? gradle.replace(/applicationId\s*=\s*"[^"]*"/, `applicationId = "${id}"`) : null;
+}
+
+/** Google Play's minimum target API level for a new app (the Inspector checked 2026-12-20: 35). Shown in the checklist; verify it, Play raises it every year. */
+export const PLAY_MIN_TARGET_SDK = 35;
+
+/** Pure: the app's display name from the manifest's android:label (resolving @string/name against strings.xml), else strings.xml app_name, else null. */
+export function appNameOf(manifest: string, strings: string): string | null {
+  const str = (n: string) => new RegExp(`<string\\s+name="${n}"[^>]*>([^<]*)</string>`).exec(strings)?.[1]?.trim() || null;
+  const label = /<application\b[^>]*?android:label="([^"]*)"/s.exec(manifest)?.[1];
+  if (label) {
+    const ref = /^@string\/(\w+)$/.exec(label);
+    return ref ? str(ref[1]!) : label.trim() || null;
+  }
+  return str("app_name");
+}
+
 export const ANDROID_RELEASE_CMD = "gradle --offline :app:assembleRelease :app:bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease";
 
 /** Words that ask for a store-ready app. Pure. */
@@ -88,6 +119,7 @@ export function renderChecklist(o: { appName: string; pkg: string; versionName: 
   return `# Release checklist: ${o.appName}
 
 Version ${o.versionName} (code ${o.versionCode}), package \`${o.pkg}\`, minimum Android API ${o.minSdk}, target API ${o.targetSdk}.
+**The package name \`${o.pkg}\` is the app's permanent identity on Play: it must be unique across all of Play and can never be changed after the first upload.** Rick made it from the job's name; change it before the first upload if you want a different one (ask Rick, the signing key does not depend on it after that).
 Signed with the key whose SHA-256 is \`${o.certSha256 || "see apksigner verify --print-certs"}\`.
 
 Rick built and signed this file. **Nothing was uploaded.** Publishing is your step.
@@ -100,7 +132,7 @@ Rick built and signed this file. **Nothing was uploaded.** Publishing is your st
 ## Before you can publish
 - [ ] Play Console developer account (one-time fee) with identity verification.
 - [ ] A new personal account may have to run a closed test with a minimum number of testers for a minimum number of days before production access: check the current rule in Play Console.
-- [ ] Target API level: Play only accepts updates that target a recent Android version; this app targets ${o.targetSdk}. Check the current requirement.
+- [ ] Target API level: ${Number(o.targetSdk) >= PLAY_MIN_TARGET_SDK ? `OK, this app targets ${o.targetSdk} (Play's minimum for new apps was ${PLAY_MIN_TARGET_SDK} when this was written; check the current number).` : `**NOT MET.** This app targets ${o.targetSdk}; Play required ${PLAY_MIN_TARGET_SDK} or higher for new apps when this was written (check the current number). Ask Rick to raise it before you upload.`}
 - [ ] App content: privacy policy URL${needsPolicy ? " (**needed**: the permissions below involve user data)" : " (needed if the app handles any user data; check)"}, Data safety form, content rating questionnaire, ads declaration, target audience.
 - [ ] Store listing: app name, short description (80 characters), full description, app icon 512x512, feature graphic 1024x500, at least 2 phone screenshots.
 - [ ] Upload ${o.hasAab ? "the signed `.aab` (Android App Bundle: new apps on Play must use this format; the `.apk` is for installing on a phone)" : "an `.aab` (new apps on Play must use the Android App Bundle format; Rick could not make one this time, so ask again)"}.
@@ -141,8 +173,10 @@ const sdkTool = (tool: AndroidToolchain, name: string): string | null => {
 /** Builds, aligns and signs the release. Never throws; every failure comes back as detail. */
 export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise<ReleaseResult> {
   const fail = (detail: string, extra: Partial<ReleaseResult> = {}): ReleaseResult => ({ ok: false, apkPath: null, checklistPath: null, versionName: "", versionCode: 0, detail, keyCreated: false, ...extra });
-  const pkg = appIdOf(repoPath);
-  if (!pkg) return fail("the app's id could not be read from app/build.gradle.kts");
+  const starterId = appIdOf(repoPath);
+  if (!starterId) return fail("the app's id could not be read from app/build.gradle.kts");
+  // every app made from the starter has the same id: a release gets its own, so two apps never share a key, a counter or a Play listing
+  const pkg = releaseAppId(starterId, path.basename(repoPath));
   const zipalign = sdkTool(deps.tool, "zipalign");
   const apksigner = sdkTool(deps.tool, "apksigner");
   if (!zipalign || !apksigner) return fail("zipalign or apksigner is not installed in the Android SDK build-tools");
@@ -153,10 +187,12 @@ export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise
     let prev: ReleaseState | null = null;
     try { prev = JSON.parse(fs.readFileSync(stateFile, "utf8")) as ReleaseState; } catch { /* first release */ }
     const v = nextVersion(prev);
-    const patched = patchVersion(fs.readFileSync(gradleFile, "utf8"), v);
-    if (!patched) return fail("app/build.gradle.kts has no versionCode and versionName line to set");
-    const strings = (() => { try { return fs.readFileSync(path.join(repoPath, "app", "src", "main", "res", "values", "strings.xml"), "utf8"); } catch { return ""; } })();
-    const appName = /<string name="app_name">([^<]*)<\/string>/.exec(strings)?.[1]?.trim() || path.basename(repoPath);
+    const versioned = patchVersion(fs.readFileSync(gradleFile, "utf8"), v);
+    if (!versioned) return fail("app/build.gradle.kts has no versionCode and versionName line to set");
+    const patched = patchAppId(versioned, pkg);
+    if (!patched) return fail("app/build.gradle.kts has no applicationId line to set");
+    const read = (...parts: string[]) => { try { return fs.readFileSync(path.join(repoPath, ...parts), "utf8"); } catch { return ""; } };
+    const appName = appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")) ?? path.basename(repoPath);
     const key = ensureReleaseKey(deps.hermesHome, pkg, deps.tool, appName);
     if ("error" in key) return fail(key.error);
 
@@ -192,7 +228,7 @@ export async function buildRelease(repoPath: string, deps: ReleaseDeps): Promise
       }
     }
     const gradle = patched;
-    const manifest = (() => { try { return fs.readFileSync(path.join(repoPath, "app", "src", "main", "AndroidManifest.xml"), "utf8"); } catch { return ""; } })();
+    const manifest = read("app", "src", "main", "AndroidManifest.xml");
     const checklist = renderChecklist({ appName, pkg, versionName: v.versionName, versionCode: v.versionCode, minSdk: /minSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", targetSdk: /targetSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", permissions: manifestPermissions(manifest), hasAab: aabOut !== null, certSha256, keystore: key.keystore, keyCreated: key.created });
     const checklistPath = path.join(os.tmpdir(), `rick-release-${safeId(path.basename(repoPath))}-v${v.versionCode}-checklist.md`);
     fs.writeFileSync(checklistPath, checklist);

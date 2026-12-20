@@ -2876,6 +2876,27 @@ function appIdOf(repoPath2) {
     return null;
   }
 }
+var STARTER_APP_ID = "com.rickapp.app";
+function releaseAppId(appId, jobName) {
+  if (appId !== STARTER_APP_ID) return appId;
+  let slug = jobName.toLowerCase().replace(/^android[-_]?/, "").replace(/[^a-z0-9]+/g, "");
+  if (!slug) slug = "app";
+  if (/^\d/.test(slug)) slug = `app${slug}`;
+  return `com.rickapp.${slug.slice(0, 30)}`;
+}
+function patchAppId(gradle, id) {
+  return /applicationId\s*=\s*"[^"]*"/.test(gradle) ? gradle.replace(/applicationId\s*=\s*"[^"]*"/, `applicationId = "${id}"`) : null;
+}
+var PLAY_MIN_TARGET_SDK = 35;
+function appNameOf(manifest, strings) {
+  const str = (n) => new RegExp(`<string\\s+name="${n}"[^>]*>([^<]*)</string>`).exec(strings)?.[1]?.trim() || null;
+  const label = /<application\b[^>]*?android:label="([^"]*)"/s.exec(manifest)?.[1];
+  if (label) {
+    const ref = /^@string\/(\w+)$/.exec(label);
+    return ref ? str(ref[1]) : label.trim() || null;
+  }
+  return str("app_name");
+}
 var ANDROID_RELEASE_CMD = "gradle --offline :app:assembleRelease :app:bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease";
 function wantsRelease(text) {
   return /\b(release (build|version|apk|app)|signed (app|apk|build|version)|sign (it|the app)|(google )?play ?store|publish(ing)? (it|the app)|upload (it |the app )?to (the )?(google )?play|ready (to|for) (publish|release|the (play )?store))\b/i.test(text);
@@ -2923,6 +2944,7 @@ function renderChecklist(o) {
   return `# Release checklist: ${o.appName}
 
 Version ${o.versionName} (code ${o.versionCode}), package \`${o.pkg}\`, minimum Android API ${o.minSdk}, target API ${o.targetSdk}.
+**The package name \`${o.pkg}\` is the app's permanent identity on Play: it must be unique across all of Play and can never be changed after the first upload.** Rick made it from the job's name; change it before the first upload if you want a different one (ask Rick, the signing key does not depend on it after that).
 Signed with the key whose SHA-256 is \`${o.certSha256 || "see apksigner verify --print-certs"}\`.
 
 Rick built and signed this file. **Nothing was uploaded.** Publishing is your step.
@@ -2935,7 +2957,7 @@ Rick built and signed this file. **Nothing was uploaded.** Publishing is your st
 ## Before you can publish
 - [ ] Play Console developer account (one-time fee) with identity verification.
 - [ ] A new personal account may have to run a closed test with a minimum number of testers for a minimum number of days before production access: check the current rule in Play Console.
-- [ ] Target API level: Play only accepts updates that target a recent Android version; this app targets ${o.targetSdk}. Check the current requirement.
+- [ ] Target API level: ${Number(o.targetSdk) >= PLAY_MIN_TARGET_SDK ? `OK, this app targets ${o.targetSdk} (Play's minimum for new apps was ${PLAY_MIN_TARGET_SDK} when this was written; check the current number).` : `**NOT MET.** This app targets ${o.targetSdk}; Play required ${PLAY_MIN_TARGET_SDK} or higher for new apps when this was written (check the current number). Ask Rick to raise it before you upload.`}
 - [ ] App content: privacy policy URL${needsPolicy ? " (**needed**: the permissions below involve user data)" : " (needed if the app handles any user data; check)"}, Data safety form, content rating questionnaire, ads declaration, target audience.
 - [ ] Store listing: app name, short description (80 characters), full description, app icon 512x512, feature graphic 1024x500, at least 2 phone screenshots.
 - [ ] Upload ${o.hasAab ? "the signed `.aab` (Android App Bundle: new apps on Play must use this format; the `.apk` is for installing on a phone)" : "an `.aab` (new apps on Play must use the Android App Bundle format; Rick could not make one this time, so ask again)"}.
@@ -2966,8 +2988,9 @@ var sdkTool = (tool, name) => {
 };
 async function buildRelease(repoPath2, deps) {
   const fail = (detail, extra = {}) => ({ ok: false, apkPath: null, checklistPath: null, versionName: "", versionCode: 0, detail, keyCreated: false, ...extra });
-  const pkg = appIdOf(repoPath2);
-  if (!pkg) return fail("the app's id could not be read from app/build.gradle.kts");
+  const starterId = appIdOf(repoPath2);
+  if (!starterId) return fail("the app's id could not be read from app/build.gradle.kts");
+  const pkg = releaseAppId(starterId, path15.basename(repoPath2));
   const zipalign = sdkTool(deps.tool, "zipalign");
   const apksigner = sdkTool(deps.tool, "apksigner");
   if (!zipalign || !apksigner) return fail("zipalign or apksigner is not installed in the Android SDK build-tools");
@@ -2981,16 +3004,18 @@ async function buildRelease(repoPath2, deps) {
     } catch {
     }
     const v = nextVersion(prev);
-    const patched = patchVersion(fs13.readFileSync(gradleFile, "utf8"), v);
-    if (!patched) return fail("app/build.gradle.kts has no versionCode and versionName line to set");
-    const strings = (() => {
+    const versioned = patchVersion(fs13.readFileSync(gradleFile, "utf8"), v);
+    if (!versioned) return fail("app/build.gradle.kts has no versionCode and versionName line to set");
+    const patched = patchAppId(versioned, pkg);
+    if (!patched) return fail("app/build.gradle.kts has no applicationId line to set");
+    const read = (...parts) => {
       try {
-        return fs13.readFileSync(path15.join(repoPath2, "app", "src", "main", "res", "values", "strings.xml"), "utf8");
+        return fs13.readFileSync(path15.join(repoPath2, ...parts), "utf8");
       } catch {
         return "";
       }
-    })();
-    const appName = /<string name="app_name">([^<]*)<\/string>/.exec(strings)?.[1]?.trim() || path15.basename(repoPath2);
+    };
+    const appName = appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")) ?? path15.basename(repoPath2);
     const key = ensureReleaseKey(deps.hermesHome, pkg, deps.tool, appName);
     if ("error" in key) return fail(key.error);
     const proj = path15.join(work, "p");
@@ -3022,13 +3047,7 @@ async function buildRelease(repoPath2, deps) {
       }
     }
     const gradle = patched;
-    const manifest = (() => {
-      try {
-        return fs13.readFileSync(path15.join(repoPath2, "app", "src", "main", "AndroidManifest.xml"), "utf8");
-      } catch {
-        return "";
-      }
-    })();
+    const manifest = read("app", "src", "main", "AndroidManifest.xml");
     const checklist = renderChecklist({ appName, pkg, versionName: v.versionName, versionCode: v.versionCode, minSdk: /minSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", targetSdk: /targetSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", permissions: manifestPermissions(manifest), hasAab: aabOut !== null, certSha256, keystore: key.keystore, keyCreated: key.created });
     const checklistPath = path15.join(os6.tmpdir(), `rick-release-${safeId(path15.basename(repoPath2))}-v${v.versionCode}-checklist.md`);
     fs13.writeFileSync(checklistPath, checklist);

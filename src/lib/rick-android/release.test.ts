@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { findAndroidToolchain } from "./android";
+import { findAndroidToolchain, seedAndroidTemplate } from "./android";
 import { spawnSync } from "node:child_process";
-import { appIdOf, buildRelease, keysDir, manifestPermissions, nextVersion, patchVersion, releaseNote, releaseWanted, renderChecklist, wantsRelease } from "./release";
+import { appIdOf, appNameOf, buildRelease, patchAppId, releaseAppId, STARTER_APP_ID, PLAY_MIN_TARGET_SDK, keysDir, manifestPermissions, nextVersion, patchVersion, releaseNote, releaseWanted, renderChecklist, wantsRelease } from "./release";
 
 test("only the person's words that ask for a store-ready app start a release", () => {
   for (const t of ["make a release build", "I want a signed apk", "get it ready for the play store", "publish the app", "release version please", "upload it to google play"]) assert.equal(wantsRelease(t), true, t);
@@ -125,4 +125,55 @@ test("a bundle that cannot be signed is left out and the note says so; a release
   assert.equal(releaseWanted({ result: { ...built, testsPassed: false }, personsText: "make a release build" }), false);
   assert.equal(releaseWanted({ result: { ...built, android: { ok: false } }, personsText: "make a release build" }), false);
   assert.equal(releaseWanted({ result: { ok: false }, personsText: "make a release build" }), false);
+});
+
+test("two apps from the starter never share an id: a release gets its own, patched in the copy, and the key and counter follow it", async (t) => {
+  assert.equal(releaseAppId(STARTER_APP_ID, "android-habit-tracker"), "com.rickapp.habittracker");
+  assert.equal(releaseAppId(STARTER_APP_ID, "Focus Timer!"), "com.rickapp.focustimer");
+  assert.equal(releaseAppId(STARTER_APP_ID, "123"), "com.rickapp.app123");
+  assert.equal(releaseAppId("com.mine.thing", "whatever"), "com.mine.thing");
+  assert.equal(patchAppId('applicationId = "com.rickapp.app"\nminSdk = 31', "com.rickapp.x"), 'applicationId = "com.rickapp.x"\nminSdk = 31');
+  assert.equal(patchAppId("android {}", "com.x"), null);
+  const tool = findAndroidToolchain();
+  if (!tool) return t.skip("no Android toolchain on this machine");
+  const mk = (name: string) => { const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "two-")), name); fs.mkdirSync(d); seedAndroidTemplate(d, { commit: false }); return d; };
+  const bt = path.join(tool.sdk, "build-tools");
+  const aapt2 = path.join(bt, fs.readdirSync(bt).sort().pop()!, "aapt2");
+  const androidJar = path.join(tool.sdk, "platforms", fs.readdirSync(path.join(tool.sdk, "platforms")).sort().pop()!, "android.jar");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "twoh-"));
+  const seenIds: string[] = [];
+  const builder = async (proj: string) => {
+    seenIds.push(/applicationId\s*=\s*"([^"]+)"/.exec(fs.readFileSync(path.join(proj, "app", "build.gradle.kts"), "utf8"))![1]!);
+    const m = path.join(proj, "m.xml");
+    fs.writeFileSync(m, '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="x.y"><uses-sdk android:minSdkVersion="31"/><application/></manifest>');
+    const f = path.join(proj, "u.apk");
+    assert.equal(spawnSync(aapt2, ["link", "--manifest", m, "-I", androidJar, "-o", f]).status, 0);
+    return { apk: f, tail: "" };
+  };
+  const a = await buildRelease(mk("android-habit-tracker"), { hermesHome: home, tool, buildUnsigned: builder });
+  const b = await buildRelease(mk("android-focus-timer"), { hermesHome: home, tool, buildUnsigned: builder });
+  assert.equal(a.ok && b.ok, true, `${a.detail} / ${b.detail}`);
+  assert.deepEqual(seenIds, ["com.rickapp.habittracker", "com.rickapp.focustimer"]);
+  assert.equal(a.versionCode, 1);
+  assert.equal(b.versionCode, 1, "the second app starts at version 1, not 2");
+  assert.equal(a.keyCreated && b.keyCreated, true, "each app has its own key");
+  assert.deepEqual(fs.readdirSync(keysDir(home)).filter((f) => f.endsWith(".jks")).sort(), ["com.rickapp.focustimer.jks", "com.rickapp.habittracker.jks"]);
+  const md = fs.readFileSync(a.checklistPath!, "utf8");
+  assert.match(md, /permanent identity on Play/);
+  assert.match(md, /com\.rickapp\.habittracker/);
+  assert.match(md, /NOT MET/, "the starter targets 34 and Play wants 35");
+  for (const f of [a.apkPath, a.checklistPath, b.apkPath, b.checklistPath]) fs.rmSync(f!, { force: true });
+});
+
+test("the app's name comes from the manifest label (the real starter sets android:label), then strings.xml", (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "name-"));
+  seedAndroidTemplate(d, { commit: false });
+  const manifest = fs.readFileSync(path.join(d, "app/src/main/AndroidManifest.xml"), "utf8");
+  const name = appNameOf(manifest, "");
+  assert.ok(name && name.length > 0, `the starter has a label: ${name}`);
+  assert.equal(appNameOf('<application android:label="@string/app_name"/>', '<resources><string name="app_name">Focus Timer</string></resources>'), "Focus Timer");
+  assert.equal(appNameOf('<application android:label="Plain Name"/>', ""), "Plain Name");
+  assert.equal(appNameOf("<application/>", '<resources><string name="app_name">Fallback</string></resources>'), "Fallback");
+  assert.equal(appNameOf("<application/>", ""), null);
+  assert.equal(PLAY_MIN_TARGET_SDK >= 35, true);
 });
