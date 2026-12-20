@@ -69,3 +69,18 @@ test("run_shell still allows an ordinary rm -rf of a scratch directory", async (
   assert.doesNotMatch(out, /^BLOCKED:/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("ask_morty reports a clear error when Morty's token file is missing", async () => {
+  const prevFile = process.env.MORTY_INTERNAL_TOKEN_FILE;
+  process.env.MORTY_INTERNAL_TOKEN_FILE = "/tmp/rick-sectools-test-no-such-token-file";
+  const mod = await import(`../lib/rick-security-tools.js?cachebust=${Date.now()}`);
+  const out = await mod.executeRickSecurityTool("ask_morty", { message: "hi" });
+  assert.match(out, /error: can't reach Morty/);
+  if (prevFile === undefined) delete process.env.MORTY_INTERNAL_TOKEN_FILE;
+  else process.env.MORTY_INTERNAL_TOKEN_FILE = prevFile;
+});
+
+test("ask_morty requires a non-empty message", async () => {
+  const out = await executeRickSecurityTool("ask_morty", { message: "" });
+  assert.match(out, /^error: message is required/);
+});

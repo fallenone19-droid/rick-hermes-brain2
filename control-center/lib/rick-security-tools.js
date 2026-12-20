@@ -95,7 +95,48 @@ export const RICK_SECURITY_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "ask_morty",
+      description:
+        "Hand a task or question to Morty (your worker on the 3090 model) and get his reply back, to use in your own answer to Michael. Use this live, while Michael is chatting with you, when a task is better suited to Morty (e.g. something he's already set up for, like the 3090 pentest/Android tools) or you just want a second pass. One-shot: each call is a fresh question, no shared memory between calls.",
+      parameters: {
+        type: "object",
+        properties: { message: { type: "string", description: "The task or question to send to Morty, in plain English." } },
+        required: ["message"],
+      },
+    },
+  },
 ];
+
+const MORTY_INTERNAL_URL = process.env.MORTY_INTERNAL_URL || "http://127.0.0.1:8790/api/internal/ask";
+const MORTY_INTERNAL_TOKEN_FILE =
+  process.env.MORTY_INTERNAL_TOKEN_FILE || "/home/omni/morty-center/control-center/data/internal-token.txt";
+
+async function askMorty(message) {
+  let token;
+  try {
+    token = fs.readFileSync(MORTY_INTERNAL_TOKEN_FILE, "utf8").trim();
+  } catch {
+    return "error: can't reach Morty — his internal token file isn't there, which usually means his server isn't running.";
+  }
+  if (!token) return "error: Morty's internal token file is empty.";
+  try {
+    const r = await fetch(MORTY_INTERNAL_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-internal-token": token },
+      body: JSON.stringify({ message }),
+      signal: AbortSignal.timeout(170_000),
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok || !body) return `error: Morty returned ${r.status}${body?.error ? ` (${body.error})` : ""}`;
+    if (!body.ok) return `error: ${body.error || "Morty failed without a reason"}`;
+    return body.reply || "(Morty replied with nothing)";
+  } catch (e) {
+    return `error: couldn't reach Morty (${e.message}) — is his server running?`;
+  }
+}
 
 // 2026-12-20, Michael's "treat Rick like Morty, two hard limits" instruction: spend/publish/deploy/gate-authority
 // stay blocked by lib/task-command.js's SENSITIVE_PATTERNS (chat-text level, unchanged). This is the second limit
@@ -202,6 +243,10 @@ export async function executeRickSecurityTool(name, args) {
       const r = await fetch(a.url, { method: a.method || "GET", signal: AbortSignal.timeout(20_000) });
       const t = await r.text();
       return `status ${r.status}\n${t.slice(0, MAX_OUT)}`;
+    }
+    if (name === "ask_morty") {
+      if (typeof a.message !== "string" || !a.message.trim()) return "error: message is required";
+      return await askMorty(a.message);
     }
     return `error: unknown tool "${name}"`;
   } catch (e) {
