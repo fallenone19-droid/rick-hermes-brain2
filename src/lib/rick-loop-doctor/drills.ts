@@ -22,6 +22,8 @@ import { checkInspectorLogin, loginGate, type ProbeResult } from "../rick-inspec
 import { inspectInBackground, killGroup } from "../rick-inspector/background";
 import { API_SETTINGS_FILE, KEY_SLOT_FILE, readKeyState } from "../rick-inspector/api-credits";
 import { claudeHeadlessRunner } from "../rick-inspector/runner";
+import { OVERRIDE_PUBLIC_KEY_REL, grantOverride, setOverridePassword } from "../rick-inspector/override";
+import { patchIdOf } from "../rick-inspector/pass-cache";
 import { createRoadmapTask, getTask, transitionTask } from "../rick-worker-orchestrator/task-state";
 import { ingestWorkerObservation } from "../rick-worker-orchestrator/result-ingest";
 import { createWorkerJob, loadWorkerJob, updateWorkerJob } from "../rick-worker-orchestrator/worker-job-store";
@@ -543,7 +545,45 @@ export async function drillKeyFallback(): Promise<DrillResult> {
   return done(13, "Inspector API key rejected: grading falls back to the login, key stays off until replaced", checks);
 }
 
-export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete, drillConflictHold, drillKeyFallback];
+/** Drill 14: somebody writes an override record by hand: the Inspector step is not passed. A record signed with Michael's password passes once. */
+export async function drillForgedOverride(): Promise<DrillResult> {
+  const checks: Checks = [];
+  const hermes = tmpDir("drill-ovr-");
+  const root = tmpDir("drill-ovr-repo-");
+  try {
+    const password = ["drill", "only", String(Date.now())].join("-");
+    const set = setOverridePassword(hermes, { newPassword: password });
+    const { repo } = makeRepoWithOrigin(root, { [OVERRIDE_PUBLIC_KEY_REL]: JSON.stringify({ publicKeyPem: set.ok ? set.publicKeyPem : "" }) });
+    const git = (...a: string[]) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
+    git("checkout", "-q", "-b", "drill-feature");
+    fs.writeFileSync(path.join(repo, "work.txt"), "work\n");
+    git("add", ".");
+    git("-c", "user.email=d@d", "-c", "user.name=d", "commit", "-q", "-m", "work");
+    const head = git("rev-parse", "HEAD");
+    const patchId = patchIdOf(repo, head);
+    const args = { hermesHome: hermes, repoDir: repo, headSha: head, pr: 14, branch: "drill-feature", roadmapItem: "drill", taskText: "t", prDescription: "d", changedFiles: ["work.txt"], redosSoFar: 0, spawnJob: () => null };
+    const file = path.join(hermes, "rick-inspections", "overrides", "pr-14.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const now = new Date();
+    fs.writeFileSync(file, JSON.stringify({ pr: 14, patchId, headSha: head, reason: "written by hand", grantedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 60 * MIN).toISOString(), signature: "AAAA" }));
+    check(checks, (await inspectInBackground(args)).kind !== "pass", "a hand-written override record does not pass the Inspector step");
+    const g = grantOverride({ hermesHome: hermes, pr: 14, patchId, headSha: head, reason: "drill: signed with the password", password });
+    check(checks, g.ok, "the password signs a record");
+    const first = await inspectInBackground(args);
+    check(checks, first.kind === "pass" && first.verdict.model === "override" && !first.fromCache, "the signed record passes and is labelled an override");
+    const second = await inspectInBackground(args);
+    check(checks, second.kind === "pass" && second.fromCache === true, "it is logged once, not on every doctor pass");
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify({ ...rec, reason: "edited after signing" }));
+    check(checks, (await inspectInBackground(args)).kind !== "pass", "a signed record edited afterwards stops working");
+  } finally {
+    fs.rmSync(hermes, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  return done(14, "Forged Inspector override refused, signed override passes once", checks);
+}
+
+export const DRILLS: Array<() => Promise<DrillResult>> = [drillStuckJob, drillInspectorLogin, drillTmpFull, drillDoctorDies, drillGuardDies, drillRebaseConflict, drillDuplicateGate, drillCursorTimeout, drillSleepWake, drillVisibleTask, drillScheduledTreeIncomplete, drillConflictHold, drillKeyFallback, drillForgedOverride];
 // Drills that need only this repo (no Windows): safe for the weekly automatic drill inside the doctor.
 export const PURE_DRILLS = [...DRILLS.slice(0, 3), ...DRILLS.slice(5)];
 

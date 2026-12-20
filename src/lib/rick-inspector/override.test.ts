@@ -1,16 +1,18 @@
 /**
  * Michael's password override: the real doctor entry point (inspectInBackground) on a real temp git repo.
- * A wrong password, a new commit, an expiry and a different pull request must all leave the failed verdict in force.
+ * A forged or edited record, a key the pull request brought itself, a wrong password, a new commit, an expiry and a different
+ * pull request must all leave the normal inspection in force ("queued" here: an inspection is started, nothing is passed).
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { inspectInBackground } from "./background";
 import { passLogLine } from "./gate";
-import { grantOverride, revokeOverride, setOverridePassword, validOverride, verifyOverridePassword, OVERRIDE_HOURS } from "./override";
+import { OVERRIDE_HOURS, OVERRIDE_PUBLIC_KEY_REL, grantOverride, overrideKeyState, pinnedOverridePublicKey, revokeOverride, setOverridePassword, validOverride, verifyOverridePassword } from "./override";
 import { patchIdOf } from "./pass-cache";
 
 const made: string[] = [];
@@ -21,13 +23,23 @@ const tmp = (p: string) => {
   return d;
 };
 const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+const PW = "correct horse 9";
 
-function fixture() {
+/** A repo whose origin/main carries the pinned public key, a feature branch with one commit, and a Hermes folder with the password set. */
+function fixture(opts: { pinKey?: boolean } = {}) {
+  const hermes = tmp("ovr-hermes-");
+  const set = setOverridePassword(hermes, { newPassword: PW });
+  assert.equal(set.ok, true);
+  const publicKeyPem = set.ok ? set.publicKeyPem : "";
   const repo = tmp("ovr-repo-");
   sh(repo, "init", "-q", "-b", "main");
   sh(repo, "config", "user.email", "t@t");
   sh(repo, "config", "user.name", "t");
   fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
+  if (opts.pinKey !== false) {
+    fs.mkdirSync(path.join(repo, path.dirname(OVERRIDE_PUBLIC_KEY_REL)), { recursive: true });
+    fs.writeFileSync(path.join(repo, OVERRIDE_PUBLIC_KEY_REL), JSON.stringify({ publicKeyPem }));
+  }
   sh(repo, "add", ".");
   sh(repo, "commit", "-q", "-m", "base");
   sh(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
@@ -35,12 +47,11 @@ function fixture() {
   fs.writeFileSync(path.join(repo, "b.txt"), "two\n");
   sh(repo, "add", ".");
   sh(repo, "commit", "-q", "-m", "work");
-  const hermes = tmp("ovr-hermes-");
-  setOverridePassword(hermes, "correct horse 9");
-  return { repo, hermes, head: sh(repo, "rev-parse", "HEAD") };
+  return { repo, hermes, head: sh(repo, "rev-parse", "HEAD"), publicKeyPem };
 }
+type Fx = ReturnType<typeof fixture>;
 
-const gateArgs = (f: ReturnType<typeof fixture>, head = f.head, pr = 7) => ({
+const gateArgs = (f: Fx, head = f.head, pr = 7) => ({
   hermesHome: f.hermes,
   repoDir: f.repo,
   headSha: head,
@@ -53,15 +64,17 @@ const gateArgs = (f: ReturnType<typeof fixture>, head = f.head, pr = 7) => ({
   redosSoFar: 0,
   spawnJob: () => null,
 });
-const grant = (f: ReturnType<typeof fixture>, password = "correct horse 9", now?: Date, reason = "the checker's findings are the freedom I asked for") =>
+const grant = (f: Fx, password = PW, now?: Date, reason = "the checker's findings are the freedom I asked for") =>
   grantOverride({ hermesHome: f.hermes, pr: 7, patchId: patchIdOf(f.repo, f.head), headSha: f.head, reason, password, now });
+const recordFile = (f: Fx, pr = 7) => path.join(f.hermes, "rick-inspections", "overrides", `pr-${pr}.json`);
+const gateKind = async (f: Fx, head = f.head, pr = 7) => (await inspectInBackground(gateArgs(f, head, pr))).kind;
 
 describe("password override", () => {
-  it("stores only a hash, never the password", () => {
+  it("the password is stored nowhere and the private key only encrypted", () => {
     const f = fixture();
     const raw = fs.readFileSync(path.join(f.hermes, "RICK_INSPECTOR_OVERRIDE.json"), "utf8");
-    assert.ok(!raw.includes("correct horse"));
-    assert.ok(verifyOverridePassword(f.hermes, "correct horse 9"));
+    assert.ok(!raw.includes("correct horse") && !raw.includes("PRIVATE KEY"));
+    assert.ok(verifyOverridePassword(f.hermes, PW));
     assert.ok(!verifyOverridePassword(f.hermes, "wrong"));
   });
 
@@ -73,33 +86,116 @@ describe("password override", () => {
     if (d.kind !== "pass") return;
     assert.equal(d.verdict.model, "override");
     assert.match(passLogLine(7, d) ?? "", /override.*not an Inspector pass/i);
-    // later doctor passes get the saved result and do not log it again
     const again = await inspectInBackground(gateArgs(f));
-    assert.equal(again.kind === "pass" && again.fromCache, true);
+    assert.equal(again.kind === "pass" && again.fromCache, true); // later doctor passes do not log it again
+  });
+
+  it("FORGED: a hand-written record with no signature is ignored", async () => {
+    const f = fixture();
+    const now = new Date();
+    fs.mkdirSync(path.dirname(recordFile(f)), { recursive: true });
+    fs.writeFileSync(recordFile(f), JSON.stringify({ pr: 7, patchId: patchIdOf(f.repo, f.head), headSha: f.head, reason: "forged by a worker", grantedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 3_600_000).toISOString() }));
+    assert.equal(await gateKind(f), "queued");
+  });
+
+  it("FORGED: a record signed with somebody else's key is ignored", async () => {
+    const f = fixture();
+    const { privateKey } = generateKeyPairSync("ed25519");
+    const now = new Date();
+    const body = { pr: 7, patchId: patchIdOf(f.repo, f.head)!, headSha: f.head, reason: "forged with my own key", grantedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 3_600_000).toISOString() };
+    const signature = sign(null, Buffer.from(JSON.stringify([body.pr, body.patchId, body.headSha, body.reason, body.grantedAt, body.expiresAt])), privateKey).toString("base64");
+    fs.mkdirSync(path.dirname(recordFile(f)), { recursive: true });
+    fs.writeFileSync(recordFile(f), JSON.stringify({ ...body, signature }));
+    assert.equal(await gateKind(f), "queued");
+  });
+
+  it("TAMPERED: a real record with its expiry, reason, pull request or patch edited afterwards is ignored", async () => {
+    for (const edit of [
+      (r: Record<string, unknown>) => ({ ...r, expiresAt: new Date(Date.now() + 23 * 3_600_000 + 60_000).toISOString() }),
+      (r: Record<string, unknown>) => ({ ...r, reason: "a different reason than the one signed" }),
+    ]) {
+      const f = fixture();
+      assert.equal(grant(f).ok, true);
+      fs.writeFileSync(recordFile(f), JSON.stringify(edit(JSON.parse(fs.readFileSync(recordFile(f), "utf8")))));
+      assert.equal(await gateKind(f), "queued");
+    }
+    const f = fixture();
+    assert.equal(grant(f).ok, true);
+    const real = JSON.parse(fs.readFileSync(recordFile(f), "utf8"));
+    fs.writeFileSync(recordFile(f, 8), JSON.stringify({ ...real, pr: 8 }));
+    assert.equal(await gateKind(f, f.head, 8), "queued");
+    fs.writeFileSync(path.join(f.repo, "c.txt"), "three\n");
+    sh(f.repo, "add", ".");
+    sh(f.repo, "commit", "-q", "-m", "more");
+    const head2 = sh(f.repo, "rev-parse", "HEAD");
+    fs.writeFileSync(recordFile(f), JSON.stringify({ ...real, patchId: patchIdOf(f.repo, head2), headSha: head2 }));
+    assert.equal(await gateKind(f, head2), "queued");
+  });
+
+  it("the public key comes from origin/main only: a pull request cannot bring its own", async () => {
+    const f = fixture({ pinKey: false });
+    assert.equal(pinnedOverridePublicKey(f.repo), null);
+    assert.equal(grant(f).ok, true);
+    assert.equal(await gateKind(f), "queued"); // correctly signed, but no key is pinned on main
+    fs.mkdirSync(path.join(f.repo, path.dirname(OVERRIDE_PUBLIC_KEY_REL)), { recursive: true });
+    fs.writeFileSync(path.join(f.repo, OVERRIDE_PUBLIC_KEY_REL), JSON.stringify({ publicKeyPem: f.publicKeyPem }));
+    sh(f.repo, "add", ".");
+    sh(f.repo, "commit", "-q", "-m", "bring my own key");
+    const head2 = sh(f.repo, "rev-parse", "HEAD");
+    assert.equal(grantOverride({ hermesHome: f.hermes, pr: 7, patchId: patchIdOf(f.repo, head2), headSha: head2, reason: "trying my own key file", password: PW }).ok, true);
+    assert.equal(await gateKind(f, head2), "queued");
+  });
+
+  it("swapping the key file in the Hermes folder does not help: main still pins the old public key", async () => {
+    const f = fixture();
+    fs.rmSync(path.join(f.hermes, "RICK_INSPECTOR_OVERRIDE.json"));
+    assert.equal(setOverridePassword(f.hermes, { newPassword: "attacker password" }).ok, true);
+    assert.equal(grantOverride({ hermesHome: f.hermes, pr: 7, patchId: patchIdOf(f.repo, f.head), headSha: f.head, reason: "signed with the swapped key", password: "attacker password" }).ok, true);
+    assert.equal(await gateKind(f), "queued");
   });
 
   it("a wrong password grants nothing", async () => {
     const f = fixture();
     const r = grant(f, "a wrong guess");
-    assert.equal(r.ok, false);
     assert.equal(r.ok === false && r.code, "WRONG_PASSWORD");
-    const d = await inspectInBackground(gateArgs(f));
-    assert.equal(d.kind, "queued"); // the normal path: an inspection is started, nothing is passed
+    assert.ok(!fs.existsSync(recordFile(f)));
+    assert.equal(await gateKind(f), "queued");
   });
 
   it("5 wrong passwords lock even the right one for 15 minutes", () => {
     const f = fixture();
     const t0 = new Date("2026-12-20T12:00:00Z");
     for (let i = 0; i < 5; i++) grant(f, "nope", new Date(t0.getTime() + i * 1000));
-    const locked = grant(f, "correct horse 9", new Date(t0.getTime() + 60_000));
+    const locked = grant(f, PW, new Date(t0.getTime() + 60_000));
     assert.equal(locked.ok === false && locked.code, "LOCKED");
-    assert.equal(grant(f, "correct horse 9", new Date(t0.getTime() + 20 * 60_000)).ok, true);
+    assert.equal(grant(f, PW, new Date(t0.getTime() + 20 * 60_000)).ok, true);
+  });
+
+  it("a damaged key file is refused, never treated as 'no password yet'", () => {
+    const f = fixture();
+    fs.writeFileSync(path.join(f.hermes, "RICK_INSPECTOR_OVERRIDE.json"), "{ not json");
+    assert.equal(overrideKeyState(f.hermes), "damaged");
+    const set = setOverridePassword(f.hermes, { newPassword: "a brand new password" });
+    assert.equal(set.ok === false && set.code, "KEY_FILE_DAMAGED");
+    const g = grant(f);
+    assert.equal(g.ok === false && g.code, "KEY_FILE_DAMAGED");
+    assert.equal(fs.readFileSync(path.join(f.hermes, "RICK_INSPECTOR_OVERRIDE.json"), "utf8"), "{ not json"); // left as found
+  });
+
+  it("changing the password needs the old one, and keeps the old key file", () => {
+    const f = fixture();
+    const bad = setOverridePassword(f.hermes, { oldPassword: "wrong", newPassword: "another password" });
+    assert.equal(bad.ok === false && bad.code, "WRONG_PASSWORD");
+    assert.ok(verifyOverridePassword(f.hermes, PW));
+    assert.equal(setOverridePassword(f.hermes, { oldPassword: PW, newPassword: "another password" }).ok, true);
+    assert.ok(verifyOverridePassword(f.hermes, "another password"));
+    assert.equal(fs.readdirSync(f.hermes).filter((n) => n.startsWith("RICK_INSPECTOR_OVERRIDE.json.replaced-")).length, 1);
   });
 
   it("needs a real reason and a patch id", () => {
     const f = fixture();
     assert.equal(grant(f, undefined, undefined, "ok").ok, false);
-    const r = grantOverride({ hermesHome: f.hermes, pr: 7, patchId: null, headSha: f.head, reason: "a long enough reason here", password: "correct horse 9" });
+    const r = grantOverride({ hermesHome: f.hermes, pr: 7, patchId: null, headSha: f.head, reason: "a long enough reason here", password: PW });
     assert.equal(r.ok === false && r.code, "NO_PATCH");
   });
 
@@ -109,10 +205,7 @@ describe("password override", () => {
     fs.writeFileSync(path.join(f.repo, "c.txt"), "three\n");
     sh(f.repo, "add", ".");
     sh(f.repo, "commit", "-q", "-m", "more");
-    const head2 = sh(f.repo, "rev-parse", "HEAD");
-    assert.equal(validOverride(f.hermes, 7, patchIdOf(f.repo, head2)), null);
-    const d = await inspectInBackground(gateArgs(f, head2));
-    assert.equal(d.kind, "queued");
+    assert.equal(await gateKind(f, sh(f.repo, "rev-parse", "HEAD")), "queued");
   });
 
   it("expires after 24 hours", () => {
@@ -120,30 +213,38 @@ describe("password override", () => {
     const t0 = new Date("2026-12-20T12:00:00Z");
     assert.equal(grant(f, undefined, t0).ok, true);
     const p = patchIdOf(f.repo, f.head);
-    assert.ok(validOverride(f.hermes, 7, p, new Date(t0.getTime() + (OVERRIDE_HOURS - 1) * 3_600_000)));
-    assert.equal(validOverride(f.hermes, 7, p, new Date(t0.getTime() + (OVERRIDE_HOURS + 1) * 3_600_000)), null);
+    assert.ok(validOverride(f.hermes, 7, p, f.publicKeyPem, new Date(t0.getTime() + (OVERRIDE_HOURS - 1) * 3_600_000)));
+    assert.equal(validOverride(f.hermes, 7, p, f.publicKeyPem, new Date(t0.getTime() + (OVERRIDE_HOURS + 1) * 3_600_000)), null);
   });
 
-  it("does not carry over to another pull request, and can be revoked", async () => {
+  it("does not carry over to another pull request; revoke moves the record instead of deleting it", async () => {
     const f = fixture();
     assert.equal(grant(f).ok, true);
-    assert.equal((await inspectInBackground(gateArgs(f, f.head, 8))).kind, "queued");
+    assert.equal(await gateKind(f, f.head, 8), "queued");
     assert.equal(revokeOverride(f.hermes, 7), true);
-    assert.equal((await inspectInBackground(gateArgs(f))).kind, "queued");
+    assert.ok(!fs.existsSync(recordFile(f)));
+    assert.equal(fs.readdirSync(path.join(path.dirname(recordFile(f)), "revoked")).length, 1);
+    assert.equal(await gateKind(f), "queued");
   });
 
   it("beats a saved FAIL for the same patch, and every step is in the audit log", async () => {
     const f = fixture();
-    const patchId = patchIdOf(f.repo, f.head);
     const jobs = path.join(f.hermes, "rick-inspections", "jobs");
     fs.mkdirSync(jobs, { recursive: true });
-    fs.writeFileSync(path.join(jobs, "pr-7.outcome.json"), JSON.stringify({ patchId, at: new Date().toISOString(), decision: { kind: "send_back", notes: "FAIL", verdict: {} } }));
+    fs.writeFileSync(path.join(jobs, "pr-7.outcome.json"), JSON.stringify({ patchId: patchIdOf(f.repo, f.head), at: new Date().toISOString(), decision: { kind: "send_back", notes: "FAIL", verdict: {} } }));
     grant(f, "wrong");
     grant(f);
-    const d = await inspectInBackground(gateArgs(f));
-    assert.equal(d.kind, "pass");
+    assert.equal(await gateKind(f), "pass");
     const log = fs.readFileSync(path.join(f.hermes, "rick-inspections", "override-audit.jsonl"), "utf8");
     for (const ev of ["password_set", "grant_refused", "granted", "used"]) assert.match(log, new RegExp(ev));
     assert.ok(!log.includes("correct horse"));
+  });
+
+  it("the command refuses a password that is piped in instead of typed at a terminal", () => {
+    const hermes = tmp("ovr-cli-");
+    const r = spawnSync("npx", ["tsx", path.resolve(__dirname, "..", "..", "..", "scripts", "rick-inspector-override.mts"), "set-password"], { encoding: "utf8", input: "piped in by a script\npiped in by a script\n", env: { ...process.env, HERMES_HOME: hermes }, timeout: 120_000 });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /OVERRIDE_REFUSED: this needs a real terminal/);
+    assert.ok(!fs.existsSync(path.join(hermes, "RICK_INSPECTOR_OVERRIDE.json")));
   });
 });

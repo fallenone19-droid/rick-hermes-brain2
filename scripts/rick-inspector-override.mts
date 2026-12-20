@@ -8,12 +8,12 @@
  *
  * It only lets the CURRENT patch of that pull request past the Inspector for 24 hours. The Supervisor and your own Discord approval still
  * have to happen before anything lands. The password is read from the terminal (never an argument, never an environment variable) and
- * only a salted hash is stored, in the Hermes folder.
+ * is stored nowhere: it unlocks the encrypted signing key in the Hermes folder, and the doctor checks each override against the public key on main.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { patchIdOf } from "../src/lib/rick-inspector/pass-cache";
-import { grantOverride, overridePasswordIsSet, revokeOverride, setOverridePassword, validOverride, verifyOverridePassword } from "../src/lib/rick-inspector/override";
+import { OVERRIDE_PUBLIC_KEY_REL, grantOverride, overrideKeyState, pinnedOverridePublicKey, revokeOverride, setOverridePassword, validOverride } from "../src/lib/rick-inspector/override";
 
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
 const [cmd, prArg] = process.argv.slice(2);
@@ -73,25 +73,32 @@ function jobFor(pr: number): { headSha: string; repoDir: string; patchId: string
 
 const pr = Number(prArg);
 if (cmd === "set-password") {
-  if (overridePasswordIsSet(hermes)) {
-    const old = await askHidden("Current override password: ");
-    if (!verifyOverridePassword(hermes, old)) {
-      console.error("OVERRIDE_REFUSED: wrong current password.");
-      process.exit(1);
-    }
+  const state = overrideKeyState(hermes);
+  if (state === "damaged") {
+    console.error("OVERRIDE_REFUSED: KEY_FILE_DAMAGED: the override key file exists but cannot be read. It is not treated as unset.");
+    process.exit(1);
   }
+  const oldPassword = state === "ok" ? await askHidden("Current override password: ") : undefined;
   const a = await askHidden("New override password (8+ characters): ");
   const b = await askHidden("Again: ");
   if (a !== b) {
     console.error("OVERRIDE_REFUSED: the two entries differ.");
     process.exit(1);
   }
-  setOverridePassword(hermes, a);
-  console.log("OVERRIDE_PASSWORD_SET");
+  const res = setOverridePassword(hermes, { oldPassword, newPassword: a });
+  if (!res.ok) {
+    console.error(`OVERRIDE_REFUSED: ${res.code}: ${res.detail}`);
+    process.exit(1);
+  }
+  console.log("OVERRIDE_PASSWORD_SET. A new signing key was made. No override works until this public key is on main:");
+  console.log(`Put this in ${OVERRIDE_PUBLIC_KEY_REL} through a pull request you approve:`);
+  console.log(JSON.stringify({ publicKeyPem: res.publicKeyPem }, null, 1));
 } else if ((cmd === "grant" || cmd === "revoke" || cmd === "status") && Number.isInteger(pr) && pr > 0) {
   if (cmd === "status") {
-    const { patchId } = jobFor(pr);
-    const r = validOverride(hermes, pr, patchId);
+    const { patchId, repoDir } = jobFor(pr);
+    const pinned = pinnedOverridePublicKey(repoDir);
+    if (!pinned) console.log(`No public key on origin/main yet (${OVERRIDE_PUBLIC_KEY_REL}), so no override can be accepted.`);
+    const r = validOverride(hermes, pr, patchId, pinned);
     console.log(r ? `OVERRIDE_ACTIVE until ${r.expiresAt}: ${r.reason}` : "NO_ACTIVE_OVERRIDE for the current patch");
   } else if (cmd === "revoke") {
     console.log(revokeOverride(hermes, pr) ? "OVERRIDE_REVOKED" : "NO_OVERRIDE_TO_REVOKE");

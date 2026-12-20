@@ -5,14 +5,18 @@
  * goes on to the Supervisor and publishes the Discord gate, where Michael still has to approve before anything lands.
  * What it never does: merge, approve, or skip the Supervisor or the human gate.
  *
- * Safety rules built in:
- *  - only a salted scrypt hash is stored, outside the repo (RICK_INSPECTOR_OVERRIDE.json in the Hermes folder); the password is
- *    never written anywhere and never taken from an argument or environment variable (the CLI reads it from a terminal).
- *  - an override is bound to the exact patch (git patch-id): any new commit changes the patch and voids it.
- *  - it expires after 24 hours, needs a written reason, and every grant, refusal and use is appended to override-audit.jsonl.
- *  - 5 wrong passwords in 15 minutes lock grants for 15 minutes.
+ * Why a record cannot be forged (lesson L-054): the first version trusted any overrides/pr-N.json file, so anything able to write the
+ * Hermes folder (Rick's own tools, a worker) could pass the Inspector with no password. Now:
+ *  - every record is SIGNED with an Ed25519 private key. That key is stored only encrypted (AES-256-GCM) under a key derived from
+ *    the password (scrypt), so signing needs the password. The password itself is stored nowhere, not even as a hash.
+ *  - the doctor checks the signature against the PUBLIC key pinned in the repo and read from origin/main only, never from the pull
+ *    request being judged and never from the Hermes folder. Changing that key is a pull request Michael has to approve.
+ *  - a record is bound to the exact patch (git patch-id), so a new commit voids it; it expires after 24 hours and needs a reason.
+ *  - 5 wrong passwords in 15 minutes lock grants for 15 minutes; every grant, refusal, use and revoke goes to override-audit.jsonl.
+ *  - nothing is deleted: a revoked record is moved to overrides/revoked/.
  */
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, scryptSync, sign, verify } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { inspectorDir } from "./store";
@@ -23,11 +27,14 @@ export const OVERRIDE_MAX_FAILS = 5;
 export const OVERRIDE_LOCK_MINUTES = 15;
 export const OVERRIDE_MIN_REASON = 10;
 export const OVERRIDE_MODEL = "override";
+/** The pinned public key. Read from origin/main only. */
+export const OVERRIDE_PUBLIC_KEY_REL = "rick/inspector-override-public-key.json";
 
-type PasswordFile = { version: 1; algo: "scrypt"; N: number; salt: string; hash: string; setAt: string };
-export type OverrideRecord = { pr: number; patchId: string; headSha: string; reason: string; grantedAt: string; expiresAt: string; usedAt?: string };
+type KeyFile = { version: 2; kdf: "scrypt"; N: number; salt: string; cipher: "aes-256-gcm"; iv: string; tag: string; encryptedPrivateKey: string; setAt: string };
+type Signed = { pr: number; patchId: string; headSha: string; reason: string; grantedAt: string; expiresAt: string };
+export type OverrideRecord = Signed & { signature: string; usedAt?: string };
 
-const passwordFile = (hermes: string) => path.join(hermes, "RICK_INSPECTOR_OVERRIDE.json");
+const keyFile = (hermes: string) => path.join(hermes, "RICK_INSPECTOR_OVERRIDE.json");
 const overrideFile = (hermes: string, pr: number) => path.join(inspectorDir(hermes), "overrides", `pr-${pr}.json`);
 const auditFile = (hermes: string) => path.join(inspectorDir(hermes), "override-audit.jsonl");
 const attemptsFile = (hermes: string) => path.join(inspectorDir(hermes), "override-attempts.json");
@@ -50,24 +57,68 @@ function audit(hermes: string, event: Record<string, unknown>, now: Date): void 
 }
 
 const derive = (password: string, saltHex: string, N: number): Buffer => scryptSync(password, Buffer.from(saltHex, "hex"), 32, { N, maxmem: 128 * N * 8 * 2 });
+/** The exact bytes that are signed: fixed field order, so the same record always signs the same way. */
+const signedBytes = (r: Signed): Buffer => Buffer.from(JSON.stringify([r.pr, r.patchId, r.headSha, r.reason, r.grantedAt, r.expiresAt]), "utf8");
 
-/** Store a new password (hash only). The caller has already checked the old one when there is one. */
-export function setOverridePassword(hermes: string, password: string, now: Date = new Date()): void {
-  if (password.length < 8) throw new Error("OVERRIDE_PASSWORD_TOO_SHORT");
-  const salt = randomBytes(16).toString("hex");
-  const file: PasswordFile = { version: 1, algo: "scrypt", N: SCRYPT_N, salt, hash: derive(password, salt, SCRYPT_N).toString("hex"), setAt: now.toISOString() };
-  writeJson(passwordFile(hermes), file);
-  audit(hermes, { event: "password_set" }, now);
+/** "none": no key file. "ok": readable. "damaged": there is a file but it cannot be used, which must never be treated as "none". */
+export function overrideKeyState(hermes: string): "none" | "ok" | "damaged" {
+  if (!fs.existsSync(keyFile(hermes))) return "none";
+  const f = readJson<KeyFile>(keyFile(hermes));
+  return f && f.version === 2 && f.kdf === "scrypt" && f.salt && f.iv && f.tag && f.encryptedPrivateKey ? "ok" : "damaged";
 }
 
-export const overridePasswordIsSet = (hermes: string): boolean => readJson<PasswordFile>(passwordFile(hermes)) !== null;
+/** The private key, or null when the password is wrong (GCM refuses to decrypt) or there is no usable key file. */
+function unlockPrivateKey(hermes: string, password: string): ReturnType<typeof createPrivateKey> | null {
+  if (overrideKeyState(hermes) !== "ok") return null;
+  const f = readJson<KeyFile>(keyFile(hermes))!;
+  try {
+    const d = createDecipheriv("aes-256-gcm", derive(password, f.salt, f.N), Buffer.from(f.iv, "hex"));
+    d.setAuthTag(Buffer.from(f.tag, "hex"));
+    const pem = Buffer.concat([d.update(Buffer.from(f.encryptedPrivateKey, "hex")), d.final()]).toString("utf8");
+    return createPrivateKey(pem);
+  } catch {
+    return null;
+  }
+}
 
-export function verifyOverridePassword(hermes: string, password: string): boolean {
-  const f = readJson<PasswordFile>(passwordFile(hermes));
-  if (!f || f.algo !== "scrypt") return false;
-  const got = derive(password, f.salt, f.N);
-  const want = Buffer.from(f.hash, "hex");
-  return got.length === want.length && timingSafeEqual(got, want);
+export const verifyOverridePassword = (hermes: string, password: string): boolean => unlockPrivateKey(hermes, password) !== null;
+
+export type SetPasswordResult = { ok: true; publicKeyPem: string } | { ok: false; code: "KEY_FILE_DAMAGED" | "WRONG_PASSWORD" | "PASSWORD_TOO_SHORT"; detail: string };
+
+/**
+ * Set or change the password. Makes a NEW signing key, so the public key it returns has to be committed to
+ * OVERRIDE_PUBLIC_KEY_REL through a pull request before any override works. A damaged key file is refused, never treated as "no password yet".
+ */
+export function setOverridePassword(hermes: string, opts: { oldPassword?: string; newPassword: string }, now: Date = new Date()): SetPasswordResult {
+  const state = overrideKeyState(hermes);
+  const refuse = (code: Exclude<SetPasswordResult, { ok: true }>["code"], detail: string): SetPasswordResult => {
+    audit(hermes, { event: "password_change_refused", code }, now);
+    return { ok: false, code, detail };
+  };
+  if (state === "damaged") return refuse("KEY_FILE_DAMAGED", "The override key file exists but cannot be read. It is not treated as unset; restore it from backup or remove it yourself.");
+  if (state === "ok" && !verifyOverridePassword(hermes, opts.oldPassword ?? "")) return refuse("WRONG_PASSWORD", "Wrong current password.");
+  if (opts.newPassword.length < 8) return refuse("PASSWORD_TOO_SHORT", "Use at least 8 characters.");
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const salt = randomBytes(16).toString("hex");
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", derive(opts.newPassword, salt, SCRYPT_N), iv);
+  const enc = Buffer.concat([c.update(privateKey.export({ type: "pkcs8", format: "pem" }) as string, "utf8"), c.final()]);
+  const file: KeyFile = { version: 2, kdf: "scrypt", N: SCRYPT_N, salt, cipher: "aes-256-gcm", iv: iv.toString("hex"), tag: c.getAuthTag().toString("hex"), encryptedPrivateKey: enc.toString("hex"), setAt: now.toISOString() };
+  if (state === "ok") fs.renameSync(keyFile(hermes), `${keyFile(hermes)}.replaced-${now.toISOString().replace(/[:.]/g, "-")}`);
+  writeJson(keyFile(hermes), file);
+  audit(hermes, { event: "password_set" }, now);
+  return { ok: true, publicKeyPem: publicKey.export({ type: "spki", format: "pem" }) as string };
+}
+
+/** The pinned public key, from origin/main ONLY. A pull request cannot supply its own key and the Hermes folder cannot either. */
+export function pinnedOverridePublicKey(repoDir: string): string | null {
+  try {
+    const raw = execFileSync("git", ["-C", repoDir, "show", `origin/main:${OVERRIDE_PUBLIC_KEY_REL}`], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] });
+    const pem = (JSON.parse(raw) as { publicKeyPem?: string }).publicKeyPem;
+    return typeof pem === "string" && pem.includes("BEGIN PUBLIC KEY") ? pem : null;
+  } catch {
+    return null;
+  }
 }
 
 type Attempts = { fails: string[] };
@@ -77,7 +128,7 @@ function lockedUntil(hermes: string, now: Date): Date | null {
   return new Date(Math.max(...recent.map((d) => d.getTime())) + OVERRIDE_LOCK_MINUTES * 60_000);
 }
 
-export type GrantResult = { ok: true; record: OverrideRecord } | { ok: false; code: "NO_PASSWORD_SET" | "LOCKED" | "WRONG_PASSWORD" | "REASON_TOO_SHORT" | "NO_PATCH"; detail: string };
+export type GrantResult = { ok: true; record: OverrideRecord } | { ok: false; code: "NO_PASSWORD_SET" | "KEY_FILE_DAMAGED" | "LOCKED" | "WRONG_PASSWORD" | "REASON_TOO_SHORT" | "NO_PATCH"; detail: string };
 
 export function grantOverride(opts: { hermesHome: string; pr: number; patchId: string | null; headSha: string; reason: string; password: string; now?: Date }): GrantResult {
   const now = opts.now ?? new Date();
@@ -86,10 +137,13 @@ export function grantOverride(opts: { hermesHome: string; pr: number; patchId: s
     audit(h, { event: "grant_refused", pr: opts.pr, code }, now);
     return { ok: false, code, detail };
   };
-  if (!overridePasswordIsSet(h)) return refuse("NO_PASSWORD_SET", "No override password has been set.");
+  const state = overrideKeyState(h);
+  if (state === "none") return refuse("NO_PASSWORD_SET", "No override password has been set.");
+  if (state === "damaged") return refuse("KEY_FILE_DAMAGED", "The override key file cannot be read.");
   const lock = lockedUntil(h, now);
   if (lock) return refuse("LOCKED", `Too many wrong passwords. Locked until ${lock.toISOString()}.`);
-  if (!verifyOverridePassword(h, opts.password)) {
+  const privateKey = unlockPrivateKey(h, opts.password);
+  if (!privateKey) {
     const fails = [...(readJson<Attempts>(attemptsFile(h))?.fails ?? []), now.toISOString()].slice(-20);
     writeJson(attemptsFile(h), { fails });
     return refuse("WRONG_PASSWORD", "Wrong password.");
@@ -98,25 +152,38 @@ export function grantOverride(opts: { hermesHome: string; pr: number; patchId: s
   if (!opts.patchId) return refuse("NO_PATCH", "The patch id could not be worked out, so an override cannot be bound to it.");
   const reason = opts.reason.trim();
   if (reason.length < OVERRIDE_MIN_REASON) return refuse("REASON_TOO_SHORT", `Say why in at least ${OVERRIDE_MIN_REASON} characters.`);
-  const record: OverrideRecord = { pr: opts.pr, patchId: opts.patchId, headSha: opts.headSha, reason, grantedAt: now.toISOString(), expiresAt: new Date(now.getTime() + OVERRIDE_HOURS * 3_600_000).toISOString() };
+  const body: Signed = { pr: opts.pr, patchId: opts.patchId, headSha: opts.headSha, reason, grantedAt: now.toISOString(), expiresAt: new Date(now.getTime() + OVERRIDE_HOURS * 3_600_000).toISOString() };
+  const record: OverrideRecord = { ...body, signature: sign(null, signedBytes(body), privateKey).toString("base64") };
   writeJson(overrideFile(h, opts.pr), record);
   audit(h, { event: "granted", pr: opts.pr, patchId: opts.patchId, headSha: opts.headSha, reason }, now);
   return { ok: true, record };
 }
 
+/** Moves the record aside (nothing is deleted). */
 export function revokeOverride(hermes: string, pr: number, now: Date = new Date()): boolean {
-  const had = fs.existsSync(overrideFile(hermes, pr));
-  fs.rmSync(overrideFile(hermes, pr), { force: true });
-  if (had) audit(hermes, { event: "revoked", pr }, now);
-  return had;
+  const file = overrideFile(hermes, pr);
+  if (!fs.existsSync(file)) return false;
+  const to = path.join(path.dirname(file), "revoked", `pr-${pr}-${now.toISOString().replace(/[:.]/g, "-")}.json`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(file, to);
+  audit(hermes, { event: "revoked", pr, movedTo: to }, now);
+  return true;
 }
 
-/** The live override for this exact patch, or null (none, a different patch, or expired). */
-export function validOverride(hermes: string, pr: number, patchId: string | null, now: Date = new Date()): OverrideRecord | null {
-  if (!patchId) return null;
+/**
+ * The live override for this exact patch, or null. A record counts only when its signature checks out against the pinned public key:
+ * no pinned key, no signature, an edited field, a different patch or an expired record all give null.
+ */
+export function validOverride(hermes: string, pr: number, patchId: string | null, publicKeyPem: string | null, now: Date = new Date()): OverrideRecord | null {
+  if (!patchId || !publicKeyPem) return null;
   const r = readJson<OverrideRecord>(overrideFile(hermes, pr));
-  if (!r || r.pr !== pr || r.patchId !== patchId) return null;
-  if (new Date(r.expiresAt).getTime() <= now.getTime()) return null;
+  if (!r || r.pr !== pr || r.patchId !== patchId || typeof r.signature !== "string") return null;
+  if (!(new Date(r.expiresAt).getTime() > now.getTime())) return null;
+  try {
+    if (!verify(null, signedBytes(r), createPublicKey(publicKeyPem), Buffer.from(r.signature, "base64"))) return null;
+  } catch {
+    return null;
+  }
   return r;
 }
 
@@ -139,13 +206,14 @@ export function overrideVerdict(r: OverrideRecord, opts: { branch: string; roadm
     tokensIn: 0,
     tokensOut: 0,
     costUsd: 0,
+    denials: [],
     inspectedAt: opts.now.toISOString(),
     headSha: r.headSha,
   };
 }
 
-/** True the first time this override is used (that is the only time it is logged); later doctor passes get false. */
-export function noteOverrideUsed(hermes: string, r: OverrideRecord & { usedAt?: string }, now: Date): boolean {
+/** True the first time this override is used (the only time it is logged); later doctor passes get false. usedAt is not part of what is signed. */
+export function noteOverrideUsed(hermes: string, r: OverrideRecord, now: Date): boolean {
   if (r.usedAt) return false;
   writeJson(overrideFile(hermes, r.pr), { ...r, usedAt: now.toISOString() });
   audit(hermes, { event: "used", pr: r.pr, patchId: r.patchId }, now);
