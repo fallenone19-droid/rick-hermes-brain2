@@ -79,7 +79,7 @@ if (cmd === "set-password") {
     process.exit(1);
   }
   const oldPassword = state === "ok" ? await askHidden("Current override password: ") : undefined;
-  const a = await askHidden("New override password (8+ characters): ");
+  const a = await askHidden("New override password (12+ characters): ");
   const b = await askHidden("Again: ");
   if (a !== b) {
     console.error("OVERRIDE_REFUSED: the two entries differ.");

@@ -38,7 +38,9 @@ const keyFile = (hermes: string) => path.join(hermes, "RICK_INSPECTOR_OVERRIDE.j
 const overrideFile = (hermes: string, pr: number) => path.join(inspectorDir(hermes), "overrides", `pr-${pr}.json`);
 const auditFile = (hermes: string) => path.join(inspectorDir(hermes), "override-audit.jsonl");
 const attemptsFile = (hermes: string) => path.join(inspectorDir(hermes), "override-attempts.json");
-const SCRYPT_N = 2 ** 15;
+// The key file can be read by anything that reads the Hermes folder, so guessing offline has to be slow: a long password and a costly scrypt.
+const SCRYPT_N = 2 ** 17;
+export const OVERRIDE_MIN_PASSWORD = 12;
 
 function readJson<T>(file: string): T | null {
   try {
@@ -97,7 +99,7 @@ export function setOverridePassword(hermes: string, opts: { oldPassword?: string
   };
   if (state === "damaged") return refuse("KEY_FILE_DAMAGED", "The override key file exists but cannot be read. It is not treated as unset; restore it from backup or remove it yourself.");
   if (state === "ok" && !verifyOverridePassword(hermes, opts.oldPassword ?? "")) return refuse("WRONG_PASSWORD", "Wrong current password.");
-  if (opts.newPassword.length < 8) return refuse("PASSWORD_TOO_SHORT", "Use at least 8 characters.");
+  if (opts.newPassword.length < OVERRIDE_MIN_PASSWORD) return refuse("PASSWORD_TOO_SHORT", `Use at least ${OVERRIDE_MIN_PASSWORD} characters.`);
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const salt = randomBytes(16).toString("hex");
   const iv = randomBytes(12);

@@ -190,6 +190,8 @@ describe("password override", () => {
     assert.equal(setOverridePassword(f.hermes, { oldPassword: PW, newPassword: "another password" }).ok, true);
     assert.ok(verifyOverridePassword(f.hermes, "another password"));
     assert.equal(fs.readdirSync(f.hermes).filter((n) => n.startsWith("RICK_INSPECTOR_OVERRIDE.json.replaced-")).length, 1);
+    const short = setOverridePassword(tmp("ovr-short-"), { newPassword: "elevenchars" });
+    assert.equal(short.ok === false && short.code, "PASSWORD_TOO_SHORT");
   });
 
   it("needs a real reason and a patch id", () => {

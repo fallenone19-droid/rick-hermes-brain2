@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { checkInspectorLogin, loginGate, type ProbeResult } from "../rick-inspector/auth-breaker";
 import { inspectInBackground, killGroup } from "../rick-inspector/background";
+import { passLogLine } from "../rick-inspector/gate";
 import { API_SETTINGS_FILE, KEY_SLOT_FILE, readKeyState } from "../rick-inspector/api-credits";
 import { claudeHeadlessRunner } from "../rick-inspector/runner";
 import { OVERRIDE_PUBLIC_KEY_REL, grantOverride, setOverridePassword } from "../rick-inspector/override";
@@ -571,6 +572,8 @@ export async function drillForgedOverride(): Promise<DrillResult> {
     check(checks, g.ok, "the password signs a record");
     const first = await inspectInBackground(args);
     check(checks, first.kind === "pass" && first.verdict.model === "override" && !first.fromCache, "the signed record passes and is labelled an override");
+    const line = passLogLine(14, first) ?? "";
+    check(checks, /password override \(not an Inspector pass\)/.test(line), `the doctor's log line says so: "${line.slice(0, 110)}"`);
     const second = await inspectInBackground(args);
     check(checks, second.kind === "pass" && second.fromCache === true, "it is logged once, not on every doctor pass");
     const rec = JSON.parse(fs.readFileSync(file, "utf8"));
