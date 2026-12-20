@@ -41,6 +41,8 @@ export const FILE_TYPES = Object.freeze({
   zip: { mime: "application/zip", kind: "archive", inline: false },
   // An APK is a zip file; Rick hands back the Android apps he builds this way. Always a download, never shown in the page.
   apk: { mime: "application/vnd.android.package-archive", kind: "archive", inline: false },
+  // An Android App Bundle (what Google Play takes for a new app) is a zip too. Download only.
+  aab: { mime: "application/octet-stream", kind: "archive", inline: false },
 });
 
 export const CHAT_FILE_ERRORS = Object.freeze({
@@ -117,6 +119,7 @@ export function contentMatches(ext, buf) {
     case "webm":
       return startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3]);
     case "apk":
+    case "aab":
     case "zip":
       // PK\x03\x04 (normal) or PK\x05\x06 (empty archive's end-of-central-directory record alone).
       return startsWith(buf, [0x50, 0x4b, 0x03, 0x04]) || startsWith(buf, [0x50, 0x4b, 0x05, 0x06]);

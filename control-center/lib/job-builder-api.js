@@ -318,12 +318,28 @@ export function resultContentWithZip(result, job, tenantBindKey) {
     } catch {
       // an APK over the file limit is not a lost build: the source zip and the sentence above still say what happened
     }
-    return `${content}${shotToken}${apkToken} [[file:${file.id}|${file.name}]]`;
+    // A release (signed APK, App Bundle, Play checklist), only when the build also made one. Each file is optional: a missing one is not a lost build.
+    let releaseTokens = "";
+    const rel = result.release && result.release.ok ? result.release : null;
+    if (rel) {
+      for (const [p, label] of [[rel.apkPath, "release.apk"], [rel.aabPath, "release.aab"], [rel.checklistPath, "play-checklist.md"]]) {
+        try {
+          if (p && fs.existsSync(p)) {
+            const f = saveChatFile({ tenantBindKey, name: `${job.slug || "job"}-${label}`, buffer: fs.readFileSync(p) });
+            releaseTokens += ` [[file:${f.id}|${f.name}]]`;
+          }
+        } catch {
+          // an oversize release file is not a lost build; the note above still says what was made
+        }
+      }
+    }
+    return `${content}${shotToken}${apkToken}${releaseTokens} [[file:${file.id}|${file.name}]]`;
   } catch {
     return content;
   } finally {
     // The temporary screenshot and APK go on EVERY path out (refused, empty repo, zip too big), not only after they were stored.
-    for (const tmp of [shotPath, apkPath]) {
+    const relFiles = result.release ? [result.release.apkPath, result.release.aabPath, result.release.checklistPath] : [];
+    for (const tmp of [shotPath, apkPath, ...relFiles]) {
       if (!tmp) continue;
       try {
         fs.rmSync(tmp, { force: true });

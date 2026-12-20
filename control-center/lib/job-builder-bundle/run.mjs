@@ -2926,6 +2926,226 @@ function describePipeline(p) {
   return s;
 }
 
+// src/lib/rick-android/release.ts
+import { spawnSync as spawnSync5 } from "node:child_process";
+import crypto from "node:crypto";
+import fs14 from "node:fs";
+import os6 from "node:os";
+import path16 from "node:path";
+function appIdOf(repoPath2) {
+  try {
+    return /applicationId\s*=\s*"([A-Za-z][\w.]*)"/.exec(fs14.readFileSync(path16.join(repoPath2, "app", "build.gradle.kts"), "utf8"))?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+var STARTER_APP_ID = "com.rickapp.app";
+function releaseAppId(appId, jobName) {
+  if (appId !== STARTER_APP_ID) return appId;
+  let slug = jobName.toLowerCase().replace(/^android[-_]?/, "").replace(/[^a-z0-9]+/g, "");
+  if (!slug) slug = "app";
+  if (/^\d/.test(slug)) slug = `app${slug}`;
+  return `com.rickapp.${slug.slice(0, 30)}`;
+}
+function patchAppId(gradle, id) {
+  return /applicationId\s*=\s*"[^"]*"/.test(gradle) ? gradle.replace(/applicationId\s*=\s*"[^"]*"/, `applicationId = "${id}"`) : null;
+}
+var PLAY_MIN_TARGET_SDK = 35;
+function appNameOf(manifest, strings) {
+  const str = (n) => new RegExp(`<string\\s+name="${n}"[^>]*>([^<]*)</string>`).exec(strings)?.[1]?.trim() || null;
+  const label = /<application\b[^>]*?android:label="([^"]*)"/.exec(manifest)?.[1];
+  if (label) {
+    const ref = /^@string\/(\w+)$/.exec(label);
+    return ref ? str(ref[1]) : label.trim() || null;
+  }
+  return str("app_name");
+}
+var ANDROID_RELEASE_CMD = "gradle --offline :app:assembleRelease :app:bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease";
+function wantsRelease(text) {
+  return /\b(release (build|version|apk|app)|signed (app|apk|build|version)|sign (it|the app)|(google )?play ?store|publish(ing)? (it|the app)|upload (it |the app )?to (the )?(google )?play|ready (to|for) (publish|release|the (play )?store))\b/i.test(text);
+}
+var keysDir = (hermesHome) => path16.join(hermesHome, "rick-release-keys");
+function nextVersion(prev) {
+  const versionCode = Math.max(0, Math.floor(prev?.lastVersionCode ?? 0)) + 1;
+  return { versionCode, versionName: `1.0.${versionCode}` };
+}
+function patchVersion(gradle, v) {
+  if (!/versionCode\s*=\s*\d+/.test(gradle) || !/versionName\s*=\s*"[^"]*"/.test(gradle)) return null;
+  return gradle.replace(/versionCode\s*=\s*\d+/, `versionCode = ${v.versionCode}`).replace(/versionName\s*=\s*"[^"]*"/, `versionName = "${v.versionName}"`);
+}
+var safeId = (pkg) => pkg.replace(/[^A-Za-z0-9._-]/g, "_");
+function ensureReleaseKey(hermesHome, pkg, tool, appName) {
+  const dir = keysDir(hermesHome);
+  const keystore = path16.join(dir, `${safeId(pkg)}.jks`);
+  const passFile = path16.join(dir, `${safeId(pkg)}.pass`);
+  fs14.mkdirSync(dir, { recursive: true, mode: 448 });
+  if (fs14.existsSync(keystore) && fs14.existsSync(passFile)) return { keystore, passFile, created: false };
+  if (fs14.existsSync(keystore) !== fs14.existsSync(passFile)) return { error: "a keystore or its password file is missing; refusing to make a new key over the old one" };
+  fs14.writeFileSync(passFile, crypto.randomBytes(24).toString("base64url"), { mode: 384, flag: "wx" });
+  const r = spawnSync5(path16.join(tool.javaHome, "bin", "keytool"), ["-genkeypair", "-keystore", keystore, "-alias", "rick", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-storepass:file", passFile, "-keypass:file", passFile, "-dname", `CN=${appName.replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 40) || "Rick app"}, O=Rick`], { encoding: "utf8", timeout: 6e4 });
+  if (r.status !== 0 || !fs14.existsSync(keystore)) {
+    fs14.rmSync(passFile, { force: true });
+    return { error: `could not create the signing key (${(r.stderr || r.stdout || "").slice(0, 120).trim()})` };
+  }
+  return { keystore, passFile, created: true };
+}
+function manifestPermissions(manifest) {
+  return [...manifest.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map((m) => m[1].replace(/^android\.permission\./, ""));
+}
+var PERMISSION_NOTES = {
+  INTERNET: "the app uses the network: say what data it sends (Data safety form)",
+  POST_NOTIFICATIONS: "notifications: explain them in the store listing; Android 13+ asks the user at run time",
+  RECEIVE_BOOT_COMPLETED: "restores reminders after a restart: fine, no extra form",
+  SCHEDULE_EXACT_ALARM: "exact alarms are restricted on Play: only for alarm or calendar apps, else use inexact alarms",
+  CAMERA: "camera: needs a privacy policy and a clear reason",
+  ACCESS_FINE_LOCATION: "location: needs a privacy policy and the location declaration",
+  READ_CONTACTS: "contacts: sensitive, needs a privacy policy and a declaration"
+};
+function renderChecklist(o) {
+  const perms = o.permissions.length ? o.permissions.map((p) => `- \`${p}\`${PERMISSION_NOTES[p] ? `: ${PERMISSION_NOTES[p]}` : ""}`).join("\n") : "- none";
+  const needsPolicy = o.permissions.some((p) => /INTERNET|CAMERA|LOCATION|CONTACTS|STORAGE|MICROPHONE/.test(p));
+  return `# Release checklist: ${o.appName}
+
+Version ${o.versionName} (code ${o.versionCode}), package \`${o.pkg}\`, minimum Android API ${o.minSdk}, target API ${o.targetSdk}.
+**The package name \`${o.pkg}\` is the app's permanent identity on Play: it must be unique across all of Play and can never be changed after the first upload.** Rick made it from the job's name; change it before the first upload if you want a different one (ask Rick, the signing key does not depend on it after that).
+Signed with the key whose SHA-256 is \`${o.certSha256 || "see apksigner verify --print-certs"}\`.
+
+Rick built and signed this file. **Nothing was uploaded.** Publishing is your step.
+
+## The signing key
+- Kept at \`${o.keystore}\` (password in the file next to it). ${o.keyCreated ? "It was created for this app just now." : "It is the same key as the earlier releases."}
+- **Back it up somewhere safe.** If it is lost you cannot update the app under the same listing.
+- In Play Console, turn on Play App Signing; this key then becomes your *upload key*.
+
+## Before you can publish
+- [ ] Play Console developer account (one-time fee) with identity verification.
+- [ ] A new personal account may have to run a closed test with a minimum number of testers for a minimum number of days before production access: check the current rule in Play Console.
+- [ ] Target API level: ${Number(o.targetSdk) >= PLAY_MIN_TARGET_SDK ? `OK, this app targets ${o.targetSdk} (Play's minimum for new apps was ${PLAY_MIN_TARGET_SDK} when this was written; check the current number).` : `**NOT MET.** This app targets ${o.targetSdk}; Play required ${PLAY_MIN_TARGET_SDK} or higher for new apps when this was written (check the current number). Ask Rick to raise it before you upload.`}
+- [ ] App content: privacy policy URL${needsPolicy ? " (**needed**: the permissions below involve user data)" : " (needed if the app handles any user data; check)"}, Data safety form, content rating questionnaire, ads declaration, target audience.
+- [ ] Store listing: app name, short description (80 characters), full description, app icon 512x512, feature graphic 1024x500, at least 2 phone screenshots.
+- [ ] Upload ${o.hasAab ? "the signed `.aab` (Android App Bundle: new apps on Play must use this format; the `.apk` is for installing on a phone)" : "an `.aab` (new apps on Play must use the Android App Bundle format; Rick could not make one this time, so ask again)"}.
+
+## Permissions this app asks for
+${perms}
+`;
+}
+function releaseWanted(o) {
+  return o.result.ok && o.result.android?.ok === true && o.result.testsPassed !== false && wantsRelease(o.personsText);
+}
+async function boxBuild(proj, tool) {
+  const r = await runInSandbox({ ...androidBoxOptions(proj, tool, 12 * 6e4, ANDROID_RELEASE_CMD) });
+  const dir = path16.join(proj, "app", "build", "outputs", "apk", "release");
+  const apk = fs14.existsSync(dir) ? fs14.readdirSync(dir).filter((f) => f.endsWith(".apk")).map((f) => path16.join(dir, f))[0] ?? null : null;
+  const aabFile = path16.join(proj, "app", "build", "outputs", "bundle", "release", "app-release.aab");
+  return { apk: r.exitCode === 0 ? apk : null, aab: r.exitCode === 0 && fs14.existsSync(aabFile) ? aabFile : null, tail: r.timedOut ? "the release build timed out" : digestGradleOutput(r.out) };
+}
+var sdkTool = (tool, name) => {
+  try {
+    const bt = path16.join(tool.sdk, "build-tools");
+    const v = fs14.readdirSync(bt).sort().pop();
+    const f = v ? path16.join(bt, v, name) : "";
+    return f && fs14.existsSync(f) ? f : null;
+  } catch {
+    return null;
+  }
+};
+function verifyOutputSaysSigned(out) {
+  return /jar verified\./.test(out) && !/jar is unsigned/i.test(out) && /META-INF\/RICK\.SF/.test(out) && /META-INF\/RICK\.RSA/.test(out);
+}
+function signerSha256(printcert) {
+  return (/SHA256:\s*([0-9A-Fa-f:]+)/.exec(printcert)?.[1] ?? "").replace(/:/g, "").toLowerCase();
+}
+function bundleSignedBy(aab, javaHome, apkCertSha256) {
+  const v = spawnSync5(path16.join(javaHome, "bin", "jarsigner"), ["-verify", "-verbose", "-certs", aab], { encoding: "utf8", timeout: 12e4 });
+  if (v.status !== 0 || !verifyOutputSaysSigned(v.stdout)) return false;
+  const c = spawnSync5(path16.join(javaHome, "bin", "keytool"), ["-printcert", "-jarfile", aab], { encoding: "utf8", timeout: 6e4 });
+  const sha = signerSha256(c.stdout);
+  return sha !== "" && apkCertSha256 !== "" && sha === apkCertSha256.toLowerCase();
+}
+function displayAppName(label, jobName) {
+  const fromJob = jobName.replace(/^android[-_ ]?/i, "").replace(/[-_]+/g, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase()) || "Rick app";
+  return !label || /^app$/i.test(label.trim()) ? fromJob : label;
+}
+async function buildRelease(repoPath2, deps) {
+  const fail = (detail, extra = {}) => ({ ok: false, apkPath: null, checklistPath: null, versionName: "", versionCode: 0, detail, keyCreated: false, ...extra });
+  const starterId = appIdOf(repoPath2);
+  if (!starterId) return fail("the app's id could not be read from app/build.gradle.kts");
+  const pkg = releaseAppId(starterId, path16.basename(repoPath2));
+  const zipalign = sdkTool(deps.tool, "zipalign");
+  const apksigner = sdkTool(deps.tool, "apksigner");
+  if (!zipalign || !apksigner) return fail("zipalign or apksigner is not installed in the Android SDK build-tools");
+  const work = fs14.mkdtempSync(path16.join(os6.tmpdir(), "rick-release-"));
+  try {
+    const gradleFile = path16.join(repoPath2, "app", "build.gradle.kts");
+    const stateFile = path16.join(keysDir(deps.hermesHome), `${safeId(pkg)}.json`);
+    let prev = null;
+    try {
+      prev = JSON.parse(fs14.readFileSync(stateFile, "utf8"));
+    } catch {
+    }
+    const v = nextVersion(prev);
+    const versioned = patchVersion(fs14.readFileSync(gradleFile, "utf8"), v);
+    if (!versioned) return fail("app/build.gradle.kts has no versionCode and versionName line to set");
+    const patched = patchAppId(versioned, pkg);
+    if (!patched) return fail("app/build.gradle.kts has no applicationId line to set");
+    const read = (...parts) => {
+      try {
+        return fs14.readFileSync(path16.join(repoPath2, ...parts), "utf8");
+      } catch {
+        return "";
+      }
+    };
+    const appName = displayAppName(appNameOf(read("app", "src", "main", "AndroidManifest.xml"), read("app", "src", "main", "res", "values", "strings.xml")), path16.basename(repoPath2));
+    const key = ensureReleaseKey(deps.hermesHome, pkg, deps.tool, appName);
+    if ("error" in key) return fail(key.error);
+    const proj = path16.join(work, "p");
+    fs14.cpSync(repoPath2, proj, { recursive: true, filter: (s2) => !/(^|\/)(\.git|build|\.gradle)(\/|$)/.test(s2.slice(repoPath2.length)) });
+    fs14.rmSync(path16.join(proj, "local.properties"), { force: true });
+    fs14.writeFileSync(path16.join(proj, "app", "build.gradle.kts"), patched);
+    const built = await (deps.buildUnsigned ?? ((p) => boxBuild(p, deps.tool)))(proj);
+    if (!built.apk) return fail(`the release build failed: ${built.tail.slice(-400)}`, { keyCreated: key.created });
+    const aligned = path16.join(work, "aligned.apk");
+    const signed = path16.join(work, "signed.apk");
+    const env = { ...process.env, JAVA_HOME: deps.tool.javaHome, PATH: `${deps.tool.javaHome}/bin:${process.env.PATH ?? ""}` };
+    const z = spawnSync5(zipalign, ["-p", "-f", "4", built.apk, aligned], { encoding: "utf8", timeout: 12e4, env });
+    if (z.status !== 0) return fail(`zipalign failed: ${(z.stderr || z.stdout).slice(0, 200)}`, { keyCreated: key.created });
+    const s = spawnSync5(apksigner, ["sign", "--ks", key.keystore, "--ks-key-alias", "rick", "--ks-pass", `file:${key.passFile}`, "--out", signed, aligned], { encoding: "utf8", timeout: 18e4, env });
+    if (s.status !== 0) return fail(`signing failed: ${(s.stderr || s.stdout).replace(/pass[^\n]*/gi, "").slice(0, 200)}`, { keyCreated: key.created });
+    const check = spawnSync5(apksigner, ["verify", "--print-certs", signed], { encoding: "utf8", timeout: 12e4, env });
+    if (check.status !== 0) return fail("the signed file did not verify", { keyCreated: key.created });
+    const certSha256 = /SHA-256 digest: ([0-9a-f]+)/i.exec(check.stdout)?.[1] ?? "";
+    const out = path16.join(os6.tmpdir(), `rick-release-${safeId(path16.basename(repoPath2))}-v${v.versionCode}.apk`);
+    fs14.copyFileSync(signed, out);
+    let aabOut = null;
+    if (built.aab) {
+      const signedAab = path16.join(work, "signed.aab");
+      const j = spawnSync5(path16.join(deps.tool.javaHome, "bin", "jarsigner"), ["-keystore", key.keystore, "-storepass:file", key.passFile, "-signedjar", signedAab, built.aab, "rick"], { encoding: "utf8", timeout: 18e4 });
+      const ok = j.status === 0 && bundleSignedBy(signedAab, deps.tool.javaHome, certSha256);
+      if (ok) {
+        aabOut = path16.join(os6.tmpdir(), `rick-release-${safeId(path16.basename(repoPath2))}-v${v.versionCode}.aab`);
+        fs14.copyFileSync(signedAab, aabOut);
+      }
+    }
+    const gradle = patched;
+    const manifest = read("app", "src", "main", "AndroidManifest.xml");
+    const checklist = renderChecklist({ appName, pkg, versionName: v.versionName, versionCode: v.versionCode, minSdk: /minSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", targetSdk: /targetSdk\s*=\s*(\d+)/.exec(gradle)?.[1] ?? "?", permissions: manifestPermissions(manifest), hasAab: aabOut !== null, certSha256, keystore: key.keystore, keyCreated: key.created });
+    const checklistPath = path16.join(os6.tmpdir(), `rick-release-${safeId(path16.basename(repoPath2))}-v${v.versionCode}-checklist.md`);
+    fs14.writeFileSync(checklistPath, checklist);
+    fs14.writeFileSync(stateFile, JSON.stringify({ lastVersionCode: v.versionCode }));
+    return { ok: true, apkPath: out, aabPath: aabOut, checklistPath, versionName: v.versionName, versionCode: v.versionCode, detail: `signed release ${v.versionName} (code ${v.versionCode})`, keyCreated: key.created };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message.slice(0, 200) : String(e));
+  } finally {
+    fs14.rmSync(work, { recursive: true, force: true });
+  }
+}
+function releaseNote(r) {
+  if (!r) return "";
+  if (!r.ok) return ` Release: not made (${r.detail}).`;
+  const files = r.aabPath ? "the APK, the App Bundle for Play and a Play Store checklist are attached" : "the APK and a Play Store checklist are attached (no App Bundle this time, so it cannot go to Play yet: ask again)";
+  return ` Release: ${r.detail}, signed${r.keyCreated ? " with a new key made for this app (back it up)" : ""}; ${files}. Nothing was uploaded.`;
+}
+
 // scripts/rick-job-builder-run.mts
 var argv = process.argv.slice(2);
 var arg = (name) => {
@@ -2979,7 +3199,15 @@ try {
     extra = lookAndScore({ repoPath, jobsRepoRoot, result, instruction });
   } catch {
   }
-  const out = { ...result, ...extra, ...pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") } : {} };
+  let release = null;
+  try {
+    const tool = findAndroidToolchain();
+    if (tool && hermesHomeDir() && releaseWanted({ result, personsText: personsWords(instruction) })) {
+      release = await buildRelease(repoPath, { hermesHome: hermesHomeDir(), tool });
+    }
+  } catch {
+  }
+  const out = { ...result, ...extra, ...release ? { release } : {}, ...pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") + releaseNote(release) } : {} };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {

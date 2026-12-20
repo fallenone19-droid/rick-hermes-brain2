@@ -10,9 +10,11 @@ import { runBuildTurnWithRepair } from "../src/lib/rick-job-builder/builder";
 import { runAcceptance } from "../src/lib/rick-job-builder/acceptance";
 import { lookAndScore } from "../src/lib/rick-job-builder/look";
 import { describePipeline, detectProjectKind, routedAsk, runPipeline, type PipelineInfo } from "../src/lib/rick-job-builder/pipeline";
-import { androidBuildAvailable, describeApk, wantsAndroid } from "../src/lib/rick-android/android";
+import { androidBuildAvailable, describeApk, findAndroidToolchain, wantsAndroid } from "../src/lib/rick-android/android";
 import { lintNote } from "../src/lib/rick-android/lint";
-import { askClarifyingQuestions, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
+import { buildRelease, releaseNote, releaseWanted, type ReleaseResult } from "../src/lib/rick-android/release";
+import { hermesHomeDir } from "../src/lib/rick-job-builder/routing";
+import { askClarifyingQuestions, personsWords, combineRequestAndAnswers, questionsToNote, renderQuestions, skipsClarify } from "../src/lib/rick-job-builder/clarify";
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | null => {
@@ -78,7 +80,17 @@ try {
   } catch {
     // the check is an extra; a failure in it must never turn a finished build into a failed one
   }
-  const out: Record<string, unknown> = { ...result, ...extra, ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") } : {}) };
+  // A release (signed APK and App Bundle, version number, Play checklist) only when the person's own words ask for one, and only for an app that built and passed.
+  let release: ReleaseResult | null = null;
+  try {
+    const tool = findAndroidToolchain();
+    if (tool && hermesHomeDir() && releaseWanted({ result, personsText: personsWords(instruction) })) {
+      release = await buildRelease(repoPath, { hermesHome: hermesHomeDir(), tool });
+    }
+  } catch {
+    // a release that could not be made is reported by its own note; it never turns a finished build into a failed one
+  }
+  const out: Record<string, unknown> = { ...result, ...extra, ...(release ? { release } : {}), ...(pipelineInfo ? { pipeline: pipelineInfo, pipelineNote: describePipeline(pipelineInfo) + (result.ok && result.android ? describeApk(result.android) + lintNote(result.android.lint) : "") + releaseNote(release) } : {}) };
   console.log(JSON.stringify(out));
   process.exit(result.ok ? 0 : 1);
 } catch (e) {
