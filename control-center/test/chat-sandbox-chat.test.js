@@ -89,6 +89,38 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     assert.match(tool.c5, /Not run: fetch_url/);
   });
 
+  it("button on: a message that would start a real job or task goes to the model with sandbox tools instead", async () => {
+    const sent = [];
+    globalThis.fetch = async (_u, init) => {
+      sent.push(JSON.parse(init.body));
+      return reply({ content: "I would build it like this, in the sandbox." });
+    };
+    for (const message of ["build me a calculator app", "add a task to call the bank tomorrow"]) {
+      const before = sent.length;
+      const result = await send(message, true);
+      assert.equal(sent.length, before + 1, `${message}: the model was asked`);
+      assert.deepEqual(sent[before].tools.map((t) => t.function.name).sort(), ["read_file", "run_shell", "sandbox_changes", "write_file"]);
+      assert.equal(result.routeKind ?? result.route_kind ?? "llm", "llm");
+      assert.ok(!result.job && !result.task && !result.localAction, message);
+    }
+    // the same words with the button off do start the real thing, without asking the model
+    const before = sent.length;
+    await send("add a task to call the bank tomorrow", false);
+    assert.equal(sent.length, before);
+  });
+
+  it("button on: a real key pasted into chat is still refused and never reaches the model", async () => {
+    const sent = [];
+    globalThis.fetch = async (_u, init) => {
+      sent.push(JSON.parse(init.body));
+      return reply({ content: "should not be asked" });
+    };
+    const fake = ["sk", "abcdefghijklmnop1234567890"].join("-"); // built here so no key-shaped text sits in the repo
+    const result = await send(`use this key ${fake} to sign in`, true);
+    assert.equal(sent.length, 0);
+    assert.match(result.reply.content, /looks like a real key/);
+  });
+
   it("button off: the model cannot keep or throw away the sandbox's changes unless Michael's own message says so", async () => {
     const page = path.join(s.home, "app", "page.txt");
     await executeToolInSandbox("write_file", { path: page, content: "sandbox page\n" }, { config: s.config });

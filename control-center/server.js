@@ -1749,11 +1749,20 @@ const server = http.createServer(async (req, res) => {
         audit: () => writeAudit({ actor: sessionActor(req), action: apply ? "CHAT_SANDBOX_KEPT" : "CHAT_SANDBOX_THROWN_AWAY", target: "sandbox", detail: `files=${before}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) }),
         run: () => executeRickSecurityTool(apply ? "apply_sandbox_changes" : "discard_sandbox", {}, { fromButton: true }),
       });
+      if (/^error\b/i.test(String(detail || ""))) throw new Error(String(detail).slice(0, 300)); // the tool reports its own failure as text
       const left = sandboxSummary().count;
+      const copied = Number(/^Copied (\d+) change/.exec(String(detail || ""))?.[1] || 0);
+      const notCopied = Number(/^(\d+) of these could not be copied/m.exec(String(detail || ""))?.[1] || 0);
       const message = !before
         ? "The sandbox was already empty."
         : apply
-          ? left ? `Some changes could not be copied; ${left} are still in the sandbox.` : `Copied ${before} change${before === 1 ? "" : "s"} onto the real PC.`
+          ? /^Nothing was copied and the sandbox was left as it is/.test(String(detail || ""))
+            ? "Nothing was copied. The sandbox only holds a commit made inside it, and a sandbox commit cannot be kept. Ask for the file changes again without committing, or throw the sandbox away."
+            : notCopied
+            ? `Copied ${copied} change${copied === 1 ? "" : "s"} onto the real PC. ${notCopied} could not be copied, so the sandbox was left as it is. Press Keep changes to try again.`
+            : `Copied ${copied} change${copied === 1 ? "" : "s"} onto the real PC.`
+          : left
+            ? "The sandbox could not be emptied. The real PC was not touched. Try again."
           : `Threw away ${before} change${before === 1 ? "" : "s"}. The real PC was never touched.`;
       send(res, 200, { ok: true, message, count: left, detail: String(detail || "").slice(0, 4000) });
     } catch (e) {

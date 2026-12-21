@@ -22,7 +22,7 @@ const MAX_OUT = 20_000;
 const SHELL_TIMEOUT_MS = 180_000;
 
 /** Folders and files under the home folder that the sandbox must not see. */
-const HIDDEN_IN_HOME = [
+export const HIDDEN_IN_HOME = [
   ".ssh",
   ".gnupg",
   ".aws",
@@ -38,6 +38,8 @@ const HIDDEN_IN_HOME = [
   "morty-center/control-center/data",
   "morty-center/control-center/.env",
   "morty-center/hermes",
+  ".hermes",
+  ".chat-sandbox-trash",
 ];
 
 export function sandboxConfig(env = process.env) {
@@ -66,14 +68,64 @@ function isInside(parent, child) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
+/** Where a path really leads: links are followed for the part that exists, the rest is appended. */
+function realOf(p) {
+  let cur = path.resolve(p);
+  const rest = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(cur), ...rest);
+    } catch {
+      const up = path.dirname(cur);
+      if (up === cur) return path.resolve(p);
+      rest.unshift(path.basename(cur));
+      cur = up;
+    }
+  }
+}
+
+const MARKER = ".chat-sandbox-folder";
+
+/**
+ * Refuse a sandbox folder that could be, hold or point at real files. Checked on the REAL paths (links followed):
+ * not inside the home folder, not a parent of it, not the top of the disk, `changes` / `work` not links, and the
+ * folder must be one this program made: it carries a marker file, or it is new or empty (the marker is then
+ * written). A folder that already holds other things is never taken over. Everything that writes or clears
+ * the sandbox folders asks this first, so a wrong setting can never make "throw away" remove real work.
+ */
+export function assertSafeSandboxConfig(cfg) {
+  const bad = (why) => {
+    const e = new Error(why);
+    e.code = why;
+    return e;
+  };
+  if (!cfg.root) throw bad("SANDBOX_DIR_UNSAFE");
+  const root = realOf(cfg.root);
+  const home = realOf(cfg.home);
+  if (root === path.parse(root).root) throw bad("SANDBOX_DIR_UNSAFE");
+  if (isInside(home, root) || isInside(root, home)) throw bad("SANDBOX_DIR_INSIDE_HOME");
+  if (isInside(root, realOf(cfg.trash))) throw bad("SANDBOX_DIR_UNSAFE");
+  for (const p of [cfg.upper, cfg.work]) {
+    const st = lst(p);
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw bad("SANDBOX_DIR_IS_A_LINK");
+  }
+  if (!lst(cfg.root)) {
+    fs.mkdirSync(cfg.root, { recursive: true });
+    fs.writeFileSync(path.join(cfg.root, MARKER), "This folder belongs to the chat sandbox. Everything in it can be emptied.\n");
+  } else if (!lst(path.join(cfg.root, MARKER))) {
+    if (fs.readdirSync(cfg.root).length) throw bad("SANDBOX_DIR_NOT_OURS");
+    fs.writeFileSync(path.join(cfg.root, MARKER), "This folder belongs to the chat sandbox. Everything in it can be emptied.\n");
+  }
+}
+
 /** The bubblewrap argument list, ending right before the command to run. */
 export function sandboxArgs(cfg, cwd) {
-  if (isInside(cfg.home, cfg.root)) {
-    throw new Error("SANDBOX_DIR_INSIDE_HOME");
-  }
+  assertSafeSandboxConfig(cfg);
   fs.mkdirSync(cfg.upper, { recursive: true });
   fs.mkdirSync(cfg.work, { recursive: true });
-  const args = ["--ro-bind", "/", "/", "--tmpfs", "/tmp", "--tmpfs", "/mnt", "--dev", "/dev", "--proc", "/proc"];
+  // /run is emptied too: it holds the systemd user bus and agent sockets, and a program that can talk to those
+  // can ask a service OUTSIDE the sandbox to run a command for it.
+  const args = ["--ro-bind", "/", "/", "--tmpfs", "/tmp", "--tmpfs", "/mnt", "--tmpfs", "/run", "--dev", "/dev", "--proc", "/proc"];
   args.push("--overlay-src", cfg.home, "--overlay", cfg.upper, cfg.work, cfg.home);
   const hidden = [...HIDDEN_IN_HOME.map((r) => path.join(cfg.home, r)), ...cfg.extraHidden, dataDir()];
   for (const h of hidden) {
@@ -140,52 +192,112 @@ export function runInSandbox(command, opts = {}) {
   });
 }
 
+/** lstat that answers null instead of throwing (a missing file, or a path that runs through a file). */
+function lst(p) {
+  try {
+    return fs.lstatSync(p);
+  } catch {
+    return null;
+  }
+}
+
 function isWhiteout(st) {
   return st.isCharacterDevice() && st.rdev === 0;
 }
 
-/** Every file the sandbox holds that differs from the real PC: { path (real, absolute), kind: new|changed|deleted }. */
+/**
+ * Folders the sandbox REPLACED (removed, then made again). The overlay marks them with an attribute Node cannot
+ * read, so one small python3 call lists them. When that fails the list is empty: files that were in the old
+ * folder are then simply not reported as deleted (nothing extra is removed).
+ */
+function replacedFolders(upper) {
+  const code =
+    "import os,sys,json\nout=[]\nfor r,ds,fs in os.walk(sys.argv[1]):\n for d in ds:\n  p=os.path.join(r,d)\n  try:\n   if os.getxattr(p,'user.overlay.opaque',follow_symlinks=False)==b'y': out.append(p)\n  except OSError: pass\nprint(json.dumps(out))";
+  try {
+    const r = spawnSync("python3", ["-c", code, upper], { encoding: "utf8", timeout: 20_000 });
+    return new Set(r.status === 0 ? JSON.parse(r.stdout) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Everything the sandbox holds that differs from the real PC: { path (real, absolute), kind: new|changed|deleted }.
+ * `folder: true` marks a new empty folder; `special: true` marks a pipe, socket or device (never copied).
+ */
 export function sandboxChanges(cfg = sandboxConfig()) {
   const out = [];
-  const walk = (dir) => {
+  let top;
+  try {
+    assertSafeSandboxConfig(cfg);
+    top = fs.readdirSync(cfg.upper);
+  } catch {
+    return out;
+  }
+  if (!top.length) return out;
+  const replaced = replacedFolders(cfg.upper);
+  // `gone` is true below a folder the sandbox replaced: every real file there that the sandbox does not hold is deleted.
+  const walk = (dir, gone) => {
     let names;
     try {
       names = fs.readdirSync(dir);
     } catch {
-      return;
+      return false; // a folder that cannot be opened: the caller lists it as unreadable, never as empty
     }
     for (const name of names.sort()) {
       const inUpper = path.join(dir, name);
       const real = path.join(cfg.home, path.relative(cfg.upper, inUpper));
-      const st = fs.lstatSync(inUpper);
-      if (isWhiteout(st)) out.push({ path: real, kind: "deleted" });
-      else if (st.isDirectory()) walk(inUpper);
-      else out.push({ path: real, kind: fs.existsSync(real) ? "changed" : "new" });
+      const st = lst(inUpper);
+      const realSt = lst(real);
+      if (!st) {
+        out.push({ path: real, kind: "new", unreadable: true }); // a name this program cannot read back
+      } else if (isWhiteout(st)) {
+        out.push({ path: real, kind: "deleted" });
+      } else if (st.isDirectory()) {
+        const goneHere = gone || replaced.has(inUpper);
+        if (realSt && !realSt.isDirectory()) {
+          out.push({ path: real, kind: "deleted" }); // a real file stands where the sandbox made a folder
+        } else if (realSt && goneHere) {
+          let inside = [];
+          let old = [];
+          try {
+            inside = fs.readdirSync(inUpper);
+            old = fs.readdirSync(real);
+          } catch {
+            /* listed as unreadable below, or nothing real to remove */
+          }
+          for (const o of old.sort()) {
+            if (!inside.includes(o)) out.push({ path: path.join(real, o), kind: "deleted" });
+          }
+        }
+        const before = out.length;
+        const opened = walk(inUpper, goneHere);
+        if (opened === false) out.push({ path: real, kind: realSt ? "changed" : "new", unreadable: true });
+        else if (out.length === before && (!realSt || !realSt.isDirectory())) out.push({ path: real, kind: "new", folder: true });
+      } else if (st.isFile() || st.isSymbolicLink()) {
+        out.push({ path: real, kind: realSt ? "changed" : "new" });
+      } else {
+        out.push({ path: real, kind: realSt ? "changed" : "new", special: true });
+      }
     }
+    return true;
   };
-  walk(cfg.upper);
+  walk(cfg.upper, false);
   return out;
 }
 
 function clearFolder(dir) {
-  // The overlay leaves a folder nobody may open inside its work folder; open it up before removing.
-  const open = (d) => {
-    try {
-      fs.chmodSync(d, 0o700);
-      for (const n of fs.readdirSync(d)) {
-        const p = path.join(d, n);
-        if (fs.lstatSync(p).isDirectory()) open(p);
-      }
-    } catch {
-      /* best effort */
-    }
-  };
-  open(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
+  // The overlay leaves a folder nobody may open inside its work folder, and a sandboxed command can leave
+  // folders with no permissions or names Node cannot read back. The system tools handle all of those.
+  if (!lst(dir)) return;
+  spawnSync("chmod", ["-R", "u+rwx", "--", dir], { timeout: 60_000 });
+  spawnSync("rm", ["-rf", "--", dir], { timeout: 60_000 });
+  if (lst(dir)) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 /** Throw the sandbox's changes away. The real PC is untouched. Returns how many files were dropped. */
 export function discardSandbox(cfg = sandboxConfig()) {
+  assertSafeSandboxConfig(cfg);
   const n = sandboxChanges(cfg).length;
   clearFolder(cfg.upper);
   clearFolder(cfg.work);
@@ -198,7 +310,7 @@ function isGitInternal(real) {
 
 /** Move (never delete) the real file or folder into the trash folder. Throws when it cannot be moved. */
 function moveToTrash(real, cfg, stamp) {
-  if (!fs.lstatSync(real, { throwIfNoEntry: false })) return;
+  if (!lst(real)) return;
   const dest = path.join(cfg.trash, stamp, path.relative(cfg.home, real));
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.renameSync(real, dest);
@@ -212,18 +324,29 @@ function moveToTrash(real, cfg, stamp) {
  * Returns { applied: [{path, kind}], skipped: [{path, why}], trash }.
  */
 export function applySandboxChanges(cfg = sandboxConfig()) {
+  assertSafeSandboxConfig(cfg);
   const applied = [];
   const skipped = [];
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   for (const c of sandboxChanges(cfg)) {
     if (isGitInternal(c.path)) {
-      skipped.push({ path: c.path, why: "inside a .git folder" });
+      skipped.push({ path: c.path, why: "inside a .git folder", dropped: true });
+      continue;
+    }
+    if (c.special) {
+      skipped.push({ path: c.path, why: "not an ordinary file (a pipe, socket or device)", dropped: true });
+      continue;
+    }
+    if (c.unreadable) {
+      skipped.push({ path: c.path, why: "it cannot be opened or its name cannot be read" }); // stays in the sandbox
       continue;
     }
     const inUpper = path.join(cfg.upper, path.relative(cfg.home, c.path));
     try {
       if (c.kind === "deleted") {
         moveToTrash(c.path, cfg, stamp);
+      } else if (c.folder) {
+        fs.mkdirSync(c.path, { recursive: true });
       } else {
         fs.mkdirSync(path.dirname(c.path), { recursive: true });
         const st = fs.lstatSync(inUpper);
@@ -240,14 +363,19 @@ export function applySandboxChanges(cfg = sandboxConfig()) {
       skipped.push({ path: c.path, why: String(e?.code || e?.message || e) });
     }
   }
-  clearFolder(cfg.upper);
-  clearFolder(cfg.work);
-  return { applied, skipped, trash: path.join(cfg.trash, stamp) };
+  const kept = skipped.filter((x) => !x.dropped);
+  if (!kept.length) {
+    clearFolder(cfg.upper);
+    clearFolder(cfg.work);
+  }
+  // Otherwise the sandbox is left exactly as it is: a change that could not be copied is not lost, the ones that
+  // were copied simply list as "changed" with the same content, and Keep can be pressed again.
+  return { applied, skipped, kept, trash: path.join(cfg.trash, stamp) };
 }
 
 function listChanges(changes) {
   if (!changes.length) return "The sandbox holds no changes.";
-  const lines = changes.slice(0, 200).map((c) => `${c.kind}: ${c.path}`);
+  const lines = changes.slice(0, 200).map((c) => `${c.kind}${c.folder ? " folder" : ""}: ${c.path}`);
   const more = changes.length > 200 ? `\n... and ${changes.length - 200} more` : "";
   return `The sandbox holds ${changes.length} changed file${changes.length === 1 ? "" : "s"} (the real files are untouched):\n${lines.join("\n")}${more}`;
 }
@@ -321,12 +449,27 @@ export async function executeToolInSandbox(name, args, opts = {}) {
     return fmt(await runInSandbox(a.command, { config: cfg, cwd: opts.cwd }));
   }
   if (typeof a.path !== "string" || !a.path) return "error: path is required";
+  if (name === "write_file" && typeof a.content !== "string") return "error: content is required";
+  // ~/ means the home folder. Then the SANDBOX says which file the path really leads to (it may hold a link the
+  // real PC does not), and the caller's secrets-file rule is asked about both the typed and the real path. What is
+  // read here still goes to the model provider, so the rule holds in the sandbox too.
+  let typed = a.path;
+  if (typed === "~" || typed.startsWith("~/")) typed = path.join(cfg.home, typed.slice(1));
+  const where = await runInSandbox(`realpath -m -- ${shq(typed)}`, { config: cfg, cwd: opts.cwd });
+  const resolved = where.code === 0 ? where.stdout.trim() : "";
+  if (!resolved || !path.isAbsolute(resolved)) return `error: ${(where.stderr || "the path could not be worked out").slice(0, 500)}`;
+  for (const candidate of new Set([typed, resolved])) {
+    const refused = opts.pathCheck ? opts.pathCheck(candidate) : "";
+    if (refused) return `BLOCKED: ${a.path} ${refused}. It was not ${name === "read_file" ? "read" : "written"}, in the sandbox or anywhere else.`;
+  }
+  if (name === "write_file" && !isInside(cfg.home, resolved)) {
+    return `Not written: the sandbox only keeps files under ${cfg.home}. ${resolved} is outside it (the rest of the disk is read-only there and /tmp is emptied after every command).`;
+  }
   if (name === "read_file") {
-    const r = await runInSandbox(`cat -- ${shq(a.path)}`, { config: cfg, cwd: opts.cwd });
+    const r = await runInSandbox(`cat -- ${shq(resolved)}`, { config: cfg, cwd: opts.cwd });
     return r.code === 0 ? r.stdout.slice(0, 40_000) : `error: ${(r.stderr || r.stdout).slice(0, 2000)}`;
   }
-  if (typeof a.content !== "string") return "error: content is required";
-  const r = await runInSandbox(`mkdir -p -- ${shq(path.dirname(a.path))} && cat > ${shq(a.path)}`, {
+  const r = await runInSandbox(`mkdir -p -- ${shq(path.dirname(resolved))} && cat > ${shq(resolved)}`, {
     config: cfg,
     cwd: opts.cwd,
     stdin: a.content,
@@ -350,11 +493,16 @@ export async function executeSandboxDecisionTool(name, opts = {}) {
   if (name !== "apply_sandbox_changes") return null;
   const pending = sandboxChanges(cfg);
   if (!pending.length) return "The sandbox holds no changes, so nothing was copied.";
+  if (pending.every((c) => isGitInternal(c.path))) {
+    // Only git's own files: a commit made in the sandbox. Copying nothing and emptying the sandbox would lose it silently.
+    return "Nothing was copied and the sandbox was left as it is: it only holds git's own files (a commit made in the sandbox). A sandbox commit cannot be kept. Make the file changes again without committing, or throw the sandbox away.";
+  }
   if (opts.beforeApply) await opts.beforeApply(pending);
-  const { applied, skipped, trash } = applySandboxChanges(cfg);
+  const { applied, skipped, kept, trash } = applySandboxChanges(cfg);
   let text = `Copied ${applied.length} change${applied.length === 1 ? "" : "s"} onto the real files:\n${applied.map((c) => `${c.kind}: ${c.path}`).join("\n")}`;
   if (fs.existsSync(trash)) text += `\nThe files these changes replaced or removed were moved, not deleted, to ${trash}`;
   if (skipped.length) text += `\nNot copied (${skipped.length}):\n${skipped.map((s) => `${s.path} (${s.why})`).join("\n")}`;
+  if (kept.length) text += `\n${kept.length} of these could not be copied and are still in the sandbox. Tell Michael plainly; do not say everything was kept.`;
   if (opts.afterApply) {
     const extra = await opts.afterApply(applied);
     if (extra) text += `\n${extra}`;

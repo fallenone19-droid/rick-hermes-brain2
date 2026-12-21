@@ -79,7 +79,7 @@
         });
       })
       .then(function (d) {
-        state.note = d && d.ok && d.message ? String(d.message) : failed;
+        state.note = d && d.ok && d.message ? String(d.message) : d && !d.ok && typeof d.error === "string" && /\s.*\.$/.test(d.error) ? String(d.error) : failed; // a sentence from the server, never a code
       })
       .catch(function () {
         state.note = failed;

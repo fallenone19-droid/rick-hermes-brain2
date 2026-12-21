@@ -158,6 +158,12 @@ test("a secrets file is refused under every spelling: a link to it, a ../ path, 
       assert.doesNotMatch(read, new RegExp(SECRET), `read ${p}`);
       assert.match(await executeRickSecurityTool("write_file", { path: p, content: "overwritten" }), /^BLOCKED: /, `write ${p}`);
     }
+    // the Sandbox button does not open a way round: what is read there still goes to the model provider
+    for (const p of spellings.slice(0, 3)) {
+      const read = await executeRickSecurityTool("read_file", { path: p }, { sandbox: true });
+      assert.match(read, /^BLOCKED: /, `sandbox read ${p}`);
+      assert.doesNotMatch(read, new RegExp(SECRET), `sandbox read ${p}`);
+    }
     // nothing on disk changed
     assert.equal(fs.readFileSync(path.join(home, "cfg", "hermes.env"), "utf8"), `OLLAMA_API_KEY=${SECRET}\n`);
     assert.equal(fs.readFileSync(path.join(home, ".ssh", "config"), "utf8"), `Host x ${SECRET}\n`);
@@ -171,11 +177,30 @@ test("a secrets file is refused under every spelling: a link to it, a ../ path, 
 });
 
 test("only Michael's own message or his button can keep or throw away the sandbox's changes", async () => {
-  assert.equal(sandboxDecisionFromMessage("I like it, make the change"), "apply");
-  assert.equal(sandboxDecisionFromMessage("alright commit"), "apply");
-  assert.equal(sandboxDecisionFromMessage("ok make the app"), "apply");
-  assert.equal(sandboxDecisionFromMessage("no, throw it away"), "discard");
-  assert.equal(sandboxDecisionFromMessage("what changed?"), null);
+  // the message must BE the instruction (greetings and "please" aside)
+  for (const t of [
+    "I like it, make the change", "alright commit", "ok make the app", "I like it make the change", "I like make the change",
+    "make the change please", "commit it", "keep it", "ok Rick, keep the changes.", "Keep changes", "yes go ahead and apply it", "looks good, keep it!", "keep", "keep everything", "save it",
+  ]) assert.equal(sandboxDecisionFromMessage(t), "apply", t);
+  for (const t of ["no, throw it away", "ok drop it", "throw it away", "nah, scrap it", "discard the sandbox", "I don\u2019t like it, throw it away", "throw it out", "nope, get rid of it please"]) {
+    assert.equal(sandboxDecisionFromMessage(t), "discard", t);
+  }
+  // anything else decides nothing: a "not", a question, a maybe, a mention, a longer thought, or both at once
+  for (const t of [
+    "no commit", "commit no", "keep it no", "commit, no thanks", "no thanks, commit", "ok no commit", "keep it \u{1F44E}", "commit \u274C",
+    "no discard the idea of keeping", "no keep it", "discard no", "drop it no",
+    "what changed?", "keep it?", "commit?", "throw it away?", "don't keep it", "don\u2019t keep it", "do not apply it yet", "don't commit", "do not commit", "never commit",
+    "do not under any circumstances keep it", "I didn't say keep it", "I like it, but don't apply it yet",
+    "keep it simple", "keep that in mind for later", "make the app faster", "should I keep it?", "should I keep it",
+    "please commit and push my branch", "drop it in the downloads folder", "don\u2019t throw it away",
+    "scrap that, let's talk about the phone app instead", "keep it, don't throw it away", "never make the change without asking",
+    "tell me about commit", "git commit", "did you commit", "can you commit", "you said commit, why", "maybe keep it",
+    "I might keep it", "let me think before i keep it", "im unsure whether to commit", "if tests pass, keep it",
+    "keep it, unless tests fail", "i hate it, commit", "should we discard", "why did you drop it", "he told me to drop it",
+    "the word discard", "keep it or drop it, your call", "I like it, throw it away", "I like it keep it we need to fix ricks chat now",
+  ]) {
+    assert.equal(sandboxDecisionFromMessage(t), null, t);
+  }
   const names = (text) => rickToolsFor(false, text).map((t) => t.function.name);
   assert.ok(!names("what changed?").includes("apply_sandbox_changes"));
   assert.ok(!names("what changed?").includes("discard_sandbox"));
@@ -189,4 +214,77 @@ test("only Michael's own message or his button can keep or throw away the sandbo
   // saying keep does not allow throwing away, and the other way round
   assert.match(await executeRickSecurityTool("discard_sandbox", {}, { userText: "make the change" }), /^Not run: /);
   assert.match(await executeRickSecurityTool("apply_sandbox_changes", {}, { userText: "throw it away" }), /^Not run: /);
+});
+
+test("a relative path is checked and read as the same file, so it cannot name a secrets folder another way", async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-rel-")));
+  const oldHome = process.env.HOME;
+  const oldCwd = process.cwd();
+  fs.mkdirSync(path.join(base, ".ssh"));
+  fs.writeFileSync(path.join(base, ".ssh", "token.txt"), "STAND-IN-TOKEN\n");
+  fs.writeFileSync(path.join(base, "plain.txt"), "plain\n");
+  process.env.HOME = base;
+  process.chdir(base);
+  try {
+    const out = await executeRickSecurityTool("read_file", { path: ".ssh/token.txt" });
+    assert.match(out, /^BLOCKED: /);
+    assert.doesNotMatch(out, /STAND-IN-TOKEN/);
+    assert.match(await executeRickSecurityTool("write_file", { path: ".ssh/token.txt", content: "x" }), /^BLOCKED: /);
+    assert.equal(fs.readFileSync(path.join(base, ".ssh", "token.txt"), "utf8"), "STAND-IN-TOKEN\n");
+    assert.equal(await executeRickSecurityTool("read_file", { path: "plain.txt" }), "plain\n");
+    assert.equal(await executeRickSecurityTool("read_file", { path: "~/plain.txt" }), "plain\n");
+  } finally {
+    process.chdir(oldCwd);
+    process.env.HOME = oldHome;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("the commit after an edit holds that file only, not work someone else had already staged", async () => {
+  const dir = mkTmpRepo();
+  try {
+    fs.writeFileSync(path.join(dir, "staged-by-michael.txt"), "not ready\n");
+    execFileSync("git", ["add", "staged-by-michael.txt"], { cwd: dir });
+    assert.match(await executeRickSecurityTool("write_file", { path: path.join(dir, "rick.txt"), content: "rick\n" }), /committed/);
+    const inCommit = execFileSync("git", ["show", "--name-only", "--format=", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+    assert.equal(inCommit, "rick.txt");
+    assert.match(execFileSync("git", ["status", "--short"], { cwd: dir, encoding: "utf8" }), /^A  staged-by-michael\.txt$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("everything the sandbox hides is refused to read_file with the button off too, and so is a program's environment", async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-hidden-")));
+  const oldHome = process.env.HOME;
+  process.env.HOME = base;
+  try {
+    fs.mkdirSync(path.join(base, "morty-center"), { recursive: true });
+    for (const name of [".netrc", ".git-credentials", ".npmrc", "morty-center/search.env"]) {
+      fs.writeFileSync(path.join(base, name), "STAND-IN-CREDENTIAL\n");
+      const out = await executeRickSecurityTool("read_file", { path: path.join(base, name) });
+      assert.match(out, /^BLOCKED: /, name);
+      assert.doesNotMatch(out, /STAND-IN-CREDENTIAL/, name);
+    }
+    for (const p of ["/proc/self/environ", `/proc/self/task/${process.pid}/environ`, "/proc/thread-self/environ"]) {
+      assert.match(await executeRickSecurityTool("read_file", { path: p }), /^BLOCKED: /, p);
+    }
+  } finally {
+    process.env.HOME = oldHome;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("write_file refuses content that still holds the blanked-secret placeholder", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-marker-"));
+  try {
+    const file = path.join(dir, "config.js");
+    fs.writeFileSync(file, "const apiKey = real;\n");
+    assert.match(await executeRickSecurityTool("write_file", { path: file, content: 'const apiKey = "[secret removed]";\n' }), /^BLOCKED: the content holds the placeholder/);
+    assert.equal(fs.readFileSync(file, "utf8"), "const apiKey = real;\n");
+    // the same in the sandbox: a kept sandbox change would carry the placeholder onto the real file
+    assert.match(await executeRickSecurityTool("write_file", { path: file, content: "x [secret removed] y" }, { sandbox: true }), /^BLOCKED: the content holds the placeholder/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -10,13 +10,14 @@ import path from "node:path";
 import { dataDir } from "./env.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
+  HIDDEN_IN_HOME,
   SANDBOX_DECISION_TOOLS,
   SANDBOX_STATUS_TOOL,
   executeSandboxDecisionTool,
   executeToolInSandbox,
   toolsForSandboxMode,
 } from "./chat-sandbox.js";
-import { isSecretFilePath } from "./secret-scrub.js";
+import { REMOVED, isSecretFilePath } from "./secret-scrub.js";
 
 const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
 try {
@@ -173,8 +174,38 @@ function catastrophicShellReason(cmd) {
 }
 
 /** The tools Rick's chat offers the model: all of them, or only the sandbox ones while the Sandbox button is on. */
-const KEEP_RE = /\b(make (the|that|those|these) (change|changes|app)|keep (it|them|that|the changes?)|commit( it| them| that| the changes?)?|apply (it|them|that|the changes?)|i like it|do it for real)\b/i;
-const DROP_RE = /\b(throw (it|them|that|those|the changes?) away|discard( it| them| that| the changes?| the sandbox)?|drop (it|them|that|the changes?)|scrap (it|them|that))\b/i;
+// Keeping or throwing away is read from Michael's message only when the message IS the instruction: after
+// greetings and "please" are taken off, what is left must be exactly one of these phrases. "maybe keep it",
+// "did you commit", "keep it simple" or a longer message decide nothing; he can say it plainly or press the button.
+const KEEP_PHRASES = new Set([
+  "make the change", "make the changes", "make that change", "make those changes", "make the app", "make it real",
+  "keep", "keep it", "keep them", "keep that", "keep the change", "keep the changes", "keep changes", "keep everything",
+  "keep all the changes", "save it", "apply",
+  "commit", "commit it", "commit them", "commit that", "commit the change", "commit the changes",
+  "apply it", "apply them", "apply that", "apply the change", "apply the changes", "do it for real",
+]);
+const DROP_PHRASES = new Set([
+  "throw it away", "throw them away", "throw that away", "throw the changes away", "throw away the changes",
+  "throw away", "throw it out", "get rid of it", "discard changes",
+  "discard", "discard it", "discard them", "discard that", "discard the changes", "discard the sandbox",
+  "drop it", "drop them", "drop that", "drop the changes", "scrap it", "scrap them", "scrap that",
+]);
+const LIKES = ["i like it", "i like that", "i like", "i love it", "looks good", "that looks good", "it works", "that works"];
+const DISLIKES = ["i don't like it", "i dont like it", "i hate it", "that's wrong", "thats wrong"];
+const FILLERS = ["ok", "okay", "alright", "all right", "yes", "yeah", "yep", "sure", "cool", "great", "perfect", "nice", "good", "rick", "morty", "please", "now", "then", "thanks", "thank you", "so", "and", "go ahead", "go ahead and"];
+
+function stripEnds(text, words) {
+  let t = text;
+  for (let again = true; again; ) {
+    again = false;
+    for (const w of words) {
+      if (t === w) return "";
+      if (t.startsWith(`${w} `)) { t = t.slice(w.length + 1); again = true; }
+      if (t.endsWith(` ${w}`)) { t = t.slice(0, -w.length - 1); again = true; }
+    }
+  }
+  return t;
+}
 
 /**
  * What Michael's own typed message decides about the sandbox: "apply", "discard" or null.
@@ -182,9 +213,22 @@ const DROP_RE = /\b(throw (it|them|that|those|the changes?) away|discard( it| th
  * file cannot make the sandbox's changes real.
  */
 export function sandboxDecisionFromMessage(userText) {
-  const t = String(userText || "");
-  if (DROP_RE.test(t)) return "discard";
-  if (KEEP_RE.test(t)) return "apply";
+  let t = String(userText || "")
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02bc`]/g, "'");
+  if (t.includes("?") || /[\u{1F44E}\u{274C}\u{1F6AB}\u{26D4}\u{2716}\u{1F645}]/u.test(t)) return null; // a question, or a thumbs-down / cross
+  t = t.replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const liked = LIKES.some((w) => t === w || t.startsWith(`${w} `));
+  const disliked = DISLIKES.some((w) => t === w || t.startsWith(`${w} `));
+  t = stripEnds(t, [...FILLERS, ...LIKES, ...DISLIKES]);
+  // "no" is never a filler ("no commit" is not "commit"). The one place it is allowed: in front of throwing the
+  // work away ("no, throw it away"), where it turns the work down.
+  const refusal = /^(?:no|nah|nope) (.+)$/.exec(t);
+  if (refusal) return DROP_PHRASES.has(stripEnds(refusal[1], FILLERS)) && !liked ? "discard" : null;
+  if (/\b(?:no|not|never|nah|nope)\b|n't\b|\bdont\b/.test(t)) return null;
+  if (KEEP_PHRASES.has(t)) return disliked ? null : "apply";
+  if (DROP_PHRASES.has(t)) return liked ? null : "discard";
   return null;
 }
 
@@ -200,7 +244,10 @@ export function rickToolsFor(sandbox, userText = "") {
 /** Folders whose files are never read or written by the chat tools, whatever the file is called. */
 function secretFolders() {
   const home = os.homedir();
-  const list = [".ssh", ".gnupg", ".aws", ".hermes", ".config/gh", ".config/rick"].map((d) => path.join(home, d));
+  // Everything the sandbox hides (lib/chat-sandbox.js HIDDEN_IN_HOME) is refused here too, files and folders alike.
+  const list = [...new Set([".ssh", ".gnupg", ".aws", ".hermes", ".config/gh", ".config/rick", ...HIDDEN_IN_HOME])]
+    .filter((d) => d !== ".chat-sandbox-trash")
+    .map((d) => path.join(home, d));
   if (process.env.HERMES_HOME) list.push(path.resolve(process.env.HERMES_HOME));
   list.push(path.resolve(dataDir()));
   return list;
@@ -210,10 +257,15 @@ function secretFolders() {
  * Why this path must not be read or written, or "" when it may. Checks the path as typed AND the real file it
  * leads to (links, ../ and ~/ are followed first), so another spelling of a secrets file is refused too.
  */
-export function secretPathReason(p) {
+/** The one place a typed path becomes a real one: ~/ is the home folder, anything relative starts at the server's own folder. */
+export function resolveToolPath(p) {
   let typed = String(p || "");
   if (typed === "~" || typed.startsWith("~/")) typed = path.join(os.homedir(), typed.slice(1));
-  const abs = path.resolve(WORKDIR, typed);
+  return path.resolve(typed);
+}
+
+export function secretPathReason(p) {
+  const abs = resolveToolPath(p);
   let real = abs;
   try {
     real = fs.realpathSync(abs);
@@ -226,6 +278,7 @@ export function secretPathReason(p) {
   }
   for (const c of new Set([abs, real])) {
     if (isSecretFilePath(c)) return "is a secrets file";
+    if (c.startsWith("/proc/") && /\/(environ|mem|maps|cmdline|auxv)$/.test(c)) return "holds a running program's environment";
     for (const dir of secretFolders()) {
       let d = dir;
       try {
@@ -277,6 +330,8 @@ async function autoCommitIfInGitRepo(filePath, host, summary) {
     "-q",
     "-m",
     msg,
+    "--", // only this file: work Michael or a worker already staged is not swept into Rick's commit
+    filePath,
   ]);
   if (commit.code !== 0 && /nothing to commit/i.test(commit.stdout + commit.stderr)) return "no change to commit";
   return commit.code === 0 ? "committed" : `commit failed: ${(commit.stderr || commit.stdout).slice(0, 500)}`;
@@ -286,13 +341,17 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
   const a = args && typeof args === "object" ? args : {};
   const host = a.host === "3090" ? "3090" : "local";
   try {
+    if (name === "write_file" && typeof a.content === "string" && a.content.includes(REMOVED)) {
+      // Sandbox or not: a kept sandbox change would carry the placeholder onto the real file just the same.
+      return `BLOCKED: the content holds the placeholder "${REMOVED}". That text stands where a secret was blanked out of something you read; writing it back would replace the real value. Change the file with a small edit command instead of rewriting it whole.`;
+    }
     // Sandbox button on: every tool call goes to the sandbox or is refused. Nothing below this line runs.
-    if (ctx.sandbox) return await executeToolInSandbox(name, a, { cwd: WORKDIR, config: ctx.sandboxConfig });
+    if (ctx.sandbox) return await executeToolInSandbox(name, a, { cwd: WORKDIR, config: ctx.sandboxConfig, pathCheck: secretPathReason });
     if (name === "apply_sandbox_changes" || name === "discard_sandbox") {
       // Only Michael decides: his button (the server route) or his own typed message. The model's wish is not enough.
       const said = DECISION_TOOL_FOR[sandboxDecisionFromMessage(ctx.userText)];
       if (ctx.fromButton !== true && said !== name) {
-        return "Not run: Michael has not said to do that in this message. Ask him, or he can press Keep changes or Throw away on the chat page.";
+        return 'Not run: Michael has not said to do that in this message. Ask him to say "make the change" or "throw it away" on its own, or to press Keep changes or Throw away on the chat page.';
       }
     }
     const decided = await executeSandboxDecisionTool(name, {
@@ -332,7 +391,8 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
         return r.code === 0 ? r.stdout.slice(0, 40_000) : `error: ${(r.stderr || r.stdout).slice(0, 2000)}`;
       }
       try {
-        return fs.readFileSync(a.path, "utf8").slice(0, 40_000);
+        // read the very path that was checked, so a relative spelling cannot point somewhere else
+        return fs.readFileSync(resolveToolPath(a.path), "utf8").slice(0, 40_000);
       } catch (e) {
         return `error: ${e.message}`;
       }
@@ -355,10 +415,11 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
         const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
         return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
       }
-      await backupBefore([a.path]);
-      fs.mkdirSync(path.dirname(a.path), { recursive: true });
-      fs.writeFileSync(a.path, a.content);
-      const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
+      const target = resolveToolPath(a.path); // write the very path that was checked
+      await backupBefore([target]);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, a.content);
+      const committed = await autoCommitIfInGitRepo(target, host, a.path);
       return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
     }
     if (name === "fetch_url") {

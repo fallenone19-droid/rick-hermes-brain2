@@ -19,7 +19,7 @@ import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { executeRickSecurityTool, rickToolsFor } from "./rick-security-tools.js";
 import { SANDBOX_OFF_PROMPT, SANDBOX_ON_PROMPT } from "./chat-sandbox.js";
-import { scrubSecrets } from "./secret-scrub.js";
+import { looksLikeKeyMaterial, scrubSecrets } from "./secret-scrub.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
@@ -1494,6 +1494,20 @@ async function executeRickChatRoutes(ctx) {
     return finish({ ...payload, userMessage: userMsg, inProgress: false }, updated);
   };
 
+  // Sandbox button on: every route below this line acts for real (starts a job, adds a task, runs a local
+  // action, queues a Studio job), so all of them are skipped and the message goes straight to the model,
+  // which only has the sandbox tools.
+  realRoutes: {
+  if (ctx.sandbox === true && looksLikeKeyMaterial(text)) {
+    // The key refusal lives in a route the sandbox skips, so it is repeated here: a real key is never sent on.
+    const msg = insertAssistantReply(
+      "I did not pass that on: the message holds what looks like a real key. Keys are never sent to the model, with the Sandbox button on or off. Put the key in the env file yourself and tell me its name instead.",
+      { grantsAuthority: false, chatRequestId: lifecycleCtx.chatRequestId },
+    );
+    return completeOk({ ok: true, connection: chatConnectionStatus().status, reply: msg, fabricated: false, grantsSensitiveAuthority: false });
+  }
+  if (ctx.sandbox === true) break realRoutes;
+
   if (classifyChatAct(text) === "health_fix") {
     const fix = runHealthFix({ status: readKeepaliveStatus() });
     const msg = insertAssistantReply(formatHealthFixReply(fix), {
@@ -2079,6 +2093,8 @@ async function executeRickChatRoutes(ctx) {
       localReport: true,
     });
   }
+
+  } // end realRoutes
 
   // LLM provider path — bounded retry only on proven AbortSignal timeout/cancel
   const runLlmOnceInner = async () => {
