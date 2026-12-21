@@ -63,6 +63,7 @@ import {
 import {
   tryLocalDiagnosticChatAnswer,
   diagnosticToolsSystemHint,
+  isOwnToolsQuestion,
   isLocalDiagnosticIntent,
 } from "./local-diagnostics/chat.js";
 import {
@@ -286,7 +287,7 @@ export function classifyChatRouteIntent(text) {
       tentativeRouteKind: "localAction",
     };
   }
-  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL && isLocalDiagnosticIntent(t)) {
+  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL && isLocalDiagnosticIntent(t) && !isOwnToolsQuestion(t)) {
     return {
       routeClass: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
       retryClass: retryClassForRouteClass(ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY),
@@ -1957,7 +1958,11 @@ async function executeRickChatRoutes(ctx) {
   // Stage 1 — optional single bounded retry only when cancellation proven
   if (
     !CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL &&
-    isLocalDiagnosticIntent(text)
+    isLocalDiagnosticIntent(text) &&
+    // "Can you use your tools?" is answered by the model, which now has real tools; the old fixed
+    // read-only list said "no shell, no writes", which is no longer true. Every other diagnostics
+    // question ("run a diagnostic", "check your status", ...) still gets the real read-only probe.
+    !isOwnToolsQuestion(text)
   ) {
     const runStage1 = async () => {
       const diagAnswer = await tryLocalDiagnosticChatAnswer(text, {

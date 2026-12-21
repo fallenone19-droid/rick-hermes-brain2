@@ -716,6 +716,7 @@ export function formatStructuredFieldReply(report, text = "") {
   lines.push(`Tools invoked: ${report.invokedTools.join(", ") || "(none)"}`);
   lines.push(
     "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
+    READ_ONLY_ROUTE_NOTE,
   );
   return lines.join("\n");
 }
@@ -746,6 +747,7 @@ export function formatCanonicalProbeReply(probe) {
     "Note: Control Center STATUS may still show UNKNOWN until it receives an observed origin/main — Chat probes do not silently rewrite that panel.",
     `Probe proof (request ids): head=${probe.probeProof.git_head} origin=${probe.probeProof.git_origin_main} status=${probe.probeProof.git_status} manifests=${probe.probeProof.runtime_manifests}`,
     "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
+    READ_ONLY_ROUTE_NOTE,
   ];
 
   const m = probe.manifests;
@@ -833,6 +835,27 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
 }
 
 /**
+ * Said under every Stage 1 reply. The line above it ("ARBITRARY_SHELL = NO · WRITE/REPAIR = NO") is about this
+ * read-only route. Since Rick's chat has real tools, on its own it reads as "Rick has no shell", which is false.
+ */
+export const READ_ONLY_ROUTE_NOTE =
+  "Those limits are for this read-only diagnostics route only. Rick's chat tools (run a command, read and write files) are separate: ask him in an ordinary message.";
+
+/**
+ * True only for a question about what Rick himself can do: his TOOLS, SHELL or ACCESS ("can you use your
+ * tools", "what tools do you have", "do you have tool access", "do you have shell access", "how can we give
+ * you access from this chat"). Chat sends these to the model, which holds the real tools. The other
+ * capability phrases ("run a diagnostic", "check your status", "are you connected to rick-3090",
+ * "what is running on my pc") ask for evidence and stay on the read-only diagnostics route.
+ */
+export function isOwnToolsQuestion(text) {
+  const t = String(text || "");
+  if (!isCapabilityPhrase(t)) return false;
+  if (!/\b(tools?|shell|access)\b/i.test(t)) return false;
+  return !/\b(diagnostics?|status|connected|running)\b/i.test(t);
+}
+
+/**
  * Format a reply to "can you see your tools" style questions: the real
  * Stage 1 capability list plus one live probe result (never a bare
  * no-tools disclaimer, never the unrelated canonical-repo git dump).
@@ -846,6 +869,7 @@ export function formatCapabilityCheckReply(cap, live) {
     line(live.epistemology || "UNKNOWN", "control_center running", running),
     `Probe proof (request id): ${live.requestId || "none"}`,
     "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
+    READ_ONLY_ROUTE_NOTE,
   ];
   return lines.join("\n");
 }
