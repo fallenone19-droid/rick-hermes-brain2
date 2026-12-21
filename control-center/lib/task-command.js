@@ -7,6 +7,7 @@ import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBi
 import { newId } from "./security.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
 import { shellKeywordMatchIsEnabledActionId } from "./local-actions/catalog.js";
+import { KEY_SHAPE_RES } from "./secret-scrub.js";
 
 // 2026-12-20 (Michael's direct instruction, "give rick the same toolist" as Morty): chat IS now a real execution
 // surface for run_shell/read_file/write_file/fetch_url (lib/rick-security-tools.js), and password/credential
@@ -18,6 +19,9 @@ const SENSITIVE_PATTERNS = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
   { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
   { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
+  // A real key pasted into chat is still refused (AGENTS.md: never accept keys pasted in chat). The words
+  // "password" or "api key" alone are not, since 2026-12-20; the shape of an actual key is.
+  { re: new RegExp(KEY_SHAPE_RES.map((r) => `(?:${r.source})`).join("|")), reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
 ];
 

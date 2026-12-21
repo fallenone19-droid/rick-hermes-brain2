@@ -19,8 +19,10 @@ export function layout({
   const extraScripts =
     pathName === "/ops" || pathName.startsWith("/ops/")
       ? `<script src="/live-refresh.js" defer></script>`
+      : pathName === "/morty-chat"
+        ? `<script src="/morty-chat.js" defer></script>`
       : pathName === "/chat"
-        ? `<script src="/rick-chat-ux-lifecycle.js" defer></script>\n  <script src="/rick-chat-job-watch.js" defer></script>\n  <script src="/rick-chat-ux.js" defer></script>\n  <script src="/rick-chat-stream.js" defer></script>\n  <script src="/rick-chat-sidebar.js" defer></script>\n  <script src="/rick-chat-attach.js" defer></script>`
+        ? `<script src="/rick-chat-ux-lifecycle.js" defer></script>\n  <script src="/rick-chat-job-watch.js" defer></script>\n  <script src="/rick-chat-ux.js" defer></script>\n  <script src="/rick-chat-stream.js" defer></script>\n  <script src="/rick-chat-sidebar.js" defer></script>\n  <script src="/rick-chat-attach.js" defer></script>\n  <script src="/job-board.js" defer></script>\n  <script src="/chat-sandbox.js" defer></script>`
         : "";
   const reconnect = `<script src="/cc-reconnect.js" defer></script>`;
   return renderShellDocument({ title, body: plainPageBody(pathName, body, title), csrf, flash, pathName, refreshSeconds, inner: true, extraScripts: [extraScripts, reconnect].filter(Boolean).join("\n  ") });

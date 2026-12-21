@@ -4,6 +4,12 @@
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import { subscribeChatStream } from "./lib/chat-stream.js";
+import { askMorty } from "./lib/morty-client.js";
+import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
+import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
+import { sandboxSummary } from "./lib/chat-sandbox.js";
+import { executeRickSecurityTool } from "./lib/rick-security-tools.js";
+import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
@@ -161,8 +167,6 @@ import { picturePath as appTestLabPicture, readAppTestLab, renderAppTestLabHtml,
 import { launchNextTask } from "./lib/loop-launch.js";
 import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
-import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
-import { askMorty } from "./lib/rick-security-tools.js";
 import { incomeExperimentsPageHtml } from "./lib/income-experiments-page.js";
 import {
   createIncomeExperiment,
@@ -1687,6 +1691,96 @@ const server = http.createServer(async (req, res) => {
   // without a full page reload. Read-only, unaudited (a client may poll it every few seconds while a build
   // is in flight; an audit row per tick would flood the log for no reason — the build start/result themselves
   // are already audited via CHAT_SEND).
+  // Job receipts board (job-receipts.js): every job Rick or Morty holds, and which of this assistant's jobs can be sent to the Inspector.
+  if (p === "/api/jobs/board" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    const me = assistantId();
+    let receipts = [];
+    try {
+      receipts = listReceipts().slice(0, 40);
+    } catch {
+      receipts = [];
+    }
+    send(res, 200, {
+      ok: true,
+      me,
+      meName: assistantName(me),
+      maxRounds: MAX_ROUNDS,
+      receipts: receipts.map((r) => ({
+        owner: r.owner,
+        ownerName: assistantName(r.owner),
+        mine: r.owner === me,
+        jobId: r.jobId,
+        name: r.name,
+        status: r.status,
+        statusLabel: STATUS_LABELS[r.status] || r.status,
+        round: r.round || 0,
+        grade: r.grade || null,
+        line: String(r.line || "").slice(0, 400),
+        message: r.owner === me ? String(r.message || "").slice(0, 4000) : "",
+        updatedAt: r.updatedAt,
+        canInspect: r.owner === me && (r.status === "completed" || r.status === "needs_michael") && !jobInspectionInFlight(r.jobId) && !jobBuildInFlight(r.jobId),
+      })),
+    });
+    return;
+  }
+  // The Sandbox button (lib/chat-sandbox.js): what the sandbox holds, and Michael's own keep / throw-away buttons.
+  if (p === "/api/chat/sandbox" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    send(res, 200, { ok: true, ...sandboxSummary() });
+    return;
+  }
+  if (method === "POST" && (p === "/api/chat/sandbox/apply" || p === "/api/chat/sandbox/discard")) {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const apply = p.endsWith("/apply");
+    const before = sandboxSummary().count;
+    try {
+      // The same code path the chat tools use, so a kept change is backed up and committed the same way.
+      const detail = await executeRickSecurityTool(apply ? "apply_sandbox_changes" : "discard_sandbox", {});
+      writeAudit({ actor: "michael", action: apply ? "CHAT_SANDBOX_KEPT" : "CHAT_SANDBOX_THROWN_AWAY", target: "sandbox", detail: `files=${before}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      const left = sandboxSummary().count;
+      const message = !before
+        ? "The sandbox was already empty."
+        : apply
+          ? left ? `Some changes could not be copied; ${left} are still in the sandbox.` : `Copied ${before} change${before === 1 ? "" : "s"} onto the real PC.`
+          : `Threw away ${before} change${before === 1 ? "" : "s"}. The real PC was never touched.`;
+      send(res, 200, { ok: true, message, count: left, detail: String(detail || "").slice(0, 4000) });
+    } catch (e) {
+      console.error("[chat-sandbox]", e);
+      send(res, 500, { ok: false, error: apply ? "The changes were not copied. Try again." : "The changes were not thrown away. Try again." });
+    }
+    return;
+  }
+  // The Inspect button: nothing is inspected unless Michael presses it (job-inspector.js).
+  if (method === "POST" && p.startsWith("/api/chat/jobs/") && p.endsWith("/inspect")) {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const jobId = decodeURIComponent(p.slice("/api/chat/jobs/".length, -"/inspect".length));
+    try {
+      const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      const job = getJob(jobId, bind);
+      const post = (text) => {
+        if (!job.sourceChatThreadId) return;
+        insertChatMessage(job.sourceChatThreadId, "assistant", text, { jobId: job.jobId, inspection: true }, { callerBindKey: bind });
+      };
+      startInspection(jobId, bind, { post });
+      writeAudit({ actor: "michael", action: "CHAT_JOB_SENT_TO_INSPECTOR", target: jobId, detail: `name=${job.name}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      send(res, 200, { ok: true, started: true });
+    } catch (e) {
+      const known = {
+        [JOB_INSPECT_NOT_BUILT]: [409, plainReason(e)],
+        [JOB_INSPECT_BUSY]: [409, plainReason(e)],
+        [JOB_INSPECT_BUILDING]: [409, plainReason(e)],
+        [JOB_TENANT_MISMATCH]: [403, "That job is not yours."],
+        [JOB_NOT_FOUND]: [404, "No such job."],
+      }[e?.code];
+      send(res, known ? known[0] : 500, { ok: false, error: e?.code || "JOB_INSPECT_FAILED", message: known ? known[1] : "Could not start the inspection." });
+    }
+    return;
+  }
   if (method === "GET" && p.startsWith("/api/chat/jobs/") && p.endsWith("/watch")) {
     if (!attachC5Api(req, res)) return;
     const jobId = decodeURIComponent(
@@ -1934,6 +2028,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const result = await sendRickChat({
         message: body.message,
+        sandbox: body.sandbox === true,
         clientRequestId: idCheck.id,
         // Compare-only precondition — never write-target authority.
         expectedThreadId,
@@ -2411,24 +2506,29 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/chat" && method === "GET") return chatPage(req, res);
+  // Morty's page (morty-chat-page.js): a link to his own chat and a one-question box relayed to him on this PC.
   if (p === "/morty-chat" && method === "GET") {
-    if (!isBrowserAuthed(req)) { redirect(res, "/login"); return; }
+    if (!isBrowserAuthed(req)) {
+      redirect(res, "/login");
+      return;
+    }
     return page(req, res, "Morty", mortyChatPageHtml({ csrf: getCsrf(req) }));
   }
   if (p === "/api/morty-chat" && method === "POST") {
-    if (!isBrowserAuthed(req)) { send(res, 401, { ok: false, error: "auth_required" }); return; }
+    if (!isBrowserAuthed(req)) {
+      send(res, 401, { ok: false, error: "Sign in first." });
+      return;
+    }
     const body = await readBody(req);
-    if (!assertCsrf(req, body)) { send(res, 403, { ok: false, error: "CSRF rejected" }); return; }
-    if (typeof body.message !== "string" || !body.message.trim()) {
-      send(res, 400, { ok: false, error: "message required" });
+    if (!csrfOrFailJson(req, res, body)) return;
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message || message.length > 20_000) {
+      send(res, 400, { ok: false, error: message ? "That question is too long (20,000 characters at most)." : "Type a question first." });
       return;
     }
-    const reply = await askMorty(body.message);
-    if (typeof reply === "string" && reply.startsWith("error:")) {
-      send(res, 502, { ok: false, error: reply });
-      return;
-    }
-    send(res, 200, { ok: true, reply });
+    const result = await askMorty(message);
+    writeAudit({ actor: "michael", action: "MORTY_QUICK_ASK", target: "morty", detail: `ok=${result.ok}|chars=${message.length}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    send(res, result.ok ? 200 : 502, result);
     return;
   }
   if (p === "/chat" && method === "POST") {
@@ -3645,10 +3745,25 @@ const server = http.createServer(async (req, res) => {
       tenantContext: c5Context(req),
       allowLegacyUnbound: c5AllowLegacy(req),
     });
+    let claim = null;
+    try {
+      claim = claimJob(String(body.name || ""));
+    } catch {
+      claim = null;
+    }
+    if (claim && claim.ok === false) {
+      chatPage(req, res, claim.message);
+      return;
+    }
     try {
       const job = createJob(bind, body.name, {
         auditOpts: { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req), ip: clientIp(req) },
       });
+      try {
+        if (claim?.ok) bindClaim(claim.claimId, job);
+      } catch {
+        /* the first build writes the receipt */
+      }
       redirect(res, `/chat/jobs/${encodeURIComponent(job.jobId)}`);
     } catch (e) {
       const msg =

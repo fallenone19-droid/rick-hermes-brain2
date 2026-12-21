@@ -1325,6 +1325,11 @@
         clientRequestId: clientRequestId,
         // Compare-only precondition (Repair-3) — never write-target authority.
         expectedThreadId: expectedThreadId || null,
+        // The Sandbox button (chat-sandbox.js): on means this message's tools run in the sandbox.
+        sandbox: (function () {
+          const b = document.getElementById("chat-sandbox-btn");
+          return !!b && b.getAttribute("aria-pressed") === "true";
+        })(),
       }),
       signal: controller ? controller.signal : undefined,
     })

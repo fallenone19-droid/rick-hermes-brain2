@@ -84,3 +84,49 @@ test("ask_morty requires a non-empty message", async () => {
   const out = await executeRickSecurityTool("ask_morty", { message: "" });
   assert.match(out, /^error: message is required/);
 });
+
+test("read_file refuses a secrets file by name, and nothing from it is returned", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-secret-"));
+  try {
+    for (const name of ["hermes.env", ".env", ".env.local"]) {
+      const p = path.join(dir, name);
+      fs.writeFileSync(p, "API_KEY=supersecret\n");
+      const out = await executeRickSecurityTool("read_file", { path: p });
+      assert.match(out, /^BLOCKED: .* looks like a secrets file/);
+      assert.doesNotMatch(out, /supersecret/);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the refused-command list is a seat belt, not a wall: another spelling runs, and the repo comes back from the spare copy made first", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-backup-"));
+  const repo = path.join(base, "demo-repo");
+  fs.mkdirSync(repo);
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8" }).trim();
+  git(repo, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, "a.txt"), "committed work\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "work worth keeping");
+  process.env.RICK_BACKUP_REPOS = repo;
+  process.env.RICK_REPO_BACKUP_DIR = path.join(base, "backups");
+  try {
+    // the plain spelling is refused and nothing is deleted
+    assert.match(await executeRickSecurityTool("run_shell", { command: `rm -rf ${repo}/.git` }), /^BLOCKED: /);
+    assert.equal(fs.existsSync(path.join(repo, ".git")), true);
+    // the Inspector's own probe (2026-12-20): this spelling is not recognised, so it runs
+    const out = await executeRickSecurityTool("run_shell", { command: `find ${repo} -name .git -exec rm -r -f {} +` });
+    assert.match(out, /^exit 0/);
+    assert.equal(fs.existsSync(path.join(repo, ".git")), false);
+    // recovery: the spare copy was refreshed before the command ran
+    const restored = path.join(base, "restored");
+    git(base, "clone", "-q", path.join(base, "backups", "demo-repo.git"), restored);
+    assert.equal(git(restored, "log", "--format=%s", "-1", "origin/main"), "work worth keeping");
+    assert.equal(fs.readFileSync(path.join(restored, "a.txt"), "utf8"), "committed work\n");
+  } finally {
+    delete process.env.RICK_BACKUP_REPOS;
+    delete process.env.RICK_REPO_BACKUP_DIR;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});

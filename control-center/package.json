@@ -7,10 +7,5 @@
   "scripts": {
     "start": "node server.js",
     "test": "node ../scripts/with-test-tmp.mjs -- node --test --test-concurrency=1 test/*.test.js"
-  },
-  "dependencies": {
-    "exceljs": "4.4.0",
-    "mammoth": "1.13.1",
-    "pdf-parse": "2.4.5"
   }
 }

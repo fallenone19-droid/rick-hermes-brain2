@@ -17,14 +17,9 @@ import { answerWorkingOn, readWorkerStatus } from "./worker-status.js";
 import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
-import { RICK_SECURITY_TOOLS, executeRickSecurityTool } from "./rick-security-tools.js";
-import { ASSISTANT_EXTRA_TOOLS, executeAssistantExtraTool } from "./assistant-extra-tools.js";
-import { ASSISTANT_DOCUMENT_TOOLS, executeAssistantDocumentTool } from "./assistant-documents.js";
-import { recentMemoryForPrompt } from "./assistant-memory.js";
-
-const ALL_RICK_SECURITY_TOOLS = [...RICK_SECURITY_TOOLS, ...ASSISTANT_EXTRA_TOOLS, ...ASSISTANT_DOCUMENT_TOOLS];
-const EXTRA_TOOL_NAMES = new Set(ASSISTANT_EXTRA_TOOLS.map((t) => t.function.name));
-const DOCUMENT_TOOL_NAMES = new Set(ASSISTANT_DOCUMENT_TOOLS.map((t) => t.function.name));
+import { executeRickSecurityTool, rickToolsFor } from "./rick-security-tools.js";
+import { SANDBOX_OFF_PROMPT, SANDBOX_ON_PROMPT } from "./chat-sandbox.js";
+import { scrubSecrets } from "./secret-scrub.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
@@ -35,6 +30,7 @@ import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
+import { bindClaim, claimJob, receiptsForPrompt } from "./job-receipts.js";
 import { createJob as createChatJob, addJobNote, JOB_NAME_MAX, findLatestJobForSourceThread, listJobNotes } from "./chat-jobs.js";
 import { startBuildTurn, startClarifyTurn, pendingClarification, jobBuildInFlight, JOB_BUILD_STOPPED, JOB_BUILD_ALREADY_RUNNING } from "./job-builder-api.js";
 import { runHealthFix } from "./health-fix.js";
@@ -729,8 +725,7 @@ export function tryLocalReportAnswer(text) {
  * System prompt for glm-5.3 — includes compact canonical permanent-agent registry facts.
  * Exported for focused tests; do not invent agent counts when registry is unavailable.
  */
-export function buildContextSystem(tenantBindKey) {
-  const memoryBlock = tenantBindKey ? recentMemoryForPrompt(tenantBindKey) : "";
+export function buildContextSystem() {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
   let tasks = [];
@@ -882,9 +877,17 @@ export function buildContextSystem(tenantBindKey) {
     `Canonical permanent agents: ${agentRegistryLine}`,
     formatVaultSessionPrompt(),
     formatLiveChatFacts(buildLiveChatFacts()),
-    "You also have save_memory/list_memory/forget_memory (facts that carry into brand-new conversations, not just this one), create_reminder/list_reminders/cancel_reminder (dueAt is an ISO 8601 timestamp), web_search (for anything you don't already have a URL for — fetch_url alone can't find a new page; note: free/keyless search engines often block scraped requests with a CAPTCHA, so treat a 'no results' reply as possibly blocked, not necessarily a real empty result), attach_file_to_chat (for a real downloadable file — use this, not pasting text inline, for anything meant to be downloaded/run/kept as a file), and read_document (PDF/docx/xlsx — read_file alone gives you garbage bytes for these).",
-    ...(memoryBlock ? [`Things you've been asked to remember across conversations:\n${memoryBlock}`] : []),
+    ...(receiptsBlockForPrompt() ? [receiptsBlockForPrompt()] : []),
   ].join("\n");
+}
+
+/** Who is building what right now (job-receipts.js). Empty when nothing is recorded or the shared folder is unreachable. */
+function receiptsBlockForPrompt() {
+  try {
+    return receiptsForPrompt();
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -1034,7 +1037,20 @@ export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
   const sens = classifySensitivity(intent.title);
   if (sens.sensitivity === "sensitive") return null;
   const bind = resolveCallerTenantBindKey(tenantOpts || {});
+  // Receipts first (job-receipts.js): if the other assistant already holds this job, it is left alone.
+  let claim = null;
+  try {
+    claim = claimJob(intent.title);
+  } catch {
+    claim = null; // the shared folder is unreachable: build anyway rather than refuse every job
+  }
+  if (claim && claim.ok === false) return { held: claim };
   const job = createChatJob(bind, intent.title, { sourceChatThreadId: threadId || null });
+  try {
+    if (claim?.ok) bindClaim(claim.claimId, job);
+  } catch {
+    /* the build still writes its own receipt */
+  }
   addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 4000)}`, { role: "build-request" });
   return { job };
 }
@@ -1380,6 +1396,7 @@ export async function sendRickChat(opts) {
       lifecycleCtx,
       reqRow,
       finish,
+      sandbox: opts.sandbox === true,
       forceStage2aThrowAfterBegin: opts.forceStage2aThrowAfterBegin === true,
       forceStage2aStructuredTimeout: opts.forceStage2aStructuredTimeout === true,
       localActionDeps: opts.localActionDeps,
@@ -1531,6 +1548,11 @@ async function executeRickChatRoutes(ctx) {
   const buildIntent = parseChatBuildIntent(text);
   if (buildIntent) {
     const created = createJobFromChatBuild(text, threadId, tenantOpts);
+    if (created?.held) {
+      const msg = insertAssistantReply(created.held.message, { grantsAuthority: false, chatRequestId: lifecycleCtx.chatRequestId });
+      recordActivity({ kind: "chat_job_held", summary: `Did not start "${buildIntent.title}": ${created.held.heldBy.owner} already has it.` });
+      return completeOk({ ok: true, connection: chatConnectionStatus().status, reply: msg, fabricated: false, grantsSensitiveAuthority: false });
+    }
     if (created?.job) {
       // Auto-start the build itself, right from this same message — no second manual "build" step on the
       // job's own page. The result posts back into this thread (onResult) as well as the job's own notes,
@@ -2090,14 +2112,16 @@ async function executeRickChatRoutes(ctx) {
       RICK_PROVIDER_HISTORY_LIMIT,
     );
     const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
+    // The Sandbox button: on, the model only gets the tools that run in the sandbox (lib/chat-sandbox.js).
+    const sandboxOn = ctx.sandbox === true;
     const toolMessages = [
-      { role: "system", content: buildContextSystem(tenantBindKey) },
+      { role: "system", content: `${buildContextSystem()}\n${sandboxOn ? SANDBOX_ON_PROMPT : SANDBOX_OFF_PROMPT}` },
       ...history.filter((m) => m.role !== "system"),
     ];
     const body = {
       model: effectiveModel,
       messages: toolMessages,
-      tools: ALL_RICK_SECURITY_TOOLS,
+      tools: rickToolsFor(sandboxOn),
       temperature: 0.4,
       stream: true,
     };
@@ -2188,11 +2212,8 @@ async function executeRickChatRoutes(ctx) {
           try { fnArgs = JSON.parse(c?.function?.arguments || "{}"); } catch { /* model sent bad JSON */ }
           pushChatStream(lifecycleCtx.clientRequestId, `\n[running ${fnName}(${JSON.stringify(fnArgs).slice(0, 200)})]\n`);
           // eslint-disable-next-line no-await-in-loop
-          const out = EXTRA_TOOL_NAMES.has(fnName)
-            ? await executeAssistantExtraTool(fnName, fnArgs, { tenantBindKey })
-            : DOCUMENT_TOOL_NAMES.has(fnName)
-              ? await executeAssistantDocumentTool(fnName, fnArgs)
-              : await executeRickSecurityTool(fnName, fnArgs);
+          // Secret values are blanked before the result goes to the model provider (lib/secret-scrub.js).
+          const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn }));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
         }
         if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }

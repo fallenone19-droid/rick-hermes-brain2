@@ -6,6 +6,15 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
+import {
+  SANDBOX_DECISION_TOOLS,
+  SANDBOX_STATUS_TOOL,
+  executeSandboxDecisionTool,
+  executeToolInSandbox,
+  toolsForSandboxMode,
+} from "./chat-sandbox.js";
+import { isSecretFilePath } from "./secret-scrub.js";
 
 const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
 try {
@@ -114,7 +123,7 @@ const MORTY_INTERNAL_URL = process.env.MORTY_INTERNAL_URL || "http://127.0.0.1:8
 const MORTY_INTERNAL_TOKEN_FILE =
   process.env.MORTY_INTERNAL_TOKEN_FILE || "/home/omni/morty-center/control-center/data/internal-token.txt";
 
-export async function askMorty(message) {
+async function askMorty(message) {
   let token;
   try {
     token = fs.readFileSync(MORTY_INTERNAL_TOKEN_FILE, "utf8").trim();
@@ -144,6 +153,12 @@ export async function askMorty(message) {
 // level instead, since no amount of wording in chat text reliably predicts a destructive shell command or write.
 // Deliberately narrow and literal (specific catastrophic actions), not a broad keyword block — the system prompt
 // carries the rest of the judgment call.
+//
+// What this list is and is not (2026-12-21, after the Inspector deleted a .git folder with `find -exec rm`):
+// it is a SEAT BELT for the plain spelling of four mistakes. It is NOT a wall: another spelling of the same
+// command is not recognised and will run. The protection that does hold is recovery (lib/repo-backup.js keeps a
+// spare copy of each repo, refreshed before these tools run) and, when Michael wants certainty before anything
+// real changes, the Sandbox button (lib/chat-sandbox.js), where nothing real can change at all.
 const CATASTROPHIC_SHELL_RE =
   /\brm\s+(-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*)\b[^|&;]*(\.git\b|rick-canonical-runtime\b|rick-hermes-brain2\b|rick-dev\b|\s\/\s*$|\s~\/?\s*$)/i;
 const CATASTROPHIC_GIT_RE = /\bgit\s+push\b[^|&;]*(--force|-f)\b[^|&;]*\b(origin\s+)?(main|master)\b/i;
@@ -154,8 +169,23 @@ function catastrophicShellReason(cmd) {
   if (CATASTROPHIC_RESET_RE.test(cmd)) return "git reset --hard (discards history/uncommitted work)";
   return null;
 }
-function isSecretFilePath(p) {
-  return /(^|[\\/])(hermes\.env|\.env(\.[a-z]+)?)$/i.test(String(p || ""));
+
+/** The tools Rick's chat offers the model: all of them, or only the sandbox ones while the Sandbox button is on. */
+export function rickToolsFor(sandbox) {
+  return sandbox ? toolsForSandboxMode(RICK_SECURITY_TOOLS) : [...RICK_SECURITY_TOOLS, SANDBOX_STATUS_TOOL, ...SANDBOX_DECISION_TOOLS];
+}
+
+async function backupBefore(paths = []) {
+  if (process.env.RICK_REPO_BACKUP === "0") return;
+  // A test run never touches the real repos: it backs up only when it names its own backup folder.
+  if (process.env.NODE_TEST_CONTEXT && !process.env.RICK_REPO_BACKUP_DIR) return;
+  const extra = [];
+  for (const p of paths) {
+    // eslint-disable-next-line no-await-in-loop
+    const root = await repoRootOf(p).catch(() => null);
+    if (root) extra.push(root);
+  }
+  await backupReposIfDue({ extraRepos: extra }).catch(() => null);
 }
 
 async function autoCommitIfInGitRepo(filePath, host, summary) {
@@ -188,10 +218,26 @@ async function autoCommitIfInGitRepo(filePath, host, summary) {
   return commit.code === 0 ? "committed" : `commit failed: ${(commit.stderr || commit.stdout).slice(0, 500)}`;
 }
 
-export async function executeRickSecurityTool(name, args) {
+export async function executeRickSecurityTool(name, args, ctx = {}) {
   const a = args && typeof args === "object" ? args : {};
   const host = a.host === "3090" ? "3090" : "local";
   try {
+    // Sandbox button on: every tool call goes to the sandbox or is refused. Nothing below this line runs.
+    if (ctx.sandbox) return await executeToolInSandbox(name, a, { cwd: WORKDIR, config: ctx.sandboxConfig });
+    const decided = await executeSandboxDecisionTool(name, {
+      config: ctx.sandboxConfig,
+      beforeApply: (pending) => backupBefore(pending.map((c) => c.path)),
+      afterApply: async (applied) => {
+        const notes = new Set();
+        for (const c of applied.slice(0, 200)) {
+          // eslint-disable-next-line no-await-in-loop
+          const r = await autoCommitIfInGitRepo(c.path, "local", `from the sandbox: ${path.basename(c.path)}`).catch(() => null);
+          if (r) notes.add(r);
+        }
+        return notes.size ? `git: ${[...notes].join(", ")}` : "";
+      },
+    });
+    if (decided != null) return decided;
     if (name === "run_shell") {
       if (typeof a.command !== "string" || !a.command.trim()) return "error: command is required";
       const blocked = catastrophicShellReason(a.command);
@@ -201,11 +247,14 @@ export async function executeRickSecurityTool(name, args) {
       const r =
         host === "3090"
           ? await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, a.command])
-          : await run("/bin/bash", ["-lc", a.command], { cwd: WORKDIR });
+          : (await backupBefore(), await run("/bin/bash", ["-lc", a.command], { cwd: WORKDIR }));
       return fmt(r);
     }
     if (name === "read_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      if (isSecretFilePath(a.path)) {
+        return `BLOCKED: ${a.path} looks like a secrets file. What it holds must not be sent to the model provider, so it was not read.`;
+      }
       if (host === "3090") {
         const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `cat -- ${shq(a.path)}`]);
         return r.code === 0 ? r.stdout.slice(0, 40_000) : `error: ${(r.stderr || r.stdout).slice(0, 2000)}`;
@@ -233,6 +282,7 @@ export async function executeRickSecurityTool(name, args) {
         const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
         return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
       }
+      await backupBefore([a.path]);
       fs.mkdirSync(path.dirname(a.path), { recursive: true });
       fs.writeFileSync(a.path, a.content);
       const committed = await autoCommitIfInGitRepo(a.path, host, a.path);

@@ -1,6 +1,7 @@
 /**
  * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
+import { assistantId, assistantName } from "./job-receipts.js";
 import { chatClock, chatDayGroup } from "./chat-clock.js";
 import { readChatStatusStrip, renderChatStatusStrip } from "./chat-status-strip.js";
 import { plainCardHtml } from "./plain-card-view.js";
@@ -478,11 +479,17 @@ export function chatWithRickPageHtml(opts = {}) {
           <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
           <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>
           <div class="chat-attach-chips" id="chat-attach-chips" aria-live="polite"></div>
+          <div class="chat-sandbox-strip" id="chat-sandbox-strip" role="status" aria-live="polite" hidden>
+            <span id="chat-sandbox-text"></span>
+            <button type="button" class="secondary" id="chat-sandbox-keep" hidden>Keep changes</button>
+            <button type="button" class="secondary" id="chat-sandbox-drop" hidden>Throw away</button>
+          </div>
           <label class="sr-only" for="chat-input">Message</label>
           <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
           <div class="chat-composer-actions">
             <button type="button" class="secondary" id="chat-attach-btn" title="Attach screenshots, PDFs, audio, video or text files">📎 Attach</button>
             <input type="file" id="chat-file-input" class="sr-only" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.json,.log,.mp3,.m4a,.wav,.ogg,.mp4,.webm" tabindex="-1"/>
+            <button type="button" class="secondary chat-sandbox-btn" id="chat-sandbox-btn" aria-pressed="false" data-assistant-name="${escapeHtml(assistantName(assistantId()))}" title="On: the next message is tried in a sandbox and nothing on the real PC changes">Sandbox: off</button>
             <button class="primary" type="submit" id="chat-send-btn">Send</button>
             <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
             <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
