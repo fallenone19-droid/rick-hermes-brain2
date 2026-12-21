@@ -20,6 +20,17 @@ import { addJobNote, getJob, jobsRepoRoot, listInterruptedBuildJobs, listJobNote
 import { readKillSwitch } from "./kill-switch.js";
 import { saveChatFile } from "./chat-files.js";
 import { createZip, collectZipEntries } from "./zip-writer.js";
+import { heartbeat, upsertReceipt } from "./job-receipts.js";
+import { withLearned } from "./job-lessons.js";
+
+/** The receipt is a courtesy to the other assistant; a failure to write it must never stop a build. */
+const receipt = (job, patch) => {
+  try {
+    upsertReceipt(job, patch);
+  } catch {
+    /* shared folder unavailable */
+  }
+};
 
 const BUNDLE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "job-builder-bundle");
 let BUILD_SCRIPT = path.join(BUNDLE_DIR, "run.mjs");
@@ -74,10 +85,14 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
 
   buildsInFlight.add(jobId);
   addJobNote(jobId, tenantBindKey, trimmed, { role: "build-request", auditOpts });
+  receipt(job, { status: "in_progress", line: `Building: ${trimmed.replace(/\s+/g, " ").slice(0, 140)}` });
+  const beat = setInterval(() => heartbeat(jobId), 5 * 60_000);
+  beat.unref?.();
 
+  // The builder gets what was asked plus what earlier inspections taught (job-lessons.js); the note above keeps the plain request.
   const child = spawn(
     process.execPath,
-    [BUILD_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", trimmed, ...(hooks.clarified ? ["--clarified", JSON.stringify(hooks.clarified)] : [])],
+    [BUILD_SCRIPT, "--repo-path", job.repoPath, "--jobs-repo-root", jobsRepoRoot(), "--instruction", withLearned(trimmed), ...(hooks.clarified ? ["--clarified", JSON.stringify(hooks.clarified)] : [])],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
   let out = "";
@@ -93,7 +108,9 @@ export function startBuildTurn(jobId, tenantBindKey, instruction, auditOpts = {}
     if (settled) return; // 'error' and 'close' can both fire for one failed spawn — only one note per turn
     settled = true;
     clearTimeout(killTimer);
+    clearInterval(beat);
     buildsInFlight.delete(jobId);
+    receipt(job, { status: "completed", line: String(content).replace(/\s+/g, " ").slice(0, 200) });
     try {
       addJobNote(jobId, tenantBindKey, content, { role: "build-result", auditOpts });
     } catch {
@@ -151,6 +168,7 @@ export function startClarifyTurn(jobId, tenantBindKey, request, auditOpts = {}, 
     clearTimeout(killTimer);
     buildsInFlight.delete(jobId);
     if (questions.length) {
+      receipt(job, { status: "waiting", line: "Waiting for Michael to answer the questions." });
       try {
         addJobNote(jobId, tenantBindKey, note, { role: "clarify-questions", auditOpts });
       } catch {

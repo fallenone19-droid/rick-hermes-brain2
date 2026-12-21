@@ -6,6 +6,8 @@
 import { subscribeChatStream } from "./lib/chat-stream.js";
 import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
+import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
+import { startInspection, jobInspectionInFlight, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
@@ -1687,6 +1689,67 @@ const server = http.createServer(async (req, res) => {
   // without a full page reload. Read-only, unaudited (a client may poll it every few seconds while a build
   // is in flight; an audit row per tick would flood the log for no reason — the build start/result themselves
   // are already audited via CHAT_SEND).
+  // Job receipts board (job-receipts.js): every job Rick or Morty holds, and which of this assistant's jobs can be sent to the Inspector.
+  if (p === "/api/jobs/board" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    const me = assistantId();
+    let receipts = [];
+    try {
+      receipts = listReceipts().slice(0, 40);
+    } catch {
+      receipts = [];
+    }
+    send(res, 200, {
+      ok: true,
+      me,
+      meName: assistantName(me),
+      maxRounds: MAX_ROUNDS,
+      receipts: receipts.map((r) => ({
+        owner: r.owner,
+        ownerName: assistantName(r.owner),
+        mine: r.owner === me,
+        jobId: r.jobId,
+        name: r.name,
+        status: r.status,
+        statusLabel: STATUS_LABELS[r.status] || r.status,
+        round: r.round || 0,
+        grade: r.grade || null,
+        line: String(r.line || "").slice(0, 400),
+        message: r.owner === me ? String(r.message || "").slice(0, 4000) : "",
+        updatedAt: r.updatedAt,
+        canInspect: r.owner === me && (r.status === "completed" || r.status === "needs_michael") && !jobInspectionInFlight(r.jobId) && !jobBuildInFlight(r.jobId),
+      })),
+    });
+    return;
+  }
+  // The Inspect button: nothing is inspected unless Michael presses it (job-inspector.js).
+  if (method === "POST" && p.startsWith("/api/chat/jobs/") && p.endsWith("/inspect")) {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const jobId = decodeURIComponent(p.slice("/api/chat/jobs/".length, -"/inspect".length));
+    try {
+      const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      const job = getJob(jobId, bind);
+      const post = (text) => {
+        if (!job.sourceChatThreadId) return;
+        insertChatMessage(job.sourceChatThreadId, "assistant", text, { jobId: job.jobId, inspection: true }, { callerBindKey: bind });
+      };
+      startInspection(jobId, bind, { post });
+      writeAudit({ actor: "michael", action: "CHAT_JOB_SENT_TO_INSPECTOR", target: jobId, detail: `name=${job.name}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+      send(res, 200, { ok: true, started: true });
+    } catch (e) {
+      const known = {
+        [JOB_INSPECT_NOT_BUILT]: [409, "This job has not been built yet, so there is nothing to inspect."],
+        [JOB_INSPECT_BUSY]: [409, "This job is already at the Inspector."],
+        [JOB_INSPECT_BUILDING]: [409, "This job is being built right now. Send it to the Inspector when the build is done."],
+        [JOB_TENANT_MISMATCH]: [403, "That job is not yours."],
+        [JOB_NOT_FOUND]: [404, "No such job."],
+      }[e?.code];
+      send(res, known ? known[0] : 500, { ok: false, error: e?.code || "JOB_INSPECT_FAILED", message: known ? known[1] : "Could not start the inspection." });
+    }
+    return;
+  }
   if (method === "GET" && p.startsWith("/api/chat/jobs/") && p.endsWith("/watch")) {
     if (!attachC5Api(req, res)) return;
     const jobId = decodeURIComponent(
@@ -3650,10 +3713,25 @@ const server = http.createServer(async (req, res) => {
       tenantContext: c5Context(req),
       allowLegacyUnbound: c5AllowLegacy(req),
     });
+    let claim = null;
+    try {
+      claim = claimJob(String(body.name || ""));
+    } catch {
+      claim = null;
+    }
+    if (claim && claim.ok === false) {
+      chatPage(req, res, claim.message);
+      return;
+    }
     try {
       const job = createJob(bind, body.name, {
         auditOpts: { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req), ip: clientIp(req) },
       });
+      try {
+        if (claim?.ok) bindClaim(claim.claimId, job);
+      } catch {
+        /* the first build writes the receipt */
+      }
       redirect(res, `/chat/jobs/${encodeURIComponent(job.jobId)}`);
     } catch (e) {
       const msg =

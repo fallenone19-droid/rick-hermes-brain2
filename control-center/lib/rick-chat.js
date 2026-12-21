@@ -27,6 +27,7 @@ import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
 import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
 import { createStudioJob, parseStudioRequest, studioChatReply } from "./studio.js";
+import { bindClaim, claimJob, receiptsForPrompt } from "./job-receipts.js";
 import { createJob as createChatJob, addJobNote, JOB_NAME_MAX, findLatestJobForSourceThread, listJobNotes } from "./chat-jobs.js";
 import { startBuildTurn, startClarifyTurn, pendingClarification, jobBuildInFlight, JOB_BUILD_STOPPED, JOB_BUILD_ALREADY_RUNNING } from "./job-builder-api.js";
 import { runHealthFix } from "./health-fix.js";
@@ -865,7 +866,17 @@ export function buildContextSystem() {
     `Canonical permanent agents: ${agentRegistryLine}`,
     formatVaultSessionPrompt(),
     formatLiveChatFacts(buildLiveChatFacts()),
+    ...(receiptsBlockForPrompt() ? [receiptsBlockForPrompt()] : []),
   ].join("\n");
+}
+
+/** Who is building what right now (job-receipts.js). Empty when nothing is recorded or the shared folder is unreachable. */
+function receiptsBlockForPrompt() {
+  try {
+    return receiptsForPrompt();
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -1015,7 +1026,20 @@ export function createJobFromChatBuild(text, threadId, tenantOpts = {}) {
   const sens = classifySensitivity(intent.title);
   if (sens.sensitivity === "sensitive") return null;
   const bind = resolveCallerTenantBindKey(tenantOpts || {});
+  // Receipts first (job-receipts.js): if the other assistant already holds this job, it is left alone.
+  let claim = null;
+  try {
+    claim = claimJob(intent.title);
+  } catch {
+    claim = null; // the shared folder is unreachable: build anyway rather than refuse every job
+  }
+  if (claim && claim.ok === false) return { held: claim };
   const job = createChatJob(bind, intent.title, { sourceChatThreadId: threadId || null });
+  try {
+    if (claim?.ok) bindClaim(claim.claimId, job);
+  } catch {
+    /* the build still writes its own receipt */
+  }
   addJobNote(job.jobId, bind, `Started from chat: ${String(text || "").trim().slice(0, 4000)}`, { role: "build-request" });
   return { job };
 }
@@ -1512,6 +1536,11 @@ async function executeRickChatRoutes(ctx) {
   const buildIntent = parseChatBuildIntent(text);
   if (buildIntent) {
     const created = createJobFromChatBuild(text, threadId, tenantOpts);
+    if (created?.held) {
+      const msg = insertAssistantReply(created.held.message, { grantsAuthority: false, chatRequestId: lifecycleCtx.chatRequestId });
+      recordActivity({ kind: "chat_job_held", summary: `Did not start "${buildIntent.title}": ${created.held.heldBy.owner} already has it.` });
+      return completeOk({ ok: true, connection: chatConnectionStatus().status, reply: msg, fabricated: false, grantsSensitiveAuthority: false });
+    }
     if (created?.job) {
       // Auto-start the build itself, right from this same message — no second manual "build" step on the
       // job's own page. The result posts back into this thread (onResult) as well as the job's own notes,
