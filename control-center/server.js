@@ -4,6 +4,8 @@
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import { subscribeChatStream } from "./lib/chat-stream.js";
+import { askMorty } from "./lib/morty-client.js";
+import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
@@ -2409,6 +2411,31 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/chat" && method === "GET") return chatPage(req, res);
+  // Morty's page (morty-chat-page.js): a link to his own chat and a one-question box relayed to him on this PC.
+  if (p === "/morty-chat" && method === "GET") {
+    if (!isBrowserAuthed(req)) {
+      redirect(res, "/login");
+      return;
+    }
+    return page(req, res, "Morty", mortyChatPageHtml({ csrf: getCsrf(req) }));
+  }
+  if (p === "/api/morty-chat" && method === "POST") {
+    if (!isBrowserAuthed(req)) {
+      send(res, 401, { ok: false, error: "Sign in first." });
+      return;
+    }
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message || message.length > 20_000) {
+      send(res, 400, { ok: false, error: message ? "That question is too long (20,000 characters at most)." : "Type a question first." });
+      return;
+    }
+    const result = await askMorty(message);
+    writeAudit({ actor: "michael", action: "MORTY_QUICK_ASK", target: "morty", detail: `ok=${result.ok}|chars=${message.length}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    send(res, result.ok ? 200 : 502, result);
+    return;
+  }
   if (p === "/chat" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
