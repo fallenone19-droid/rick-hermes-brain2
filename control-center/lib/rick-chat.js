@@ -854,6 +854,7 @@ export function buildContextSystem() {
     "Do not claim you executed diagnostics, probes, or actions unless a tool call actually ran and you saw its result. Do not invent evidence IDs (ldiag_*).",
     "Local machine facts are not OBSERVED unless supplied by trusted tool output already present in this conversation.",
     "If real local verification is required, say verification requires a diagnostic route — do not fabricate probe results.",
+    "Your file and shell tools run on Linux on this PC (WSL). Use Linux paths. Michael's Windows drive is under /mnt/c; a path written the Windows way (C:\\Users\\...) is read as that /mnt/c path. With the Sandbox button on, only files under the Linux home folder can be kept.",
     diagnosticToolsSystemHint(),
     localActionsSystemHint(),
     `FAC authority source: ${facAuthority?.source || "UNAVAILABLE"}`,
