@@ -159,7 +159,12 @@ describe("the tool step limit of one chat message", () => {
   });
 
   it("a model server failure after tools have run ends on the plain stop text and the message is not run again", async () => {
-    for (const failure of [() => reply({ content: "" }, false), () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); }]) {
+    const timeout = () => Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    for (const failure of [
+      () => reply({ content: "" }, false), // the server answers with an error
+      () => { throw timeout(); }, // the call itself times out
+      () => ({ ...reply({ content: "" }), json: async () => { throw timeout(); } }), // the call starts, then the reply stalls while it is read
+    ]) {
       sent = [];
       let n = 0;
       globalThis.fetch = async (_u, init) => {

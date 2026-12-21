@@ -77,8 +77,19 @@ try {
   assert.match(result.reply.content, /^I stopped before finishing: the model server stopped answering in the middle of the work, after 3 tool steps/);
   assert.match(result.reply.content, /The last 3 steps I ran:/);
   assert.match(result.reply.content, /keep going/);
+
+  // 4. the same, but the call starts and the reply stalls while it is being read
+  sent = [];
+  globalThis.fetch = async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    if (sent.length <= 3) return answer(readFile(`s${sent.length}`, sent.length));
+    return { ...answer({ content: "" }), json: async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); } };
+  };
+  result = await send("read the files one by one again", "creq_tool_rounds_smoke_4");
+  assert.equal(sent.length, 4, "three steps and the stalled reply: nothing is started over");
+  assert.match(result.reply.content, /^I stopped before finishing: the model server stopped answering in the middle of the work, after 3 tool steps/);
   closeDb();
-  console.log("CHAT_TOOL_ROUNDS_SMOKE=PASS default_limit=150 at_limit=CLOSING_SUMMARY last_turn_tools=NONE repeat=CLOSING_SUMMARY server_error=NO_RESTART");
+  console.log("CHAT_TOOL_ROUNDS_SMOKE=PASS default_limit=150 at_limit=CLOSING_SUMMARY last_turn_tools=NONE repeat=CLOSING_SUMMARY server_error=NO_RESTART stalled_reply=NO_RESTART");
   code = 0;
 } finally {
   globalThis.fetch = realFetch;
