@@ -718,6 +718,19 @@
       "rule": "When a PR changes what Rick can do, search the chat routes for fixed replies that describe the old ability, fix every wording of the question (not one keyword), and reword the fixed reply so it cannot be read as a statement about Rick. When narrowing a route, test the phrases that must stay on it as well as the ones that move, in a test that is never skipped.",
       "worker_prompt": true,
       "source": "Michael's live test of Rick's chat, 2026-12-21; Inspector FAIL C on PR 1257"
+    },
+    {
+      "id": "L-057",
+      "title": "A Windows-style path became one odd file name inside the Linux working folder",
+      "area": "chat",
+      "signature": "WINDOWS_PATH_AS_FILE_NAME",
+      "root_cause": "Rick's chat file tools run on Linux (WSL), but Rick thinks of Michael's PC in Windows paths. A path like C:\\Users\\name\\file.txt has no slash Linux understands, so the tools took the whole text as one file NAME in the working folder. The write 'worked', in the wrong place, and the secrets rule compared a path that was not the real one.",
+      "fix": "linuxPath turns a drive path (C:\\..., C:/..., C:) into the same file under /mnt/<drive> before anything else looks at it: the real read and write tools, the sandbox tools, and the secrets check, which also reads HERMES_HOME in the same form. A Windows network path has no Linux form and is refused by name. The system prompt tells Rick the tools are on Linux.",
+      "fixed_in": "1258",
+      "fixed_at": "2026-12-21T18:00:00Z",
+      "rule": "A tool that takes a path from a model must turn it into one canonical form before the safety check AND before the action, and both must use the same result. Test the path forms the user's own machine uses (Windows drive, forward slashes, drive alone, network path), through the real tool, and check which file was actually touched.",
+      "worker_prompt": true,
+      "source": "Michael's live test of Rick's chat, 2026-12-21; Inspector FAIL C on the first version of PR 1257"
     }
   ]
 }
