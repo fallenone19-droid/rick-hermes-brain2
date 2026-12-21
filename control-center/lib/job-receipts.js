@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { resolveRickVaultPath } from "./vault-session-context.js";
 
 export const ACTIVE_STATUSES = new Set(["in_progress", "waiting", "at_inspector", "sent_back"]);
 export const STATUS_LABELS = {
@@ -45,9 +46,25 @@ export function sharedDir(env = process.env) {
   if (env.RICK_MORTY_SHARED_DIR) return env.RICK_MORTY_SHARED_DIR;
   // Under `node --test` nothing may touch the real shared folder: a test that forgot to set one gets a throwaway.
   if (env.NODE_TEST_CONTEXT) return path.join(os.tmpdir(), `rick-morty-shared-test-${process.pid}`);
-  if (process.platform === "win32") return path.join(env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "rick-morty-shared");
-  const wsl = "/mnt/c/Users/falle/AppData/Local";
-  return fs.existsSync(wsl) ? path.join(wsl, "rick-morty-shared") : path.join(os.homedir(), ".rick-morty-shared");
+  if (env.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, "rick-morty-shared");
+  if (process.platform === "win32") return path.join(os.homedir(), "AppData", "Local", "rick-morty-shared");
+  // WSL: the Windows user is the one who has Rick's Hermes home (%LOCALAPPDATA%\hermes); the shared folder sits beside it.
+  const local = windowsLocalAppData(env.RICK_WINDOWS_USERS_DIR || "/mnt/c/Users");
+  return local ? path.join(local, "rick-morty-shared") : path.join(os.homedir(), ".rick-morty-shared");
+}
+/** From WSL: the AppData\Local folder of the Windows user who has a Hermes home. Null when there is none (not WSL, or no Rick). */
+export function windowsLocalAppData(usersDir) {
+  let users = [];
+  try {
+    users = fs.readdirSync(usersDir).sort();
+  } catch {
+    return null;
+  }
+  for (const u of users) {
+    const local = path.join(usersDir, u, "AppData", "Local");
+    if (fs.existsSync(path.join(local, "hermes"))) return local;
+  }
+  return null;
 }
 const receiptsDir = (dir) => path.join(dir, "receipts");
 const fileFor = (dir, owner, jobId) => path.join(receiptsDir(dir), `${owner}--${String(jobId).replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
@@ -233,8 +250,8 @@ export function boardMarkdown(receipts, now = new Date()) {
 /** The vault copy is only for the real shared folder: a test, or a server pointed at some other folder, never writes into Michael's vault. */
 export function vaultJobsDir(env = process.env) {
   if (!env.RICK_VAULT_PATH && (env.NODE_TEST_CONTEXT || env.RICK_MORTY_SHARED_DIR)) return null;
-  const root = env.RICK_VAULT_PATH || "/mnt/c/Users/falle/OneDrive/Desktop/RickVault";
-  return fs.existsSync(root) ? path.join(root, "02 Current State", "Jobs") : null;
+  const root = env.RICK_VAULT_PATH ? (fs.existsSync(env.RICK_VAULT_PATH) ? env.RICK_VAULT_PATH : null) : resolveRickVaultPath(); // the same vault the rest of the Control Center reads
+  return root ? path.join(root, "02 Current State", "Jobs") : null;
 }
 function writeBoard(dir, opts = {}) {
   try {

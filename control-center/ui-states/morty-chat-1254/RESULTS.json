@@ -1,5 +1,5 @@
 {
-  "taken": "2026-12-21T00:34:24.606Z",
+  "taken": "2026-12-21T01:12:17.339Z",
   "questionsThatReachedMorty": [
     "Which machine does your model run on?",
     "Which machine does your model run on?",
@@ -178,7 +178,7 @@
       "state": "morty-down",
       "innerWidth": 1904,
       "scrollWidth": 1904,
-      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "status": "Morty is not running. Start him, then ask again.",
       "replyHidden": true,
       "replyText": "",
       "replyChildElements": 0,
@@ -206,7 +206,7 @@
       "state": "morty-down",
       "innerWidth": 1350,
       "scrollWidth": 1350,
-      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "status": "Morty is not running. Start him, then ask again.",
       "replyHidden": true,
       "replyText": "",
       "replyChildElements": 0,
@@ -234,7 +234,7 @@
       "state": "morty-down",
       "innerWidth": 390,
       "scrollWidth": 390,
-      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "status": "Morty is not running. Start him, then ask again.",
       "replyHidden": true,
       "replyText": "",
       "replyChildElements": 0,

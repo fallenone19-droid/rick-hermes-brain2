@@ -28,6 +28,15 @@ const BUILD_TURN_FAILED = /couldn't finish that build turn|Could not start the b
 export const JOB_INSPECT_NOT_BUILT = "JOB_INSPECT_NOT_BUILT";
 export const JOB_INSPECT_BUSY = "JOB_INSPECT_BUSY";
 export const JOB_INSPECT_BUILDING = "JOB_INSPECT_BUILDING";
+const REFUSAL_SENTENCES = {
+  [JOB_INSPECT_NOT_BUILT]: "This job has not been built yet, so there is nothing to inspect.",
+  [JOB_INSPECT_BUSY]: "This job is already at the Inspector.",
+  [JOB_INSPECT_BUILDING]: "This job is being built right now. Send it to the Inspector when the build is done.",
+};
+/** What Michael reads when a step could not start: a sentence for the refusals we know, and never an internal code or a raw error. */
+export function plainReason(e, fallback) {
+  return REFUSAL_SENTENCES[e?.code] || fallback;
+}
 
 const fail = (code) => Object.assign(new Error(code), { code });
 const inspecting = new Set();
@@ -160,7 +169,8 @@ export function startInspection(jobId, tenantBindKey, hooks = {}) {
   if (!notes.some((n) => n.role === "build-result")) throw fail(JOB_INSPECT_NOT_BUILT);
   inspecting.add(jobId);
   const done = runInspection(job, tenantBindKey, hooks).catch((e) => {
-    const line = `The inspection stopped on an error: ${String(e?.message || e).slice(0, 200)}. Nothing was graded; press the button to try again.`;
+    console.error(`[job-inspector] inspection of ${jobId} stopped: ${String(e?.stack || e).slice(0, 600)}`); // the detail is for the log, not the chat
+    const line = "The inspection stopped on an error. Nothing was graded; press the button to try again.";
     safe(() => upsertReceipt(job, { status: "completed", line }));
     safe(() => hooks.post?.(`Inspector: ${line}`));
   }).finally(() => inspecting.delete(jobId));
@@ -238,13 +248,14 @@ async function runInspection(job, bind, hooks) {
         try {
           startInspection(job.jobId, bind, hooks);
         } catch (e) {
-          safe(() => hooks.post?.(`"${job.name}": could not send it back to the Inspector (${e?.code || e?.message}). Press the button to try again.`));
+          safe(() => hooks.post?.(`"${job.name}": it was not sent back to the Inspector. ${plainReason(e, "Something went wrong starting the inspection.")} Press the button to try again.`));
         }
       });
     },
     (e) => {
-      safe(() => upsertReceipt(job, { status: "needs_michael", round, line: `Could not start the fix (${e?.code || e?.message}).` }));
-      safe(() => hooks.post?.(`"${job.name}": the fix could not start (${e?.code || e?.message}).`));
+      const why = plainReason(e, e?.code === "JOB_BUILD_ALREADY_RUNNING" ? "Another build of this job is still running." : "The builder did not start.");
+      safe(() => upsertReceipt(job, { status: "needs_michael", round, line: `The fix could not start. ${why}` }));
+      safe(() => hooks.post?.(`"${job.name}": the fix could not start. ${why} Press the button to try again.`));
     },
   );
   return { graded: true, verdict };

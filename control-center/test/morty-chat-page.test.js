@@ -71,7 +71,7 @@ describe("Morty's page (real server)", () => {
           fs.rmSync(tokenFile);
           const down = await httpRequest(base, "POST", "/api/morty-chat", { headers: json(cookie), body: JSON.stringify({ csrf, message: "are you there?" }) });
           assert.equal(down.status, 502);
-          assert.match(JSON.parse(down.body).error, /Morty is not running/);
+          assert.equal(JSON.parse(down.body).error, "Morty is not running. Start him, then ask again.");
         },
         { serverEnv: { MORTY_INTERNAL_URL: morty.url, MORTY_INTERNAL_TOKEN_FILE: tokenFile } },
       );
@@ -101,8 +101,15 @@ describe("the relay to Morty", () => {
 
   it("turns every failure into a sentence", async () => {
     const reply = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    assert.match((await askMorty("hi", { env: env(), fetch: reply(500, { ok: false }) })).error, /HTTP 500/);
-    assert.match((await askMorty("hi", { env: env(), fetch: reply(200, { ok: false, error: "model busy" }) })).error, /could not answer: model busy/);
+    const sentences = [];
+    const said = async (deps) => { const r = await askMorty("hi", deps); sentences.push(r.error); return r.error; };
+    assert.equal(await said({ env: env(), fetch: reply(500, { ok: false }) }), "Morty had a problem answering. Try again, or open his full chat.");
+    const emptyFile = path.join(dir, "empty.txt");
+    fs.writeFileSync(emptyFile, "\n");
+    assert.equal(await said({ env: env({ MORTY_INTERNAL_TOKEN_FILE: emptyFile }) }), "Morty did not start properly. Restart him, then ask again.");
+    assert.equal(await said({ env: env(), fetch: reply(200, { ok: false, error: "ECONNRESET at model_router.js:41 (HTTP 502)" }) }), "Morty could not answer that. Try again, or open his full chat.");
+    assert.equal(await said({ env: env({ MORTY_INTERNAL_TOKEN_FILE: path.join(dir, "missing") }) }), "Morty is not running. Start him, then ask again.");
+    for (const s of sentences) assert.doesNotMatch(s, /HTTP|token|file|\d{3}|[A-Z]{4,}|\(/, s); // no codes, file talk or brackets in what Michael reads
     assert.match((await askMorty("hi", { env: env(), fetch: async () => { throw new Error("ECONNREFUSED"); } })).error, /Could not reach Morty/);
     assert.match((await askMorty("hi", { env: env(), fetch: async () => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); } })).error, /took too long/);
     assert.match((await askMorty("hi", { env: env({ MORTY_INTERNAL_TOKEN_FILE: path.join(dir, "missing") }) })).error, /not running/);

@@ -26,9 +26,9 @@ export async function askMorty(message, deps = {}) {
   try {
     token = fs.readFileSync(tokenFileFrom(env), "utf8").trim();
   } catch {
-    return { ok: false, error: "Morty is not running (his token file is not there). Start him, then ask again." };
+    return { ok: false, error: "Morty is not running. Start him, then ask again." };
   }
-  if (!token) return { ok: false, error: "Morty's token file is empty. Restart him, then ask again." };
+  if (!token) return { ok: false, error: "Morty did not start properly. Restart him, then ask again." };
   try {
     const r = await doFetch(url, {
       method: "POST",
@@ -37,8 +37,8 @@ export async function askMorty(message, deps = {}) {
       signal: AbortSignal.timeout(deps.timeoutMs || MORTY_TIMEOUT_MS),
     });
     const body = await r.json().catch(() => null);
-    if (!r.ok || !body) return { ok: false, error: `Morty answered with an error (HTTP ${r.status}).` };
-    if (!body.ok) return { ok: false, error: `Morty could not answer: ${String(body.error || "no reason given").slice(0, 300)}` };
+    if (!r.ok || !body) return { ok: false, error: "Morty had a problem answering. Try again, or open his full chat." };
+    if (!body.ok) return { ok: false, error: "Morty could not answer that. Try again, or open his full chat." };
     return { ok: true, reply: String(body.reply || "").slice(0, 60_000) || "(Morty replied with nothing)" };
   } catch (e) {
     return { ok: false, error: e?.name === "TimeoutError" ? "Morty took too long to answer (almost 3 minutes). He may still be working; open his full chat to see." : "Could not reach Morty. Is he running?" };

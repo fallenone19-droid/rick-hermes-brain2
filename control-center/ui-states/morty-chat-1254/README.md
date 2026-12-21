@@ -4,7 +4,7 @@ Taken by `node ui-states/morty-chat-1254/take-states.mjs`: a real Control Center
 
 - `state-empty-*.png`: the page as it opens.
 - `state-answered-*.png`: a long answer with many lines, a 228-character word with no spaces, and the text `<b>not html</b>`. It is shown as text, wraps inside the card, and scrolls up and down inside its box past 60% of the screen height.
-- `state-morty-down-*.png`: Morty's token file is missing. The status line says "Morty is not running (his token file is not there). Start him, then ask again." and the answer box stays hidden.
+- `state-morty-down-*.png`: Morty's token file is missing. The status line says "Morty is not running. Start him, then ask again." and the answer box stays hidden.
 
 The phone pictures are 500px wide files: Chrome will not make a window narrower than 500px, so the page is shown in a real 390px frame on the left and the band on the right is the empty rest of the window. It is not sideways scroll: `RESULTS.json` has the page's own measured width in each picture (390 in a 390 window; 1350 in 1350; 1904 in 1904).
 
