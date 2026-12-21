@@ -11,7 +11,7 @@ export function mortyChatPageHtml({ csrf }) {
     <p class="lede">Morty is a separate AI on the 3090 with his own tools. His model runs on your own hardware.</p>
     <div class="card morty-card">
       <h2>Full chat with Morty</h2>
-      <p class="note">Opens Morty's own chat in a new tab: his page, his tools, his history.</p>
+      <p class="note">Opens Morty's own chat in a new tab: his page, his tools, his history. The link works on this PC only, not on your phone.</p>
       <a class="btn" href="${escapeHtml(mortyChatUrl())}" target="_blank" rel="noopener noreferrer">Open Morty's chat</a>
     </div>
     <div class="card morty-card">

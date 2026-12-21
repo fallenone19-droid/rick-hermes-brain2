@@ -1929,6 +1929,6 @@ body.home-shell.auth-shell {
 .inner .morty-page .morty-card { margin: 16px 0; }
 .inner .morty-page .morty-card h2 { margin-top: 0; }
 .inner .morty-form { display: grid; gap: 8px; }
-.inner .morty-form textarea { width: 100%; }
+.inner .morty-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
 .inner .morty-form .btn { justify-self: start; }
 .inner .morty-reply { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; max-height: 60vh; overflow-y: auto; }

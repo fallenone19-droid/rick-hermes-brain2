@@ -1,0 +1,262 @@
+{
+  "taken": "2026-12-21T00:34:24.606Z",
+  "questionsThatReachedMorty": [
+    "Which machine does your model run on?",
+    "Which machine does your model run on?",
+    "Which machine does your model run on?"
+  ],
+  "reports": [
+    {
+      "state": "empty",
+      "innerWidth": 1904,
+      "scrollWidth": 1904,
+      "status": "",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": false,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1920x1080"
+    },
+    {
+      "state": "empty",
+      "innerWidth": 1350,
+      "scrollWidth": 1350,
+      "status": "",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": false,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1366x768"
+    },
+    {
+      "state": "empty",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "status": "",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": false,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "390x844"
+    },
+    {
+      "state": "answered",
+      "innerWidth": 1904,
+      "scrollWidth": 1904,
+      "status": "Morty answered:",
+      "replyHidden": false,
+      "replyText": "My model runs on Michael's RTX 3090 PC. <b>not html</b>\n\nHere is a longer answer so the wr… (1856 characters)",
+      "replyChildElements": 0,
+      "replyInsideCard": true,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1920x1080"
+    },
+    {
+      "state": "answered",
+      "innerWidth": 1350,
+      "scrollWidth": 1350,
+      "status": "Morty answered:",
+      "replyHidden": false,
+      "replyText": "My model runs on Michael's RTX 3090 PC. <b>not html</b>\n\nHere is a longer answer so the wr… (1856 characters)",
+      "replyChildElements": 0,
+      "replyInsideCard": true,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1366x768"
+    },
+    {
+      "state": "answered",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "status": "Morty answered:",
+      "replyHidden": false,
+      "replyText": "My model runs on Michael's RTX 3090 PC. <b>not html</b>\n\nHere is a longer answer so the wr… (1856 characters)",
+      "replyChildElements": 0,
+      "replyInsideCard": true,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "390x844"
+    },
+    {
+      "state": "morty-down",
+      "innerWidth": 1904,
+      "scrollWidth": 1904,
+      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1920x1080"
+    },
+    {
+      "state": "morty-down",
+      "innerWidth": 1350,
+      "scrollWidth": 1350,
+      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "1366x768"
+    },
+    {
+      "state": "morty-down",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "status": "Morty is not running (his token file is not there). Start him, then ask again.",
+      "replyHidden": true,
+      "replyText": "",
+      "replyChildElements": 0,
+      "replyInsideCard": false,
+      "replyScrollsSideways": false,
+      "buttonDisabledDuringWait": true,
+      "buttonDisabledAfter": false,
+      "tabOrder": [
+        "a:0",
+        "textarea:0",
+        "button:0"
+      ],
+      "contrast": {
+        "heading": 18.22,
+        "lede": 8.11,
+        "note": 8.11,
+        "label": 18.22,
+        "button": 18.22,
+        "link": 18.22,
+        "reply": 12.95
+      },
+      "size": "390x844"
+    }
+  ]
+}
