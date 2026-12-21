@@ -120,10 +120,24 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     assert.ok(sent[0].tools.some((t) => t.function.name === "run_shell"));
     assert.match(result.reply.content, /I can run commands/);
     assert.doesNotMatch(result.reply.content, /ARBITRARY_SHELL = NO/);
+    // a diagnostics question is still answered by the probe: the model is not asked
+    const before = sent.length;
+    const diag = await send("check your status", false);
+    assert.equal(sent.length, before);
+    assert.match(diag.reply.content, /Local read-only diagnostics \(Stage 1\) just ran/);
     // the early route label agrees: not the read-only diagnostics route (a real diagnostics question still is)
     const { classifyChatRouteIntent } = await import("../lib/rick-chat.js");
     assert.notEqual(classifyChatRouteIntent("can you use your tools in this chat now").tentativeRouteKind, "localDiagnostics");
-    assert.equal(classifyChatRouteIntent("what is the canonical repo HEAD commit").tentativeRouteKind, "localDiagnostics");
+    const { isOwnToolsQuestion } = await import("../lib/local-diagnostics/chat.js");
+    for (const q of ["can you use your tools in this chat now", "what tools do you have", "can you see your tools?", "do you have tool access"]) {
+      assert.equal(isOwnToolsQuestion(q), true, q);
+      assert.notEqual(classifyChatRouteIntent(q).tentativeRouteKind, "localDiagnostics", q);
+    }
+    // every other diagnostics question keeps its read-only probe with real evidence
+    for (const q of ["run a diagnostic", "check your status", "are you connected to rick-3090", "what is running right now on my pc", "do you have diagnostic access", "what can you check from this chat", "can you run a diagnostic with your tools", "what is the canonical repo HEAD commit"]) {
+      assert.equal(isOwnToolsQuestion(q), false, q);
+      assert.equal(classifyChatRouteIntent(q).tentativeRouteKind, "localDiagnostics", q);
+    }
   });
 
   it("button on: a real key pasted into chat is still refused and never reaches the model", async () => {

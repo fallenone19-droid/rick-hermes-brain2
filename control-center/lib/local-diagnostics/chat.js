@@ -833,6 +833,19 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
 }
 
 /**
+ * True only for a question about Rick's own TOOLS ("can you use your tools", "what tools do you have",
+ * "do you have tool access"). Chat sends these to the model, which holds the real tools. The other
+ * capability phrases ("run a diagnostic", "check your status", "are you connected to rick-3090",
+ * "what is running on my pc") ask for evidence and stay on the read-only diagnostics route.
+ */
+export function isOwnToolsQuestion(text) {
+  const t = String(text || "");
+  if (!isCapabilityPhrase(t)) return false;
+  if (!/\btools?\b/i.test(t)) return false;
+  return !/\b(diagnostics?|status|connected|running)\b/i.test(t);
+}
+
+/**
  * Format a reply to "can you see your tools" style questions: the real
  * Stage 1 capability list plus one live probe result (never a bare
  * no-tools disclaimer, never the unrelated canonical-repo git dump).
