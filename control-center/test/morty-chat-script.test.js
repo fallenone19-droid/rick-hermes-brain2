@@ -57,7 +57,7 @@ describe("the Ask Morty click (public/morty-chat.js)", () => {
   });
 
   it("shows the error sentence, keeps the answer box hidden, and turns the button back on", async () => {
-    const page = pageWith(() => answer({ ok: false, error: "Morty is not running (his token file is not there). Start him, then ask again." }));
+    const page = pageWith(() => answer({ ok: false, error: "Morty is not running. Start him, then ask again." }));
     page.els["morty-quick-ask-input"].value = "are you there?";
     page.submit();
     await settle();

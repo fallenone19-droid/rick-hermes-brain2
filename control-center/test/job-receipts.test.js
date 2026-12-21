@@ -8,9 +8,12 @@ import { closeDb, runMigrations } from "../lib/db.js";
 import { LEGACY_TENANT_BIND_KEY as BIND } from "../lib/chat-threads.js";
 import { addJobNote, createJob, listJobNotes } from "../lib/chat-jobs.js";
 import { __setBuildScriptForTest, jobBuildInFlight, startBuildTurn } from "../lib/job-builder-api.js";
+import { listJobs } from "../lib/chat-jobs.js";
+import { resolveActiveUserThread } from "../lib/chat-threads.js";
+import { sendRickChat } from "../lib/rick-chat.js";
 import { MAX_ROUNDS, __setGraderForTest, fixInstruction, inspectionPrompt, jobInspectionInFlight, parseVerdict, startInspection, verdictMessage, JOB_INSPECT_NOT_BUILT } from "../lib/job-inspector.js";
 import { examplesFor, learnedBlock, listLessons, recordExample, recordLessons, withLearned } from "../lib/job-lessons.js";
-import { STALE_AFTER_MS, bindClaim, claimJob, getReceipt, heldByOther, jobKey, listReceipts, receiptsForPrompt, sameJob, sharedDir, upsertReceipt, vaultJobsDir } from "../lib/job-receipts.js";
+import { STALE_AFTER_MS, bindClaim, claimJob, getReceipt, heldByOther, jobKey, listReceipts, receiptsForPrompt, sameJob, sharedDir, upsertReceipt, vaultJobsDir, windowsLocalAppData } from "../lib/job-receipts.js";
 
 let dir;
 let shared;
@@ -108,6 +111,57 @@ describe("job receipts", () => {
     delete process.env.RICK_MORTY_SHARED_DIR;
     assert.ok(sharedDir().startsWith(os.tmpdir()));
     assert.equal(vaultJobsDir(), null);
+  });
+});
+
+describe("where the shared folder is", () => {
+  it("is found from settings or from the Windows user who has Rick's Hermes home, never from a name written in the code", () => {
+    const users = path.join(dir, "Users");
+    fs.mkdirSync(path.join(users, "Public", "AppData", "Local"), { recursive: true });
+    fs.mkdirSync(path.join(users, "someone", "AppData", "Local", "hermes"), { recursive: true });
+    assert.equal(windowsLocalAppData(users), path.join(users, "someone", "AppData", "Local"));
+    assert.equal(windowsLocalAppData(path.join(dir, "no-such-folder")), null);
+    assert.equal(sharedDir({ RICK_MORTY_SHARED_DIR: "/x/shared", LOCALAPPDATA: "/y" }), "/x/shared"); // the setting wins
+    assert.equal(sharedDir({ LOCALAPPDATA: path.join(dir, "LocalAppData") }), path.join(dir, "LocalAppData", "rick-morty-shared"));
+    if (process.platform !== "win32") {
+      assert.equal(sharedDir({ RICK_WINDOWS_USERS_DIR: users }), path.join(users, "someone", "AppData", "Local", "rick-morty-shared"));
+      assert.equal(sharedDir({ RICK_WINDOWS_USERS_DIR: path.join(dir, "no-such-folder") }), path.join(os.homedir(), ".rick-morty-shared"));
+    }
+    // the vault: the setting when it is a real folder, nothing when it is not
+    const vault = path.join(dir, "Vault");
+    assert.equal(vaultJobsDir({ RICK_VAULT_PATH: vault }), null);
+    fs.mkdirSync(vault);
+    assert.equal(vaultJobsDir({ RICK_VAULT_PATH: vault }), path.join(vault, "02 Current State", "Jobs"));
+    for (const f of ["job-receipts.js", "job-lessons.js", "job-inspector.js"]) assert.doesNotMatch(fs.readFileSync(new URL(`../lib/${f}`, import.meta.url), "utf8"), /Users[\\/]+(?!\$)[a-z]+[\\/]/i, f);
+  });
+});
+
+describe("'build me a ...' in the chat", () => {
+  it("is refused when the other assistant holds that job: the reply names who has it, and no job, receipt or model call is made", async () => {
+    process.env.OLLAMA_API_KEY = "test-key-not-real";
+    process.env.RICK_CLARIFY_FIRST = "0";
+    const realFetch = globalThis.fetch;
+    let modelCalls = 0;
+    globalThis.fetch = async () => { modelCalls += 1; throw new Error("the model must not be called"); };
+    try {
+      upsertReceipt({ jobId: "job_rick_1", name: "Tip calculator" }, { owner: "rick", status: "in_progress" });
+      const thread = resolveActiveUserThread(BIND).thread_id;
+      const result = await sendRickChat({ message: "build me a tip calculator", clientRequestId: `creq_held_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+      assert.equal(result.ok, true);
+      assert.match(JSON.stringify(result.reply), /Rick already has this job: \\"Tip calculator\\"/);
+      assert.equal(result.jobCreated, undefined);
+      assert.equal(listJobs(BIND).length, 0);
+      assert.deepEqual(listReceipts().map((r) => `${r.owner}:${r.jobId}`), ["rick:job_rick_1"]);
+      assert.equal(modelCalls, 0);
+      // a different job in the same chat is still started
+      const other = await sendRickChat({ message: "build me a recipe box", clientRequestId: `creq_free_${Date.now().toString(36)}`, expectedThreadId: thread, tenantOpts: {} });
+      assert.ok(other.jobCreated);
+      await until(() => !jobBuildInFlight(other.jobCreated), 15000);
+    } finally {
+      globalThis.fetch = realFetch;
+      delete process.env.OLLAMA_API_KEY;
+      delete process.env.RICK_CLARIFY_FIRST;
+    }
   });
 });
 
@@ -212,13 +266,72 @@ describe("the Inspector", () => {
     const job = createJob(BIND, "Unit converter", { audit: false });
     addJobNote(job.jobId, BIND, "built", { role: "build-result" });
     upsertReceipt(job, { status: "completed" });
-    __setGraderForTest(async () => ({ ok: false, detail: "the Inspector (the claude command) is not installed on this machine" }));
+    __setGraderForTest(async () => ({ ok: false, reason: "not_installed", detail: "the claude command was not found" }));
     const posts = [];
     await startInspection(job.jobId, BIND, { post: (t) => posts.push(t) }).done;
     assert.equal(getReceipt(job.jobId).status, "completed");
     assert.equal(getReceipt(job.jobId).round, 0);
-    assert.match(posts[0], /was not graded: the Inspector \(the claude command\) is not installed/);
+    assert.equal(posts[0], 'Inspector: "Unit converter" was not graded: the Inspector is not installed on this machine. Nothing changed.');
     assert.equal(listLessons().length, 0);
+    // every way the Inspector can fail: a sentence in the chat and on the receipt; the raw error text stays in the server log
+    const raw = ["spawn claude ENOENT", "Error: API 529 overloaded_error {\"type\":\"error\"}", "Traceback at /home/x/.claude/cli.js:41"];
+    const cases = [
+      [{ ok: false, reason: "could_not_start", detail: raw[0] }, "the Inspector could not start"],
+      [{ ok: false, reason: "reported_problem", detail: raw[1] }, "the Inspector reported a problem"],
+      [{ ok: false, reason: "unreadable", detail: raw[2] }, "the Inspector gave no answer that could be read"],
+      [{ ok: false, detail: raw[0] }, "the Inspector gave no answer that could be read"], // a grader that names no reason
+      [{ ok: true, text: "I think it is fine." }, "the Inspector gave no answer that could be read"], // an answer with no verdict in it
+    ];
+    const realError = console.error;
+    const logged = [];
+    console.error = (...a) => logged.push(a.join(" "));
+    try {
+      for (const [answer, sentence] of cases) {
+        posts.length = 0;
+        __setGraderForTest(async () => answer);
+        await startInspection(job.jobId, BIND, { post: (t) => posts.push(t) }).done;
+        assert.equal(posts[0], `Inspector: "Unit converter" was not graded: ${sentence}. Nothing changed.`);
+        assert.equal(getReceipt(job.jobId).line, `Not graded: ${sentence}. Press the button to try again.`);
+        assert.equal(getReceipt(job.jobId).status, "completed");
+        for (const t of [posts[0], getReceipt(job.jobId).line]) assert.doesNotMatch(t, /ENOENT|spawn|Error:|Traceback|529|\.js/, t);
+      }
+    } finally {
+      console.error = realError;
+    }
+    assert.ok(logged.some((l) => l.includes("spawn claude ENOENT")) && logged.some((l) => l.includes("529"))); // the detail is kept for the log
+  });
+
+  it("when the fix or the next inspection cannot start, Michael gets a sentence, never an internal code", async () => {
+    const failing = async () => ({ ok: true, text: JSON.stringify({ verdict: "FAIL", grade: "C", summary: "not yet", wrong: ["a is broken"], fix: ["mend a"] }) });
+    // 1) the fix turn cannot start
+    const job = createJob(BIND, "Unit converter", { audit: false });
+    addJobNote(job.jobId, BIND, "built", { role: "build-result" });
+    upsertReceipt(job, { status: "completed" });
+    __setGraderForTest(failing);
+    const posts = [];
+    startInspection(job.jobId, BIND, { post: (t) => posts.push(t), fix: () => { throw Object.assign(new Error("JOB_BUILD_ALREADY_RUNNING"), { code: "JOB_BUILD_ALREADY_RUNNING" }); } });
+    await until(() => getReceipt(job.jobId).status === "needs_michael");
+    assert.match(posts.at(-1), /the fix could not start\. Another build of this job is still running\. Press the button to try again\./);
+    assert.equal(getReceipt(job.jobId).line, "The fix could not start. Another build of this job is still running.");
+    // 2) the job is already at the Inspector when the fix ends
+    const job2 = createJob(BIND, "Flash cards", { audit: false });
+    addJobNote(job2.jobId, BIND, "built", { role: "build-result" });
+    upsertReceipt(job2, { status: "completed" });
+    const posts2 = [];
+    let release;
+    startInspection(job2.jobId, BIND, {
+      post: (t) => posts2.push(t),
+      fix: async () => {
+        await new Promise((r) => setTimeout(r, 30)); // the first inspection has ended by now
+        __setGraderForTest(() => new Promise((r) => (release = () => r({ ok: false, detail: "stopped by the test" }))));
+        startInspection(job2.jobId, BIND, { post: () => {}, autoReinspect: false }); // someone pressed the button again meanwhile
+      },
+    });
+    await until(() => posts2.some((t) => /was not sent back to the Inspector/.test(t)));
+    assert.match(posts2.find((t) => /was not sent back/.test(t)), /it was not sent back to the Inspector\. This job is already at the Inspector\. Press the button to try again\./);
+    release();
+    await until(() => !jobInspectionInFlight(job2.jobId));
+    for (const t of [...posts, ...posts2]) assert.doesNotMatch(t, /JOB_[A-Z_]+|undefined|Error:/, t);
   });
 
   it("the fix instruction lists every problem with its fix", () => {

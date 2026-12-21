@@ -7,7 +7,7 @@ import { subscribeChatStream } from "./lib/chat-stream.js";
 import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
 import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
-import { startInspection, jobInspectionInFlight, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
+import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
@@ -1740,9 +1740,9 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, { ok: true, started: true });
     } catch (e) {
       const known = {
-        [JOB_INSPECT_NOT_BUILT]: [409, "This job has not been built yet, so there is nothing to inspect."],
-        [JOB_INSPECT_BUSY]: [409, "This job is already at the Inspector."],
-        [JOB_INSPECT_BUILDING]: [409, "This job is being built right now. Send it to the Inspector when the build is done."],
+        [JOB_INSPECT_NOT_BUILT]: [409, plainReason(e)],
+        [JOB_INSPECT_BUSY]: [409, plainReason(e)],
+        [JOB_INSPECT_BUILDING]: [409, plainReason(e)],
         [JOB_TENANT_MISMATCH]: [403, "That job is not yours."],
         [JOB_NOT_FOUND]: [404, "No such job."],
       }[e?.code];
