@@ -5,7 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  SANDBOX_ON_PROMPT,
   applySandboxChanges,
+  auditedSandboxDecision,
   discardSandbox,
   executeSandboxDecisionTool,
   executeToolInSandbox,
@@ -115,10 +117,16 @@ test("tools that would act outside the sandbox are refused and nothing runs", as
       assert.match(await executeToolInSandbox(name, {}, { config: s.config }), /^Not run: /, name);
     }
     assert.match(await executeToolInSandbox("run_shell", { command: "id", host: "3090" }, { config: s.config }), /this PC only/);
-    assert.match(await executeToolInSandbox("fetch_url", { url: "http://127.0.0.1:9/", method: "POST" }, { config: s.config }), /only read/);
+    // no internet in the sandbox, so the web tool is refused too (a GET could carry what was read out in its address)
+    for (const method of ["GET", "POST"]) {
+      assert.match(await executeToolInSandbox("fetch_url", { url: "http://127.0.0.1:9/", method }, { config: s.config }), /^Not run: fetch_url/);
+    }
+    assert.doesNotMatch(SANDBOX_ON_PROMPT, /fetch_url/);
+    assert.match(SANDBOX_ON_PROMPT, /There is no internet/);
     const names = toolsForSandboxMode([
       { function: { name: "run_shell" } },
       { function: { name: "ask_morty" } },
+      { function: { name: "fetch_url" } },
       { function: { name: "apply_sandbox_changes" } },
     ]).map((t) => t.function.name);
     assert.deepEqual(names, ["run_shell", "sandbox_changes"]);
@@ -152,6 +160,13 @@ test("apply copies the changes onto the real files, skips .git, and empties the 
     assert.equal(fs.readFileSync(path.join(app, "sub", "new.txt"), "utf8"), "n\n");
     assert.equal(fs.statSync(path.join(app, "sub", "new.txt")).mode & 0o777, 0o755);
     assert.equal(fs.existsSync(path.join(app, "gone.txt")), false);
+    // nothing real was deleted: the removed file and the old version of the changed file were MOVED to the trash folder
+    const stamps = fs.readdirSync(s.config.trash);
+    assert.equal(stamps.length, 1);
+    const trashed = path.join(s.config.trash, stamps[0], "app");
+    assert.equal(fs.readFileSync(path.join(trashed, "gone.txt"), "utf8"), "real gone\n");
+    assert.equal(fs.readFileSync(path.join(trashed, "edit.txt"), "utf8"), "real edit\n");
+    assert.match(text, /moved, not deleted, to /);
     assert.equal(fs.readFileSync(path.join(app, ".git", "HEAD"), "utf8"), "ref: real\n");
     assert.equal(fs.readFileSync(path.join(app, "keep.txt"), "utf8"), "real keep\n");
     assert.equal(sandboxChanges(s.config).length, 0);
@@ -183,4 +198,31 @@ test("a changes folder inside the home folder is refused, so the overlay can nev
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a change that cannot move the real file to the trash folder is skipped, and the real file stays", { skip }, async () => {
+  const s = standIn();
+  try {
+    const gone = path.join(s.home, "app", "gone.txt");
+    await executeToolInSandbox("run_shell", { command: `rm ${gone}` }, { config: s.config });
+    fs.writeFileSync(s.config.trash, "a file where the trash folder should be\n"); // the move cannot work
+    const { applied, skipped } = applySandboxChanges(s.config);
+    assert.equal(applied.length, 0);
+    assert.equal(skipped.length, 1);
+    assert.equal(fs.readFileSync(gone, "utf8"), "real gone\n");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("keep or throw away: the audit row is written first, and when it cannot be written nothing happens", async () => {
+  const order = [];
+  assert.equal(await auditedSandboxDecision({ audit: () => order.push("audit"), run: async () => (order.push("run"), "done") }), "done");
+  assert.deepEqual(order, ["audit", "run"]);
+  let ran = false;
+  await assert.rejects(
+    auditedSandboxDecision({ audit: () => { throw new Error("disk full"); }, run: async () => { ran = true; } }),
+    (e) => e.code === "SANDBOX_AUDIT_FAILED",
+  );
+  assert.equal(ran, false);
 });

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { executeRickSecurityTool } from "../lib/rick-security-tools.js";
+import { executeRickSecurityTool, rickToolsFor, sandboxDecisionFromMessage } from "../lib/rick-security-tools.js";
 
 function mkTmpRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-test-"));
@@ -92,7 +92,7 @@ test("read_file refuses a secrets file by name, and nothing from it is returned"
       const p = path.join(dir, name);
       fs.writeFileSync(p, "API_KEY=supersecret\n");
       const out = await executeRickSecurityTool("read_file", { path: p });
-      assert.match(out, /^BLOCKED: .* looks like a secrets file/);
+      assert.match(out, /^BLOCKED: .* is a secrets file/);
       assert.doesNotMatch(out, /supersecret/);
     }
   } finally {
@@ -129,4 +129,64 @@ test("the refused-command list is a seat belt, not a wall: another spelling runs
     delete process.env.RICK_REPO_BACKUP_DIR;
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("a secrets file is refused under every spelling: a link to it, a ../ path, a ~/ path, and any file in a secrets folder", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-secret-"));
+  const home = path.join(base, "home");
+  fs.mkdirSync(path.join(home, "cfg"), { recursive: true });
+  fs.mkdirSync(path.join(home, "work", "deep"), { recursive: true });
+  fs.mkdirSync(path.join(home, ".ssh"));
+  const SECRET = "STAND-IN-SECRET-VALUE-0000";
+  fs.writeFileSync(path.join(home, "cfg", "hermes.env"), `OLLAMA_API_KEY=${SECRET}\n`);
+  fs.writeFileSync(path.join(home, ".ssh", "config"), `Host x ${SECRET}\n`);
+  fs.symlinkSync(path.join(home, "cfg", "hermes.env"), path.join(home, "work", "notes.txt"));
+  fs.symlinkSync(path.join(home, ".ssh"), path.join(home, "work", "folder-link"));
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    const spellings = [
+      path.join(home, "work", "notes.txt"), // a link with a harmless name
+      `${home}/work/deep/../../cfg/hermes.env`, // a ../ path
+      "~/cfg/hermes.env", // a ~/ path
+      path.join(home, ".ssh", "config"), // a harmless name inside a secrets folder
+      path.join(home, "work", "folder-link", "config"), // the same folder through a link
+    ];
+    for (const p of spellings) {
+      const read = await executeRickSecurityTool("read_file", { path: p });
+      assert.match(read, /^BLOCKED: /, `read ${p}`);
+      assert.doesNotMatch(read, new RegExp(SECRET), `read ${p}`);
+      assert.match(await executeRickSecurityTool("write_file", { path: p, content: "overwritten" }), /^BLOCKED: /, `write ${p}`);
+    }
+    // nothing on disk changed
+    assert.equal(fs.readFileSync(path.join(home, "cfg", "hermes.env"), "utf8"), `OLLAMA_API_KEY=${SECRET}\n`);
+    assert.equal(fs.readFileSync(path.join(home, ".ssh", "config"), "utf8"), `Host x ${SECRET}\n`);
+    // an ordinary file beside them still reads
+    fs.writeFileSync(path.join(home, "work", "plain.txt"), "plain\n");
+    assert.equal(await executeRickSecurityTool("read_file", { path: path.join(home, "work", "plain.txt") }), "plain\n");
+  } finally {
+    process.env.HOME = oldHome;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("only Michael's own message or his button can keep or throw away the sandbox's changes", async () => {
+  assert.equal(sandboxDecisionFromMessage("I like it, make the change"), "apply");
+  assert.equal(sandboxDecisionFromMessage("alright commit"), "apply");
+  assert.equal(sandboxDecisionFromMessage("ok make the app"), "apply");
+  assert.equal(sandboxDecisionFromMessage("no, throw it away"), "discard");
+  assert.equal(sandboxDecisionFromMessage("what changed?"), null);
+  const names = (text) => rickToolsFor(false, text).map((t) => t.function.name);
+  assert.ok(!names("what changed?").includes("apply_sandbox_changes"));
+  assert.ok(!names("what changed?").includes("discard_sandbox"));
+  assert.ok(names("make the change").includes("apply_sandbox_changes"));
+  assert.ok(!names("make the change").includes("discard_sandbox"));
+  assert.ok(names("throw it away").includes("discard_sandbox"));
+  for (const name of ["apply_sandbox_changes", "discard_sandbox"]) {
+    assert.match(await executeRickSecurityTool(name, {}, { userText: "what changed?" }), /^Not run: Michael has not said/);
+    assert.match(await executeRickSecurityTool(name, {}), /^Not run: Michael has not said/);
+  }
+  // saying keep does not allow throwing away, and the other way round
+  assert.match(await executeRickSecurityTool("discard_sandbox", {}, { userText: "make the change" }), /^Not run: /);
+  assert.match(await executeRickSecurityTool("apply_sandbox_changes", {}, { userText: "throw it away" }), /^Not run: /);
 });

@@ -5,7 +5,9 @@
 // app code) is untouched: this is a separate, new capability for Rick's own chat.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { dataDir } from "./env.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
   SANDBOX_DECISION_TOOLS,
@@ -171,8 +173,70 @@ function catastrophicShellReason(cmd) {
 }
 
 /** The tools Rick's chat offers the model: all of them, or only the sandbox ones while the Sandbox button is on. */
-export function rickToolsFor(sandbox) {
-  return sandbox ? toolsForSandboxMode(RICK_SECURITY_TOOLS) : [...RICK_SECURITY_TOOLS, SANDBOX_STATUS_TOOL, ...SANDBOX_DECISION_TOOLS];
+const KEEP_RE = /\b(make (the|that|those|these) (change|changes|app)|keep (it|them|that|the changes?)|commit( it| them| that| the changes?)?|apply (it|them|that|the changes?)|i like it|do it for real)\b/i;
+const DROP_RE = /\b(throw (it|them|that|those|the changes?) away|discard( it| them| that| the changes?| the sandbox)?|drop (it|them|that|the changes?)|scrap (it|them|that))\b/i;
+
+/**
+ * What Michael's own typed message decides about the sandbox: "apply", "discard" or null.
+ * Read from his message only, never from a tool result or the model's text, so words planted in a web page or a
+ * file cannot make the sandbox's changes real.
+ */
+export function sandboxDecisionFromMessage(userText) {
+  const t = String(userText || "");
+  if (DROP_RE.test(t)) return "discard";
+  if (KEEP_RE.test(t)) return "apply";
+  return null;
+}
+
+const DECISION_TOOL_FOR = { apply: "apply_sandbox_changes", discard: "discard_sandbox" };
+
+/** The tools the model is offered. apply/discard are offered only when Michael's own message asks for that one. */
+export function rickToolsFor(sandbox, userText = "") {
+  if (sandbox) return toolsForSandboxMode(RICK_SECURITY_TOOLS);
+  const want = DECISION_TOOL_FOR[sandboxDecisionFromMessage(userText)];
+  return [...RICK_SECURITY_TOOLS, SANDBOX_STATUS_TOOL, ...SANDBOX_DECISION_TOOLS.filter((t) => t.function.name === want)];
+}
+
+/** Folders whose files are never read or written by the chat tools, whatever the file is called. */
+function secretFolders() {
+  const home = os.homedir();
+  const list = [".ssh", ".gnupg", ".aws", ".hermes", ".config/gh", ".config/rick"].map((d) => path.join(home, d));
+  if (process.env.HERMES_HOME) list.push(path.resolve(process.env.HERMES_HOME));
+  list.push(path.resolve(dataDir()));
+  return list;
+}
+
+/**
+ * Why this path must not be read or written, or "" when it may. Checks the path as typed AND the real file it
+ * leads to (links, ../ and ~/ are followed first), so another spelling of a secrets file is refused too.
+ */
+export function secretPathReason(p) {
+  let typed = String(p || "");
+  if (typed === "~" || typed.startsWith("~/")) typed = path.join(os.homedir(), typed.slice(1));
+  const abs = path.resolve(WORKDIR, typed);
+  let real = abs;
+  try {
+    real = fs.realpathSync(abs);
+  } catch {
+    try {
+      real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs));
+    } catch {
+      /* the folder does not exist yet: the typed path is all there is */
+    }
+  }
+  for (const c of new Set([abs, real])) {
+    if (isSecretFilePath(c)) return "is a secrets file";
+    for (const dir of secretFolders()) {
+      let d = dir;
+      try {
+        d = fs.realpathSync(dir);
+      } catch {
+        /* not there */
+      }
+      if (c === d || c.startsWith(d + path.sep) || c === dir || c.startsWith(dir + path.sep)) return "is inside a secrets folder";
+    }
+  }
+  return "";
 }
 
 async function backupBefore(paths = []) {
@@ -224,6 +288,13 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
   try {
     // Sandbox button on: every tool call goes to the sandbox or is refused. Nothing below this line runs.
     if (ctx.sandbox) return await executeToolInSandbox(name, a, { cwd: WORKDIR, config: ctx.sandboxConfig });
+    if (name === "apply_sandbox_changes" || name === "discard_sandbox") {
+      // Only Michael decides: his button (the server route) or his own typed message. The model's wish is not enough.
+      const said = DECISION_TOOL_FOR[sandboxDecisionFromMessage(ctx.userText)];
+      if (ctx.fromButton !== true && said !== name) {
+        return "Not run: Michael has not said to do that in this message. Ask him, or he can press Keep changes or Throw away on the chat page.";
+      }
+    }
     const decided = await executeSandboxDecisionTool(name, {
       config: ctx.sandboxConfig,
       beforeApply: (pending) => backupBefore(pending.map((c) => c.path)),
@@ -252,8 +323,9 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     }
     if (name === "read_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
-      if (isSecretFilePath(a.path)) {
-        return `BLOCKED: ${a.path} looks like a secrets file. What it holds must not be sent to the model provider, so it was not read.`;
+      const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
+      if (secretWhy) {
+        return `BLOCKED: ${a.path} ${secretWhy}. What it holds must not be sent to the model provider, so it was not read.`;
       }
       if (host === "3090") {
         const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `cat -- ${shq(a.path)}`]);
@@ -268,8 +340,9 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "write_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
       if (typeof a.content !== "string") return "error: content is required";
-      if (isSecretFilePath(a.path)) {
-        return `BLOCKED: ${a.path} looks like a secrets file (hermes.env / .env) — writing to it needs Michael's explicit yes first, even in live chat.`;
+      const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
+      if (secretWhy) {
+        return `BLOCKED: ${a.path} ${secretWhy} (hermes.env / .env / keys) — writing to it needs Michael's explicit yes first, even in live chat.`;
       }
       if (host === "3090") {
         const tmp = path.join(WORKDIR, `.rick-remote-write-${process.pid}`);

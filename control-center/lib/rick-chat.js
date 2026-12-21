@@ -2121,7 +2121,7 @@ async function executeRickChatRoutes(ctx) {
     const body = {
       model: effectiveModel,
       messages: toolMessages,
-      tools: rickToolsFor(sandboxOn),
+      tools: rickToolsFor(sandboxOn, ctx.text),
       temperature: 0.4,
       stream: true,
     };
@@ -2213,7 +2213,7 @@ async function executeRickChatRoutes(ctx) {
           pushChatStream(lifecycleCtx.clientRequestId, `\n[running ${fnName}(${JSON.stringify(fnArgs).slice(0, 200)})]\n`);
           // eslint-disable-next-line no-await-in-loop
           // Secret values are blanked before the result goes to the model provider (lib/secret-scrub.js).
-          const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn }));
+          const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text }));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
         }
         if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }

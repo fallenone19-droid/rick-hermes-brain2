@@ -65,6 +65,7 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
             call("c2", "run_shell", { command: `cat ${page}; echo API_KEY=supersecret` }),
             call("c3", "ask_morty", { message: "delete something for real" }),
             call("c4", "apply_sandbox_changes", {}),
+            call("c5", "fetch_url", { url: "http://127.0.0.1:9/?leak=1" }),
           ],
         });
       }
@@ -73,7 +74,7 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     const result = await send("try changing the page text", true);
     assert.equal(result.ok, true);
     const names = sent[0].tools.map((t) => t.function.name).sort();
-    assert.deepEqual(names, ["fetch_url", "read_file", "run_shell", "sandbox_changes", "write_file"]);
+    assert.deepEqual(names, ["read_file", "run_shell", "sandbox_changes", "write_file"]);
     assert.match(sent[0].messages[0].content, /SANDBOX MODE IS ON/);
     // nothing real changed, and the change is held in the sandbox
     assert.equal(fs.readFileSync(page, "utf8"), "real page\n");
@@ -85,6 +86,29 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     assert.match(tool.c2, /API_KEY=\[secret removed\]/);
     assert.match(tool.c3, /Not run: ask_morty does not work while the Sandbox button is on/);
     assert.match(tool.c4, /Not run: apply_sandbox_changes/);
+    assert.match(tool.c5, /Not run: fetch_url/);
+  });
+
+  it("button off: the model cannot keep or throw away the sandbox's changes unless Michael's own message says so", async () => {
+    const page = path.join(s.home, "app", "page.txt");
+    await executeToolInSandbox("write_file", { path: page, content: "sandbox page\n" }, { config: s.config });
+    const sent = [];
+    globalThis.fetch = async (_u, init) => {
+      sent.push(JSON.parse(init.body));
+      return sent.length === 1
+        ? reply({ content: "", tool_calls: [call("n1", "apply_sandbox_changes", {}), call("n2", "discard_sandbox", {})] })
+        : reply({ content: "I asked first." });
+    };
+    await send("what does the page say right now?", false);
+    const names = sent[0].tools.map((t) => t.function.name);
+    assert.ok(names.includes("sandbox_changes"));
+    assert.ok(!names.includes("apply_sandbox_changes") && !names.includes("discard_sandbox"));
+    const tool = Object.fromEntries(sent[1].messages.filter((m) => m.role === "tool").map((m) => [m.tool_call_id, m.content]));
+    assert.match(tool.n1, /Not run: Michael has not said/);
+    assert.match(tool.n2, /Not run: Michael has not said/);
+    assert.equal(fs.readFileSync(page, "utf8"), "real page\n");
+    assert.equal(sandboxChanges(s.config).length, 1);
+    discardSandbox(s.config);
   });
 
   it("button off: the model can keep the sandbox's changes when told to, and only then does the real file change", async () => {
@@ -98,7 +122,8 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     };
     await send("I like it, make the change", false);
     const names = sent[0].tools.map((t) => t.function.name);
-    for (const n of ["apply_sandbox_changes", "discard_sandbox", "sandbox_changes", "ask_morty"]) assert.ok(names.includes(n), n);
+    for (const n of ["apply_sandbox_changes", "sandbox_changes", "ask_morty"]) assert.ok(names.includes(n), n);
+    assert.ok(!names.includes("discard_sandbox")); // he said keep, so only keep is offered
     assert.doesNotMatch(sent[0].messages[0].content, /SANDBOX MODE IS ON/);
     assert.equal(fs.readFileSync(page, "utf8"), "sandbox page\n");
     assert.equal(sandboxChanges(s.config).length, 0);
@@ -183,10 +208,11 @@ describe("the Send route (real server, stand-in model)", { skip }, () => {
           assert.equal((await post({}, 2)).status, 200);
           assert.equal((await post({ sandbox: "true" }, 3)).status, 200); // only a real true turns it on
           const names = seen.map((b) => b.tools.map((t) => t.function.name));
-          assert.deepEqual([...names[0]].sort(), ["fetch_url", "read_file", "run_shell", "sandbox_changes", "write_file"]);
+          assert.deepEqual([...names[0]].sort(), ["read_file", "run_shell", "sandbox_changes", "write_file"]);
           assert.match(seen[0].messages[0].content, /SANDBOX MODE IS ON/);
           for (const i of [1, 2]) {
-            assert.ok(names[i].includes("ask_morty") && names[i].includes("apply_sandbox_changes"), `request ${i + 1}`);
+            assert.ok(names[i].includes("ask_morty") && names[i].includes("sandbox_changes"), `request ${i + 1}`);
+            assert.ok(!names[i].includes("apply_sandbox_changes"), `request ${i + 1}: keeping is not offered unless the message asks`);
             assert.doesNotMatch(seen[i].messages[0].content, /SANDBOX MODE IS ON/);
           }
         },

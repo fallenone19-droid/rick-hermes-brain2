@@ -10,7 +10,7 @@
 // The overlay shows the real files as they are, so "edit Rick's own code and run his tests" works on the real
 // paths, and the result is a list of changed files rather than a second copy of everything.
 //
-// Limits, stated plainly: this PC only (not the 3090); no internet inside the sandbox, so an install that needs
+// Limits, stated plainly: this PC only (not the 3090); no internet inside the sandbox (fetch_url is refused too), so an install that needs
 // a download fails there; a folder that is deleted and made again in one sandbox session is applied as a merge.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -48,7 +48,9 @@ export function sandboxConfig(env = process.env) {
     .split(":")
     .map((s) => s.trim())
     .filter(Boolean);
-  return { who, home, root, upper: path.join(root, "changes"), work: path.join(root, "work"), extraHidden };
+  // Where a real file goes when a kept change deletes or replaces it. Inside the home folder, so the move is a rename.
+  const trash = path.resolve(env.CHAT_SANDBOX_TRASH || path.join(home, ".chat-sandbox-trash"));
+  return { who, home, root, upper: path.join(root, "changes"), work: path.join(root, "work"), trash, extraHidden };
 }
 
 export function sandboxAvailable() {
@@ -194,14 +196,25 @@ function isGitInternal(real) {
   return real.split(path.sep).includes(".git");
 }
 
+/** Move (never delete) the real file or folder into the trash folder. Throws when it cannot be moved. */
+function moveToTrash(real, cfg, stamp) {
+  if (!fs.lstatSync(real, { throwIfNoEntry: false })) return;
+  const dest = path.join(cfg.trash, stamp, path.relative(cfg.home, real));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.renameSync(real, dest);
+}
+
 /**
  * Copy the sandbox's changes onto the real files, then empty the sandbox.
+ * Nothing real is deleted: a file a change removes or replaces is first MOVED to the trash folder
+ * (<home>/.chat-sandbox-trash/<time>/...), and if it cannot be moved the change is skipped.
  * Files inside a .git folder are never copied (a commit made in the sandbox stays in the sandbox).
- * Returns { applied: [{path, kind}], skipped: [{path, why}] }.
+ * Returns { applied: [{path, kind}], skipped: [{path, why}], trash }.
  */
 export function applySandboxChanges(cfg = sandboxConfig()) {
   const applied = [];
   const skipped = [];
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   for (const c of sandboxChanges(cfg)) {
     if (isGitInternal(c.path)) {
       skipped.push({ path: c.path, why: "inside a .git folder" });
@@ -210,12 +223,12 @@ export function applySandboxChanges(cfg = sandboxConfig()) {
     const inUpper = path.join(cfg.upper, path.relative(cfg.home, c.path));
     try {
       if (c.kind === "deleted") {
-        fs.rmSync(c.path, { recursive: true, force: true });
+        moveToTrash(c.path, cfg, stamp);
       } else {
         fs.mkdirSync(path.dirname(c.path), { recursive: true });
         const st = fs.lstatSync(inUpper);
+        moveToTrash(c.path, cfg, stamp);
         if (st.isSymbolicLink()) {
-          fs.rmSync(c.path, { force: true });
           fs.symlinkSync(fs.readlinkSync(inUpper), c.path);
         } else {
           fs.copyFileSync(inUpper, c.path);
@@ -229,7 +242,7 @@ export function applySandboxChanges(cfg = sandboxConfig()) {
   }
   clearFolder(cfg.upper);
   clearFolder(cfg.work);
-  return { applied, skipped };
+  return { applied, skipped, trash: path.join(cfg.trash, stamp) };
 }
 
 function listChanges(changes) {
@@ -275,7 +288,7 @@ export const SANDBOX_DECISION_TOOLS = [
   },
 ];
 
-export const SANDBOX_MODE_TOOL_NAMES = new Set(["run_shell", "read_file", "write_file", "fetch_url", "sandbox_changes"]);
+export const SANDBOX_MODE_TOOL_NAMES = new Set(["run_shell", "read_file", "write_file", "sandbox_changes"]);
 
 /** Keep only the tools that work in the sandbox, plus the status tool. */
 export function toolsForSandboxMode(allTools) {
@@ -300,18 +313,6 @@ export async function executeToolInSandbox(name, args, opts = {}) {
   if (name === "sandbox_changes") return listChanges(sandboxChanges(cfg));
   if (!SANDBOX_MODE_TOOL_NAMES.has(name)) {
     return `Not run: ${name} does not work while the Sandbox button is on, because it would change something outside the sandbox. Tell Michael to turn the button off if he wants it.`;
-  }
-  if (name === "fetch_url") {
-    if (typeof a.url !== "string" || !a.url) return "error: url is required";
-    if (a.method && String(a.method).toUpperCase() !== "GET") {
-      return "Not run: in the sandbox a web request can only read (GET).";
-    }
-    try {
-      const r = await fetch(a.url, { method: "GET", signal: AbortSignal.timeout(20_000) });
-      return `status ${r.status}\n${(await r.text()).slice(0, MAX_OUT)}`;
-    } catch (e) {
-      return `error: ${String(e?.message || e).slice(0, 500)}`;
-    }
   }
   if (a.host === "3090") return "Not run: the sandbox works on this PC only, not on the 3090.";
   if (!sandboxAvailable()) return "Not run: the sandbox program (bubblewrap) is not installed on this PC, so nothing was tried.";
@@ -350,8 +351,9 @@ export async function executeSandboxDecisionTool(name, opts = {}) {
   const pending = sandboxChanges(cfg);
   if (!pending.length) return "The sandbox holds no changes, so nothing was copied.";
   if (opts.beforeApply) await opts.beforeApply(pending);
-  const { applied, skipped } = applySandboxChanges(cfg);
+  const { applied, skipped, trash } = applySandboxChanges(cfg);
   let text = `Copied ${applied.length} change${applied.length === 1 ? "" : "s"} onto the real files:\n${applied.map((c) => `${c.kind}: ${c.path}`).join("\n")}`;
+  if (fs.existsSync(trash)) text += `\nThe files these changes replaced or removed were moved, not deleted, to ${trash}`;
   if (skipped.length) text += `\nNot copied (${skipped.length}):\n${skipped.map((s) => `${s.path} (${s.why})`).join("\n")}`;
   if (opts.afterApply) {
     const extra = await opts.afterApply(applied);
@@ -361,6 +363,22 @@ export async function executeSandboxDecisionTool(name, opts = {}) {
 }
 
 /** What the chat page shows next to the button. */
+/**
+ * Keep or throw away on Michael's button press: the audit row is written FIRST, and when it cannot be written
+ * nothing is copied or thrown away (the error has code SANDBOX_AUDIT_FAILED).
+ */
+export async function auditedSandboxDecision({ audit, run }) {
+  try {
+    audit();
+  } catch (cause) {
+    const err = new Error("SANDBOX_AUDIT_FAILED");
+    err.code = "SANDBOX_AUDIT_FAILED";
+    err.cause = cause;
+    throw err;
+  }
+  return await run();
+}
+
 export function sandboxSummary(cfg = sandboxConfig()) {
   let changes = [];
   try {
