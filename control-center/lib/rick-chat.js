@@ -18,6 +18,7 @@ import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { executeRickSecurityTool, rickToolsFor } from "./rick-security-tools.js";
+import { compactOldSteps, createRepeatWatch, fallbackStopText, looksLikeAToolCall, maxToolRounds, wrapUpInstruction } from "./chat-tool-rounds.js";
 import { SANDBOX_OFF_PROMPT, SANDBOX_ON_PROMPT } from "./chat-sandbox.js";
 import { looksLikeKeyMaterial, scrubSecrets } from "./secret-scrub.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -2150,14 +2151,15 @@ async function executeRickChatRoutes(ctx) {
     openChatStream(lifecycleCtx.clientRequestId, tenantBindKey);
 
     try {
-      const call = () =>
+      const call = (opts = {}) =>
         fetch(`${CLOUD_BASE}/chat/completions`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
           },
-          body: JSON.stringify({ ...body, messages: toolMessages }),
+          // noTools: the last turn after the step limit, where the model may only answer
+          body: JSON.stringify({ ...body, ...(opts.noTools ? { tools: undefined } : {}), messages: toolMessages }),
           signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
         });
 
@@ -2219,15 +2221,45 @@ async function executeRickChatRoutes(ctx) {
       // final answer. Every call actually runs (no sandbox, per Michael 2026-12-20) on this PC or, via ssh, the 3090.
       let usedTools = false;
       let finalRawContent;
-      for (let round = 0; round < 25; round++) {
-        // eslint-disable-next-line no-await-in-loop
-        const { content: roundContent, calls } = await runRound(res);
+      // The step limit and the closing summary: lib/chat-tool-rounds.js says what they are for.
+      const TOOL_RESULTS_ROOM = { maxTotalChars: 400_000 }; // about half of what the cloud model can read
+      const maxRounds = maxToolRounds();
+      const repeats = createRepeatWatch();
+      const ranSteps = []; // every step that really ran, for the plain stop text
+      const wrapUp = async (why, rounds) => {
+        compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
+        toolMessages.push({ role: "user", content: wrapUpInstruction(why, rounds) });
+        try {
+          const last = await call({ noTools: true });
+          if (!last.ok) return fallbackStopText(why, rounds, ranSteps);
+          const { content: lastContent, calls: lastCalls } = await runRound(last);
+          const said = String(lastContent || "").trim();
+          return !lastCalls.length && said && !looksLikeAToolCall(said) ? lastContent : fallbackStopText(why, rounds, ranSteps);
+        } catch {
+          return fallbackStopText(why, rounds, ranSteps);
+        }
+      };
+      // Once a tool has run, a model server failure must not escape: outside this loop a timeout is retried from
+      // the start, which would run every write and command of this message a second time.
+      const failureDetail = (e) => (/timeout|abort/i.test(`${e?.name} ${e?.message}`) ? "it took too long to answer" : "the connection failed");
+      for (let round = 0; round < maxRounds; round++) {
+        let thisTurn;
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          thisTurn = await runRound(res);
+        } catch (e) {
+          if (!usedTools) throw e;
+          finalRawContent = fallbackStopText("error", round, ranSteps, failureDetail(e));
+          break;
+        }
+        const { content: roundContent, calls } = thisTurn;
         if (!calls.length) {
           finalRawContent = roundContent;
           break;
         }
         usedTools = true;
         toolMessages.push({ role: "assistant", content: roundContent || "", tool_calls: calls });
+        const thisRound = [];
         for (const c of calls) {
           const fnName = c?.function?.name;
           let fnArgs = {};
@@ -2237,11 +2269,24 @@ async function executeRickChatRoutes(ctx) {
           // Secret values are blanked before the result goes to the model provider (lib/secret-scrub.js).
           const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text }));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
+          thisRound.push({ name: fnName, args: fnArgs, out });
+          ranSteps.push({ name: fnName, args: fnArgs });
         }
-        if (round === 24) { finalRawContent = "(stopped after 25 tool rounds without a final answer)"; break; }
-        // eslint-disable-next-line no-await-in-loop
-        res = await call();
-        if (!res.ok) { finalRawContent = `(Rick backend error ${res.status} mid-tool-use)`; break; }
+        const stopWhy = repeats.note(thisRound) ? "repeat" : round === maxRounds - 1 ? "limit" : "";
+        if (stopWhy) {
+          // eslint-disable-next-line no-await-in-loop
+          finalRawContent = await wrapUp(stopWhy, round + 1);
+          break;
+        }
+        compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          res = await call();
+        } catch (e) {
+          finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
+          break;
+        }
+        if (!res.ok) { finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
       }
       const content = String(finalRawContent || "").trim() || "(empty model response)";
       const provenance = enforceLlmDiagnosticProvenance(content, {
