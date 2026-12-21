@@ -9,7 +9,17 @@ import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./env.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
-import { HIDDEN_IN_HOME, SANDBOX_DECISION_TOOLS, SANDBOX_STATUS_TOOL, executeSandboxDecisionTool, executeToolInSandbox, toolsForSandboxMode, NETWORK_PATH_REFUSAL, isNetworkPath, linuxPath } from "./chat-sandbox.js";
+import {
+  HIDDEN_IN_HOME,
+  NETWORK_PATH_REFUSAL,
+  SANDBOX_DECISION_TOOLS,
+  SANDBOX_STATUS_TOOL,
+  executeSandboxDecisionTool,
+  executeToolInSandbox,
+  isNetworkPath,
+  linuxPath,
+  toolsForSandboxMode,
+} from "./chat-sandbox.js";
 import { REMOVED, isSecretFilePath } from "./secret-scrub.js";
 
 const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
