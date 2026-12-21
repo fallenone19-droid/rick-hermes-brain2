@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { inspectBeforeGate, type GateDecision } from "./gate";
 import { patchIdOf } from "./pass-cache";
+import { noteOverrideUsed, overrideVerdict, pinnedOverridePublicKey, validOverride } from "./override";
 import { inspectorDir } from "./store";
 import type { InspectorRunner } from "./types";
 
@@ -63,6 +64,15 @@ export async function inspectInBackground(opts: JobArgs & { now?: Date; spawnJob
   const { spawnJob, loginGate, now: _n, ...args } = opts;
   void _n;
   const patchId = patchIdOf(opts.repoDir, opts.headSha);
+
+  // Michael's password override for THIS exact patch (override.ts): skips only the Inspector. The Supervisor and the human gate still run.
+  // Checked first so a saved FAIL or a running job cannot shadow it; it is never written to the pass cache.
+  // The record must carry a signature that checks out against the public key pinned on origin/main: a file anyone wrote by hand is ignored.
+  const override = validOverride(opts.hermesHome, opts.pr, patchId, pinnedOverridePublicKey(opts.repoDir), now);
+  if (override) {
+    const first = noteOverrideUsed(opts.hermesHome, override, now);
+    return { kind: "pass", verdict: overrideVerdict(override, { branch: opts.branch, roadmapItem: opts.roadmapItem, now }), ...(first ? {} : { fromCache: true }) };
+  }
 
   const out = readJson<Outcome>(f(opts.hermesHome, opts.pr, "outcome"));
   if (out && out.patchId === patchId && now.getTime() - Date.parse(out.at) < OUTCOME_KEEP_HOURS * 3_600_000) {
