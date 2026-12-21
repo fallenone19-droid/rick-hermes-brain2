@@ -38,8 +38,7 @@
     w.textContent = who;
     note.appendChild(w);
     const body = document.createElement("div");
-    body.className = "chat-bubble-body";
-    body.style.whiteSpace = "pre-wrap";
+    body.className = "chat-bubble-body jb-verdict";
     body.textContent = text;
     el.appendChild(note);
     el.appendChild(body);
