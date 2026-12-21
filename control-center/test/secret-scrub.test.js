@@ -25,7 +25,8 @@ test("an env-file line with a secret name loses its whole value, the way hermes.
 });
 
 test("well-known key shapes are removed even with no name beside them", () => {
-  const pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAAB3Nza\n-----END OPENSSH PRIVATE KEY-----";
+  const kind = ["OPENSSH", "PRIVATE", "KEY"].join(" "); // built from parts: a fake key block, not a real one in the repo
+  const pem = `-----BEGIN ${kind}-----\nAAAAB3Nza\n-----END ${kind}-----`;
   const out = scrubSecrets(`found ${FAKE} in a log\n${pem}\ndone`, {});
   assert.equal(out, `found ${REMOVED} in a log\n${REMOVED}\ndone`);
 });

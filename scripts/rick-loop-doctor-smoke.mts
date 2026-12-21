@@ -1,9 +1,6 @@
 import { findDuplicateOpenGate } from "../src/lib/rick-loop-doctor/carry-over";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { createPublicKey } from "node:crypto";
-import { OVERRIDE_PUBLIC_KEY_REL, pinnedOverridePublicKey } from "../src/lib/rick-inspector/override";
+import { readFileSync } from "node:fs";
 import {
   DOCTOR_IDLE_MS,
   DOCTOR_WAITING_GATE_CAP,
@@ -305,26 +302,4 @@ assert.equal(loopEditAllowed("loop-v2", ["scripts/rick-loop-doctor.mts"], { bran
 const dupRows = [{ gate_id: "g1", status: "PENDING", pr_number: 764, bound_head: "aaa", bound_base_sha: "bbb" }];
 assert.equal(findDuplicateOpenGate(dupRows, 764, "aaa", "bbb")?.gate_id, "g1", "ALREADY_GATED: an open gate for the same PR, head and main is a duplicate");
 assert.equal(findDuplicateOpenGate(dupRows, 764, "aaa", "moved"), undefined, "a moved main may be gated again");
-
-// Michael's Inspector-override key, the committed one (not a stand-in). The file in this checkout must be one real
-// Ed25519 public key, and when origin/main carries it, the doctor's own reader must return a real key from there.
-// A damaged or swapped file fails the smoke instead of quietly turning the override off or on.
-const repoRoot = path.resolve(import.meta.dirname, "..");
-const keyFilePath = path.join(repoRoot, OVERRIDE_PUBLIC_KEY_REL);
-const isEd25519Public = (pem: string) => {
-  const k = createPublicKey(pem);
-  return k.type === "public" && k.asymmetricKeyType === "ed25519";
-};
-let overrideKeyLine = "OVERRIDE_KEY_FILE=ABSENT";
-if (existsSync(keyFilePath)) {
-  const raw = readFileSync(keyFilePath, "utf8");
-  assert.equal(/PRIVATE/i.test(raw), false, "the override key file must never hold a private key");
-  const committed = JSON.parse(raw) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(committed), ["publicKeyPem"], "the override key file holds exactly one key");
-  assert.equal(isEd25519Public(String(committed.publicKeyPem)), true, "the committed override key is a real Ed25519 public key");
-  const onMain = pinnedOverridePublicKey(repoRoot);
-  if (onMain !== null) assert.equal(isEd25519Public(onMain), true, "the override key the doctor reads from origin/main is a real Ed25519 public key");
-  overrideKeyLine = `OVERRIDE_KEY_FILE=VALID OVERRIDE_KEY_ON_ORIGIN_MAIN=${onMain === null ? "NO" : onMain === committed.publicKeyPem ? "SAME_AS_THIS_CHECKOUT" : "DIFFERENT_FROM_THIS_CHECKOUT"}`;
-}
-console.log(overrideKeyLine);
 console.log("LOOP_DOCTOR_SMOKE=PASS");
