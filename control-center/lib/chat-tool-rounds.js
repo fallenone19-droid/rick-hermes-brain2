@@ -1,0 +1,224 @@
+/**
+ * How long one chat message may keep using tools, and what happens when it has to stop.
+ *
+ * One "step" is one round of the tool loop: the model asks for one or more tool calls, they run, it sees the results.
+ * The limit exists so a stuck model cannot loop for hours on one message (every step is a paid model call for Rick,
+ * and holds the 3090 for Morty). It used to be 25, which a real build runs past, and at the limit the chat just
+ * printed "(stopped after 25 tool rounds without a final answer)". Now:
+ *
+ *   - the limit is 150 steps (CHAT_MAX_TOOL_ROUNDS, kept between 5 and 500);
+ *   - a stuck model, the thing the limit is really for, is caught early: the same step, or the same short cycle of
+ *     up to three steps (A, B, A, B ...), coming back with the same results 4 times in a row stops the run. A step
+ *     whose output changes every time (a clock, a process id) is not caught this way; the limit still catches it;
+ *   - either way the model gets ONE last turn with no tools to say what it finished, what is left and what failed.
+ *     If that turn fails or comes back empty, a plain sentence with the list of the last steps is used. A model
+ *     server error in the middle of the work ends the same way. The chat never ends on a bare stop line;
+ *   - on a long run the conversation is kept inside a size budget before each model call (compactOldSteps): older
+ *     tool results and older tool-call arguments (a written file's content) are shortened, and if that is not
+ *     enough the oldest steps are replaced by one short note listing them. The newest two steps always stay whole.
+ *
+ * The work done before the stop is real and stays; "keep going" in the next message carries on from it.
+ */
+export const DEFAULT_MAX_TOOL_ROUNDS = 150;
+export const SAME_STEP_LIMIT = 4;
+export const LONGEST_CYCLE = 3;
+
+export function maxToolRounds(env = process.env) {
+  const n = Number.parseInt(String(env.CHAT_MAX_TOOL_ROUNDS ?? ""), 10);
+  if (!Number.isFinite(n)) return DEFAULT_MAX_TOOL_ROUNDS;
+  return Math.min(500, Math.max(5, n));
+}
+
+/** The first `n` characters, never ending in half of a two-part character (an emoji), which some servers reject. */
+export function cutText(text, n) {
+  const s = String(text ?? "");
+  if (s.length <= n) return s;
+  const last = s.charCodeAt(n - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n);
+}
+
+/**
+ * Watches for the run going in circles. `note(calls)` takes one round's calls as [{ name, args, out }] and answers
+ * true once the last rounds are the same cycle of 1 to LONGEST_CYCLE rounds (same calls, same arguments, same
+ * results) repeated SAME_STEP_LIMIT times in a row.
+ */
+export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGEST_CYCLE) {
+  const keys = [];
+  return {
+    note(calls) {
+      keys.push(JSON.stringify((calls || []).map((c) => [c.name, c.args, c.out])));
+      if (keys.length > limit * longestCycle) keys.shift();
+      for (let k = 1; k <= longestCycle; k += 1) {
+        if (keys.length < k * limit) continue;
+        const tail = keys.slice(-k * limit);
+        if (tail.every((key, i) => key === tail[i % k])) return true;
+      }
+      return false;
+    },
+  };
+}
+
+/** Why the loop stopped, in the words the model and Michael are given. */
+export function stopReason(why, rounds, detail = "") {
+  if (why === "repeat") return `the same step kept coming back with the same result ${SAME_STEP_LIMIT} times`;
+  if (why === "error") return `the model server stopped answering in the middle of the work, after ${rounds} tool step${rounds === 1 ? "" : "s"}${detail ? ` (${cutText(detail, 160)})` : ""}`;
+  return `this message reached the limit of ${rounds} tool steps`;
+}
+
+/** The last instruction: answer now, with no tools. */
+export function wrapUpInstruction(why, rounds) {
+  return [
+    `Stop using tools now: ${stopReason(why, rounds)}.`,
+    "Do not call any tool. Write your final answer for Michael in plain words:",
+    "1. what you finished (name the files or things that now exist),",
+    "2. what is not done yet,",
+    "3. anything that failed, with the real error,",
+    why === "repeat" ? "4. why you think that step kept giving the same result, and what you would try instead." : "4. the next step you would take.",
+    'End by telling him he can say "keep going" and you will carry on from here.',
+  ].join("\n");
+}
+
+/** One step as a short line for a person: the tool and the start of what it was given. */
+export function describeStep(step) {
+  const a = step?.args && typeof step.args === "object" ? step.args : {};
+  const what = a.command ?? a.path ?? a.url ?? a.message ?? "";
+  return `${step?.name || "tool"}${what ? `: ${cutText(String(what).replace(/\s+/g, " "), 90)}` : ""}`;
+}
+
+/** True when a "summary" is really the model trying to call a tool again in plain text. */
+export function looksLikeAToolCall(text) {
+  return /<tool_call>|<\|tool_call|"tool_calls"\s*:|^\s*\{\s*"name"\s*:\s*"[a-z_]+"\s*,\s*"arguments"/i.test(String(text || ""));
+}
+
+/**
+ * Used when the last turn fails or says nothing, and for a model server error in the middle of the work. A plain
+ * sentence and the last steps that really ran (from the loop's own record, not from the model). Never a bare stop line.
+ */
+export function fallbackStopText(why, rounds, steps = [], detail = "") {
+  const lines = [`I stopped before finishing: ${stopReason(why, rounds, detail)}. The work I did up to this point is real and is still there, but I could not write my own summary of it.`];
+  const recent = (steps || []).slice(-8).map(describeStep);
+  if (recent.length) {
+    lines.push("", `The last ${recent.length === 1 ? "step" : `${recent.length} steps`} I ran:`, ...recent.map((s) => `- ${s}`));
+  }
+  lines.push("", 'Say "keep going" and I will carry on from where I stopped.');
+  return lines.join("\n");
+}
+
+export const KEEP_WHOLE_RESULTS = 30;
+export const OLD_RESULT_CHARS = 800;
+export const OLD_ARGUMENT_CHARS = 200;
+const LEFT_OUT = "\n[the rest of this older tool result was left out to save room; run the step again if you need it]\n</external_data>";
+export const EARLIER_STEPS_NOTE = "[Note from the chat system, not from Michael: earlier tool steps of this same message were left out to save room. They already ran; do not repeat them unless you need their result again. They were:";
+
+const sizeOf = (m) => String(m?.content || "").length + (m?.tool_calls ? JSON.stringify(m.tool_calls).length : 0);
+
+/** Shortens the long string values in one tool call's arguments, keeping valid JSON. Returns the characters saved. */
+function shortenArguments(call, maxChars) {
+  const raw = String(call?.function?.arguments || "");
+  if (raw.length <= maxChars + 200) return 0;
+  let args;
+  try {
+    args = JSON.parse(raw);
+  } catch {
+    args = null;
+  }
+  const out = {};
+  if (args && typeof args === "object" && !Array.isArray(args)) {
+    for (const [k, v] of Object.entries(args)) {
+      out[k] = typeof v === "string" && v.length > maxChars ? `${cutText(v, maxChars)} [${v.length - maxChars} more characters left out to save room]` : v;
+    }
+  } else {
+    out.note = "the arguments of this older step were left out to save room";
+  }
+  const next = JSON.stringify(out);
+  if (next.length >= raw.length) return 0;
+  call.function.arguments = next;
+  return raw.length - next.length;
+}
+
+/**
+ * Keeps a long tool run inside what the model can read. Changes `messages` in place and returns how many things
+ * it shortened or left out this time. In order:
+ *   1. tool results older than the newest `keepWhole` steps are cut to `shortLen` characters, with a note saying so;
+ *   2. the arguments of those older steps' tool calls are cut the same way (a written file's content);
+ *   3. with `maxTotalChars`: while the conversation is still longer than that, results and arguments are cut
+ *      further, oldest first, and after that the oldest whole steps are replaced by one note that lists them.
+ * The newest two steps are never touched: the model needs to see what it just did. Nothing but tool steps is touched.
+ */
+export function compactOldSteps(messages, opts = {}) {
+  const keepWhole = Math.max(2, opts.keepWhole ?? KEEP_WHOLE_RESULTS);
+  const shortLen = opts.shortLen ?? OLD_RESULT_CHARS;
+  const argLen = opts.argLen ?? OLD_ARGUMENT_CHARS;
+  let changed = 0;
+
+  // one step = an assistant message with tool_calls and the tool messages that answer it
+  const steps = () => {
+    const list = [];
+    messages.forEach((m, i) => {
+      if (m?.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) list.push({ at: i, results: [] });
+      else if (m?.role === "tool" && list.length) list.at(-1).results.push(i);
+    });
+    return list;
+  };
+  const shortenResult = (i) => {
+    const text = String(messages[i].content || "");
+    if (text.length <= shortLen + LEFT_OUT.length) return 0;
+    messages[i].content = `${cutText(text, shortLen)}${LEFT_OUT}`;
+    changed += 1;
+    return text.length - messages[i].content.length;
+  };
+  const shortenStep = (step) => {
+    let saved = 0;
+    for (const i of step.results) saved += shortenResult(i);
+    for (const c of messages[step.at].tool_calls) {
+      const s = shortenArguments(c, argLen);
+      if (s) changed += 1;
+      saved += s;
+    }
+    return saved;
+  };
+
+  let all = steps();
+  for (const step of all.slice(0, Math.max(0, all.length - keepWhole))) shortenStep(step);
+  if (!opts.maxTotalChars) return changed;
+
+  let total = messages.reduce((n, m) => n + sizeOf(m), 0);
+  for (const step of all.slice(0, Math.max(0, all.length - 2))) {
+    if (total <= opts.maxTotalChars) return changed;
+    total -= shortenStep(step);
+  }
+  // still too long: the oldest whole steps become one note
+  while (total > opts.maxTotalChars) {
+    all = steps();
+    if (all.length <= 2) break;
+    const step = all[0];
+    const lines = messages[step.at].tool_calls.map((c) => {
+      let args = {};
+      try {
+        args = JSON.parse(c?.function?.arguments || "{}");
+      } catch {
+        /* keep the name only */
+      }
+      return `- ${describeStep({ name: c?.function?.name, args })}`;
+    });
+    const noteAt = messages.findIndex((m) => m?.role === "user" && String(m.content || "").startsWith(EARLIER_STEPS_NOTE));
+    const span = [step.at, ...step.results];
+    const removed = span.reduce((n, i) => n + sizeOf(messages[i]), 0);
+    if (noteAt >= 0) {
+      const before = messages[noteAt].content.length;
+      const body = messages[noteAt].content.slice(EARLIER_STEPS_NOTE.length).replace(/\]$/, "").split("\n").filter(Boolean);
+      const kept = [...body, ...lines].slice(-40); // the note itself stays short: the newest 40 lines
+      messages[noteAt].content = `${EARLIER_STEPS_NOTE}\n${kept.join("\n")}\n]`;
+      total += messages[noteAt].content.length - before;
+      for (const i of span.reverse()) messages.splice(i, 1);
+    } else {
+      const note = { role: "user", content: `${EARLIER_STEPS_NOTE}\n${lines.join("\n")}\n]` };
+      for (const i of span.slice(1).reverse()) messages.splice(i, 1);
+      messages.splice(step.at, 1, note);
+      total += note.content.length;
+    }
+    total -= removed;
+    changed += 1;
+  }
+  return changed;
+}
