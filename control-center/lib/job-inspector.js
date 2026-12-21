@@ -90,7 +90,7 @@ function resolveClaudeBin(env = process.env) {
 export function claudeGrader({ prompt, cwd }) {
   return new Promise((resolve) => {
     const bin = resolveClaudeBin();
-    if (!bin) return resolve({ ok: false, detail: "the Inspector (the claude command) is not installed on this machine" });
+    if (!bin) return resolve({ ok: false, reason: "not_installed", detail: "the claude command was not found" });
     const env = { HOME: process.env.HOME || "", PATH: process.env.PATH || "/usr/bin:/bin", USER: process.env.USER || "", LANG: process.env.LANG || "C.UTF-8" };
     const child = spawn(bin, ["-p", prompt, "--output-format", "json", "--no-session-persistence", "--permission-mode", "dontAsk", "--allowedTools", "Read", "Grep", "Glob"], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
@@ -104,20 +104,26 @@ export function claudeGrader({ prompt, cwd }) {
     }, INSPECT_KILL_MS);
     child.stdout.on("data", (d) => { out += d.toString("utf8"); });
     child.stderr.on("data", (d) => { err += d.toString("utf8"); });
-    child.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, detail: `the Inspector could not start: ${e.message}` }); });
+    child.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, reason: "could_not_start", detail: String(e?.message || e) }); });
     child.on("close", () => {
       clearTimeout(timer);
       try {
         const j = JSON.parse(out);
-        if (j.is_error) return resolve({ ok: false, detail: `the Inspector reported an error: ${String(j.result || "").slice(0, 200)}` });
+        if (j.is_error) return resolve({ ok: false, reason: "reported_problem", detail: String(j.result || "").slice(0, 400) });
         resolve({ ok: true, text: String(j.result || "") });
       } catch {
-        resolve({ ok: false, detail: `the Inspector gave no readable answer${err ? `: ${err.trim().slice(0, 200)}` : ""}` });
+        resolve({ ok: false, reason: "unreadable", detail: err.trim().slice(0, 400) });
       }
     });
   });
 }
 
+const NOT_GRADED_SENTENCES = {
+  not_installed: "the Inspector is not installed on this machine",
+  could_not_start: "the Inspector could not start",
+  reported_problem: "the Inspector reported a problem",
+  unreadable: "the Inspector gave no answer that could be read",
+};
 let grader = claudeGrader;
 /** Test seam: a scripted grader in place of Claude. */
 export function __setGraderForTest(fn) {
@@ -196,7 +202,9 @@ async function runInspection(job, bind, hooks) {
   const res = await grader({ prompt: inspectionPrompt({ name: job.name, requests, lastResult, earlier }), cwd: job.repoPath });
   const verdict = res.ok ? parseVerdict(res.text) : null;
   if (!verdict) {
-    const why = res.ok ? "the Inspector's answer could not be read" : res.detail;
+    // What Michael reads is one of these sentences. The grader's own detail (error text, command output) goes to the server log only.
+    const why = res.ok ? NOT_GRADED_SENTENCES.unreadable : NOT_GRADED_SENTENCES[res.reason] || NOT_GRADED_SENTENCES.unreadable;
+    if (!res.ok && res.detail) console.error(`[job-inspector] ${job.jobId} not graded (${res.reason || "no reason"}): ${String(res.detail).slice(0, 600)}`);
     const line = `Not graded: ${why}. Press the button to try again.`;
     upsertReceipt(job, { status: "completed", round: round - 1, line });
     safe(() => hooks.post?.(`Inspector: "${job.name}" was not graded: ${why}. Nothing changed.`));

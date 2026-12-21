@@ -266,13 +266,39 @@ describe("the Inspector", () => {
     const job = createJob(BIND, "Unit converter", { audit: false });
     addJobNote(job.jobId, BIND, "built", { role: "build-result" });
     upsertReceipt(job, { status: "completed" });
-    __setGraderForTest(async () => ({ ok: false, detail: "the Inspector (the claude command) is not installed on this machine" }));
+    __setGraderForTest(async () => ({ ok: false, reason: "not_installed", detail: "the claude command was not found" }));
     const posts = [];
     await startInspection(job.jobId, BIND, { post: (t) => posts.push(t) }).done;
     assert.equal(getReceipt(job.jobId).status, "completed");
     assert.equal(getReceipt(job.jobId).round, 0);
-    assert.match(posts[0], /was not graded: the Inspector \(the claude command\) is not installed/);
+    assert.equal(posts[0], 'Inspector: "Unit converter" was not graded: the Inspector is not installed on this machine. Nothing changed.');
     assert.equal(listLessons().length, 0);
+    // every way the Inspector can fail: a sentence in the chat and on the receipt; the raw error text stays in the server log
+    const raw = ["spawn claude ENOENT", "Error: API 529 overloaded_error {\"type\":\"error\"}", "Traceback at /home/x/.claude/cli.js:41"];
+    const cases = [
+      [{ ok: false, reason: "could_not_start", detail: raw[0] }, "the Inspector could not start"],
+      [{ ok: false, reason: "reported_problem", detail: raw[1] }, "the Inspector reported a problem"],
+      [{ ok: false, reason: "unreadable", detail: raw[2] }, "the Inspector gave no answer that could be read"],
+      [{ ok: false, detail: raw[0] }, "the Inspector gave no answer that could be read"], // a grader that names no reason
+      [{ ok: true, text: "I think it is fine." }, "the Inspector gave no answer that could be read"], // an answer with no verdict in it
+    ];
+    const realError = console.error;
+    const logged = [];
+    console.error = (...a) => logged.push(a.join(" "));
+    try {
+      for (const [answer, sentence] of cases) {
+        posts.length = 0;
+        __setGraderForTest(async () => answer);
+        await startInspection(job.jobId, BIND, { post: (t) => posts.push(t) }).done;
+        assert.equal(posts[0], `Inspector: "Unit converter" was not graded: ${sentence}. Nothing changed.`);
+        assert.equal(getReceipt(job.jobId).line, `Not graded: ${sentence}. Press the button to try again.`);
+        assert.equal(getReceipt(job.jobId).status, "completed");
+        for (const t of [posts[0], getReceipt(job.jobId).line]) assert.doesNotMatch(t, /ENOENT|spawn|Error:|Traceback|529|\.js/, t);
+      }
+    } finally {
+      console.error = realError;
+    }
+    assert.ok(logged.some((l) => l.includes("spawn claude ENOENT")) && logged.some((l) => l.includes("529"))); // the detail is kept for the log
   });
 
   it("when the fix or the next inspection cannot start, Michael gets a sentence, never an internal code", async () => {
