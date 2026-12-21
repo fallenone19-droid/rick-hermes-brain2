@@ -45,12 +45,28 @@ export const assistantName = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 export function sharedDir(env = process.env) {
   if (env.RICK_MORTY_SHARED_DIR) return env.RICK_MORTY_SHARED_DIR;
   // Under `node --test` nothing may touch the real shared folder: a test that forgot to set one gets a throwaway.
-  if (env.NODE_TEST_CONTEXT) return path.join(os.tmpdir(), `rick-morty-shared-test-${process.pid}`);
+  if (env.NODE_TEST_CONTEXT) return testSharedDir();
   if (env.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, "rick-morty-shared");
   if (process.platform === "win32") return path.join(os.homedir(), "AppData", "Local", "rick-morty-shared");
   // WSL: the Windows user is the one who has Rick's Hermes home (%LOCALAPPDATA%\hermes); the shared folder sits beside it.
   const local = windowsLocalAppData(env.RICK_WINDOWS_USERS_DIR || "/mnt/c/Users");
   return local ? path.join(local, "rick-morty-shared") : path.join(os.homedir(), ".rick-morty-shared");
+}
+/** One fresh, empty folder per test process, removed when the process ends: a test never sees receipts another run left behind. */
+let testDir = null;
+function testSharedDir() {
+  if (!testDir) {
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-morty-shared-test-"));
+    const made = testDir;
+    process.once("exit", () => {
+      try {
+        fs.rmSync(made, { recursive: true, force: true });
+      } catch {
+        /* nothing to clean */
+      }
+    });
+  }
+  return testDir;
 }
 /** From WSL: the AppData\Local folder of the Windows user who has a Hermes home. Null when there is none (not WSL, or no Rick). */
 export function windowsLocalAppData(usersDir) {
