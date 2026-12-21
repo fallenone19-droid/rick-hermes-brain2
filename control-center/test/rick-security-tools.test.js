@@ -288,3 +288,52 @@ test("write_file refuses content that still holds the blanked-secret placeholder
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a path written the Windows way reaches the same file under the drives folder, through the real read and write tools", async () => {
+  const { linuxPath, isNetworkPath } = await import("../lib/chat-sandbox.js");
+  const drives = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-drives-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-cwd-"));
+  const before = { root: process.env.CHAT_WINDOWS_DRIVES_ROOT, hermes: process.env.HERMES_HOME, cwd: process.cwd() };
+  process.env.CHAT_WINDOWS_DRIVES_ROOT = drives;
+  process.env.HERMES_HOME = "C:\\Users\\someone\\AppData\\Local\\hermes"; // written the Windows way, as on the real PC
+  process.chdir(work);
+  try {
+    assert.equal(linuxPath("C:\\Users\\someone\\notes\\a.txt"), `${drives}/c/Users/someone/notes/a.txt`);
+    assert.equal(linuxPath("D:/work/b.txt"), `${drives}/d/work/b.txt`);
+    assert.equal(linuxPath("C:"), `${drives}/c`);
+    for (const same of ["/home/someone/a.txt", "notes.txt", "~/a.txt", "c:relative.txt", ""]) assert.equal(linuxPath(same), same);
+
+    fs.mkdirSync(path.join(drives, "c", "Users", "someone", "notes"), { recursive: true });
+    const typed = "C:\\Users\\someone\\notes\\a.txt";
+    const wrote = await executeRickSecurityTool("write_file", { path: typed, content: "from chat\n" });
+    assert.doesNotMatch(wrote, /^(error|BLOCKED)/);
+    assert.equal(fs.readFileSync(path.join(drives, "c", "Users", "someone", "notes", "a.txt"), "utf8"), "from chat\n");
+    assert.deepEqual(fs.readdirSync(work), []); // no file whose NAME is the whole Windows path
+    assert.equal(await executeRickSecurityTool("read_file", { path: typed }), "from chat\n");
+
+    // the secrets rule sees the converted path: an ordinary file name inside the Hermes folder is refused only because of where it is
+    const hermes = path.join(drives, "c", "Users", "someone", "AppData", "Local", "hermes");
+    fs.mkdirSync(hermes, { recursive: true });
+    fs.writeFileSync(path.join(hermes, "notes.txt"), "inside the secrets folder\n");
+    const read = await executeRickSecurityTool("read_file", { path: "C:\\Users\\someone\\AppData\\Local\\hermes\\notes.txt" });
+    assert.match(read, /^BLOCKED: /);
+    assert.doesNotMatch(read, /inside the secrets folder/);
+    const write = await executeRickSecurityTool("write_file", { path: "C:/Users/someone/AppData/Local/hermes/new.txt", content: "x" });
+    assert.match(write, /^BLOCKED: /);
+    assert.equal(fs.existsSync(path.join(hermes, "new.txt")), false);
+
+    // a network path has no Linux form: refused by name, nothing written
+    assert.equal(isNetworkPath("\\\\server\\share\\a.txt"), true);
+    assert.match(await executeRickSecurityTool("write_file", { path: "\\\\server\\share\\a.txt", content: "x" }), /^Not done: a Windows network path/);
+    assert.match(await executeRickSecurityTool("read_file", { path: "\\\\server\\share\\a.txt" }), /^Not done: a Windows network path/);
+    assert.deepEqual(fs.readdirSync(work), []);
+  } finally {
+    process.chdir(before.cwd);
+    if (before.root === undefined) delete process.env.CHAT_WINDOWS_DRIVES_ROOT;
+    else process.env.CHAT_WINDOWS_DRIVES_ROOT = before.root;
+    if (before.hermes === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = before.hermes;
+    fs.rmSync(drives, { recursive: true, force: true });
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});

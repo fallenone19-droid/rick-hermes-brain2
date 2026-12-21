@@ -68,6 +68,26 @@ function isInside(parent, child) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
+/**
+ * A Windows-style path (C:\Users\name\file.txt, C:/Users/name, or just C:) as the Linux path of the same file on this
+ * PC (/mnt/c/Users/name/file.txt). The tools run on Linux, where the Windows form would otherwise become one odd
+ * file NAME inside the working folder. Any other path comes back unchanged. CHAT_WINDOWS_DRIVES_ROOT moves /mnt (tests).
+ */
+export function linuxPath(p, env = process.env) {
+  const text = String(p || "");
+  const m = /^([A-Za-z]):(?:[\\/](.*))?$/s.exec(text);
+  if (!m) return text;
+  const root = env.CHAT_WINDOWS_DRIVES_ROOT || "/mnt";
+  return `${root}/${m[1].toLowerCase()}${m[2] ? `/${m[2].replace(/\\/g, "/")}` : ""}`;
+}
+
+/** A Windows network path (\\server\share\file). It has no Linux form here, so the file tools refuse it by name. */
+export function isNetworkPath(p) {
+  return /^\\\\[^\\]/.test(String(p || ""));
+}
+
+export const NETWORK_PATH_REFUSAL = "Not done: a Windows network path (\\\\server\\share) cannot be used here. Give the Linux path of the file instead.";
+
 /** Where a path really leads: links are followed for the part that exists, the rest is appended. */
 function realOf(p) {
   let cur = path.resolve(p);
@@ -453,7 +473,8 @@ export async function executeToolInSandbox(name, args, opts = {}) {
   // ~/ means the home folder. Then the SANDBOX says which file the path really leads to (it may hold a link the
   // real PC does not), and the caller's secrets-file rule is asked about both the typed and the real path. What is
   // read here still goes to the model provider, so the rule holds in the sandbox too.
-  let typed = a.path;
+  if (isNetworkPath(a.path)) return NETWORK_PATH_REFUSAL;
+  let typed = linuxPath(a.path);
   if (typed === "~" || typed.startsWith("~/")) typed = path.join(cfg.home, typed.slice(1));
   const where = await runInSandbox(`realpath -m -- ${shq(typed)}`, { config: cfg, cwd: opts.cwd });
   const resolved = where.code === 0 ? where.stdout.trim() : "";

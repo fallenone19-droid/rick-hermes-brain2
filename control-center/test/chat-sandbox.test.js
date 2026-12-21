@@ -431,6 +431,11 @@ test("a sandbox write outside the home folder says plainly that it was not kept"
   try {
     const out = await executeToolInSandbox("write_file", { path: "/tmp/chat-sbx-note.txt", content: "x" }, { config: s.config });
     assert.match(out, /^Not written: the sandbox only keeps files under /);
+    // a path written the Windows way is the Windows drive, not one odd file name inside the working folder
+    const win = await executeToolInSandbox("write_file", { path: "C:\\Users\\someone\\note.txt", content: "x" }, { config: s.config, cwd: s.home });
+    assert.match(win, /^Not written: the sandbox only keeps files under /);
+    const net = await executeToolInSandbox("write_file", { path: "\\\\server\\share\\note.txt", content: "x" }, { config: s.config, cwd: s.home });
+    assert.match(net, /^Not done: a Windows network path/);
     assert.equal(sandboxChanges(s.config).length, 0);
   } finally {
     s.cleanup();

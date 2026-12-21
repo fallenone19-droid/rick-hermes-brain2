@@ -9,14 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./env.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
-import {
-  HIDDEN_IN_HOME,
-  SANDBOX_DECISION_TOOLS,
-  SANDBOX_STATUS_TOOL,
-  executeSandboxDecisionTool,
-  executeToolInSandbox,
-  toolsForSandboxMode,
-} from "./chat-sandbox.js";
+import { HIDDEN_IN_HOME, SANDBOX_DECISION_TOOLS, SANDBOX_STATUS_TOOL, executeSandboxDecisionTool, executeToolInSandbox, toolsForSandboxMode, NETWORK_PATH_REFUSAL, isNetworkPath, linuxPath } from "./chat-sandbox.js";
 import { REMOVED, isSecretFilePath } from "./secret-scrub.js";
 
 const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
@@ -248,7 +241,8 @@ function secretFolders() {
   const list = [...new Set([".ssh", ".gnupg", ".aws", ".hermes", ".config/gh", ".config/rick", ...HIDDEN_IN_HOME])]
     .filter((d) => d !== ".chat-sandbox-trash")
     .map((d) => path.join(home, d));
-  if (process.env.HERMES_HOME) list.push(path.resolve(process.env.HERMES_HOME));
+  // HERMES_HOME may be written the Windows way; it is compared in the same Linux form as the paths the tools get.
+  if (process.env.HERMES_HOME) list.push(path.resolve(linuxPath(process.env.HERMES_HOME)));
   list.push(path.resolve(dataDir()));
   return list;
 }
@@ -259,7 +253,7 @@ function secretFolders() {
  */
 /** The one place a typed path becomes a real one: ~/ is the home folder, anything relative starts at the server's own folder. */
 export function resolveToolPath(p) {
-  let typed = String(p || "");
+  let typed = linuxPath(p);
   if (typed === "~" || typed.startsWith("~/")) typed = path.join(os.homedir(), typed.slice(1));
   return path.resolve(typed);
 }
@@ -382,6 +376,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     }
     if (name === "read_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      if (host !== "3090" && isNetworkPath(a.path)) return NETWORK_PATH_REFUSAL;
       const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
       if (secretWhy) {
         return `BLOCKED: ${a.path} ${secretWhy}. What it holds must not be sent to the model provider, so it was not read.`;
@@ -399,6 +394,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     }
     if (name === "write_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      if (host !== "3090" && isNetworkPath(a.path)) return NETWORK_PATH_REFUSAL;
       if (typeof a.content !== "string") return "error: content is required";
       const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
       if (secretWhy) {
