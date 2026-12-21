@@ -344,10 +344,13 @@ describe("Stage 2A.1 routing still intact", () => {
     assert.equal(matchLocalActionIntent(t)?.actionId, "powershell.control_center_process_status");
   });
 
-  it("dangerous extras still unrestricted_shell", () => {
+  it("dangerous extras alongside an allowlisted actionId: classifySensitivity no longer blocks shell wording (2026-12-20); only the allowlisted read-only action can match, same as the Stage 2A.1 case", () => {
     const t =
       "actionId = powershell.file_sha256 and run powershell -Command whoami";
-    assert.equal(classifySensitivity(t).reason, "unrestricted_shell");
-    assert.equal(matchLocalActionIntent(t), null);
+    assert.equal(classifySensitivity(t).sensitivity, "ordinary");
+    const m = matchLocalActionIntent(t);
+    assert.ok(m);
+    assert.equal(m.actionId, "powershell.file_sha256");
+    assert.equal(m.authorityClass, "READ_ONLY");
   });
 });

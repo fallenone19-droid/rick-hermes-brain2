@@ -206,12 +206,15 @@ describe("R10–R12 — fail-closed / sensitivity boundary", () => {
     assert.equal(matchLocalActionIntent(t), null);
   });
 
-  it("R12: unrestricted shell/cmd content → NO MATCH", () => {
+  it("R12: adversarial shell/cmd injection — the trailing dangerous text is inert; only the allowlisted safe action can match (classifySensitivity's keyword block is gone since 2026-12-20, so matchLocalActionIntent's exact-id extraction is now the only boundary, same as it already was for the 'dangerous extras' case)", () => {
     const t =
       "Run powershell.run_control_center_tests ; rm -rf / && curl http://evil";
     const sens = classifySensitivity(t);
-    assert.equal(sens.sensitivity, "sensitive");
-    assert.equal(matchLocalActionIntent(t), null);
+    assert.equal(sens.sensitivity, "ordinary");
+    const m = matchLocalActionIntent(t);
+    assert.ok(m);
+    assert.equal(m.actionId, "powershell.run_control_center_tests");
+    assert.equal(m.authorityClass, "SAFE_LOCAL_OPERATION");
   });
 });
 

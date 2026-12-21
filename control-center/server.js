@@ -7,6 +7,8 @@ import { subscribeChatStream } from "./lib/chat-stream.js";
 import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
 import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
+import { auditedSandboxDecision, sandboxSummary } from "./lib/chat-sandbox.js";
+import { executeRickSecurityTool } from "./lib/rick-security-tools.js";
 import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
@@ -386,6 +388,12 @@ function c5Opts(req) {
 
 function c5Context(req) {
   return req.rickC5?.context || null;
+}
+
+/** Who is signed in on this request, for the audit log. Falls back to the one owner account. */
+function sessionActor(req) {
+  const c = c5Context(req) || {};
+  return String(c.principalId || c.actor || c.sub || "michael").slice(0, 80);
 }
 
 function c5AllowLegacy(req) {
@@ -1722,6 +1730,51 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+  // The Sandbox button (lib/chat-sandbox.js): what the sandbox holds, and Michael's own keep / throw-away buttons.
+  if (p === "/api/chat/sandbox" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    send(res, 200, { ok: true, ...sandboxSummary() });
+    return;
+  }
+  if (method === "POST" && (p === "/api/chat/sandbox/apply" || p === "/api/chat/sandbox/discard")) {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const apply = p.endsWith("/apply");
+    const before = sandboxSummary().count;
+    try {
+      // The audit row is written FIRST; if it cannot be written, nothing is copied or thrown away.
+      // The run uses the same code path as the chat tools, so a kept change is backed up and committed the same way.
+      const detail = await auditedSandboxDecision({
+        audit: () => writeAudit({ actor: sessionActor(req), action: apply ? "CHAT_SANDBOX_KEPT" : "CHAT_SANDBOX_THROWN_AWAY", target: "sandbox", detail: `files=${before}`, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) }),
+        run: () => executeRickSecurityTool(apply ? "apply_sandbox_changes" : "discard_sandbox", {}, { fromButton: true }),
+      });
+      if (/^error\b/i.test(String(detail || ""))) throw new Error(String(detail).slice(0, 300)); // the tool reports its own failure as text
+      const left = sandboxSummary().count;
+      const copied = Number(/^Copied (\d+) change/.exec(String(detail || ""))?.[1] || 0);
+      const notCopied = Number(/^(\d+) of these could not be copied/m.exec(String(detail || ""))?.[1] || 0);
+      const message = !before
+        ? "The sandbox was already empty."
+        : apply
+          ? /^Nothing was copied and the sandbox was left as it is/.test(String(detail || ""))
+            ? "Nothing was copied. The sandbox only holds a commit made inside it, and a sandbox commit cannot be kept. Ask for the file changes again without committing, or throw the sandbox away."
+            : notCopied
+            ? `Copied ${copied} change${copied === 1 ? "" : "s"} onto the real PC. ${notCopied} could not be copied, so the sandbox was left as it is. Press Keep changes to try again.`
+            : `Copied ${copied} change${copied === 1 ? "" : "s"} onto the real PC.`
+          : left
+            ? "The sandbox could not be emptied. The real PC was not touched. Try again."
+          : `Threw away ${before} change${before === 1 ? "" : "s"}. The real PC was never touched.`;
+      send(res, 200, { ok: true, message, count: left, detail: String(detail || "").slice(0, 4000) });
+    } catch (e) {
+      console.error("[chat-sandbox]", e);
+      if (e?.code === "SANDBOX_AUDIT_FAILED") {
+        send(res, 500, { ok: false, error: "Nothing was done, because the action could not be written to the audit log. Try again." });
+        return;
+      }
+      send(res, 500, { ok: false, error: apply ? "The changes were not copied. Try again." : "The changes were not thrown away. Try again." });
+    }
+    return;
+  }
   // The Inspect button: nothing is inspected unless Michael presses it (job-inspector.js).
   if (method === "POST" && p.startsWith("/api/chat/jobs/") && p.endsWith("/inspect")) {
     if (!attachC5Api(req, res)) return;
@@ -1997,6 +2050,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const result = await sendRickChat({
         message: body.message,
+        sandbox: body.sandbox === true,
         clientRequestId: idCheck.id,
         // Compare-only precondition — never write-target authority.
         expectedThreadId,

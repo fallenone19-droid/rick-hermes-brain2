@@ -356,9 +356,10 @@ describe("Rick Chat diagnostic provenance integrity", () => {
     assert.equal(meta.blockedFabrication, true);
   });
 
-  it("10. system prompt hardened for ordinary LLM route", () => {
+  it("10. system prompt hardened for ordinary LLM route (2026-12-20: Rick's chat got real tools, same as Morty's, so the prompt now says so truthfully instead of claiming none exist)", () => {
     const ctx = buildContextSystem();
-    assert.match(ctx, /THIS MODEL CALL HAS NO LOCAL TOOLS/);
+    assert.match(ctx, /run_shell, read_file, write_file, fetch_url/);
+    assert.match(ctx, /no sandbox/);
     assert.match(ctx, /Do not invent evidence IDs/);
     assert.match(ctx, /diagnostic route/);
     assert.match(ctx, /Local read-only diagnostics/);

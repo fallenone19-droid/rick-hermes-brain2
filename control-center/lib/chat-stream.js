@@ -89,12 +89,32 @@ export function subscribeChatStream(clientRequestId, callerBindKey, cb) {
   };
 }
 
-/** Pull reply text out of provider server-sent events. Pure; used by the provider call and tests. */
-export async function readProviderSse(body, onDelta) {
+/**
+ * Pull reply text out of provider server-sent events. Pure; used by the provider call and tests.
+ * onChoice (optional, added 2026-12-20 for real tool-calling) gets the raw `choices[0]` of every
+ * chunk, so a caller can also watch delta.tool_calls / finish_reason without this function knowing
+ * anything about tools itself.
+ */
+export async function readProviderSse(body, onDelta, onChoice) {
   const reader = body.getReader();
   const dec = new TextDecoder();
   let buf = "";
   let full = "";
+  const handle = (payload) => {
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const choice = JSON.parse(payload)?.choices?.[0];
+      if (!choice) return;
+      onChoice?.(choice);
+      const piece = choice.delta?.content;
+      if (typeof piece === "string" && piece) {
+        full += piece;
+        onDelta(piece);
+      }
+    } catch {
+      /* ignore keep-alives and partial junk */
+    }
+  };
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -104,34 +124,11 @@ export async function readProviderSse(body, onDelta) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      try {
-        const piece = JSON.parse(payload)?.choices?.[0]?.delta?.content;
-        if (typeof piece === "string" && piece) {
-          full += piece;
-          onDelta(piece);
-        }
-      } catch {
-        /* ignore keep-alives and partial junk */
-      }
+      handle(line.slice(5).trim());
     }
   }
   // A last data line may arrive without a trailing newline.
   const tail = (buf + dec.decode()).trim();
-  if (tail.startsWith("data:")) {
-    const payload = tail.slice(5).trim();
-    if (payload && payload !== "[DONE]") {
-      try {
-        const piece = JSON.parse(payload)?.choices?.[0]?.delta?.content;
-        if (typeof piece === "string" && piece) {
-          full += piece;
-          onDelta(piece);
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-  }
+  if (tail.startsWith("data:")) handle(tail.slice(5).trim());
   return full;
 }

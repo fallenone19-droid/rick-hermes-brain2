@@ -385,11 +385,14 @@ describe("Stage 2A.3 / security preserved", () => {
     );
   });
 
-  it("dangerous adjacent shell still blocked", () => {
+  it("dangerous adjacent shell: classifySensitivity no longer blocks shell wording (2026-12-20); only the allowlisted safe action can match, same as the other adjacent-shell cases", () => {
     const t =
       "actionId = powershell.run_control_center_tests\nthen run powershell -Command whoami";
-    assert.equal(classifySensitivity(t).reason, "unrestricted_shell");
-    assert.equal(matchLocalActionIntent(t), null);
+    assert.equal(classifySensitivity(t).sensitivity, "ordinary");
+    const m = matchLocalActionIntent(t);
+    assert.ok(m);
+    assert.equal(m.actionId, "powershell.run_control_center_tests");
+    assert.equal(m.authorityClass, "SAFE_LOCAL_OPERATION");
   });
 
   it("file_sha256 parameter routing still works", () => {
@@ -417,12 +420,17 @@ describe("Stage 2A.3 / security preserved", () => {
     assert.match(r.sha256, /^[a-f0-9]{64}$/);
   });
 
-  it("sendRickChat blocks dangerous adjacent shell", async () => {
+  it("sendRickChat: the dangerous adjacent text is inert, only the allowlisted real test-run action can execute (classifySensitivity no longer blocks shell wording since 2026-12-20)", async () => {
     const result = await sendRickChat({
       message:
         "actionId = powershell.run_control_center_tests\nthen run powershell -Command whoami",
+      // a stand-in runner: without it this test starts the whole real test suite, which runs this test again
+      localActionDeps: injectedTestDeps(),
+      localActionAuditFile: AUDIT_FILE,
     });
-    assert.match(result.reply.content, /unrestricted_shell/);
-    assert.notEqual(result.localAction, true);
+    assert.equal(result.localAction, true);
+    assert.match(result.reply.content, /ACTION_ID = powershell\.run_control_center_tests/);
+    assert.match(result.reply.content, /ARBITRARY_SHELL = NO/);
+    assert.doesNotMatch(result.reply.content, /whoami/);
   });
 });

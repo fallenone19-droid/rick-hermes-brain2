@@ -1,0 +1,439 @@
+// Rick's real tools: not sandboxed. Shell, files and web fetch run for real, as the user running this server
+// (this PC) or over ssh on the 3090. Added 2026-12-20 at Michael's direct instruction ("give rick the same
+// toolist" as Morty) — these run unsandboxed on purpose, the same way Morty's do (lib/morty-tools.js on Morty's
+// own command center is the sibling of this file). Rick's job-builder sandbox (bubblewrap boxes for generated
+// app code) is untouched: this is a separate, new capability for Rick's own chat.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { dataDir } from "./env.js";
+import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
+import {
+  HIDDEN_IN_HOME,
+  SANDBOX_DECISION_TOOLS,
+  SANDBOX_STATUS_TOOL,
+  executeSandboxDecisionTool,
+  executeToolInSandbox,
+  toolsForSandboxMode,
+} from "./chat-sandbox.js";
+import { REMOVED, isSecretFilePath } from "./secret-scrub.js";
+
+const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
+try {
+  fs.mkdirSync(WORKDIR, { recursive: true });
+} catch {
+  /* best effort */
+}
+const SSH_HOST = process.env.RICK_SECURITY_SSH_HOST || "rick-3090";
+const MAX_OUT = 20_000;
+
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(
+      cmd,
+      args,
+      { timeout: 180_000, maxBuffer: 8 * 1024 * 1024, ...opts },
+      (err, stdout, stderr) => {
+        resolve({
+          code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
+          timedOut: !!(err && err.killed && err.signal === "SIGTERM"),
+          stdout: String(stdout || ""),
+          stderr: String(stderr || "") + (err && !stdout && !stderr ? String(err.message || "") : ""),
+        });
+      },
+    );
+  });
+}
+
+const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+const fmt = (r) =>
+  `exit ${r.code}${r.timedOut ? " (timed out after 3 minutes)" : ""}\n--- stdout ---\n${r.stdout.slice(0, MAX_OUT)}\n--- stderr ---\n${r.stderr.slice(0, MAX_OUT / 2)}`;
+
+export const RICK_SECURITY_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "run_shell",
+      description:
+        "Run a real shell command and return its exit code, stdout and stderr. host: 'local' (this PC, where Rick's server runs) or '3090' (Michael's 3090 box, over ssh). 3-minute limit per call.",
+      parameters: {
+        type: "object",
+        properties: {
+          command: { type: "string", description: "A bash command line." },
+          host: { type: "string", enum: ["local", "3090"] },
+        },
+        required: ["command"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_file",
+      description: "Read a text file (up to 40,000 characters) from local or the 3090.",
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" }, host: { type: "string", enum: ["local", "3090"] } },
+        required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_file",
+      description: "Write (create or overwrite) a text file on local or the 3090. Makes parent folders as needed.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string" },
+          content: { type: "string" },
+          host: { type: "string", enum: ["local", "3090"] },
+        },
+        required: ["path", "content"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "fetch_url",
+      description: "Fetch a URL (GET by default) and return the response status and body text (first 20,000 characters).",
+      parameters: {
+        type: "object",
+        properties: { url: { type: "string" }, method: { type: "string" } },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ask_morty",
+      description:
+        "Hand a task or question to Morty (your worker on the 3090 model) and get his reply back, to use in your own answer to Michael. Use this live, while Michael is chatting with you, when a task is better suited to Morty (e.g. something he's already set up for, like the 3090 pentest/Android tools) or you just want a second pass. One-shot: each call is a fresh question, no shared memory between calls.",
+      parameters: {
+        type: "object",
+        properties: { message: { type: "string", description: "The task or question to send to Morty, in plain English." } },
+        required: ["message"],
+      },
+    },
+  },
+];
+
+const MORTY_INTERNAL_URL = process.env.MORTY_INTERNAL_URL || "http://127.0.0.1:8790/api/internal/ask";
+const MORTY_INTERNAL_TOKEN_FILE =
+  process.env.MORTY_INTERNAL_TOKEN_FILE || "/home/omni/morty-center/control-center/data/internal-token.txt";
+
+async function askMorty(message) {
+  let token;
+  try {
+    token = fs.readFileSync(MORTY_INTERNAL_TOKEN_FILE, "utf8").trim();
+  } catch {
+    return "error: can't reach Morty — his internal token file isn't there, which usually means his server isn't running.";
+  }
+  if (!token) return "error: Morty's internal token file is empty.";
+  try {
+    const r = await fetch(MORTY_INTERNAL_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-internal-token": token },
+      body: JSON.stringify({ message }),
+      signal: AbortSignal.timeout(170_000),
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok || !body) return `error: Morty returned ${r.status}${body?.error ? ` (${body.error})` : ""}`;
+    if (!body.ok) return `error: ${body.error || "Morty failed without a reason"}`;
+    return body.reply || "(Morty replied with nothing)";
+  } catch (e) {
+    return `error: couldn't reach Morty (${e.message}) — is his server running?`;
+  }
+}
+
+// 2026-12-20, Michael's "treat Rick like Morty, two hard limits" instruction: spend/publish/deploy/gate-authority
+// stay blocked by lib/task-command.js's SENSITIVE_PATTERNS (chat-text level, unchanged). This is the second limit
+// ("can't modify anything that could seriously hurt or cripple them without asking") enforced at the tool-call
+// level instead, since no amount of wording in chat text reliably predicts a destructive shell command or write.
+// Deliberately narrow and literal (specific catastrophic actions), not a broad keyword block — the system prompt
+// carries the rest of the judgment call.
+//
+// What this list is and is not (2026-12-21, after the Inspector deleted a .git folder with `find -exec rm`):
+// it is a SEAT BELT for the plain spelling of four mistakes. It is NOT a wall: another spelling of the same
+// command is not recognised and will run. The protection that does hold is recovery (lib/repo-backup.js keeps a
+// spare copy of each repo, refreshed before these tools run) and, when Michael wants certainty before anything
+// real changes, the Sandbox button (lib/chat-sandbox.js), where nothing real can change at all.
+const CATASTROPHIC_SHELL_RE =
+  /\brm\s+(-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*)\b[^|&;]*(\.git\b|rick-canonical-runtime\b|rick-hermes-brain2\b|rick-dev\b|\s\/\s*$|\s~\/?\s*$)/i;
+const CATASTROPHIC_GIT_RE = /\bgit\s+push\b[^|&;]*(--force|-f)\b[^|&;]*\b(origin\s+)?(main|master)\b/i;
+const CATASTROPHIC_RESET_RE = /\bgit\s+reset\s+--hard\b/i;
+function catastrophicShellReason(cmd) {
+  if (CATASTROPHIC_SHELL_RE.test(cmd)) return "deletes a repo or .git directory";
+  if (CATASTROPHIC_GIT_RE.test(cmd)) return "force-pushes over main/master";
+  if (CATASTROPHIC_RESET_RE.test(cmd)) return "git reset --hard (discards history/uncommitted work)";
+  return null;
+}
+
+/** The tools Rick's chat offers the model: all of them, or only the sandbox ones while the Sandbox button is on. */
+// Keeping or throwing away is read from Michael's message only when the message IS the instruction: after
+// greetings and "please" are taken off, what is left must be exactly one of these phrases. "maybe keep it",
+// "did you commit", "keep it simple" or a longer message decide nothing; he can say it plainly or press the button.
+const KEEP_PHRASES = new Set([
+  "make the change", "make the changes", "make that change", "make those changes", "make the app", "make it real",
+  "keep", "keep it", "keep them", "keep that", "keep the change", "keep the changes", "keep changes", "keep everything",
+  "keep all the changes", "save it", "apply",
+  "commit", "commit it", "commit them", "commit that", "commit the change", "commit the changes",
+  "apply it", "apply them", "apply that", "apply the change", "apply the changes", "do it for real",
+]);
+const DROP_PHRASES = new Set([
+  "throw it away", "throw them away", "throw that away", "throw the changes away", "throw away the changes",
+  "throw away", "throw it out", "get rid of it", "discard changes",
+  "discard", "discard it", "discard them", "discard that", "discard the changes", "discard the sandbox",
+  "drop it", "drop them", "drop that", "drop the changes", "scrap it", "scrap them", "scrap that",
+]);
+const LIKES = ["i like it", "i like that", "i like", "i love it", "looks good", "that looks good", "it works", "that works"];
+const DISLIKES = ["i don't like it", "i dont like it", "i hate it", "that's wrong", "thats wrong"];
+const FILLERS = ["ok", "okay", "alright", "all right", "yes", "yeah", "yep", "sure", "cool", "great", "perfect", "nice", "good", "rick", "morty", "please", "now", "then", "thanks", "thank you", "so", "and", "go ahead", "go ahead and"];
+
+function stripEnds(text, words) {
+  let t = text;
+  for (let again = true; again; ) {
+    again = false;
+    for (const w of words) {
+      if (t === w) return "";
+      if (t.startsWith(`${w} `)) { t = t.slice(w.length + 1); again = true; }
+      if (t.endsWith(` ${w}`)) { t = t.slice(0, -w.length - 1); again = true; }
+    }
+  }
+  return t;
+}
+
+/**
+ * What Michael's own typed message decides about the sandbox: "apply", "discard" or null.
+ * Read from his message only, never from a tool result or the model's text, so words planted in a web page or a
+ * file cannot make the sandbox's changes real.
+ */
+export function sandboxDecisionFromMessage(userText) {
+  let t = String(userText || "")
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02bc`]/g, "'");
+  if (t.includes("?") || /[\u{1F44E}\u{274C}\u{1F6AB}\u{26D4}\u{2716}\u{1F645}]/u.test(t)) return null; // a question, or a thumbs-down / cross
+  t = t.replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const liked = LIKES.some((w) => t === w || t.startsWith(`${w} `));
+  const disliked = DISLIKES.some((w) => t === w || t.startsWith(`${w} `));
+  t = stripEnds(t, [...FILLERS, ...LIKES, ...DISLIKES]);
+  // "no" is never a filler ("no commit" is not "commit"). The one place it is allowed: in front of throwing the
+  // work away ("no, throw it away"), where it turns the work down.
+  const refusal = /^(?:no|nah|nope) (.+)$/.exec(t);
+  if (refusal) return DROP_PHRASES.has(stripEnds(refusal[1], FILLERS)) && !liked ? "discard" : null;
+  if (/\b(?:no|not|never|nah|nope)\b|n't\b|\bdont\b/.test(t)) return null;
+  if (KEEP_PHRASES.has(t)) return disliked ? null : "apply";
+  if (DROP_PHRASES.has(t)) return liked ? null : "discard";
+  return null;
+}
+
+const DECISION_TOOL_FOR = { apply: "apply_sandbox_changes", discard: "discard_sandbox" };
+
+/** The tools the model is offered. apply/discard are offered only when Michael's own message asks for that one. */
+export function rickToolsFor(sandbox, userText = "") {
+  if (sandbox) return toolsForSandboxMode(RICK_SECURITY_TOOLS);
+  const want = DECISION_TOOL_FOR[sandboxDecisionFromMessage(userText)];
+  return [...RICK_SECURITY_TOOLS, SANDBOX_STATUS_TOOL, ...SANDBOX_DECISION_TOOLS.filter((t) => t.function.name === want)];
+}
+
+/** Folders whose files are never read or written by the chat tools, whatever the file is called. */
+function secretFolders() {
+  const home = os.homedir();
+  // Everything the sandbox hides (lib/chat-sandbox.js HIDDEN_IN_HOME) is refused here too, files and folders alike.
+  const list = [...new Set([".ssh", ".gnupg", ".aws", ".hermes", ".config/gh", ".config/rick", ...HIDDEN_IN_HOME])]
+    .filter((d) => d !== ".chat-sandbox-trash")
+    .map((d) => path.join(home, d));
+  if (process.env.HERMES_HOME) list.push(path.resolve(process.env.HERMES_HOME));
+  list.push(path.resolve(dataDir()));
+  return list;
+}
+
+/**
+ * Why this path must not be read or written, or "" when it may. Checks the path as typed AND the real file it
+ * leads to (links, ../ and ~/ are followed first), so another spelling of a secrets file is refused too.
+ */
+/** The one place a typed path becomes a real one: ~/ is the home folder, anything relative starts at the server's own folder. */
+export function resolveToolPath(p) {
+  let typed = String(p || "");
+  if (typed === "~" || typed.startsWith("~/")) typed = path.join(os.homedir(), typed.slice(1));
+  return path.resolve(typed);
+}
+
+export function secretPathReason(p) {
+  const abs = resolveToolPath(p);
+  let real = abs;
+  try {
+    real = fs.realpathSync(abs);
+  } catch {
+    try {
+      real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs));
+    } catch {
+      /* the folder does not exist yet: the typed path is all there is */
+    }
+  }
+  for (const c of new Set([abs, real])) {
+    if (isSecretFilePath(c)) return "is a secrets file";
+    if (c.startsWith("/proc/") && /\/(environ|mem|maps|cmdline|auxv)$/.test(c)) return "holds a running program's environment";
+    for (const dir of secretFolders()) {
+      let d = dir;
+      try {
+        d = fs.realpathSync(dir);
+      } catch {
+        /* not there */
+      }
+      if (c === d || c.startsWith(d + path.sep) || c === dir || c.startsWith(dir + path.sep)) return "is inside a secrets folder";
+    }
+  }
+  return "";
+}
+
+async function backupBefore(paths = []) {
+  if (process.env.RICK_REPO_BACKUP === "0") return;
+  // A test run never touches the real repos: it backs up only when it names its own backup folder.
+  if (process.env.NODE_TEST_CONTEXT && !process.env.RICK_REPO_BACKUP_DIR) return;
+  const extra = [];
+  for (const p of paths) {
+    // eslint-disable-next-line no-await-in-loop
+    const root = await repoRootOf(p).catch(() => null);
+    if (root) extra.push(root);
+  }
+  await backupReposIfDue({ extraRepos: extra }).catch(() => null);
+}
+
+async function autoCommitIfInGitRepo(filePath, host, summary) {
+  const dir = path.dirname(filePath);
+  const runGit = (args) =>
+    host === "3090"
+      ? run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `git -C ${shq(dir)} ${args.map(shq).join(" ")}`])
+      : run("git", ["-C", dir, ...args]);
+  const inTree = await runGit(["rev-parse", "--is-inside-work-tree"]);
+  if (inTree.code !== 0 || inTree.stdout.trim() !== "true") return null;
+  const branchCheck = await runGit(["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (branchCheck.code !== 0 || !branchCheck.stdout.trim()) {
+    // Detached HEAD (common for a pinned deploy worktree) — move to a durable branch first so
+    // live-chat edit commits are never orphaned / liable to be garbage-collected.
+    await runGit(["checkout", "-B", "rick-live-chat-edits"]);
+  }
+  await runGit(["add", "--", filePath]);
+  const msg = `Rick live-chat edit: ${summary || filePath}\n\nCo-Authored-By: Rick <noreply@rick.local>`;
+  const commit = await runGit([
+    "-c",
+    "user.name=Rick (live chat)",
+    "-c",
+    "user.email=rick-chat@local",
+    "commit",
+    "-q",
+    "-m",
+    msg,
+    "--", // only this file: work Michael or a worker already staged is not swept into Rick's commit
+    filePath,
+  ]);
+  if (commit.code !== 0 && /nothing to commit/i.test(commit.stdout + commit.stderr)) return "no change to commit";
+  return commit.code === 0 ? "committed" : `commit failed: ${(commit.stderr || commit.stdout).slice(0, 500)}`;
+}
+
+export async function executeRickSecurityTool(name, args, ctx = {}) {
+  const a = args && typeof args === "object" ? args : {};
+  const host = a.host === "3090" ? "3090" : "local";
+  try {
+    if (name === "write_file" && typeof a.content === "string" && a.content.includes(REMOVED)) {
+      // Sandbox or not: a kept sandbox change would carry the placeholder onto the real file just the same.
+      return `BLOCKED: the content holds the placeholder "${REMOVED}". That text stands where a secret was blanked out of something you read; writing it back would replace the real value. Change the file with a small edit command instead of rewriting it whole.`;
+    }
+    // Sandbox button on: every tool call goes to the sandbox or is refused. Nothing below this line runs.
+    if (ctx.sandbox) return await executeToolInSandbox(name, a, { cwd: WORKDIR, config: ctx.sandboxConfig, pathCheck: secretPathReason });
+    if (name === "apply_sandbox_changes" || name === "discard_sandbox") {
+      // Only Michael decides: his button (the server route) or his own typed message. The model's wish is not enough.
+      const said = DECISION_TOOL_FOR[sandboxDecisionFromMessage(ctx.userText)];
+      if (ctx.fromButton !== true && said !== name) {
+        return 'Not run: Michael has not said to do that in this message. Ask him to say "make the change" or "throw it away" on its own, or to press Keep changes or Throw away on the chat page.';
+      }
+    }
+    const decided = await executeSandboxDecisionTool(name, {
+      config: ctx.sandboxConfig,
+      beforeApply: (pending) => backupBefore(pending.map((c) => c.path)),
+      afterApply: async (applied) => {
+        const notes = new Set();
+        for (const c of applied.slice(0, 200)) {
+          // eslint-disable-next-line no-await-in-loop
+          const r = await autoCommitIfInGitRepo(c.path, "local", `from the sandbox: ${path.basename(c.path)}`).catch(() => null);
+          if (r) notes.add(r);
+        }
+        return notes.size ? `git: ${[...notes].join(", ")}` : "";
+      },
+    });
+    if (decided != null) return decided;
+    if (name === "run_shell") {
+      if (typeof a.command !== "string" || !a.command.trim()) return "error: command is required";
+      const blocked = catastrophicShellReason(a.command);
+      if (blocked) {
+        return `BLOCKED: this command ${blocked} — that needs Michael's explicit yes first, even in live chat. Ask him before trying an alternative that does the same thing.`;
+      }
+      const r =
+        host === "3090"
+          ? await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, a.command])
+          : (await backupBefore(), await run("/bin/bash", ["-lc", a.command], { cwd: WORKDIR }));
+      return fmt(r);
+    }
+    if (name === "read_file") {
+      if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
+      if (secretWhy) {
+        return `BLOCKED: ${a.path} ${secretWhy}. What it holds must not be sent to the model provider, so it was not read.`;
+      }
+      if (host === "3090") {
+        const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `cat -- ${shq(a.path)}`]);
+        return r.code === 0 ? r.stdout.slice(0, 40_000) : `error: ${(r.stderr || r.stdout).slice(0, 2000)}`;
+      }
+      try {
+        // read the very path that was checked, so a relative spelling cannot point somewhere else
+        return fs.readFileSync(resolveToolPath(a.path), "utf8").slice(0, 40_000);
+      } catch (e) {
+        return `error: ${e.message}`;
+      }
+    }
+    if (name === "write_file") {
+      if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      if (typeof a.content !== "string") return "error: content is required";
+      const secretWhy = host === "3090" ? (isSecretFilePath(a.path) ? "is a secrets file" : "") : secretPathReason(a.path);
+      if (secretWhy) {
+        return `BLOCKED: ${a.path} ${secretWhy} (hermes.env / .env / keys) — writing to it needs Michael's explicit yes first, even in live chat.`;
+      }
+      if (host === "3090") {
+        const tmp = path.join(WORKDIR, `.rick-remote-write-${process.pid}`);
+        fs.writeFileSync(tmp, a.content);
+        const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `mkdir -p -- ${shq(path.dirname(a.path))}`]);
+        if (r.code !== 0) { fs.rmSync(tmp, { force: true }); return `error: ${r.stderr.slice(0, 2000)}`; }
+        const up = await run("scp", ["-q", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", tmp, `${SSH_HOST}:${a.path}`]);
+        fs.rmSync(tmp, { force: true });
+        if (up.code !== 0) return `error: ${up.stderr.slice(0, 2000)}`;
+        const committed = await autoCommitIfInGitRepo(a.path, host, a.path);
+        return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
+      }
+      const target = resolveToolPath(a.path); // write the very path that was checked
+      await backupBefore([target]);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, a.content);
+      const committed = await autoCommitIfInGitRepo(target, host, a.path);
+      return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
+    }
+    if (name === "fetch_url") {
+      if (typeof a.url !== "string" || !a.url) return "error: url is required";
+      const r = await fetch(a.url, { method: a.method || "GET", signal: AbortSignal.timeout(20_000) });
+      const t = await r.text();
+      return `status ${r.status}\n${t.slice(0, MAX_OUT)}`;
+    }
+    if (name === "ask_morty") {
+      if (typeof a.message !== "string" || !a.message.trim()) return "error: message is required";
+      return await askMorty(a.message);
+    }
+    return `error: unknown tool "${name}"`;
+  } catch (e) {
+    return `error: ${String(e?.message || e).slice(0, 2000)}`;
+  }
+}

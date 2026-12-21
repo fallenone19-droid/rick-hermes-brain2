@@ -1093,6 +1093,27 @@
   gap: 12px;
 }
 
+.inner .chat-sandbox-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.inner .chat-sandbox-strip[hidden] {
+  display: none;
+}
+
+.inner .chat-sandbox-btn[aria-pressed="true"] {
+  border-color: var(--warn);
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .inner .chat-composer-status {
   color: var(--muted);
 }

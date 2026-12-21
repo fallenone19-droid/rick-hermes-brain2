@@ -316,7 +316,7 @@ ARBITRARY_TEST_COMMAND = NO`;
     });
   });
 
-  it("dangerous adjacent shell text still blocks via API", async () => {
+  it("dangerous adjacent shell text via API: the extra text is inert, only the allowlisted action can execute (2026-12-20: classifySensitivity no longer blocks shell wording)", async () => {
     await withTestServer(async ({ base }) => {
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
@@ -338,10 +338,11 @@ ARBITRARY_TEST_COMMAND = NO`;
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
       const content = sent.json.reply?.content || "";
-      assert.match(
-        content,
-        /can't authorize|sensitive|unrestricted_shell|Chat message ≠ authority/i,
-      );
+      // This single-line "actionId = X and also run Y" shape never isolates a clean actionId
+      // (matchLocalActionIntent returns null for it, unlike the newline-separated cases covered
+      // elsewhere), so it safely falls through to the ordinary LLM route instead of the broker.
+      assert.notEqual(sent.json.localAction, true);
+      assert.doesNotMatch(content, /Get-Process/);
     });
   });
 
