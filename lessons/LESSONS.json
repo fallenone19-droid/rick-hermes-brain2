@@ -692,6 +692,19 @@
       "rule": "A file is not an authorisation. If a file lets something past a check, the checker must verify a signature against a key the writer cannot change, and a test must write that file by hand and show it is refused.",
       "worker_prompt": true,
       "source": "Inspector FAIL D on PR 1251, 2026-12-20"
+    },
+    {
+      "id": "L-055",
+      "title": "A pinned public key has no proof it matches the private key until the first real use",
+      "area": "gates",
+      "signature": "OVERRIDE_KEY_PINNED_UNPROVEN",
+      "root_cause": "The public half of the override key reaches main by a person copying it from a terminal into a pull request. Nothing in the pull request can prove it is the half that matches the encrypted private key on Michael's PC, because proving it needs his password.",
+      "fix": "The pull request that pins a key runs the doctor's own reader (pinnedOverridePublicKey) against a stand-in origin/main in a test, says plainly that the match is unproven, and names the first check after landing: the status command must report a pinned key, and the first grant must be accepted by the next gate run. A mismatch fails closed: the grant is not accepted.",
+      "fixed_in": "1256",
+      "fixed_at": "2026-12-21T16:00:00Z",
+      "rule": "When a pull request pins a key or other trust anchor, test the real reader with it, state what cannot be proven before landing, and name the after-landing check. A mismatch must fail closed.",
+      "worker_prompt": true,
+      "source": "Inspector FAIL C on PR 1256, 2026-12-21"
     }
   ]
 }
