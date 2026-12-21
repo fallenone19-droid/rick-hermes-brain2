@@ -63,6 +63,7 @@ import {
 import {
   tryLocalDiagnosticChatAnswer,
   diagnosticToolsSystemHint,
+  isCapabilityPhrase,
   isLocalDiagnosticIntent,
 } from "./local-diagnostics/chat.js";
 import {
@@ -286,7 +287,7 @@ export function classifyChatRouteIntent(text) {
       tentativeRouteKind: "localAction",
     };
   }
-  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL && isLocalDiagnosticIntent(t)) {
+  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL && isLocalDiagnosticIntent(t) && !isCapabilityPhrase(t)) {
     return {
       routeClass: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
       retryClass: retryClassForRouteClass(ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY),
@@ -853,6 +854,7 @@ export function buildContextSystem() {
     "Do not claim you executed diagnostics, probes, or actions unless a tool call actually ran and you saw its result. Do not invent evidence IDs (ldiag_*).",
     "Local machine facts are not OBSERVED unless supplied by trusted tool output already present in this conversation.",
     "If real local verification is required, say verification requires a diagnostic route — do not fabricate probe results.",
+    "Your file and shell tools run on Linux on this PC (WSL). Use Linux paths. Michael's Windows drive is under /mnt/c; a path written the Windows way (C:\\Users\\...) is read as that /mnt/c path. With the Sandbox button on, only files under the Linux home folder can be kept.",
     diagnosticToolsSystemHint(),
     localActionsSystemHint(),
     `FAC authority source: ${facAuthority?.source || "UNAVAILABLE"}`,
@@ -1957,7 +1959,10 @@ async function executeRickChatRoutes(ctx) {
   // Stage 1 — optional single bounded retry only when cancellation proven
   if (
     !CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL &&
-    isLocalDiagnosticIntent(text)
+    isLocalDiagnosticIntent(text) &&
+    // "Can you use your tools?" is answered by the model, which now has real tools; the old fixed
+    // read-only list said "no shell, no writes", which is no longer true.
+    !isCapabilityPhrase(text)
   ) {
     const runStage1 = async () => {
       const diagAnswer = await tryLocalDiagnosticChatAnswer(text, {

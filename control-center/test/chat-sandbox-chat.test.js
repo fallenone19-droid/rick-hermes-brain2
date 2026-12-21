@@ -109,6 +109,23 @@ describe("the Sandbox button through the chat send loop", { skip }, () => {
     assert.equal(sent.length, before);
   });
 
+  it("a question about Rick's tools goes to the model, not to the old fixed read-only list", async () => {
+    const sent = [];
+    globalThis.fetch = async (_u, init) => {
+      sent.push(JSON.parse(init.body));
+      return reply({ content: "Yes. I can run commands and read and write files here." });
+    };
+    const result = await send("can you use your tools in this chat now", false);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].tools.some((t) => t.function.name === "run_shell"));
+    assert.match(result.reply.content, /I can run commands/);
+    assert.doesNotMatch(result.reply.content, /ARBITRARY_SHELL = NO/);
+    // the early route label agrees: not the read-only diagnostics route (a real diagnostics question still is)
+    const { classifyChatRouteIntent } = await import("../lib/rick-chat.js");
+    assert.notEqual(classifyChatRouteIntent("can you use your tools in this chat now").tentativeRouteKind, "localDiagnostics");
+    assert.equal(classifyChatRouteIntent("what is the canonical repo HEAD commit").tentativeRouteKind, "localDiagnostics");
+  });
+
   it("button on: a real key pasted into chat is still refused and never reaches the model", async () => {
     const sent = [];
     globalThis.fetch = async (_u, init) => {

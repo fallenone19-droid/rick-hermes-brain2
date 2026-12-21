@@ -15,8 +15,7 @@ import {
   SANDBOX_STATUS_TOOL,
   executeSandboxDecisionTool,
   executeToolInSandbox,
-  toolsForSandboxMode,
-} from "./chat-sandbox.js";
+  toolsForSandboxMode, linuxPath } from "./chat-sandbox.js";
 import { REMOVED, isSecretFilePath } from "./secret-scrub.js";
 
 const WORKDIR = process.env.RICK_SECURITY_WORKDIR || "/home/omni/rick-security-workspace";
@@ -259,7 +258,7 @@ function secretFolders() {
  */
 /** The one place a typed path becomes a real one: ~/ is the home folder, anything relative starts at the server's own folder. */
 export function resolveToolPath(p) {
-  let typed = String(p || "");
+  let typed = linuxPath(p);
   if (typed === "~" || typed.startsWith("~/")) typed = path.join(os.homedir(), typed.slice(1));
   return path.resolve(typed);
 }

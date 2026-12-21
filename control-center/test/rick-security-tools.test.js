@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { executeRickSecurityTool, rickToolsFor, sandboxDecisionFromMessage } from "../lib/rick-security-tools.js";
+import { executeRickSecurityTool, resolveToolPath, rickToolsFor, sandboxDecisionFromMessage, secretPathReason } from "../lib/rick-security-tools.js";
 
 function mkTmpRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-sectools-test-"));
@@ -287,4 +287,13 @@ test("write_file refuses content that still holds the blanked-secret placeholder
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a path written the Windows way is read as the same file under /mnt, and the secrets rule still applies to it", async () => {
+  const { linuxPath } = await import("../lib/chat-sandbox.js");
+  assert.equal(linuxPath("C:\\Users\\someone\\notes\\a.txt"), "/mnt/c/Users/someone/notes/a.txt");
+  assert.equal(linuxPath("d:/work/b.txt"), "/mnt/d/work/b.txt");
+  for (const same of ["/home/someone/a.txt", "notes.txt", "~/a.txt", "c:relative.txt", ""]) assert.equal(linuxPath(same), same);
+  assert.equal(resolveToolPath("C:\\Users\\someone\\a.txt"), "/mnt/c/Users/someone/a.txt");
+  assert.match(String(secretPathReason("C:\\Users\\someone\\app\\.env")), /secret/);
 });
