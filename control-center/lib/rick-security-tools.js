@@ -13,6 +13,7 @@ import { SCAN_TOOL, describeScan, scanCode } from "./code-scan.js";
 import { LOOK_TOOL, lookAndDescribe } from "./page-eyes.js";
 import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, devServer, runTests } from "./run-harness.js";
 import { BUILD_ANDROID_TOOL, RUN_ANDROID_TOOL, buildAndDescribe, runAndDescribe } from "./android-harness.js";
+import { DELIVER_TOOL, deliverProject, describeDelivery } from "./deliver.js";
 import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
@@ -66,6 +67,7 @@ export const RICK_SECURITY_TOOLS = [
   DEV_SERVER_TOOL,
   BUILD_ANDROID_TOOL,
   RUN_ANDROID_TOOL,
+  DELIVER_TOOL,
   {
     type: "function",
     function: {
@@ -408,6 +410,11 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "dev_server") {
       if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
       return await devServer({ action: a.action, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, command: typeof a.command === "string" ? a.command : "", port: a.port, id: typeof a.id === "string" ? a.id : "" });
+    }
+    if (name === "deliver") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return describeDelivery(await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile }));
     }
     if (name === "build_android") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";

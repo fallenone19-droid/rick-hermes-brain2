@@ -11,6 +11,7 @@ import { auditedSandboxDecision, sandboxSummary } from "./lib/chat-sandbox.js";
 import { executeRickSecurityTool } from "./lib/rick-security-tools.js";
 import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
 import { saveChatFile, readChatFileBytes, readRawBody, serveHeaders, MAX_FILE_BYTES, CHAT_FILE_ERRORS } from "./lib/chat-files.js";
+import { serveDelivery } from "./lib/deliver.js";
 import { applyShelfAction, listThreadsForView, shelfCounts, purgeExpiredTrash, CHAT_THREAD_ACTIVE_PROTECTED } from "./lib/chat-thread-shelf.js";
 import { recordMichaelActivity } from "./lib/michael-time.js";
 import { plainWorkerNote } from "./lib/plain-english.js";
@@ -2527,6 +2528,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/" && method === "GET") return homePage(req, res);
+  // Deliveries (lib/deliver.js): the list and the delivered web builds, signed-in only, same origin as the chat.
+  if (p === "/deliveries" || p.startsWith("/deliveries/")) {
+    if (!requireAuth(req, res)) return;
+    if (serveDelivery(req, res, p)) return;
+  }
   if (p === "/chat" && method === "GET") return chatPage(req, res);
   // Morty's page (morty-chat-page.js): a link to his own chat and a one-question box relayed to him on this PC.
   if (p === "/morty-chat" && method === "GET") {
