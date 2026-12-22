@@ -381,7 +381,8 @@ export async function visionReview(png, { model, base, apiKey = "", timeoutMs = 
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: [{ type: "text", text: `${VISION_QUESTION}${size}` }, { type: "image_url", image_url: { url: `data:image/png;base64,${png.toString("base64")}` } }] }],
-        max_tokens: 400,
+        // A thinking model spends tokens before it answers: room for that, or the answer comes back empty.
+        max_tokens: 1500,
         temperature: 0.2,
         stream: false,
       }),
@@ -389,8 +390,12 @@ export async function visionReview(png, { model, base, apiKey = "", timeoutMs = 
     });
     if (!res.ok) return `(the vision model answered ${res.status})`;
     const data = await res.json();
-    const text = String(data?.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-    return text.slice(0, 1200) || "(the vision model said nothing)";
+    const msg = data?.choices?.[0]?.message || {};
+    const text = String(msg.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (text) return text.slice(0, 1200);
+    // Ran out of room while thinking: the end of its reasoning is still a real look at the page.
+    const reasoning = String(msg.reasoning || msg.reasoning_content || "").replace(/<\/?think>/g, "").trim();
+    return reasoning ? `(from its unfinished reasoning) ${reasoning.slice(-600)}` : "(the vision model said nothing)";
   } catch (e) {
     return `(the vision model could not be reached: ${String(e?.name === "TimeoutError" ? "timed out" : e?.message || e).slice(0, 100)})`;
   }
