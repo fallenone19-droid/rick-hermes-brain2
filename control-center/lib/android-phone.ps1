@@ -29,28 +29,34 @@ if (-not (Test-Path $emu)) { $state.error = "emulator.exe is not installed at $e
 if (-not (Get-Process adb -ErrorAction SilentlyContinue)) { Start-Process -WindowStyle Hidden -FilePath $adb -ArgumentList "-a", "nodaemon", "server"; Start-Sleep 3 }
 
 function Online-Emulator {
+  # "device" in adb devices only means adbd answers; the phone is usable once sys.boot_completed is 1
   $lines = & $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s+device" }
+  if (-not $lines) { return "" }
+  $s = (($lines | Select-Object -First 1) -split "\s+")[0]
+  $booted = (& $adb -s $s shell getprop sys.boot_completed 2>&1 | Out-String).Trim()
+  if ($booted -eq "1") { return $s }
+  return ""
+}
+function Any-Emulator {
+  $lines = & $adb devices 2>&1 | Where-Object { $_ -match "^emulator-\d+\s+" }
   if ($lines) { return (($lines | Select-Object -First 1) -split "\s+")[0] }
   return ""
 }
 if ($StopPhone) {
-  $s = Online-Emulator
+  $s = Any-Emulator
   if ($s) { & $adb -s $s emu kill 2>&1 | Out-Null; $state.ok = $true; $state.error = "phone stopped" } else { $state.ok = $true; $state.error = "no phone was running" }
   Leave 0
 }
 $serial = Online-Emulator
 if (-not $serial) {
   $state.bootedNow = $true
-  Start-Process -WindowStyle Hidden -FilePath $emu -ArgumentList "-avd", $Avd, "-no-window", "-no-audio", "-no-boot-anim", "-gpu", "swiftshader_indirect", "-accel", "on", "-no-metrics"
+  # a phone that is still booting from an earlier call is waited for, not started twice
+  if (-not (Any-Emulator)) { Start-Process -WindowStyle Hidden -FilePath $emu -ArgumentList "-avd", $Avd, "-no-window", "-no-audio", "-no-boot-anim", "-gpu", "swiftshader_indirect", "-accel", "on", "-no-metrics" }
   $t0 = Get-Date
   while (((Get-Date) - $t0).TotalSeconds -lt $BootTimeoutSec) {
     Start-Sleep 5
     $serial = Online-Emulator
-    if ($serial) {
-      $booted = (& $adb -s $serial shell getprop sys.boot_completed 2>&1 | Out-String).Trim()
-      if ($booted -eq "1") { break }
-      $serial = ""
-    }
+    if ($serial) { break }
   }
   $state.bootSeconds = [int](((Get-Date) - $t0).TotalSeconds)
   if (-not $serial) {

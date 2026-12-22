@@ -45,10 +45,16 @@ export function findAndroidToolchain(env = process.env, home = os.homedir()) {
   return ok ? { javaHome, gradleHome, sdk, gradleCache } : null;
 }
 
-/** The app's id from app/build.gradle.kts or app/build.gradle, or null. */
+/** The DEBUG app's id from app/build.gradle(.kts): applicationId plus the debug applicationIdSuffix when there is one. Null if unknown. */
 export function appIdOf(folder) {
   for (const f of ["app/build.gradle.kts", "app/build.gradle"]) {
-    try { const m = /applicationId\s*[=\s]\s*["']([A-Za-z][\w.]*)["']/.exec(fs.readFileSync(path.join(folder, f), "utf8")); if (m) return m[1]; } catch { /* next */ }
+    let g = "";
+    try { g = fs.readFileSync(path.join(folder, f), "utf8"); } catch { continue; }
+    const m = /applicationId\s*[=\s]\s*["']([A-Za-z][\w.]*)["']/.exec(g);
+    if (!m) continue;
+    const debug = /\bdebug\s*\{([\s\S]*?)\n\s*\}/.exec(g);
+    const suffix = debug ? /applicationIdSuffix\s*[=\s]\s*["']([\w.]+)["']/.exec(debug[1]) : null;
+    return `${m[1]}${suffix ? suffix[1] : ""}`;
   }
   return null;
 }
@@ -93,8 +99,9 @@ export async function buildAndroid({ folder, task = ":app:assembleDebug" } = {},
   if (!isAndroidProject(dir)) return { status: "could_not_run", reason: `${dir} is not an Android project (needs settings.gradle(.kts) and an app/ module)` };
   const tool = findAndroidToolchain(env);
   if (!tool) return { status: "could_not_run", reason: "the offline Android build tools (JDK 17, Gradle 8, SDK, Gradle cache) were not found on this PC" };
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "android-build-"));
+  let work = "";
   try {
+    work = fs.mkdtempSync(path.join(os.tmpdir(), "android-build-"));
     const proj = path.join(work, "p");
     copyTree(dir, proj);
     fs.rmSync(path.join(proj, "local.properties"), { force: true }); // the build must use THIS SDK, not one the project points at
@@ -121,7 +128,7 @@ export async function buildAndroid({ folder, task = ":app:assembleDebug" } = {},
   } catch (e) {
     return { status: "could_not_run", reason: e instanceof Error ? e.message : String(e) };
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    if (work) fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
@@ -140,8 +147,9 @@ async function windowsTempDir() {
   const r = await run("cmd.exe", ["/c", "echo %TEMP%"], { cwd: "/mnt/c", timeout: 10_000 });
   const m = /^([A-Za-z]):\\(.*)$/.exec((r.out.trim().split(/\r?\n/)[0] || "").trim());
   const linux = m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : null;
-  windowsTemp = linux && exists(linux) ? { linux, win: r.out.trim().split(/\r?\n/)[0].trim() } : null;
-  return windowsTemp;
+  const found = linux && exists(linux) ? { linux, win: r.out.trim().split(/\r?\n/)[0].trim() } : null;
+  if (found) windowsTemp = found; // a failure is not remembered: one slow interop start must not disable the phone until a restart
+  return found;
 }
 async function winPath(p) {
   const r = await run("wslpath", ["-w", p], { timeout: 10_000 });
@@ -174,8 +182,9 @@ export async function runAndroid({ folder, apk, appId, stop = false } = {}, env 
   }
   if (!stop && !apkPath) return { status: "could_not_run", reason: "no APK: give apk, or build_android the folder first" };
   if (!stop && apkPath && !exists(apkPath)) return { status: "could_not_run", reason: `APK not found: ${apkPath}` };
-  const work = fs.mkdtempSync(path.join(tmp.linux, "android-run-"));
+  let work = "";
   try {
+    work = fs.mkdtempSync(path.join(tmp.linux, "android-run-"));
     if (apkPath) fs.copyFileSync(apkPath, path.join(work, "app.apk"));
     const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", await winPath(PS1), "-WorkDir", await winPath(work)];
     if (stop) args.push("-StopPhone");
@@ -187,7 +196,7 @@ export async function runAndroid({ folder, apk, appId, stop = false } = {}, env 
     try { state = JSON.parse(fs.readFileSync(path.join(work, "STATE.json"), "utf8").replace(/^\uFEFF/, "")); } catch { state = null; }
     if (r.timedOut) return { status: "could_not_run", reason: `the phone step did not finish within ${PHONE_TIMEOUT_MS / 60_000} minutes${state?.error ? ` (${state.error})` : ""}`, seconds };
     if (!state) return { status: "could_not_run", reason: `the phone script left no result (exit ${r.code}): ${r.out.trim().slice(-300)}`, seconds };
-    if (stop) return { status: "ok", stopped: true, reason: state.error, seconds };
+    if (stop) return state.ok ? { status: "ok", stopped: true, reason: state.error, seconds } : { status: "could_not_run", reason: state.error || "the phone could not be stopped", seconds };
     if (state.error && !state.screenshot) return { status: "could_not_run", reason: state.error, bootedNow: state.bootedNow, bootSeconds: state.bootSeconds, seconds };
     let png = null;
     try { png = fs.readFileSync(path.join(work, "shot.png")); } catch { png = null; }
@@ -198,7 +207,7 @@ export async function runAndroid({ folder, apk, appId, stop = false } = {}, env 
   } catch (e) {
     return { status: "could_not_run", reason: e instanceof Error ? e.message : String(e) };
   } finally {
-    try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* the Windows temp cleanup takes it */ }
+    if (work) try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* the Windows temp cleanup takes it */ }
   }
 }
 

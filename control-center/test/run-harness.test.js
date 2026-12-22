@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, detectServeCommand, detectTestCommand, devServer, parseTestOutput, runTests } from "../lib/run-harness.js";
+import { spawnSync } from "node:child_process";
+import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, detectServeCommand, detectTestCommand, devServer, parseTestOutput, processStart, runTests } from "../lib/run-harness.js";
 
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 process.env.CONTROL_CENTER_DATA_DIR = tmp("harness-data-");
@@ -105,4 +106,36 @@ test("dev_server: serves a static folder, is listed, logs, is stopped; a node se
 test("tool definitions", () => {
   assert.equal(RUN_TESTS_TOOL.function.name, "run_tests");
   assert.deepEqual(DEV_SERVER_TOOL.function.parameters.properties.action.enum, ["start", "stop", "logs", "list"]);
+});
+
+test("review fixes: a tests/ folder alone is not pytest (cargo wins, a node project says none); gradle and plain go summaries parse", () => {
+  const rs = tmp("fix-rs-"); fs.writeFileSync(path.join(rs, "Cargo.toml"), ""); fs.mkdirSync(path.join(rs, "tests"));
+  assert.equal(detectTestCommand(rs).kind, "cargo");
+  const nd = tmp("fix-nd-"); fs.writeFileSync(path.join(nd, "package.json"), JSON.stringify({ scripts: { test: "echo \"Error: no test specified\" && exit 1" } })); fs.mkdirSync(path.join(nd, "tests"));
+  assert.equal(detectTestCommand(nd).kind, "none");
+  const py = tmp("fix-py-"); fs.writeFileSync(path.join(py, "pytest.ini"), ""); fs.writeFileSync(path.join(py, "app.py"), "");
+  assert.equal(detectTestCommand(py).kind, "pytest");
+  const g = parseTestOutput("gradle", "> Task :app:testDebugUnitTest FAILED\ncom.x.SumTest > adds FAILED\n    org.junit.ComparisonFailure at SumTest.kt:9\n12 tests completed, 1 failed\nBUILD FAILED in 20s\n");
+  assert.deepEqual([g.passed, g.failed, g.failures], [11, 1, ["com.x.SumTest > adds"]]);
+  const go = parseTestOutput("go", "ok  \tgithub.com/x/y\t0.012s\n");
+  assert.equal(go.failed, 0);
+});
+
+test("review fixes: a missing program does not crash the server; two servers started at once are both registered; a reused pid is not ours", async () => {
+  const nd = tmp("fix-enoent-");
+  fs.writeFileSync(path.join(nd, "package.json"), JSON.stringify({ name: "s", scripts: { start: "node server.js" } }));
+  // in a child with no PATH, "npm" does not exist: spawn raises an 'error' event instead of throwing
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `import { devServer } from ${JSON.stringify(path.resolve("lib/run-harness.js"))}; console.log(await devServer({ action: "start", folder: ${JSON.stringify(nd)} }));`], { encoding: "utf8", env: { CONTROL_CENTER_DATA_DIR: tmp("fix-enoent-data-"), PATH: "/nonexistent", HOME: os.homedir() }, timeout: 30_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /DID NOT START: the program could not start \(spawn npm ENOENT/);
+  const a = tmp("fix-race-a-"); fs.writeFileSync(path.join(a, "index.html"), "a");
+  const b = tmp("fix-race-b-"); fs.writeFileSync(path.join(b, "index.html"), "b");
+  const [sa, sb] = await Promise.all([devServer({ action: "start", folder: a }), devServer({ action: "start", folder: b })]);
+  assert.match(sa, /RUNNING/); assert.match(sb, /RUNNING/);
+  const listed = await devServer({ action: "list" });
+  assert.match(listed, new RegExp(a)); assert.match(listed, new RegExp(b));
+  assert.match(await devServer({ action: "stop" }), /Stopped srv-\S+ \(http[^)]+\), srv-/);
+  assert.match(await devServer({ action: "list" }), /No dev servers/);
+  assert.ok(/^\d+$/.test(processStart(process.pid)));
+  assert.equal(processStart(2 ** 22 - 1), "");
 });

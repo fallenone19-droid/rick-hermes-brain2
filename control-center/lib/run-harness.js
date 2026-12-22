@@ -59,12 +59,13 @@ export function detectTestCommand(folder) {
     const ts = listTestFiles(folder, [".test.ts", ".test.mts", ".spec.ts"]);
     if (ts.length && exists(bin("tsx"))) return { kind: "node-test", cmd: bin("tsx"), args: ["--test", ...ts.slice(0, 200)], why: `${ts.length} *.test.ts files, run with tsx --test` };
   }
-  if (exists(path.join(folder, "pytest.ini")) || exists(path.join(folder, "pyproject.toml")) || exists(path.join(folder, "tests")) || listTestFiles(folder, ["_test.py"]).length || listPrefixed(folder, "test_", ".py").length) {
-    return { kind: "pytest", cmd: "python3", args: ["-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"], why: "a Python project with tests" };
-  }
   if (exists(path.join(folder, "go.mod"))) return { kind: "go", cmd: "go", args: ["test", "./..."], why: "go.mod" };
   if (exists(path.join(folder, "Cargo.toml"))) return { kind: "cargo", cmd: "cargo", args: ["test", "--quiet"], why: "Cargo.toml" };
-  if (exists(path.join(folder, "gradlew"))) return { kind: "gradle", cmd: "./gradlew", args: ["test", "--offline", "--console=plain", "-q"], why: "gradlew" };
+  if (exists(path.join(folder, "gradlew"))) return { kind: "gradle", cmd: "./gradlew", args: ["test", "--offline", "--console=plain"], why: "gradlew" };
+  const pyTests = listTestFiles(folder, ["_test.py"]).length || listPrefixed(folder, "test_", ".py").length;
+  if (pyTests || ((exists(path.join(folder, "pytest.ini")) || exists(path.join(folder, "pyproject.toml"))) && listTestFiles(folder, [".py"]).length)) {
+    return { kind: "pytest", cmd: "python3", args: ["-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"], why: "a Python project with tests" };
+  }
   if (exists(path.join(folder, "index.html")) && !pkg) return { kind: "none", why: "a static page folder has no test runner: use look_at_page (and try_page for click-through cases) instead" };
   return { kind: "none", why: "no test runner found (no package.json test script, vitest/jest/mocha, *.test.js, pytest, go, cargo or gradle); give a command" };
 }
@@ -115,15 +116,18 @@ export function parseTestOutput(kind, out) {
   } else if (/test result:/.test(o)) { // cargo
     r.passed = num(/test result:[^\n]*?(\d+) passed/); r.failed = num(/test result:[^\n]*?(\d+) failed/);
     const re = /^---- (\S+) stdout ----/gm; let m; while ((m = re.exec(o)) && r.failures.length < 12) r.failures.push(m[1]);
+  } else if (/tests completed|BUILD (SUCCESSFUL|FAILED)|^> Task :\S+test/im.test(o) && !/^# (tests|pass|fail) \d+/m.test(o)) { // gradle
+    r.failed = num(/(\d+) failed/) ?? (/BUILD FAILED/.test(o) ? null : 0);
+    const total = num(/(\d+) tests? completed/);
+    if (total != null && r.failed != null) r.passed = total - r.failed;
+    else if (/BUILD SUCCESSFUL/.test(o)) r.passed = null;
+    const re = /^(\S+ > \S.*?) FAILED$/gm; let m; while ((m = re.exec(o)) && r.failures.length < 12) r.failures.push(m[1]);
   } else if (/\d+ passed|\d+ failed|no tests ran/.test(o)) { // pytest
     r.passed = num(/(\d+) passed/) ?? 0; r.failed = num(/(\d+) failed/) ?? (/(\d+) error/.test(o) ? num(/(\d+) error/) : 0);
     const re = /^FAILED (.+?)(?: - (.+))?$/gm; let m; while ((m = re.exec(o)) && r.failures.length < 12) r.failures.push(`${m[1]}${m[2] ? ` — ${m[2].slice(0, 160)}` : ""}`);
-  } else if (/^(ok|FAIL|---)\s/m.test(o) && /\.\.\.\s+(ok|FAIL)|^--- FAIL/m.test(o)) { // go
+  } else if (/^(ok|FAIL|---)\s/m.test(o) && /\.\.\.\s+(ok|FAIL)|^--- FAIL|^ok\s+\S+\s+[\d.]+s/m.test(o)) { // go
     r.failed = (o.match(/^--- FAIL/gm) || []).length; r.passed = (o.match(/^--- PASS/gm) || []).length || null;
     const re = /^--- FAIL: (\S+)/gm; let m; while ((m = re.exec(o)) && r.failures.length < 12) r.failures.push(m[1]);
-  } else if (/tests completed|BUILD (SUCCESSFUL|FAILED)/.test(o)) { // gradle
-    r.failed = num(/(\d+) failed/) ?? (/BUILD FAILED/.test(o) ? null : 0);
-    const re = /^(\S+ > \S+) FAILED/gm; let m; while ((m = re.exec(o)) && r.failures.length < 12) r.failures.push(m[1]);
   }
   return r;
 }
@@ -188,7 +192,11 @@ const registryFile = () => path.join(process.env.CONTROL_CENTER_DATA_DIR || "dat
 const logsDir = () => path.join(process.env.CONTROL_CENTER_DATA_DIR || "data", "dev-server-logs");
 const readRegistry = () => (readJson(registryFile()) || []).filter((s) => s && s.pid);
 const writeRegistry = (list) => { fs.mkdirSync(path.dirname(registryFile()), { recursive: true }); fs.writeFileSync(registryFile(), JSON.stringify(list, null, 2)); };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** The kernel's start time of a process (clock ticks since boot), or "" when it is gone: tells a reused pid from ours. */
+export function processStart(pid) {
+  try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").pop().split(" ")[19] || ""; } catch { return ""; }
+}
+const alive = (pid, started) => { try { process.kill(pid, 0); } catch { return false; } return !started || processStart(pid) === started; };
 
 export function freePort() {
   return new Promise((resolve, reject) => {
@@ -223,7 +231,7 @@ function tidy(list) {
   const now = Date.now();
   const keep = [];
   for (const s of list) {
-    if (!alive(s.pid)) continue;
+    if (!alive(s.pid, s.started)) continue;
     if (now - s.startedAt > SERVER_MAX_AGE_MS) { try { process.kill(-s.pid, "SIGTERM"); } catch { try { process.kill(s.pid, "SIGTERM"); } catch { /* gone */ } } continue; }
     keep.push(s);
   }
@@ -251,7 +259,7 @@ export async function devServer({ action = "list", folder, command, port: wantPo
     if (!targets.length) return "Nothing to stop.";
     for (const s of targets) { try { process.kill(-s.pid, "SIGTERM"); } catch { try { process.kill(s.pid, "SIGTERM"); } catch { /* gone */ } } }
     await new Promise((r) => setTimeout(r, 800));
-    for (const s of targets) if (alive(s.pid)) { try { process.kill(-s.pid, "SIGKILL"); } catch { try { process.kill(s.pid, "SIGKILL"); } catch { /* gone */ } } }
+    for (const s of targets) if (alive(s.pid, s.started)) { try { process.kill(-s.pid, "SIGKILL"); } catch { try { process.kill(s.pid, "SIGKILL"); } catch { /* gone */ } } }
     list = list.filter((s) => !targets.includes(s));
     writeRegistry(list);
     return `Stopped ${targets.map((s) => `${s.id} (${s.url})`).join(", ")}.`;
@@ -275,30 +283,38 @@ export async function devServer({ action = "list", folder, command, port: wantPo
   const logFile = path.join(logsDir(), `${sid}.log`);
   const fd = fs.openSync(logFile, "a");
   let child;
+  let exited = null;
+  let startError = "";
   try {
     child = spawn(spec.cmd, spec.args, { cwd: dir, env: bareEnv({ PORT: String(port), HOST: "127.0.0.1", BROWSER: "none", NODE_ENV: "development" }), detached: true, stdio: ["ignore", fd, fd] });
+    // a missing program arrives as an 'error' event, not a throw: without this listener it would take the chat server down
+    child.on("error", (e) => { startError = String(e?.message || e); exited = exited ?? 1; });
+    child.on("exit", (code) => { exited = code ?? 1; });
   } catch (e) {
     fs.closeSync(fd);
     return `error: could not start: ${String(e?.message || e).slice(0, 200)}`;
   }
   fs.closeSync(fd);
   child.unref();
-  let exited = null;
-  child.on("exit", (code) => { exited = code ?? 1; });
-  const url = `http://127.0.0.1:${port}/`;
+  let url = `http://127.0.0.1:${port}/`;
   const deadline = Date.now() + SERVER_START_TIMEOUT_MS;
   let up = false;
   while (Date.now() < deadline && exited === null) {
     await new Promise((r) => setTimeout(r, 700));
     up = await portOpen(port);
     if (up) break;
+    // a server that picks its own port (Vite says "Local: http://localhost:5173/") is taken on that port instead
+    const own = /Local:\s+https?:\/\/[^:\s]+:(\d+)/.exec(logTail(logFile, 30));
+    if (own && Number(own[1]) !== port && await portOpen(Number(own[1]))) { url = `http://127.0.0.1:${own[1]}/`; up = true; break; }
   }
   if (!up) {
-    try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ }
-    const why = exited !== null ? `the server exited with code ${exited}` : `nothing answered on port ${port} within ${SERVER_START_TIMEOUT_MS / 1000}s (does the server read PORT? it was started with PORT=${port})`;
+    if (child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ }
+    const why = startError ? `the program could not start (${startError.slice(0, 120)})` : exited !== null ? `the server exited with code ${exited}` : `nothing answered on port ${port} within ${SERVER_START_TIMEOUT_MS / 1000}s (does the server read PORT? it was started with PORT=${port})`;
     return `DEV SERVER DID NOT START: ${why}.\n--- log ---\n${logTail(logFile) || "(no output)"}`;
   }
-  const rec = { id: sid, pid: child.pid, port, url, folder: dir, why: spec.why, logFile, startedAt: Date.now() };
+  const rec = { id: sid, pid: child.pid, started: processStart(child.pid), port: Number(/:(\d+)\//.exec(url)[1]), url, folder: dir, why: spec.why, logFile, startedAt: Date.now() };
+  // the registry is read again here: another chat may have started or stopped a server while this one was coming up
+  list = tidy(readRegistry()).filter((s) => s.id !== rec.id);
   list.push(rec);
   writeRegistry(list);
   return `DEV SERVER RUNNING: ${url} (${sid}; ${spec.why}; folder ${dir}). Open it with look_at_page("${url}") to see it; 'logs' shows its output; 'stop' ends it. It is stopped automatically after 3 hours.\n--- first log lines ---\n${logTail(logFile, 15) || "(no output yet)"}`;
@@ -309,7 +325,7 @@ export const DEV_SERVER_TOOL = {
   function: {
     name: "dev_server",
     description:
-      "Start, stop, list or read the log of a development server for a project, so you can open it with look_at_page and test it for real. 'start' detects how to serve the folder (package.json dev/start script, server.js, app.py, or a static file server for a folder with index.html) or runs the command you give, gives it PORT, waits until it answers and returns the URL. A running server already serves your later file edits (static pages and dev servers reload themselves): do not stop and start it after every change, only when the server code itself changed. Servers are remembered across messages; 'stop' ends them.",
+      "Start, stop, list or read the log of a development server for a project, so you can open it with look_at_page and test it for real. 'start' detects how to serve the folder (package.json dev/start script, server.js, app.py, or a static file server for a folder with index.html) or runs the command you give, gives it PORT (a server that picks its own port, like Vite, is taken on that port), waits until it answers and returns the URL. A running server already serves your later file edits (static pages and dev servers reload themselves): do not stop and start it after every change, only when the server code itself changed. Servers are remembered across messages; 'stop' ends them.",
     parameters: {
       type: "object",
       properties: {

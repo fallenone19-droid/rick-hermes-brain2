@@ -57,8 +57,10 @@ test("the tool definition and the screenshot token pattern agree", () => {
 function plantedPage() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "eyes-page-"));
   fs.writeFileSync(path.join(d, "app.js"), "document.getElementById('go').onclick=function(){document.getElementById('out').textContent='clicked ok';};\n");
-  fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><html><head><title>Planted</title><style>.wide{width:1600px}.tiny{font-size:7px}.ghost{color:#fff;background:#fff}</style></head><body>
-<h1>Planted page</h1><button id=go>Go</button><div id=out>not yet</div><input id=name placeholder="Your name">
+  // a deferred script in the head that touches the body: fine in a real browser, and must stay fine when inlined
+  fs.writeFileSync(path.join(d, "early.js"), "document.getElementById('early').textContent='deferred ran';\n");
+  fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><html><head><title>Planted</title><script defer src="early.js"></script><style>.wide{width:1600px}.tiny{font-size:7px}.ghost{color:#fff;background:#fff}</style></head><body>
+<h1>Planted page</h1><span id=early>deferred not run</span><button id=go>Go</button><div id=out>not yet</div><input id=name placeholder="Your name">
 <div class=wide>too wide</div><p class=tiny>tiny text</p><p class=ghost>invisible</p><img src="missing.png" alt="x">
 <script>console.error("planted console error"); setTimeout(function(){ undefinedFn(); }, 50);</script>
 <script src="app.js"></script></body></html>`);
@@ -72,6 +74,8 @@ test("a real look at a planted page: screenshot, errors, failed loads, layout pr
   assert.equal(r.png.subarray(1, 4).toString(), "PNG");
   assert.equal(r.title, "Planted");
   assert.match(r.text, /clicked ok/, "the click step ran before the look");
+  assert.match(r.text, /deferred ran/, "a deferred head script keeps its timing when inlined");
+  assert.ok(!r.errors.some((e) => /early|textContent/.test(e)), `no false error from the deferred script: ${JSON.stringify(r.errors)}`);
   assert.ok(r.errors.some((e) => /undefinedFn/.test(e)), JSON.stringify(r.errors));
   assert.ok(r.errors.some((e) => /planted console error/.test(e)), "console.error during load is caught because the report script is first");
   assert.ok(r.failedLoads.some((e) => /missing\.png/.test(e)), JSON.stringify(r.failedLoads));
@@ -106,8 +110,9 @@ test("lookAndDescribe saves the screenshot through the given saver and puts its 
 test("the screenshots of a message are attached to the final reply unless it already shows them", () => {
   const a = "[[file:cf_0123456789abcdef01234567|look-desktop-1.png]]";
   const b = "[[file:cf_0123456789abcdef01234568|look-phone-2.png]]";
-  const rounds = [{ name: "look_at_page", out: `x ${a} y` }, { name: "read_file", out: b }, { name: "look_at_page", out: `${b} ${a}` }];
-  assert.deepEqual(screenshotTokensIn(rounds), [a, b]);
+  const c = "[[file:cf_0123456789abcdef01234569|look-android-3.png]]";
+  const rounds = [{ name: "look_at_page", out: `x ${a} y` }, { name: "read_file", out: b }, { name: "look_at_page", out: `${b} ${a}` }, { name: "run_android", out: `Screenshot of the phone: ${c}` }];
+  assert.deepEqual(screenshotTokensIn(rounds), [a, b, c], "phone screenshots from run_android count too");
   assert.equal(appendScreenshots("Done.", [a, b]), `Done.\n\nWhat I saw (screenshots): ${a} ${b}`);
   assert.equal(appendScreenshots(`Done ${a}`, [a]), `Done ${a}`);
   assert.equal(appendScreenshots("Done.", []), "Done.");

@@ -32,7 +32,7 @@ export const DEVICES = Object.freeze({
 export const LOOK_MAX_STEPS = 30;
 const LOOK_TIMEOUT_MS = 45_000;
 const MAX_COPY_BYTES = 30_000_000;
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", ".cache"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", ".next", ".cache"]); // dist/ and build/ stay: pages often load ./dist/app.js
 const STEP_KINDS = ["click", "type", "select", "wait"];
 const TEXT_MAX = 2500;
 
@@ -58,8 +58,9 @@ async function workRoot(windows) {
   const r = await run("cmd.exe", ["/c", "echo %TEMP%"], { cwd: "/mnt/c", timeout: 10_000 });
   const m = /^([A-Za-z]):\\(.*)$/.exec((r.stdout.trim().split(/\r?\n/)[0] || "").trim());
   const p = m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : null;
-  windowsTemp = p && fs.existsSync(p) ? p : null;
-  return windowsTemp;
+  // only a found folder is remembered: one slow interop start must not disable the eyes until the next restart
+  if (p && fs.existsSync(p)) windowsTemp = p;
+  return p && fs.existsSync(p) ? p : null;
 }
 
 async function toBrowserPath(p, windows) {
@@ -187,8 +188,13 @@ function inlineLocalScripts(html, dir) {
     const file = path.resolve(dir, src);
     if (!file.startsWith(path.resolve(dir) + path.sep)) return whole;
     try {
-      const mod = /type\s*=\s*["']module["']/i.test(`${before} ${after}`) ? ' type="module"' : "";
-      return `<script${mod} data-src="${src.replace(/"/g, "")}">${fs.readFileSync(file, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`;
+      const attrs = `${before} ${after}`;
+      const mod = /type\s*=\s*["']module["']/i.test(attrs) ? ' type="module"' : "";
+      let code = fs.readFileSync(file, "utf8").replace(/<\/script/gi, "<\\/script");
+      // an inline script ignores defer/async and runs where it stands; a deferred one expects the body to exist, so it
+      // keeps its timing by waiting for DOMContentLoaded (modules are deferred by nature already)
+      if (!mod && /\b(defer|async)\b/i.test(attrs)) code = `document.addEventListener("DOMContentLoaded", function () {\n${code}\n});`;
+      return `<script${mod} data-src="${src.replace(/"/g, "")}">${code}</script>`;
     } catch {
       return whole;
     }
@@ -337,13 +343,14 @@ export const LOOK_TOOL = {
 };
 
 /** The screenshot token regex: a look result's chat-file token for a png, used by the chat loop to show the image to a vision model. */
+export const SHOT_TOOL_NAMES = new Set(["look_at_page", "run_android"]);
 export const LOOK_SHOT_TOKEN_RE = /\[\[file:(cf_[0-9a-f]{24})\|(look-[a-z]+(?:-\d+)?\.png)\]\]/g;
 
-/** The screenshot tokens in a round's tool outputs (look_at_page only), in order, without repeats. */
+/** The screenshot tokens in a round's tool outputs (look_at_page and run_android), in order, without repeats. */
 export function screenshotTokensIn(rounds) {
   const out = [];
   for (const r of rounds || []) {
-    if (r?.name !== "look_at_page") continue;
+    if (!SHOT_TOOL_NAMES.has(r?.name)) continue;
     LOOK_SHOT_TOKEN_RE.lastIndex = 0;
     let m;
     while ((m = LOOK_SHOT_TOKEN_RE.exec(String(r.out || "")))) if (!out.includes(m[0])) out.push(m[0]);

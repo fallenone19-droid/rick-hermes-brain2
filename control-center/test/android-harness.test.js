@@ -30,6 +30,8 @@ test("appIdOf, isAndroidProject, digestGradleOutput", () => {
   fs.writeFileSync(path.join(p, "app", "build.gradle.kts"), 'android {\n  defaultConfig {\n    applicationId = "com.example.demo"\n  }\n}\n');
   assert.equal(isAndroidProject(p), true);
   assert.equal(appIdOf(p), "com.example.demo");
+  fs.writeFileSync(path.join(p, "app", "build.gradle.kts"), 'android {\n  defaultConfig {\n    applicationId = "com.example.demo"\n  }\n  buildTypes {\n    debug {\n      applicationIdSuffix = ".debug"\n    }\n    release {\n      isMinifyEnabled = false\n    }\n  }\n}\n');
+  assert.equal(appIdOf(p), "com.example.demo.debug", "the debug build installs under the suffixed id");
   const d = digestGradleOutput("> Task :app:compileDebugKotlin FAILED\ne: file:///x/Main.kt:12:5 Unresolved reference: Foo\nnoise\n* What went wrong:\nExecution failed for task ':app:compileDebugKotlin'.\n> Compilation error. See log for more details\nBUILD FAILED in 20s\n");
   assert.match(d, /Unresolved reference: Foo/); assert.match(d, /What went wrong/); assert.doesNotMatch(d, /noise/);
 });
