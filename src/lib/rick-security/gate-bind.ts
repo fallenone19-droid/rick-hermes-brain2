@@ -1,5 +1,7 @@
 /**
- * PR merge gate bind checks — exact head, Michael-only approval.
+ * PR merge gate bind checks — exact head, and an approver the merger trusts: Michael (app/Discord) or the Inspector
+ * (grade A or B). Since 2026-12-22 (Michael's decision) the PR gate IS the Inspector: B or better lands, no human step.
+ * RICK_HUMAN_PR_GATE=1 restores Michael's approval step.
  */
 
 export type MergeGuardGate = {
@@ -13,6 +15,18 @@ export type MergeGuardGate = {
 };
 
 export type MergeGuardResult = { ok: true } | { ok: false; reason: string };
+
+/** The approver written on a gate the Inspector passed. */
+export const INSPECTOR_APPROVER = "inspector";
+/** Who may approve a merge gate: Michael (app/Discord) or the Inspector. Nobody else, and never a bare status. */
+export const MERGE_APPROVERS: ReadonlySet<string> = new Set(["michael", INSPECTOR_APPROVER]);
+export function isMergeApprover(approvedBy: string | null | undefined): boolean {
+  return MERGE_APPROVERS.has(String(approvedBy || "").trim().toLowerCase());
+}
+/** True (the default): the Inspector's grade decides and a passed PR is approved and landed with no human step. */
+export function inspectorDecides(env: Record<string, string | undefined> = process.env): boolean {
+  return env.RICK_HUMAN_PR_GATE !== "1";
+}
 
 const SHA40 = /^[0-9a-f]{40}$/;
 const SHA64 = /^[0-9a-f]{64}$/;
@@ -51,7 +65,7 @@ export function michaelMergeGuard(
   if (gate.status !== "APPROVED") {
     return { ok: false, reason: `MERGE_REFUSED_GATE_${gate.status || "UNKNOWN"}` };
   }
-  if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
+  if (!isMergeApprover(gate.approved_by)) {
     return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY" };
   }
   const bind = gateMergeBindComplete(gate);

@@ -344,7 +344,7 @@ test("the REAL doctor (--gate-pr, temporary repository, stand-in OSV, bare PATH)
       new Promise((resolve) => {
         const child = spawn(path.join(process.cwd(), "node_modules", ".bin", "tsx"), ["scripts/rick-loop-doctor.mts", "--gate-pr", "9056", branch, "security-supply-chain-test"], {
           cwd: process.cwd(),
-          env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_OSV_URL: osvUrl, RICK_NPM_REGISTRY_URL: s.url } as unknown as NodeJS.ProcessEnv,
+          env: { HOME: process.env.HOME ?? "", PATH: "/usr/bin:/bin", RICK_HUMAN_PR_GATE: "1", RICK_LOOP_DOCTOR_REPO: repo, HERMES_HOME: path.join(root, "hermes"), RICK_DISCORD_HUMAN_GATE_DIR: gates, RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE: "1", RICK_ROADMAP_TASKS_PATH: path.join(root, "tasks.json"), RICK_WORKER_JOBS_DIR: path.join(root, "jobs"), RICK_SCHEDULER_EVENTS_DIR: path.join(root, "events"), RICK_OSV_URL: osvUrl, RICK_NPM_REGISTRY_URL: s.url } as unknown as NodeJS.ProcessEnv,
           stdio: ["ignore", "pipe", "pipe"],
         });
         let out = "";

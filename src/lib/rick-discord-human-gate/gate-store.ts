@@ -123,6 +123,8 @@ export type CreatePrMergeGateInput = {
   plain_summary?: import("./plain-card").PlainCard | null;
   risk_color?: "GREEN" | "AMBER" | "RED" | null;
   changed_files?: string[] | null;
+  /** The Supervisor's real answer when it was not APPROVE but the Inspector's grade decided (2026-12-22). */
+  supervisor_outcome?: string | null;
 };
 
 export async function createDurableHumanGate(
@@ -186,6 +188,7 @@ export async function createDurableHumanGate(
     plain_summary: input.plain_summary ?? null,
     risk_color: input.plain_summary?.risk ?? input.risk_color ?? null,
     changed_files: input.changed_files ? input.changed_files.slice(0, 60) : null,
+    supervisor_outcome: input.supervisor_outcome ?? null,
     status: "PENDING",
     approved_by: null,
     approved_at: null,

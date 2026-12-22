@@ -66,6 +66,7 @@ export async function supervisorApproveToHumanGate(opts: {
   /** Plain-English card from the Supervisor, stored on the gate. */
   plain_summary?: import("./plain-card").PlainCard | null;
   changed_files?: string[] | null;
+  supervisor_outcome?: string | null;
 }): Promise<Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>> {
   const executionMode = opts.executionMode ?? "live";
   const { dispatch } = await createHumanGateAfterSupervisorApprove({
@@ -93,6 +94,7 @@ export async function supervisorApproveToHumanGate(opts: {
       plain_summary: opts.plain_summary ?? null,
       risk_color: opts.plain_summary?.risk ?? null,
       changed_files: opts.changed_files ?? null,
+      supervisor_outcome: opts.supervisor_outcome ?? null,
     },
   });
   if (dispatch.ok || dispatch.gate) {
@@ -120,6 +122,8 @@ export async function runCompleteToSupervisorPath(
     task_id?: string | null;
     roadmap_item?: string | null;
     repairCycle?: number;
+    /** The PR gate is the Inspector (2026-12-22): a Supervisor answer other than APPROVE does not stop the gate. */
+    inspectorDecides?: boolean;
   },
 ): Promise<{
   submit: Awaited<ReturnType<typeof freezeAndSubmitComplete>>;
@@ -153,6 +157,37 @@ export async function runCompleteToSupervisorPath(
       testOnly: input.testOnly,
       plain_summary: submit.plain_card ?? null,
       changed_files: submit.changed_files ?? null,
+    });
+    return { submit, dispatch };
+  }
+
+  // The PR gate is the Inspector (Michael, 2026-12-22): once it has passed, the Supervisor's answer is kept on the gate as a note
+  // but no longer decides. The gate is created the same way and the doctor approves it as the Inspector.
+  if (input.inspectorDecides && input.prNumber != null) {
+    const next = submit.next as { kind: string; review_id?: string; what?: string; problems?: string[] };
+    const outcome = [next.kind, next.what, next.problems?.join("; ")].filter(Boolean).join(": ").slice(0, 300);
+    const dispatch = await supervisorApproveToHumanGate({
+      adapter: input.adapter,
+      run_id: input.runId,
+      stage_id: input.stageId,
+      task_id: input.task_id,
+      roadmap_item: input.roadmap_item,
+      pr_number: input.prNumber,
+      branch: input.branch,
+      bound_head: input.headCommit,
+      bound_diff_sha256: submit.artifact.completeDiffSha256,
+      bound_base_sha: submit.authoritativePrBaseSha,
+      bound_base_ref: submit.authoritativePrBaseRef,
+      supervisor_review_id: next.review_id || submit.review?.reviewId || `inspector-${input.runId}`,
+      scope: input.scope,
+      repoDir: input.repoDir,
+      pinnedAuthoritativeBaseSha: submit.authoritativePrBaseSha,
+      callerClaimedPrBaseRef: input.callerClaimedPrBaseRef ?? input.prBaseRef,
+      executionMode: input.executionMode ?? "live",
+      testOnly: input.testOnly,
+      plain_summary: submit.plain_card ?? null,
+      changed_files: submit.changed_files ?? null,
+      supervisor_outcome: outcome,
     });
     return { submit, dispatch };
   }

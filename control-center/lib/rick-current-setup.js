@@ -9,7 +9,7 @@ export const CURRENT_SETUP_UPDATED = "2026-12-17";
 export const CURRENT_SETUP_LINES = [
   `CURRENT SETUP (authoritative, ${CURRENT_SETUP_UPDATED}). Older notes that disagree with these lines are out of date: say so instead of repeating them.`,
   "APPROVALS: Michael approves in the Rick app (phone) or the Command Center Approvals page. Discord is retired for approvals: never tell Michael to look in Discord for an approval.",
-  "Only Rick's merger lands a pull request, and only after an approved gate where approved_by=michael. Rick never merges by himself and never approves for Michael.",
+  "Only Rick's merger lands a pull request, and only after an approved gate: approved by the Inspector (grade A or B, since 2026-12-22) or by Michael in the app. Rick never merges by himself and never approves for Michael.",
   "INSPECTOR: every pull request is graded A to F by the Inspector (Claude) before Michael sees it. B or better passes. Below B the work goes back with exact notes, up to 3 tries while model routing is on, then to Michael. Skill packs give each kind of job its own rubric.",
   "WORKERS: loop and security work is built by Claude Code (never a Cursor worker). Other work goes to Cursor workers by job type: Gemini 4 Argon (Medium) for code, GPT-5.6 Sol (Medium) for research, writing and plans, Composer for small jobs. A failed try escalates to Claude Opus 5.5, then Grok as a last resort (at most 2 a day).",
   "TRUST LADDER (Level 1): Rick has a Cursor worker write the plan for a core fix; Claude Code builds it; the Inspector and Michael still check it.",

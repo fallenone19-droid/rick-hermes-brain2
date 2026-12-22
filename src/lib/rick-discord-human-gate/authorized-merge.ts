@@ -19,6 +19,7 @@
  *
  * Test fixtures enter ONLY via executionMode:"test" + testOnly injection.
  */
+import { isMergeApprover } from "../rick-security/gate-bind";
 import { createHash } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import path from "node:path";
@@ -166,8 +167,8 @@ export function assertPreMergeExactState(
   if (gate.consumed_at || gate.execution_receipt_id || gate.status === "CONSUMED") {
     return { ok: false, reason: "HUMAN_GATE_ALREADY_CONSUMED", markStale: false };
   }
-  // L-004: only a gate APPROVED BY MICHAEL may reach a merge (status alone is not enough). A second line of defence behind michaelMergeGuard.
-  if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
+  // L-004: only a gate approved by a trusted approver (Michael, or the Inspector since 2026-12-22) may reach a merge; status alone is not enough. A second line of defence behind michaelMergeGuard.
+  if (!isMergeApprover(gate.approved_by)) {
     return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY", markStale: false };
   }
   const v = revalidateExactGate(gate, current);

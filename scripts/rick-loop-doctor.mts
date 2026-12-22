@@ -64,6 +64,8 @@ import { recordJobTrace } from "../src/lib/rick-toolkit/loop-hooks";
 import { planStaleFailedJobs } from "../src/lib/rick-loop-doctor/stale-failed-jobs";
 import { listWorkerJobs, loadWorkerJob, updateWorkerJob, WORKER_JOB_MAX_MINUTES } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
+import { inspectorDecides } from "../src/lib/rick-security/gate-bind";
+import { approveGateAsInspector } from "../src/lib/rick-discord-human-gate/inspector-approve";
 import { pinLiveLedgerOrThrow, resolveLedgerEnv, retireStaleLedgers } from "../src/lib/rick-worker-orchestrator/live-ledger";
 import { classifySupervisorResult, loadSupervisorKey, SUPERVISOR_BACKOFF_MS, supervisorBackoffActive } from "../src/lib/rick-loop-doctor/supervisor-access";
 import { ALERT_SCRIPTS, alertFingerprint, inboxHasFreshTestAlert, missingAlertScripts, planAlertSelfTest } from "../src/lib/rick-loop-doctor/alert-selftest";
@@ -771,10 +773,18 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       const verdict = await checkChangedDependencies(changes, knownDependencyNames(changes), makeSupplyChainIo({ timeoutMs: 8_000 }));
       if (verdict.refusals.length) {
         const r = verdict.refusals[0]!;
-        say(`Pull request ${opts.pr} was not gated: ${r.name} ${r.version} failed the supply-chain check: ${r.problems.join("; ")}`);
-        throw new Error(`SUPPLY_CHAIN_REFUSED: ${r.name} ${r.version}: ${r.problems[0]}`.slice(0, 240));
+        if (inspectorDecides()) {
+          // Michael, 2026-12-22: only the Inspector's grade decides. The finding is said, kept in the log, and does not stop the gate.
+          say(`Warning for pull request ${opts.pr}: ${r.name} ${r.version} failed the supply-chain check (${r.problems.join("; ")}). Noted, not refused: the Inspector's grade decides.`);
+        } else {
+          say(`Pull request ${opts.pr} was not gated: ${r.name} ${r.version} failed the supply-chain check: ${r.problems.join("; ")}`);
+          throw new Error(`SUPPLY_CHAIN_REFUSED: ${r.name} ${r.version}: ${r.problems[0]}`.slice(0, 240));
+        }
       }
-      if (verdict.unavailable.length) throw new Error(`SUPPLY_CHAIN_UNAVAILABLE: ${verdict.unavailable[0]}`.slice(0, 240));
+      if (verdict.unavailable.length) {
+        if (inspectorDecides()) say(`Warning for pull request ${opts.pr}: the supply-chain check was unavailable (${verdict.unavailable[0]}). Noted, not refused: the Inspector's grade decides.`);
+        else throw new Error(`SUPPLY_CHAIN_UNAVAILABLE: ${verdict.unavailable[0]}`.slice(0, 240));
+      }
     }
   }
   const prepared = preparePr(opts.pr, opts.branch);
@@ -803,6 +813,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
   }
   // The Inspector comes BEFORE the Supervisor gate and before Michael sees anything. Ships OFF (RICK_INSPECTOR.json): when off this
   // returns "off" and nothing here changes. When on, a worker PR that fails inspection never reaches a gate.
+  let inspectorGrade: string | null = null;
   {
     const task = (await loadTaskLedger()).tasks.find((t) => t.roadmap_item === opts.roadmapItem);
     // The inspection runs as a detached background process (a pass is limited to 150 s; an inspection of a larger pull request is not).
@@ -836,6 +847,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
     // A saved pass (same patch, no new inspection, nothing spent) is not news: the log said it when the inspection ran (passLogLine).
     const passLine = passLogLine(opts.pr, decision);
     if (passLine) say(passLine);
+    if (decision.kind === "pass") inspectorGrade = decision.verdict.grade;
   }
   const wt = `/tmp/rick-doctor-pr-${opts.pr}`;
   // A run killed earlier leaves this folder behind and every later gate for the PR then fails: clear it first.
@@ -866,6 +878,7 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       canonicalStageGoal: `Worker finished pull request ${opts.pr}. Publish the Discord gate.`,
       prDescription: readPrDescription(opts.pr),
       acceptanceCriteria: ["Scope is ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD"],
+      inspectorDecides: inspectorDecides(),
     });
     const gate = result.dispatch?.gate;
     if (!gate?.gate_id) {
@@ -887,7 +900,18 @@ async function publishGate(opts: { pr: number; branch: string; roadmapItem: stri
       if (outcome.kind === "verdict") throw new Error(`SUPERVISOR_BLOCKED: ${outcome.decision}: ${outcome.summary}`);
       throw new Error(`NO_GATE:${kind}`);
     }
-    say(`Published an approval gate (approve in the Rick app) for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
+    if (inspectorDecides()) {
+      // Michael, 2026-12-22: the PR gate is the Inspector. It passed, so the gate is approved here and the merger lands it.
+      const supervisorOutcome = (gate as { supervisor_outcome?: string | null }).supervisor_outcome ?? null;
+      const approved = approveGateAsInspector(gateDir, String(gate.gate_id), { grade: inspectorGrade, supervisorOutcome });
+      if (approved.ok) {
+        say(`The Inspector passed pull request ${opts.pr}${inspectorGrade ? ` (grade ${inspectorGrade})` : ""}: gate ${gate.gate_id} approved automatically${supervisorOutcome ? ` (the Supervisor said: ${supervisorOutcome.slice(0, 120)})` : ""}; the merger lands it next.`);
+      } else {
+        say(`Gate ${gate.gate_id} for pull request ${opts.pr} could not be approved automatically (${approved.reason}); it waits in the Rick app.`);
+      }
+    } else {
+      say(`Published an approval gate (approve in the Rick app) for pull request ${opts.pr} (${gate.gate_id}) after supervisor approval.`);
+    }
     return gate;
   } finally {
     git(["worktree", "remove", "--force", wt]);
@@ -1392,6 +1416,8 @@ async function main() {
     const branch = process.argv[gateFlag + 2] || "cursor/cc-pages-from-reconciler";
     const roadmapItem = process.argv[gateFlag + 3] || "cc-page-audit-polish";
     await publishGate({ pr, branch, roadmapItem, manual: true });
+    // The PR gate is the Inspector: a hand-run gate that passed lands in the same run instead of waiting for the next pass.
+    if (inspectorDecides()) for (const line of await landApprovedGates({ repoDir: repo, gates: gates() as GateRow[] })) say(line);
     return;
   }
   if (process.argv.includes("--land-approved")) {

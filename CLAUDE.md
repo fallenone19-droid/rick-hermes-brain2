@@ -28,7 +28,7 @@ Any live edit in rick-dev must become a pull request in the same session. List i
 
 ## Hard rules
 
-- Never merge a PR or push to main. Only Rick's merger lands PRs, and only with an APPROVED Hermes gate where `approved_by=michael`.
+- Never merge a PR or push to main yourself. Only Rick's merger lands PRs, and only from an APPROVED gate. Since 2026-12-22 (Michael's decision) the PR gate is the Inspector: a PR it grades A or B is approved as `approved_by=inspector` and landed with no human step; `approved_by=michael` (the app) still works. `RICK_HUMAN_PR_GATE=1` restores Michael's approval step.
 - Supervisor APPROVE before any gate. One gate per PR, published the way the loop doctor does (`runCompleteToSupervisorPath`).
 - Never read or print `hermes\.env` or any secret.
 - Push only to feature or backup branches. `--force-with-lease` only on a gate's own open feature branch.

@@ -93,6 +93,7 @@ export type DiscordHumanGate = {
     autoUpdate: "NO";
     hourlyUnattendedPolling: "OFF";
   };
+  supervisor_outcome?: string | null;
 };
 
 export type HumanGateChannelBinding = {
