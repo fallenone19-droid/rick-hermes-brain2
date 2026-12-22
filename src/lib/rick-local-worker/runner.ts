@@ -19,7 +19,8 @@ import { boxedTestRunner, bwrapAvailable } from "./sandbox";
 import { agentPatch, applyPatch, commitAll, exportRepo, makeWorktree, removeWorktree, resetWorktree } from "./workspace";
 
 export type JobTask = { task_id: string; roadmap_item: string; title: string };
-export type Publisher = (p: { worktree: string; branch: string; title: string; body: string }) => Promise<{ prNumber: number; url: string }>;
+/** Lands the job's work. Since 2026-12-22 that is a merge into main (prNumber null, sha set); older publishers opened a pull request. */
+export type Publisher = (p: { worktree: string; branch: string; title: string; body: string }) => Promise<{ prNumber: number | null; url: string; sha?: string }>;
 /** WAITING: the model server was not answering (training or a server test has the 3090, or it is down). Not a failure, not counted as a launch. */
 export type JobStatus = "PR_OPENED" | "FAILED" | "REFUSED" | "ESCALATED" | "PAUSED";
 export type RunStatus = JobStatus | "WAITING";
@@ -232,7 +233,7 @@ export async function runLocalJob(task: JobTask, deps: RunDeps): Promise<JobResu
       const finalBody = buildPrBody({ task, files: changed, stats: p.stats, agentLabel: `${cfg.agent}, ${cfg.model}`, checks: checksSummary(report) });
       if (report.status === "PASS") {
         const pub = await deps.publish({ worktree, branch, title: `${task.roadmap_item}: ${task.title.replace(/\s+/g, " ").slice(0, 90)}`, body: finalBody });
-        return finish("PR_OPENED", `opened pull request ${pub.prNumber}`, { prNumber: pub.prNumber, url: pub.url });
+        return finish("PR_OPENED", pub.prNumber ? `opened pull request ${pub.prNumber}` : `landed on main (${pub.url.slice(0, 160)})`, { prNumber: pub.prNumber ?? undefined, url: pub.url });
       }
       rounds += 1;
       if (rounds > cfg.fixRounds) return finish("FAILED", `the pre-check still fails after ${cfg.fixRounds} fix round${cfg.fixRounds === 1 ? "" : "s"}: ${failureLines(report).join(" | ").slice(0, 300)}`);

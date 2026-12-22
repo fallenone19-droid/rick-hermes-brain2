@@ -261,6 +261,44 @@ export async function inspectSelfEdit({ repoDir, sha, files, reason, risk, grade
 }
 
 /**
+ * A LANDING of several files on main (a worker's job merged into main, or any batch commit): quick checks on every file,
+ * a startup smoke when any file is critical, a failure reverts the whole commit; then the Inspector grades it in the
+ * background exactly like a self-edit. Resolves when the quick checks are done; `onVerdict` (optional) gets the
+ * Inspector's result later. Returns { ok, detail }.
+ */
+export async function guardLanding({ repoDir, sha, files, reason, post, env = process.env, grader, restart, roots, onVerdict }) {
+  if (!guardEnabled(env)) return { ok: true, detail: "guard off" };
+  const risks = files.map((f) => selfEditRisk(f, roots || selfEditRoots(env)));
+  const risk = risks.includes("critical") ? "critical" : risks.includes("ui") ? "ui" : "none";
+  const problems = [];
+  for (const f of files) {
+    // eslint-disable-next-line no-await-in-loop
+    const q = await quickChecks(f);
+    if (!q.ok) problems.push(q.detail);
+  }
+  if (!problems.length) {
+    for (const f of files) {
+      // eslint-disable-next-line no-await-in-loop
+      const t = await runRelatedTest(repoDir, f);
+      if (!t.ok) { problems.push(t.detail); break; }
+    }
+  }
+  if (!problems.length && risk === "critical") {
+    const s = await startupSmoke(repoDir);
+    if (!s.ok) problems.push(s.detail);
+  }
+  if (problems.length) {
+    const rv = await revert(repoDir, sha);
+    return { ok: false, detail: `REVERTED by the self-edit guard: ${problems.join(" | ").slice(0, 1200)}${rv.code === 0 ? "" : ` (the revert FAILED: ${rv.stderr.trim().slice(0, 200)})`}` };
+  }
+  if (env.RICK_SELF_EDIT_INSPECT === "0") return { ok: true, detail: "checks passed; the Inspector is switched off" };
+  inspectSelfEdit({ repoDir, sha, files, reason, risk: risk === "none" ? "ui" : risk, grader, post, env, restart })
+    .then((r) => { try { onVerdict?.(r); } catch { /* caller gone */ } })
+    .catch((e) => { try { post?.(`Inspector: the check of this landing stopped on an error: ${String(e?.message || e).slice(0, 200)}. The change is kept, not pushed.`); } catch { /* chat gone */ } });
+  return { ok: true, detail: "checks passed; the Inspector is grading it in the background (B or better is pushed to GitHub; below B is reverted)" };
+}
+
+/**
  * Called right after a live-chat edit was committed. Returns text to append to the tool result ("" when nothing applies).
  * Quick checks run now; a failure reverts and the text starts with "REVERTED". The Inspector then runs in the background.
  */

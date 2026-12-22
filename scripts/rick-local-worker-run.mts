@@ -2,7 +2,7 @@
 /**
  * Runs ONE local worker job (pilot step 3a). Ships OFF: RICK_LOCAL_WORKERS.json in the Hermes folder must say "enabled": true.
  *   npx tsx scripts/rick-local-worker-run.mts --task-id <id> --item <roadmap item> --title "<task text>" [--repo .] [--hermes <dir>] [--base origin/main] [--agent aider|mini-swe-agent] [--job-id <id>]
- * Exit 0 = pull request opened, 1 = the job failed or the task was handed to Claude Code, 3 = refused or paused (nothing was tried).
+ * Exit 0 = landed on main (the self-edit guard passed; the Inspector grades it in the background), 1 = the job failed or the task was handed to Claude Code, 3 = refused or paused (nothing was tried).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { aiderAgentRunner } from "../src/lib/rick-local-worker/aider";
 import { miniAgentRunner } from "../src/lib/rick-local-worker/agent";
 import { readLocalWorkerConfig } from "../src/lib/rick-local-worker/config";
-import { originPublisher } from "../src/lib/rick-local-worker/publish";
+import { mainPublisher } from "../src/lib/rick-local-worker/publish";
 import { runLocalJob } from "../src/lib/rick-local-worker/runner";
 
 const argv = process.argv.slice(2);
@@ -49,7 +49,7 @@ const roBinds = fs.existsSync(path.join(repo, "node_modules")) ? [fs.realpathSyn
 const result = await runLocalJob({ task_id: taskId, roadmap_item: item, title }, {
   repo, hermesHome: hermes, config: { ...cfg, agent: cfgAgent }, baseRef: arg("--base") ?? "origin/main", venvDir,
   agent: cfgAgent === "aider" ? aiderAgentRunner(cfg, { venvDir, roBinds }) : miniAgentRunner(cfg, { venvDir, roBinds }),
-  publish: originPublisher(),
+  publish: mainPublisher({ repo }),
   ...(jobIdArg ? { newId: () => jobIdArg } : {}),
 });
 console.log(`LOCAL_WORKER=${result.status} ${result.reason}${result.prNumber ? ` pr=${result.prNumber}` : ""}${result.escalated ? " (handed to Claude Code)" : ""}`);

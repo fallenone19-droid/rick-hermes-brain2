@@ -153,6 +153,14 @@ function preserveRuntimeState(liveRoot, stageRoot) {
  * Payload first → deployed manifest second → caller verifies third.
  */
 export function deployWslCanonicalControlCenterFromStaging(opts) {
+  // Since 2026-12-22 the live runtime is a real git checkout of main (Rick lands like Morty). Copying files over it would
+  // silently desynchronise it from git. Deploy with `git pull --ff-only origin main` + cc-graceful-restart.sh instead.
+  {
+    const liveRoot = path.dirname(path.resolve(opts.destinationControlCenter));
+    if (fs.existsSync(path.join(liveRoot, ".git")) && process.env.RICK_ALLOW_COPY_SYNC_OVER_CHECKOUT !== "1") {
+      throw new Error(`RUNTIME_IS_GIT_CHECKOUT: ${liveRoot} is a git checkout; copy-sync is retired. Use: git -C ${liveRoot} pull --ff-only origin main && bash ${liveRoot}/control-center/lib/cc-graceful-restart.sh`);
+    }
+  }
   const src = path.resolve(opts.sourceControlCenter);
   const live = path.resolve(opts.destinationControlCenter);
   const commit = String(opts.sourceCommit || "")

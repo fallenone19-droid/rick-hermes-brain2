@@ -9,7 +9,7 @@ Scored line by line by the Inspector with evidence or the exact miss. **B** = ev
 
 ## Invariants
 - MUST 4. Fails closed: the bad input, missing file, no network, expired login, corrupt log each REFUSES; none returns success.
-- MUST 5. No path lands, publishes or spends without `approved_by=michael` bound to the PR and head; the diff adds none.
+- MUST 5. No code runs live before the Inspector graded it B or better (the self-edit guard); nothing spends or publishes to the outside without Michael's approval in the app; the diff adds no such path.
 - MUST 6. No new timer or rule without the root cause of the one that failed.
 - MUST 7. No secret read, printed or stored; nothing deleted (moved instead); no Discord dependency.
 - MUST 8. A field added to a job or task record survives the finishing patches (store and ingest).

@@ -413,4 +413,15 @@ describe("wsl-canonical-control-center-sync-repair", () => {
     assert.match(chatSrc, /provenance|llm-provenance-guard/i);
     assert.match(diagSrc, /system hint|provenance|diagnostic/i);
   });
+
+  it("8. retired 2026-12-22: a destination whose runtime root is a git checkout is refused (deploy with git pull instead)", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cc-sync-checkout-"));
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.mkdirSync(path.join(root, "control-center"));
+    assert.throws(
+      () => deployWslCanonicalControlCenterFromStaging({ sourceControlCenter: root, destinationControlCenter: path.join(root, "control-center"), sourceCommit: "a".repeat(40) }),
+      /RUNTIME_IS_GIT_CHECKOUT.*pull --ff-only origin main/,
+    );
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 });

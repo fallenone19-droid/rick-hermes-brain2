@@ -28,7 +28,8 @@ describe("Rick's current setup in his chat context", () => {
     const ctx = buildContextSystem();
     for (const line of CURRENT_SETUP_LINES) assert.ok(ctx.includes(line), line.slice(0, 50));
     assert.ok(ctx.indexOf("CURRENT SETUP") < 600, "before the long state dump");
-    assert.match(ctx, /APPROVALS: Michael approves in the Rick app/);
+    assert.match(ctx, /APPROVALS: there are no pull-request gates any more/);
+    assert.match(ctx, /LANDING: .*self-edit guard/);
     assert.match(ctx, /Discord is retired for approvals/);
   });
 
@@ -45,6 +46,7 @@ describe("Rick's current setup in his chat context", () => {
     assert.match(all, /Gemini 4 Argon/);
     assert.match(all, /GPT-5\.6 Sol/);
     assert.match(all, /3 tries/);
+    for (const line of CURRENT_SETUP_LINES) for (const re of RETIRED_FACT_PATTERNS) assert.doesNotMatch(line, re);
     assert.match(all, /TRUST LADDER \(Level 1\)/);
     assert.match(all, /glm-5\.3-flash/);
     assert.match(all, /image|vision/i);

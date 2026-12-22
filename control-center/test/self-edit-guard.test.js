@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { guardEnabled, guardSelfEdit, inspectSelfEdit, pushMain, quickChecks, relatedTestFile, selfEditRisk, startupSmoke } from "../lib/self-edit-guard.js";
+import { guardEnabled, guardLanding, guardSelfEdit, inspectSelfEdit, pushMain, quickChecks, relatedTestFile, selfEditRisk, startupSmoke } from "../lib/self-edit-guard.js";
 
 const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -151,4 +151,22 @@ test("startup smoke: a server that answers /api/health passes; one that crashes 
   assert.equal(bad.ok, false);
   assert.match(bad.detail, /boom at startup/);
   fs.rmSync(d, { recursive: true, force: true });
+});
+
+test("guardLanding (a worker's merge of several files): one broken file reverts the whole commit; a clean landing goes to the Inspector and B pushes", async () => {
+  const r = rickRepo({ file: "control-center/public/w1.js", content: "document.title = 'a';\n" });
+  fs.writeFileSync(path.join(r.repo, "control-center", "public", "w2.js"), "const = ;\n");
+  git(r.repo, "add", "-A"); git(r.repo, "commit", "-q", "--amend", "--no-edit");
+  const sha = git(r.repo, "rev-parse", "HEAD");
+  const bad = await guardLanding({ repoDir: r.repo, sha, files: [r.target, path.join(r.repo, "control-center", "public", "w2.js")], reason: "x", env: env(), roots: [r.repo], grader: async () => { throw new Error("must not be called"); } });
+  assert.equal(bad.ok, false); assert.match(bad.detail, /REVERTED by the self-edit guard: syntax error in w2\.js/);
+  assert.equal(fs.existsSync(r.target), false, "the whole landing was reverted, w1 included");
+  const r2 = rickRepo({ file: "control-center/public/w1.js", content: "document.title = 'a';\n" });
+  const posts = []; let verdict = null;
+  const ok = await guardLanding({ repoDir: r2.repo, sha: r2.sha, files: [r2.target], reason: "x", env: env(), roots: [r2.repo], post: (t) => posts.push(t), onVerdict: (v) => { verdict = v; }, grader: async () => ({ ok: true, text: '{"grade":"B","summary":"Fine.","wrong":[]}' }) });
+  assert.equal(ok.ok, true); assert.match(ok.detail, /Inspector is grading/);
+  for (let i = 0; i < 50 && !verdict; i++) await new Promise((res) => setTimeout(res, 100));
+  assert.equal(verdict?.kept, true);
+  assert.equal(git(r2.bare, "rev-parse", "main"), r2.sha, "pushed to origin main");
+  fs.rmSync(r.root, { recursive: true, force: true }); fs.rmSync(r2.root, { recursive: true, force: true });
 });

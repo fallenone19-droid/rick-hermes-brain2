@@ -9,7 +9,7 @@ import net from "node:net";
 import http from "node:http";
 import { hostTestRunner } from "../rick-precheck/run";
 import { miniArgs, runInSandbox, type AgentRequest, type AgentRunner } from "./agent";
-import { originPublisher } from "./publish";
+import { mainPublisher } from "./publish";
 import { BOX_SOCKET, IN_BOX_RELAY, relayAllows, startModelRelay } from "./relay";
 import { LOCAL_WORKER_DEFAULTS, readLocalWorkerConfig, type LocalWorkerConfig } from "./config";
 import { attemptsToday, canStart, consecutiveFailures, foldJobs, gpuShare, msUntilPause, pauseAllowsLocal, stopState, taskIsLocal, windowState, type JobLogRow } from "./guards";
@@ -620,38 +620,46 @@ test("the box hides the private world", async () => {
   });
 });
 
-describe("the publisher", () => {
-  function setup(cliBody: string) {
-    const bare = tmp("lw-pub-bare-");
-    git(bare, "init", "-q", "--bare", "-b", "main");
-    const wt = tmp("lw-pub-wt-");
-    git(wt, "init", "-q", "-b", "main"); git(wt, "config", "user.email", "t@e.com"); git(wt, "config", "user.name", "t");
-    fs.writeFileSync(path.join(wt, "a.txt"), "a\n"); git(wt, "add", "-A"); git(wt, "commit", "-q", "-m", "base");
-    git(wt, "remote", "add", "origin", bare);
-    git(wt, "checkout", "-q", "-b", "local/x-1");
-    const hookMarker = path.join(wt, "hook-ran");
-    fs.writeFileSync(path.join(wt, ".git", "hooks", "pre-push"), `#!/bin/sh\ntouch ${hookMarker}\n`, { mode: 0o755 });
-    const cli = path.join(tmp("lw-pub-cli-"), "fake-origin");
-    fs.writeFileSync(cli, `#!/bin/sh\n${cliBody}\n`, { mode: 0o755 });
-    return { bare, wt, cli, hookMarker };
+describe("the publisher (lands on main through the self-edit guard; no pull request)", () => {
+  function setup() {
+    const repo = tmp("lw-pub-repo-");
+    git(repo, "init", "-q", "-b", "main"); git(repo, "config", "user.email", "t@e.com"); git(repo, "config", "user.name", "t");
+    fs.writeFileSync(path.join(repo, "a.txt"), "a\n"); git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "base");
+    git(repo, "checkout", "-q", "-b", "local/x-1");
+    fs.writeFileSync(path.join(repo, "b.txt"), "b\n"); git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "job work");
+    git(repo, "checkout", "-q", "main");
+    const hookMarker = path.join(repo, "hook-ran");
+    fs.writeFileSync(path.join(repo, ".git", "hooks", "post-merge"), `#!/bin/sh\ntouch ${hookMarker}\n`, { mode: 0o755 });
+    return { repo, hookMarker };
   }
-  const remoteBranches = (bare: string) => git(bare, "branch", "--list").trim();
-  it("pushes without running hooks and reads the pull request number", async () => {
-    const s = setup('echo "Created https://origin.example/o/r/pull/777"');
-    const r = await originPublisher({ originCli: s.cli })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" });
-    assert.equal(r.prNumber, 777);
-    assert.match(remoteBranches(s.bare), /local\/x-1/);
-    assert.equal(fs.existsSync(s.hookMarker), false, "a pre-push hook in the work folder must not run");
+  it("merges the job branch into main (a merge commit named after the job), hands the files to the guard, runs no hooks", async () => {
+    const s = setup();
+    const seen: Array<{ sha: string; files: string[]; reason: string }> = [];
+    const r = await mainPublisher({ repo: s.repo, guard: async (o) => { seen.push({ sha: o.sha, files: o.files, reason: o.reason }); return { ok: true, detail: "checks passed" }; } })({ worktree: "/w/t-1", branch: "local/x-1", title: "demo: add b", body: "why" });
+    assert.equal(r.prNumber, null);
+    assert.equal(r.sha, git(s.repo, "rev-parse", "HEAD").trim());
+    assert.match(git(s.repo, "log", "-1", "--format=%s"), /demo: add b/);
+    assert.equal(seen.length, 1);
+    assert.deepEqual(seen[0]!.files.map((f) => path.basename(f)), ["b.txt"]);
+    assert.match(seen[0]!.reason, /local worker/);
+    assert.equal(fs.existsSync(s.hookMarker), false, "a post-merge hook in the repo must not run");
   });
-  it("a missing origin tool is named in the error, not reported as 'undefined undefined'", async () => {
-    const s = setup('echo ok');
-    await assert.rejects(originPublisher({ originCli: "/nonexistent/origin-tool" })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" }), /pull request was not opened: spawnSync \/nonexistent\/origin-tool ENOENT/);
-    assert.equal(remoteBranches(s.bare), "", "the pushed branch was taken back off the remote");
+  it("a guard that reverts is a publish failure with its reason; a branch that does not merge leaves main untouched", async () => {
+    const s = setup();
+    await assert.rejects(mainPublisher({ repo: s.repo, guard: async () => ({ ok: false, detail: "REVERTED by the self-edit guard: syntax error in b.txt" }) })({ worktree: "/w", branch: "local/x-1", title: "t", body: "b" }), /REVERTED by the self-edit guard: syntax error/);
+    const s2 = setup();
+    fs.writeFileSync(path.join(s2.repo, "b.txt"), "conflict\n"); git(s2.repo, "add", "-A"); git(s2.repo, "commit", "-q", "-m", "main moved");
+    const head = git(s2.repo, "rev-parse", "HEAD").trim();
+    await assert.rejects(mainPublisher({ repo: s2.repo, guard: async () => ({ ok: true, detail: "" }) })({ worktree: "/w", branch: "local/x-1", title: "t", body: "b" }), /does not merge into main/);
+    assert.equal(git(s2.repo, "rev-parse", "HEAD").trim(), head);
+    assert.equal(git(s2.repo, "status", "--porcelain").trim(), "", "the aborted merge left nothing behind");
   });
-  it("a failed pull request creation takes the pushed branch back off the remote", async () => {
-    const s = setup('echo "no luck" >&2; exit 1');
-    await assert.rejects(originPublisher({ originCli: s.cli })({ worktree: s.wt, branch: "local/x-1", title: "t", body: "b" }), /pull request was not opened/);
-    assert.doesNotMatch(remoteBranches(s.bare), /local\/x-1/);
+  it("refuses when the repo is not on main or has uncommitted changes", async () => {
+    const s = setup();
+    fs.writeFileSync(path.join(s.repo, "a.txt"), "dirty\n");
+    await assert.rejects(mainPublisher({ repo: s.repo, guard: async () => ({ ok: true, detail: "" }) })({ worktree: "/w", branch: "local/x-1", title: "t", body: "b" }), /uncommitted changes/);
+    git(s.repo, "checkout", "-q", "--", "a.txt"); git(s.repo, "checkout", "-q", "local/x-1");
+    await assert.rejects(mainPublisher({ repo: s.repo, guard: async () => ({ ok: true, detail: "" }) })({ worktree: "/w", branch: "local/x-1", title: "t", body: "b" }), /not on main/);
   });
 });
 

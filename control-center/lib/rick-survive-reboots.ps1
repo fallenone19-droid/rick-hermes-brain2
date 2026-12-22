@@ -398,19 +398,8 @@ function Invoke-RecoveryOnce {
     }
   }
 
-  $gatePoll = "DOWN"
-  $pollScript = Resolve-RickScript "rick-gates-ref-poll.ps1"
-  if (-not $pollScript) {
-    Write-Output "GATE_POLL=SCRIPT_MISSING"
-  } else {
-    if (-not (Test-SchtasksExists -Name "RickGatesRefPoll")) {
-      Invoke-BoundedProcess -FilePath "powershell.exe" -Arguments ("-NoProfile -ExecutionPolicy Bypass -File `"" + $pollScript + "`" -InstallSchedule") -TimeoutSec 90 | Out-Null
-    }
-    for ($i = 0; $i -lt 4; $i++) {
-      $poll = Invoke-BoundedProcess -FilePath "powershell.exe" -Arguments ("-NoProfile -ExecutionPolicy Bypass -File `"" + $pollScript + "`" -HermesHome `"" + $HermesHome + "`"") -TimeoutSec 180
-      if ($poll.ExitCode -eq 0) { $gatePoll = "UP"; break }
-      Start-Sleep -Seconds 15
-    }
+  # RETIRED 2026-12-22: the gates poll (Cursor Origin pull-request gates) is gone; Rick lands like Morty (commit main, push GitHub).
+  $gatePoll = "RETIRED"
   }
 
   Write-UpdateProposalFile

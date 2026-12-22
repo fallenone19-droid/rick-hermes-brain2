@@ -25,24 +25,10 @@ Agent run: https://cursor.com/agents/bc-83df3fe9-da8f-40ab-a502-2ce14dfa2a0b
 4. In Ubuntu, run:
 
 ```bash
-# Run in WSL (Origin CLI is not available in PowerShell)
-# Install the Origin CLI
-curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
-
-# If origin not found:
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-
-# Sign in (also sets up git credentials)
-origin auth login
-
-# Clone the repository
-origin repo clone michael-hall/rick-hermes-brain2
-```
-
-5. Come back to the agent chat and say **cloned**.
-
-Docs: https://cursor.com/docs/origin/cli
+# Run in WSL. The repo lives on GitHub (fallenone19-droid/rick-hermes-brain2); Cursor Origin is retired (2026-12-22).
+# ssh key: ~/.ssh/id_ed25519_github (ssh config Host github.com). Check: ssh -T git@github.com
+git clone git@github.com:fallenone19-droid/rick-hermes-brain2.git
+# Landing: commit on main, git push origin main; no pull requests, no gates (see CLAUDE.md).
 
 ### After clone — sync into Hermes (PowerShell)
 

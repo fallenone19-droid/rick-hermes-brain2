@@ -24,15 +24,13 @@ Then tell Michael: "Notes saved — start a new chat for the next task."
 
 ## Live edits
 
-Any live edit in rick-dev must become a pull request in the same session. List it under "Live edits not on main" until it lands. Do not sync over those edits while they exist only in rick-dev.
+Any edit in rick-dev lands the same session: run the affected tests, commit on `main`, `git push origin main`, then `git -C /home/omni/rick-canonical-runtime pull --ff-only origin main && bash control-center/lib/cc-graceful-restart.sh` (the keepalive brings Rick back; check `/api/health`). List anything not yet pushed under "Live edits not on main".
 
 ## Hard rules
 
 - Rick lands like Morty (Michael, 2026-12-22): changes are committed to `main` and pushed to GitHub (`origin`); there are no PR gates and no merger. Rick's own live edits go through the self-edit guard (`control-center/lib/self-edit-guard.js`: syntax, tests, startup smoke, then the Inspector grades the diff — B or better is pushed and loaded, below B is reverted). Never force-push or rewrite `main`; never push code that failed its tests. Cursor Origin is gone; `origin` is GitHub.
-- Supervisor APPROVE before any gate. One gate per PR, published the way the loop doctor does (`runCompleteToSupervisorPath`).
 - Never read or print `hermes\.env` or any secret.
-- Push only to feature or backup branches. `--force-with-lease` only on a gate's own open feature branch.
-- Open PRs with `/home/omni/.local/bin/origin pr create` (no `gh` here).
+- No pull requests, gates, merger or Cursor Origin: those paths are retired (the code under `src/lib/rick-discord-human-gate`, the doctor's `--gate-pr`, `rick-post-approve-auto-sync.ps1` and the copy-sync are dead and refuse). Never force-push `main`.
 
 ## Answers
 

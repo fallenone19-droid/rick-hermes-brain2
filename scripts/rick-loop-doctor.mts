@@ -1386,6 +1386,13 @@ async function main() {
     }
     return;
   }
+  // RETIRED 2026-12-22 (Michael: "I want Origin gone, I want it like Morty"): there are no pull requests, gates or a merger
+  // any more. Work lands by committing to main and pushing to GitHub; Rick's own code is protected by the self-edit guard
+  // (control-center/lib/self-edit-guard.js) and the Inspector. The two commands below only explain that now.
+  if (process.argv.includes("--gate-pr") || process.argv.includes("--land-approved")) {
+    say("RETIRED: PR gates and the merger were removed on 2026-12-22. Commit to main and push to GitHub (origin); the self-edit guard + Inspector check Rick's own code. See control-center/lib/self-edit-guard.js.");
+    return;
+  }
   const gateFlag = process.argv.indexOf("--gate-pr");
   if (gateFlag >= 0) {
     const pr = Number(process.argv[gateFlag + 1]);
