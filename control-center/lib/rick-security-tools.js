@@ -10,6 +10,8 @@ import path from "node:path";
 import { dataDir } from "./env.js";
 import { guardSelfEdit } from "./self-edit-guard.js";
 import { SCAN_TOOL, describeScan, scanCode } from "./code-scan.js";
+import { LOOK_TOOL, lookAndDescribe } from "./page-eyes.js";
+import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
   HIDDEN_IN_HOME,
@@ -57,6 +59,7 @@ const fmt = (r) =>
 
 export const RICK_SECURITY_TOOLS = [
   SCAN_TOOL,
+  LOOK_TOOL,
   {
     type: "function",
     function: {
@@ -357,6 +360,8 @@ async function autoCommitIfInGitRepo(filePath, host, summary) {
   return commit.code === 0 ? "committed" : `commit failed: ${(commit.stderr || commit.stdout).slice(0, 500)}`;
 }
 
+let lookCounter = 0;
+
 export async function executeRickSecurityTool(name, args, ctx = {}) {
   const a = args && typeof args === "object" ? args : {};
   const host = a.host === "3090" ? "3090" : "local";
@@ -389,6 +394,14 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       },
     });
     if (decided != null) return decided;
+    if (name === "look_at_page") {
+      if (typeof a.target !== "string" || !a.target) return "error: target is required (a folder with index.html, an .html file, or a URL)";
+      const isUrl = /^https?:\/\//i.test(a.target);
+      if (!isUrl && isNetworkPath(a.target)) return NETWORK_PATH_REFUSAL;
+      const target = isUrl ? a.target : resolveToolPath(a.target);
+      lookCounter += 1;
+      return await lookAndDescribe({ target, steps: a.steps, device: a.device }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter });
+    }
     if (name === "scan_code") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
