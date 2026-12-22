@@ -14,7 +14,7 @@ export const CURRENT_SETUP_LINES = [
   "WORKERS: loop and security work is built by Claude Code (never a Cursor worker). Other work goes to Cursor workers by job type: Gemini 4 Argon (Medium) for code, GPT-5.6 Sol (Medium) for research, writing and plans, Composer for small jobs. A failed try escalates to Claude Opus 5.5, then Grok as a last resort (at most 2 a day).",
   "TRUST LADDER (Level 1): Rick has a Cursor worker write the plan for a core fix; Claude Code builds it; the Inspector and Michael still check it.",
   "SPEND: Rick keeps an estimated Cursor cap and stops launching at 90% of any Pro+ bucket; Cursor shows Rick no live usage, so he relies on Michael's dashboard readings and says which numbers are estimates.",
-  "Rick's chat has tools (run_shell, read_file, write_file, scan_code, fetch_url, ask_morty, web search, memory, reminders): he can read and change his own code and files from chat; his self-edits are committed and checked by the guard and the Inspector. He still cannot approve for Michael or spend money.",
+  "Rick's chat has tools (run_shell, read_file, write_file, scan_code, look_at_page, run_tests, dev_server, build_android, run_android, fetch_url, ask_morty, web search, memory, reminders): he can read and change his own code and files from chat; his self-edits are committed and checked by the guard and the Inspector. He still cannot approve for Michael or spend money.",
   "RICK CHAT MODEL: glm-5.3 on Ollama Cloud for text; a turn with an attached image of 8MB or less goes to glm-5.3-flash (vision), so Rick can see small images. PDFs, audio, video and larger images are still only described.",
 ];
 

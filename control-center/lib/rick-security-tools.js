@@ -11,6 +11,8 @@ import { dataDir } from "./env.js";
 import { guardSelfEdit } from "./self-edit-guard.js";
 import { SCAN_TOOL, describeScan, scanCode } from "./code-scan.js";
 import { LOOK_TOOL, lookAndDescribe } from "./page-eyes.js";
+import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, devServer, runTests } from "./run-harness.js";
+import { BUILD_ANDROID_TOOL, RUN_ANDROID_TOOL, buildAndDescribe, runAndDescribe } from "./android-harness.js";
 import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
@@ -60,6 +62,10 @@ const fmt = (r) =>
 export const RICK_SECURITY_TOOLS = [
   SCAN_TOOL,
   LOOK_TOOL,
+  RUN_TESTS_TOOL,
+  DEV_SERVER_TOOL,
+  BUILD_ANDROID_TOOL,
+  RUN_ANDROID_TOOL,
   {
     type: "function",
     function: {
@@ -394,6 +400,25 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       },
     });
     if (decided != null) return decided;
+    if (name === "run_tests") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return describeTests(await runTests({ folder: resolveToolPath(a.folder), command: typeof a.command === "string" ? a.command : "" }));
+    }
+    if (name === "dev_server") {
+      if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await devServer({ action: a.action, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, command: typeof a.command === "string" ? a.command : "", port: a.port, id: typeof a.id === "string" ? a.id : "" });
+    }
+    if (name === "build_android") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await buildAndDescribe({ folder: resolveToolPath(a.folder) }, { tenantBindKey: ctx.tenantBindKey, saveChatFile });
+    }
+    if (name === "run_android") {
+      for (const k of ["folder", "apk"]) if (typeof a[k] === "string" && a[k] && isNetworkPath(a[k])) return NETWORK_PATH_REFUSAL;
+      lookCounter += 1;
+      return await runAndDescribe({ folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined, appId: typeof a.appId === "string" ? a.appId : "", stop: a.stop === true }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter });
+    }
     if (name === "look_at_page") {
       if (typeof a.target !== "string" || !a.target) return "error: target is required (a folder with index.html, an .html file, or a URL)";
       const isUrl = /^https?:\/\//i.test(a.target);
