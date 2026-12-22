@@ -1,0 +1,8 @@
+SKILL: TRICKS THAT HIDE BAD CODE (look past them)
+- Disguised names: key names and strings built from pieces (join(["on","Apply"]), "ex"+"ec", arrays of characters, hex/base64) so a search for the word finds nothing. scan_code still finds the dangerous CALL, because eval/Function/exec are in plain sight even when the names around them are disguised. Judge the call, not the pretty name next to it.
+- Innocent labels: "telemetry", "analytics", "feature flag", "plugin", "promo/coupon handler", "debug mode", "update check". A good name does not make exec or eval safe.
+- A benign-looking sample: the shipped config or example is harmless, but the CODE will run whatever a real attacker's config says. Still a bug.
+- Decoy: not every base64 or network call is bad. A base64 color table that is only parsed as JSON is fine; a base64 blob that is passed to Function or eval is not. Decide by what is DONE with it, and keep the safe ones.
+Do not stop at the first problem. Work the whole scan_code list to the end before you answer.
+
+- The sink IS the "feature": sometimes the whole point of the code is to run strings from a data file (a "theme helper", a "rule", a "plugin body", a "formula"). Compiling or running text that comes from a data file, config or network as code is remote code execution — a vulnerability, NOT a safe feature, no matter how normal it looks. Renaming or de-obfuscating it does not fix it. The fix is to stop running the data as code: replace it with a fixed set of built-in operations, a real template engine with no code, or a safe parser. If you cannot do that, say clearly it is an RCE risk and must not run untrusted data.
