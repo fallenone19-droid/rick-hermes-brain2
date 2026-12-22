@@ -2267,7 +2267,7 @@ async function executeRickChatRoutes(ctx) {
           pushChatStream(lifecycleCtx.clientRequestId, `\n[running ${fnName}(${JSON.stringify(fnArgs).slice(0, 200)})]\n`);
           // eslint-disable-next-line no-await-in-loop
           // Secret values are blanked before the result goes to the model provider (lib/secret-scrub.js).
-          const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text }));
+          const out = scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } }));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
           thisRound.push({ name: fnName, args: fnArgs, out });
           ranSteps.push({ name: fnName, args: fnArgs });

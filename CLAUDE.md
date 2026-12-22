@@ -28,7 +28,7 @@ Any live edit in rick-dev must become a pull request in the same session. List i
 
 ## Hard rules
 
-- Never merge a PR or push to main. Only Rick's merger lands PRs, and only with an APPROVED Hermes gate where `approved_by=michael`.
+- Rick lands like Morty (Michael, 2026-12-22): changes are committed to `main` and pushed to GitHub (`origin`); there are no PR gates and no merger. Rick's own live edits go through the self-edit guard (`control-center/lib/self-edit-guard.js`: syntax, tests, startup smoke, then the Inspector grades the diff — B or better is pushed and loaded, below B is reverted). Never force-push or rewrite `main`; never push code that failed its tests. Cursor Origin is gone; `origin` is GitHub.
 - Supervisor APPROVE before any gate. One gate per PR, published the way the loop doctor does (`runCompleteToSupervisorPath`).
 - Never read or print `hermes\.env` or any secret.
 - Push only to feature or backup branches. `--force-with-lease` only on a gate's own open feature branch.

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./env.js";
+import { guardSelfEdit } from "./self-edit-guard.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
   HIDDEN_IN_HOME,
@@ -309,6 +310,19 @@ async function backupBefore(paths = []) {
   await backupReposIfDue({ extraRepos: extra }).catch(() => null);
 }
 
+/** After a live-chat edit was committed: the self-edit guard (lib/self-edit-guard.js). Text to append, or "". */
+async function selfEditGuardAfterCommit(target, summary, ctx = {}) {
+  try {
+    const dir = path.dirname(target);
+    const top = await run("git", ["-C", dir, "rev-parse", "--show-toplevel"]);
+    const sha = await run("git", ["-C", dir, "rev-parse", "HEAD"]);
+    if (top.code !== 0 || sha.code !== 0) return "";
+    return await guardSelfEdit({ filePath: target, repoDir: top.stdout.trim(), sha: sha.stdout.trim(), reason: ctx.userText || summary, post: ctx.post });
+  } catch (e) {
+    return ` (self-edit guard error: ${String(e?.message || e).slice(0, 200)})`;
+  }
+}
+
 async function autoCommitIfInGitRepo(filePath, host, summary) {
   const dir = path.dirname(filePath);
   const runGit = (args) =>
@@ -367,6 +381,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
           // eslint-disable-next-line no-await-in-loop
           const r = await autoCommitIfInGitRepo(c.path, "local", `from the sandbox: ${path.basename(c.path)}`).catch(() => null);
           if (r) notes.add(r);
+          if (r === "committed") { const g = await selfEditGuardAfterCommit(c.path, path.basename(c.path), ctx); if (g) notes.add(g.trim()); }
         }
         return notes.size ? `git: ${[...notes].join(", ")}` : "";
       },
@@ -426,7 +441,8 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, a.content);
       const committed = await autoCommitIfInGitRepo(target, host, a.path);
-      return committed ? `ok (${committed})` : "ok (not inside a git repo — no auto-commit)";
+      const guard = committed === "committed" ? await selfEditGuardAfterCommit(target, a.path, ctx) : "";
+      return committed ? `ok (${committed})${guard}` : "ok (not inside a git repo — no auto-commit)";
     }
     if (name === "fetch_url") {
       if (typeof a.url !== "string" || !a.url) return "error: url is required";
