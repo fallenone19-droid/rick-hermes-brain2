@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEVICES, LOOK_SHOT_TOKEN_RE, LOOK_TOOL, appendScreenshots, candidateBrowsers, describeLook, lookAndDescribe, lookAtPage, parseReport, readSteps, screenshotTokensIn } from "../lib/page-eyes.js";
+import http from "node:http";
+import { DEVICES, LOOK_SHOT_TOKEN_RE, LOOK_TOOL, appendScreenshots, candidateBrowsers, describeLook, lookAndDescribe, lookAtPage, parseReport, readSteps, screenshotTokensIn, visionReview } from "../lib/page-eyes.js";
 
 const haveBrowser = candidateBrowsers().length > 0;
 
@@ -110,4 +111,27 @@ test("the screenshots of a message are attached to the final reply unless it alr
   assert.equal(appendScreenshots("Done.", [a, b]), `Done.\n\nWhat I saw (screenshots): ${a} ${b}`);
   assert.equal(appendScreenshots(`Done ${a}`, [a]), `Done ${a}`);
   assert.equal(appendScreenshots("Done.", []), "Done.");
+});
+
+test("visionReview asks a picture-capable model one question with the screenshot and returns its words; failures are a short note, never a throw", async () => {
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    req.on("end", () => {
+      const j = JSON.parse(body);
+      seen.push({ url: req.url, auth: req.headers.authorization, model: j.model, parts: j.messages[0].content.map((p) => p.type), size: /\((\d+x\d+), phone\)/.exec(j.messages[0].content[0].text)?.[1] });
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ message: { content: "<think>hmm</think>The header overlaps the first button at the top left." } }] }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}/v1`;
+  const png = Buffer.from("89504e470d0a1a0a", "hex");
+  const out = await visionReview(png, { model: "vis", base, apiKey: "k" }, { device: "phone", viewport: DEVICES.phone });
+  assert.equal(out, "The header overlaps the first button at the top left.");
+  assert.deepEqual(seen[0], { url: "/v1/chat/completions", auth: "Bearer k", model: "vis", parts: ["text", "image_url"], size: "390x844" });
+  assert.equal(await visionReview(png, { model: "", base }), "");
+  srv.close();
+  assert.match(await visionReview(png, { model: "vis", base: "http://127.0.0.1:9", timeoutMs: 3000 }), /could not be reached/);
 });

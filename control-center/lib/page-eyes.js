@@ -363,13 +363,48 @@ export function appendScreenshots(text, tokens) {
 What I saw (screenshots): ${missing.join(" ")}`;
 }
 
+export const VISION_QUESTION =
+  "You are reviewing a screenshot of a web page an assistant just built, shown at the size given. Say in plain words, at most 6 short lines: what the page shows; anything that looks broken, overlapping, cut off, misaligned, empty where content should be, unreadable, or unfinished; and whether it looks like a finished page a person could use. Be concrete (name the element and where it is). If nothing looks wrong, say so in one line.";
+
+/**
+ * Asks a model that can see pictures ONE question about the screenshot and returns its answer as text (or a short note
+ * when it cannot). The driving model stays the coder: a small vision model is good at looking, not at running tools.
+ * `vision` = { model, base, apiKey?, timeoutMs? } (OpenAI-style /chat/completions). Never throws.
+ */
+export async function visionReview(png, { model, base, apiKey = "", timeoutMs = 240_000 } = {}, { device = "desktop", viewport } = {}) {
+  if (!model || !base || !png) return "";
+  try {
+    const size = viewport ? ` (${viewport.width}x${viewport.height}, ${device})` : ` (${device})`;
+    const res = await fetch(`${String(base).replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: [{ type: "text", text: `${VISION_QUESTION}${size}` }, { type: "image_url", image_url: { url: `data:image/png;base64,${png.toString("base64")}` } }] }],
+        max_tokens: 400,
+        temperature: 0.2,
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return `(the vision model answered ${res.status})`;
+    const data = await res.json();
+    const text = String(data?.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    return text.slice(0, 1200) || "(the vision model said nothing)";
+  } catch (e) {
+    return `(the vision model could not be reached: ${String(e?.name === "TimeoutError" ? "timed out" : e?.message || e).slice(0, 100)})`;
+  }
+}
+
 /**
  * Runs a look and saves the screenshot as a chat file (so it renders in the chat). `saveChatFile` is chat-files.js's;
- * `tenantBindKey` is the chat's tenant. Returns the text for the model.
+ * `tenantBindKey` is the chat's tenant. With `vision` ({ model, base, apiKey }) a vision model's review of the
+ * screenshot is added. Returns the text for the model.
  */
-export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env = process.env, counter } = {}) {
+export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env = process.env, counter, vision } = {}) {
   const r = await lookAtPage(args, env);
   if (r.status !== "ok") return describeLook(r);
+  const review = vision?.model ? await visionReview(r.png, vision, { device: r.device, viewport: r.viewport }) : "";
   let token = "";
   let note = "";
   if (typeof saveChatFile === "function" && tenantBindKey) {
@@ -383,5 +418,6 @@ export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env =
   } else {
     note = "no chat to save the screenshot into";
   }
-  return describeLook(r, { screenshotToken: token, screenshotNote: note });
+  const text = describeLook(r, { screenshotToken: token, screenshotNote: note });
+  return review ? `${text}\nWHAT A VISION MODEL SEES IN THE SCREENSHOT (${vision.model}):\n${review}\nTreat what it names as real until you have looked at the page code and fixed or ruled it out.` : text;
 }
