@@ -5,6 +5,7 @@
 import { CURRENT_SETUP_LINES } from "./rick-current-setup.js";
 import { expandFileTokensForModel } from "./chat-files.js";
 import { openChatStream, pushChatStream, endChatStream, readProviderSse } from "./chat-stream.js";
+import { reviewSkillsBlock } from "./review-skills.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
 import {
@@ -2137,8 +2138,10 @@ async function executeRickChatRoutes(ctx) {
     const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
     // The Sandbox button: on, the model only gets the tools that run in the sandbox (lib/chat-sandbox.js).
     const sandboxOn = ctx.sandbox === true;
+    const reviewSkills = reviewSkillsBlock(text);
     const toolMessages = [
       { role: "system", content: `${buildContextSystem()}\n${sandboxOn ? SANDBOX_ON_PROMPT : SANDBOX_OFF_PROMPT}` },
+      ...(reviewSkills ? [{ role: "system", content: reviewSkills }] : []),
       ...history.filter((m) => m.role !== "system"),
     ];
     const body = {

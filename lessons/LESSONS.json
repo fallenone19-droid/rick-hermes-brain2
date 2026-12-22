@@ -746,6 +746,19 @@
       "source": "Michael, 2026-12-21: 'Why does morty stop talking or stop working and says stopped after 25 tool rounds without final answer'"
     },
     {
+      "id": "L-059",
+      "title": "A small model is bad at FINDING hidden malicious code but fine at JUDGING it; give it a scanner",
+      "area": "security",
+      "signature": "REVIEW_MISSED_HIDDEN_SINK",
+      "root_cause": "Asked to review code for malware, the chat model reads file by file and stops at the first thing that looks bad. It misses a backdoor when the dangerous call is spread across files, dressed as a feature, or its identifiers are obfuscated (names built from pieces so a search finds nothing). In a graded test it removed a sample exploit line but left the Function() sink that executed it, and missed a constructor-of-constructor gadget that reaches code execution without the words eval or Function appearing.",
+      "fix": "lib/code-scan.js + tool scan_code: a deterministic grep for the dangerous SINKS malware uses (eval/Function, child_process/exec, curl|sh, unsafe deserialize, base64-decode-then-run, reads of secrets, data sent out, startup persistence, and code execution reached via constructor.constructor or bracket access). It returns every hit with file:line and why, as LEADS to judge, never a verdict. A security-review skill (skills/security/*.md, loader lib/review-skills.js, trigger words, REVIEW_SKILLS=0 off) tells the model to scan first, trace each sink's input, and fix the sink not the sample. Wired into rick-security-tools.js (tool) and rick-chat.js (skill).",
+      "fixed_in": "PENDING",
+      "fixed_at": "2026-12-22T00:00:00Z",
+      "rule": "When a weak model must FIND something subtle in code (a sink, a secret, a pattern), do not rely on it to read and spot it; give it a deterministic finder (a scanner/grep) and let it judge each hit. A finder does not miss the call even when the names around it are disguised. Known ceiling: when the dangerous sink IS the app's own feature (it is meant to run data as code), the model names the risk but will not redesign the feature to remove it.",
+      "worker_prompt": true,
+      "source": "Michael, 2026-12-22: graded Morty on 4 planted-malware fixtures; he missed the hidden backdoor, so we gave him (and Rick) a scanner."
+    },
+    {
       "id": "L-061",
       "title": "Rick lands like Morty: no PR gates; the self-edit guard and the Inspector protect his own code",
       "area": "process",

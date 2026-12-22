@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./env.js";
 import { guardSelfEdit } from "./self-edit-guard.js";
+import { SCAN_TOOL, describeScan, scanCode } from "./code-scan.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
   HIDDEN_IN_HOME,
@@ -55,6 +56,7 @@ const fmt = (r) =>
   `exit ${r.code}${r.timedOut ? " (timed out after 3 minutes)" : ""}\n--- stdout ---\n${r.stdout.slice(0, MAX_OUT)}\n--- stderr ---\n${r.stderr.slice(0, MAX_OUT / 2)}`;
 
 export const RICK_SECURITY_TOOLS = [
+  SCAN_TOOL,
   {
     type: "function",
     function: {
@@ -387,6 +389,11 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       },
     });
     if (decided != null) return decided;
+    if (name === "scan_code") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return describeScan(scanCode(resolveToolPath(a.folder)));
+    }
     if (name === "run_shell") {
       if (typeof a.command !== "string" || !a.command.trim()) return "error: command is required";
       const blocked = catastrophicShellReason(a.command);
