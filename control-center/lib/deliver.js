@@ -16,21 +16,34 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./env.js";
-import { collectZipEntries, createZip } from "./zip-writer.js";
+import { createZip } from "./zip-writer.js";
 import { appIdOf, isAndroidProject } from "./android-harness.js";
 
 export const DELIVERY_SKIP_DIRS = new Set(["node_modules", ".git", ".gradle", ".idea", "build", ".next", ".cache", ".rick-out", "__pycache__", ".venv", "venv", "target"]);
 const SITE_MAX_BYTES = 200 * 1024 * 1024;
+/** Files that never travel in a delivery: env files, keys, certificates, credential files, package-manager auth. */
+export const SECRET_FILE_RE = /(^|\/)(\.env(\.[^/]*)?|\.npmrc|\.yarnrc(\.yml)?|\.pypirc|\.htpasswd|\.netrc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|credentials[^/]*\.json|service[-_]account[^/]*\.json|[^/]*secret[^/]*)$|\.(pem|key|p12|pfx|jks|keystore|kdbx)$/i;
 const ZIP_CAP = 25 * 1024 * 1024;
 
 export const deliveriesDir = () => path.join(dataDir(), "deliveries");
 const indexFile = () => path.join(deliveriesDir(), "index.json");
 export function listDeliveries() {
-  try { const l = JSON.parse(fs.readFileSync(indexFile(), "utf8")); return Array.isArray(l) ? l : []; } catch { return []; }
+  let raw = "";
+  try { raw = fs.readFileSync(indexFile(), "utf8"); } catch { return []; }
+  try {
+    const l = JSON.parse(raw);
+    return Array.isArray(l) ? l.filter((d) => d && typeof d === "object" && typeof d.id === "string") : [];
+  } catch {
+    // a half-written or damaged list is kept aside, never silently thrown away
+    try { fs.renameSync(indexFile(), `${indexFile()}.corrupt-${Date.now()}`); } catch { /* best effort */ }
+    return [];
+  }
 }
 function saveDeliveries(list) {
   fs.mkdirSync(deliveriesDir(), { recursive: true });
-  fs.writeFileSync(indexFile(), JSON.stringify(list, null, 2));
+  const tmp = `${indexFile()}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+  fs.renameSync(tmp, indexFile()); // atomic: a reader never sees a partial file
 }
 
 /** The address a link in the chat should use: CC_PUBLIC_URL, else this PC's Tailscale address and port (reachable from the phone too). */
@@ -46,8 +59,28 @@ function tailscaleIp() {
   try {
     for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === "IPv4" && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(i.address)) { tsCache = i.address; return tsCache; }
   } catch { /* no interfaces */ }
-  tsCache = "";
-  return tsCache;
+  return ""; // not remembered: Tailscale may come up after the server did
+}
+
+/** The source files for the zip: DELIVERY_SKIP_DIRS and secret files left out BEFORE anything is read (so a venv does not blow the cap). */
+export function collectSourceEntries(root, { maxBytes = ZIP_CAP, maxFiles = 3000 } = {}) {
+  const entries = [];
+  let total = 0;
+  const walk = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isSymbolicLink()) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { if (DELIVERY_SKIP_DIRS.has(e.name) || (e.name.startsWith(".") && e.name !== ".github")) continue; walk(path.join(dir, e.name), r); continue; }
+      if (!e.isFile() || SECRET_FILE_RE.test(e.name)) continue;
+      const data = fs.readFileSync(path.join(dir, e.name));
+      total += data.length;
+      if (total > maxBytes) throw new Error(`the source is over ${Math.round(maxBytes / 1e6)} MB even without build folders`);
+      if (entries.length >= maxFiles) throw new Error(`the source has more than ${maxFiles} files`);
+      entries.push({ path: r, data });
+    }
+  };
+  walk(root, "");
+  return entries;
 }
 
 function copySite(src, dest) {
@@ -57,7 +90,7 @@ function copySite(src, dest) {
     for (const e of fs.readdirSync(from, { withFileTypes: true })) {
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) { if (DELIVERY_SKIP_DIRS.has(e.name) || (e.name.startsWith(".") && e.name !== ".well-known")) continue; walk(path.join(from, e.name), path.join(to, e.name)); continue; }
-      if (!e.isFile() || /\.(env|pem|key)$/i.test(e.name) || e.name === ".env") continue;
+      if (!e.isFile() || SECRET_FILE_RE.test(e.name)) continue;
       const st = fs.statSync(path.join(from, e.name));
       bytes += st.size;
       if (bytes > SITE_MAX_BYTES) throw new Error(`the project is over ${SITE_MAX_BYTES / 1e6} MB`);
@@ -109,13 +142,13 @@ export async function deliverProject({ folder, title, tested, apk, version } = {
   };
   try {
     fs.mkdirSync(home, { recursive: true });
-    const siteBytes = kind === "android" ? 0 : copySite(dir, path.join(home, "site"));
+    const siteBytes = kind === "web" ? copySite(dir, path.join(home, "site")) : 0; // only a page is served; other kinds travel as the zip
     const tryUrl = kind === "web" ? `${publicBase(env)}/deliveries/${id}/` : "";
     // the source as a zip
     let zipNote = "";
     try {
       // secrets never travel: .env files and keys are left out of the zip (the site copy skips them too)
-      const entries = collectZipEntries(dir, { maxBytes: ZIP_CAP }).filter((e) => !/(^|\/)\.env(\.[^/]*)?$|\.(pem|key)$/i.test(e.path) && !e.path.split("/").some((part) => DELIVERY_SKIP_DIRS.has(part)));
+      const entries = collectSourceEntries(dir);
       const zip = createZip(entries.length ? entries : [{ path: "README.txt", data: Buffer.from("empty project") }]);
       fs.writeFileSync(path.join(home, `${slug(name)}.zip`), zip);
       const tok = attach(`${slug(name)}.zip`, zip);
@@ -191,31 +224,44 @@ const MIME = { ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=
  * Serves /deliveries (the list) and /deliveries/<id>/<path> (the delivered site). Returns true when it handled the
  * request. The caller has already checked that the browser is signed in. Paths never leave the delivery's site folder.
  */
+/** A delivered page runs in a sandboxed (opaque) origin: its scripts cannot act as Michael on the Command Center. */
+export const DELIVERY_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock";
 export function serveDelivery(req, res, pathname) {
-  if (pathname === "/deliveries" || pathname === "/deliveries/") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(deliveriesPage(listDeliveries()));
+  try {
+    if (pathname === "/deliveries" || pathname === "/deliveries/") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(deliveriesPage(listDeliveries()));
+      return true;
+    }
+    const m = /^\/deliveries\/(dl_[a-z0-9]+)\/?(.*)$/.exec(pathname);
+    if (!m) return false;
+    const site = path.join(deliveriesDir(), m[1], "site");
+    let rel = "";
+    try { rel = decodeURIComponent(m[2] || ""); } catch { rel = "\u0000"; } // a bad escape is just "not found"
+    if (!rel || rel.endsWith("/")) rel += "index.html";
+    const file = path.normalize(path.join(site, rel));
+    if (rel.includes("\u0000") || !file.startsWith(site + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found in this delivery.");
+      return true;
+    }
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
+      "Content-Security-Policy": DELIVERY_CSP,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(fs.readFileSync(file));
+    return true;
+  } catch (e) {
+    try { res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" }); res.end(`Could not serve this delivery: ${String(e?.message || e).slice(0, 120)}`); } catch { /* closed */ }
     return true;
   }
-  const m = /^\/deliveries\/(dl_[a-z0-9]+)\/?(.*)$/.exec(pathname);
-  if (!m) return false;
-  const site = path.join(deliveriesDir(), m[1], "site");
-  let rel = decodeURIComponent(m[2] || "");
-  if (!rel || rel.endsWith("/")) rel += "index.html";
-  const file = path.normalize(path.join(site, rel));
-  if (!file.startsWith(site + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Not found in this delivery.");
-    return true;
-  }
-  res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-  res.end(fs.readFileSync(file));
-  return true;
 }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export function deliveriesPage(list) {
-  const rows = list.map((d) => `<li><strong>${esc(d.title)}</strong>${d.version ? ` <span class="v">${esc(d.version)}</span>` : ""} <span class="k">${esc(d.kind)}</span> <span class="t">${esc(String(d.at || "").slice(0, 16).replace("T", " "))}</span>
+  const rows = list.filter((d) => d && typeof d === "object").map((d) => `<li><strong>${esc(d.title)}</strong>${d.version ? ` <span class="v">${esc(d.version)}</span>` : ""} <span class="k">${esc(d.kind)}</span> <span class="t">${esc(String(d.at || "").slice(0, 16).replace("T", " "))}</span>
 ${d.tryUrl ? `<div><a href="/deliveries/${esc(d.id)}/">Try it</a></div>` : ""}
 <div class="tested">Tested: ${esc(d.tested)}</div>
 <div class="files">${(d.files || []).map(esc).join(" · ")}</div>

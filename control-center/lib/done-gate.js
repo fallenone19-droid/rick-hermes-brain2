@@ -16,10 +16,15 @@
  * repeat. When the nudges run out, the answer goes to Michael anyway with a DONE CHECK line saying exactly what was
  * and was not verified. Nothing is blocked and no tool is taken away: this only adds work before the answer.
  *
+ * Not gated: an answer that asks Michael a question (he gets to answer first), a message that wrote only notes or
+ * data (no code, page or Android file), and Sandbox mode (tests and looks cannot run there; the note says so).
+ * Nothing in here throws into the chat loop: every public method catches its own mistakes.
+ *
  * Switches: CHAT_DONE_GATE=0 turns it off; CHAT_DONE_INSPECTOR=0 skips the Inspector; CHAT_DONE_MAX_NUDGES (default 3).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { serversByUrl } from "./run-harness.js";
 
 export const MAX_NUDGES = 3;
 const NOTE = "[Automatic done check from the chat system, before your answer goes to Michael. This is not a message from him.]";
@@ -27,9 +32,17 @@ const CODE_EXT = /\.(m?[jt]sx?|c[jt]s|py|go|rs|java|kt|kts|rb|php|cs|swift|dart|
 const PAGE_EXT = /\.(html?|css)$/i;
 const ANDROID_EXT = /\.(kt|kts|java)$|(^|\/)AndroidManifest\.xml$/i;
 const failedOut = (out) => /^(error\b|Not written|Not read|Not run|BLOCKED)/i.test(String(out || "").trim());
+const notRun = (out) => /^Not run\b/i.test(String(out || "").trim());
 
 export function gateEnabled(env = process.env) { return env.CHAT_DONE_GATE !== "0"; }
 const maxNudges = (env) => { const n = Number(env.CHAT_DONE_MAX_NUDGES); return Number.isFinite(n) && n >= 0 ? n : MAX_NUDGES; };
+
+/** True when the answer ends by asking Michael something: he answers first, the gate waits. */
+export function endsWithQuestion(text) {
+  const lines = String(text || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
+  const last = lines[lines.length - 1] || "";
+  return /\?\s*$/.test(last) || /\?\s*$/.test(lines[lines.length - 2] || "") && last.length < 60;
+}
 
 /** The folder a run/test/look result belongs to: the project root by markers, else the file's folder. */
 export function projectOf(p) {
@@ -45,7 +58,14 @@ export function projectOf(p) {
   return /\.[a-z0-9]+$/i.test(p) ? path.dirname(p) : p;
 }
 
-export function createDoneGate({ env = process.env, inspector = null, say = () => {} } = {}) {
+const hostKey = (u) => `${u.protocol}//${u.hostname === "localhost" ? "127.0.0.1" : u.hostname}:${u.port || (u.protocol === "https:" ? "443" : "80")}`;
+
+/**
+ * @param {object} o
+ * @param {(p: string) => string} [o.toLinux] turns a path the model wrote (maybe Windows-style) into the Linux path the tools used
+ * @param {() => boolean} [o.sandboxOn] true while the Sandbox button is on (nothing real can be tested)
+ */
+export function createDoneGate({ env = process.env, inspector = null, say = () => {}, toLinux = (p) => p, sandboxOn = () => false } = {}) {
   const limit = maxNudges(env);
   let seq = 0;
   const writes = new Map(); // project -> { at, files: Set, kinds: Set("code"|"page"|"android") }
@@ -53,63 +73,76 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const looks = new Map(); // project -> { at, clean, what }
   const builds = new Map(); // project -> { at, ok }
   const runs = new Map(); // project -> { at, status }
+  const servers = new Map(); // "http://127.0.0.1:1234" -> project (this message's dev_server starts)
   const asked = new Set(); // "<kind>:<project>" already nudged
   let nudges = 0;
-  let inspection = null; // { grade, summary, wrong, fix, pass } | { notGraded }
+  let inspection = null; // verdict { grade, pass, summary, wrong, fix } | { notGraded }
   let inspectorNudged = false;
   let regraded = false;
 
+  const abs = (p) => { try { return path.resolve(toLinux(String(p))); } catch { return path.resolve(String(p)); } };
+  const list = (x) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean) : []);
   const noteWrite = (p) => {
-    const abs = path.resolve(p);
-    const proj = projectOf(abs);
+    const file = abs(p);
+    const proj = projectOf(file);
     const w = writes.get(proj) || { at: 0, files: new Set(), kinds: new Set() };
-    w.at = ++seq; w.files.add(abs);
-    if (ANDROID_EXT.test(abs) || /build\.gradle/.test(abs)) w.kinds.add("android");
-    else if (PAGE_EXT.test(abs)) w.kinds.add("page");
-    else if (CODE_EXT.test(abs)) w.kinds.add("code");
+    w.at = ++seq; w.files.add(file);
+    if (ANDROID_EXT.test(file) || /build\.gradle/.test(file)) w.kinds.add("android");
+    else if (PAGE_EXT.test(file)) w.kinds.add("page");
+    else if (CODE_EXT.test(file)) w.kinds.add("code");
     writes.set(proj, w);
   };
+  const projectForUrl = (url) => {
+    try {
+      const key = hostKey(new URL(url));
+      if (servers.has(key)) return servers.get(key);
+      const known = serversByUrl(); // servers started in an earlier message (the registry on disk)
+      return known.get(key) || null;
+    } catch { return null; }
+  };
+  /** Only code, pages and apps need evidence; a message that wrote notes or data is not a build. */
+  const builtCode = () => [...writes.values()].some((w) => w.kinds.size > 0);
 
   const gate = {
-    /** Tell the gate about one tool call that ran. */
+    /** Tell the gate about one tool call that ran. Never throws. */
     note(name, args, out) {
-      const a = args && typeof args === "object" ? args : {};
-      const text = String(out || "");
-      if ((name === "write_file" || name === "edit_file") && a.host !== "3090" && typeof a.path === "string" && !failedOut(text)) noteWrite(a.path);
-      if (name === "sandbox_changes" && /applied/i.test(text)) for (const m of text.matchAll(/^- (?:applied|changed|added|new|wrote)[^\/]*(\/\S+)/gim)) noteWrite(m[1]);
-      if (name === "run_tests" && typeof a.folder === "string") {
-        const status = /^TESTS PASSED/.test(text) ? "passed" : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
-        tests.set(projectOf(path.resolve(a.folder)), { at: ++seq, status });
-      }
-      if (name === "look_at_page" && typeof a.target === "string") {
-        const url = /^https?:\/\//i.test(a.target);
-        const proj = url ? gate.projectForUrl(a.target) : projectOf(path.resolve(a.target));
-        if (!proj) return;
-        if (/^LOOK COULD NOT RUN/.test(text)) return; // says nothing about the page
-        const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text);
-        looks.set(proj, { at: ++seq, clean: !bad, what: bad ? "the last look still reported page errors, failed loads or layout problems" : "" });
-      }
-      if (name === "try_page" && typeof a.folder === "string") {
-        const proj = projectOf(path.resolve(a.folder));
-        if (/^PAGE CHECK PASSED/.test(text)) looks.set(proj, { at: ++seq, clean: true, what: "" });
-        else if (/^PAGE CHECK FAILED/.test(text)) looks.set(proj, { at: ++seq, clean: false, what: "the last try_page run still has failing cases" });
-      }
-      if (name === "dev_server" && a.action === "start" && typeof a.folder === "string") {
-        const m = /DEV SERVER RUNNING: (https?:\/\/[^\s]+\/)/.exec(text);
-        if (m) gate.servers.set(m[1].replace(/\/$/, ""), projectOf(path.resolve(a.folder)));
-      }
-      if (name === "build_android" && typeof a.folder === "string") builds.set(projectOf(path.resolve(a.folder)), { at: ++seq, ok: /^ANDROID BUILD OK/.test(text) });
-      if (name === "run_android" && typeof a.folder === "string") {
-        const status = /^PHONE RUN OK/.test(text) ? "ok" : /^PHONE RUN CRASHED/.test(text) ? "crashed" : "could_not_run";
-        if (status !== "could_not_run") runs.set(projectOf(path.resolve(a.folder)), { at: ++seq, status });
-      }
+      try {
+        const a = args && typeof args === "object" ? args : {};
+        const text = String(out || "");
+        if ((name === "write_file" || name === "edit_file") && a.host !== "3090" && typeof a.path === "string" && !failedOut(text)) noteWrite(a.path);
+        if (name === "apply_sandbox_changes" && /^Copied \d+ changes? onto the real files/.test(text)) {
+          for (const m of text.matchAll(/^(?:changed|added|new|replaced): (\S.*)$/gm)) noteWrite(m[1].trim());
+        }
+        if (notRun(text)) return; // refused (Sandbox on, or not allowed): says nothing about the work
+        if (name === "run_tests" && typeof a.folder === "string") {
+          const status = /^TESTS PASSED/.test(text) ? "passed" : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
+          tests.set(projectOf(abs(a.folder)), { at: ++seq, status });
+        }
+        if (name === "look_at_page" && typeof a.target === "string") {
+          const url = /^https?:\/\//i.test(a.target);
+          const proj = url ? projectForUrl(a.target) : projectOf(abs(a.target));
+          if (!proj || /^LOOK COULD NOT RUN/.test(text)) return;
+          const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text);
+          looks.set(proj, { at: ++seq, clean: !bad, what: bad ? "the last look still reported page errors, failed loads or layout problems" : "" });
+        }
+        if (name === "try_page" && typeof a.folder === "string") {
+          const proj = projectOf(abs(a.folder));
+          if (/^PAGE CHECK PASSED/.test(text)) looks.set(proj, { at: ++seq, clean: true, what: "" });
+          else if (/^PAGE CHECK FAILED/.test(text)) looks.set(proj, { at: ++seq, clean: false, what: "the last try_page run still has failing cases" });
+        }
+        if (name === "dev_server" && a.action === "start" && typeof a.folder === "string") {
+          const m = /DEV SERVER RUNNING: (https?:\/\/[^\s]+\/)/.exec(text);
+          if (m) { try { servers.set(hostKey(new URL(m[1])), projectOf(abs(a.folder))); } catch { /* odd url */ } }
+        }
+        if (name === "build_android" && typeof a.folder === "string") builds.set(projectOf(abs(a.folder)), { at: ++seq, ok: /^ANDROID BUILD OK/.test(text) });
+        if (name === "run_android" && typeof a.folder === "string") {
+          const status = /^PHONE RUN OK/.test(text) ? "ok" : /^PHONE RUN CRASHED/.test(text) ? "crashed" : "could_not_run";
+          if (status !== "could_not_run") runs.set(projectOf(abs(a.folder)), { at: ++seq, status });
+        }
+      } catch { /* a note that cannot be read is dropped, never thrown into the chat */ }
     },
-    servers: new Map(), // "http://127.0.0.1:1234" -> project
-    projectForUrl(url) {
-      try { const u = new URL(url); return gate.servers.get(`${u.protocol}//${u.host}`) || null; } catch { return null; }
-    },
-    /** Did this message write code anywhere? */
-    builtSomething() { return writes.size > 0; },
+    /** Did this message write code, a page or an app anywhere? */
+    builtSomething() { return builtCode(); },
 
     /** Everything still missing, per project: [{ project, kind, text }]. Empty when the work is verified. */
     missing() {
@@ -135,7 +168,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           else if (t.status === "could_not_run") out.push({ project: proj, kind: "tests", text: `run_tests of ${proj} could not run: give it the right command, or fix what stopped it` });
           else if (t.status === "none" && !isPage) out.push({ project: proj, kind: "tests", text: `${proj} has no tests: write tests for the main behaviours and run_tests` });
         }
-        if (isPage || (isCode && gate.servers.size && [...gate.servers.values()].includes(proj))) {
+        if (isPage || (isCode && [...servers.values()].includes(proj))) {
           if (!l || l.at < w.at) out.push({ project: proj, kind: "look", text: `look_at_page ${proj} (the page changed after the last look${l ? "" : ", and was never looked at"}); for anything meant for a phone, look as phone too` });
           else if (!l.clean) out.push({ project: proj, kind: "look", text: `${l.what} for ${proj}: fix it and look again` });
         }
@@ -144,48 +177,57 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     },
 
     /**
-     * The next automatic message to send instead of taking the answer, or null to take it.
+     * The next automatic message to send instead of taking the answer, or null to take it. `answerText` is what the
+     * model just said: a question to Michael is let through. Never throws.
      * Order: missing evidence first (each kind per project asked once), then the Inspector once.
      */
-    async nextStep(userText) {
-      if (!gateEnabled(env) || !writes.size) return null;
-      const miss = gate.missing();
-      if (miss.length) {
-        const fresh = miss.filter((m) => !asked.has(`${m.kind}:${m.project}`));
-        if (!fresh.length || nudges >= limit) return null;
-        nudges++;
-        for (const m of fresh) asked.add(`${m.kind}:${m.project}`);
-        return {
-          label: `done check: ${fresh.map((m) => m.kind).join(", ")} missing`,
-          message: `${NOTE}\nBefore this counts as done, the evidence is missing:${fresh.map((m) => `\n- ${m.text}`).join("")}\nDo these now with the tools (do not describe them), fix what they find, then answer again saying what you ran and what you saw. If something cannot be done, say so plainly in your answer.`,
-        };
-      }
-      if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
-        if (!inspection) {
-          inspection = await gate.inspect(userText);
-          if (inspection && !inspection.notGraded && !inspection.pass && !inspectorNudged && nudges < limit) {
-            inspectorNudged = true; nudges++;
-            return {
-              label: `done check: Inspector grade ${inspection.grade}`,
-              message: `${NOTE}\nThe Inspector read what you built against Michael's request and graded it ${inspection.grade} (${inspection.summary}). It found:${inspection.wrong.map((w) => `\n- ${w}`).join("") || "\n- (no detail)"}${inspection.fix.length ? `\nIt suggests:${inspection.fix.map((w) => `\n- ${w}`).join("")}` : ""}\nFix what is real, run the tests and look again, then answer again. If a point is wrong, say why in your answer instead of changing working code.`,
-            };
-          }
-        } else if (inspectorNudged && !regraded) {
-          // graded again after the fix round, so the note under the answer shows the grade of what Michael gets
-          regraded = true;
-          inspection = (await gate.inspect(userText)) || inspection;
+    async nextStep(userText, answerText = "") {
+      try {
+        if (!gateEnabled(env) || !builtCode() || sandboxOn() || endsWithQuestion(answerText)) return null;
+        const miss = gate.missing();
+        if (miss.length) {
+          const fresh = miss.filter((m) => !asked.has(`${m.kind}:${m.project}`));
+          if (!fresh.length || nudges >= limit) return null;
+          nudges++;
+          for (const m of fresh) asked.add(`${m.kind}:${m.project}`);
+          return {
+            label: `done check: ${fresh.map((m) => m.kind).join(", ")} missing; the answer above is not final`,
+            message: `${NOTE}\nBefore this counts as done, the evidence is missing:${fresh.map((m) => `\n- ${m.text}`).join("")}\nDo these now with the tools (do not describe them), fix what they find, then answer again saying what you ran and what you saw. If something cannot be done, say so plainly in your answer.`,
+          };
         }
+        if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
+          if (!inspection) {
+            inspection = await gate.inspect(userText);
+            if (inspection && !inspection.notGraded && !inspection.pass && !inspectorNudged && nudges < limit) {
+              inspectorNudged = true; nudges++;
+              const wrong = list(inspection.wrong);
+              const fix = list(inspection.fix);
+              return {
+                label: `done check: Inspector grade ${inspection.grade}; the answer above is not final`,
+                message: `${NOTE}\nThe Inspector read what you built against Michael's request and graded it ${inspection.grade} (${inspection.summary || ""}). It found:${wrong.map((w) => `\n- ${w}`).join("") || "\n- (no detail)"}${fix.length ? `\nIt suggests:${fix.map((w) => `\n- ${w}`).join("")}` : ""}\nFix what is real, run the tests and look again, then answer again. If a point is wrong, say why in your answer instead of changing working code.`,
+              };
+            }
+          } else if (inspectorNudged && !regraded) {
+            // graded again after the fix round, so the note under the answer shows the grade of what Michael gets
+            regraded = true;
+            inspection = (await gate.inspect(userText)) || inspection;
+          }
+        }
+        return null;
+      } catch (e) {
+        say(`done check skipped: ${String(e?.message || e).slice(0, 80)}`);
+        return null;
       }
-      return null;
     },
 
     /** The Inspector's verdict on this message's work, via the given inspector({ request, files, evidence }). Never throws. */
     async inspect(userText) {
       try {
-        const files = [...writes.values()].flatMap((w) => [...w.files]);
+        const files = [...writes.values()].flatMap((w) => [...w.files]).filter((f) => fs.existsSync(f));
         say("the Inspector is grading the work against the request");
         const v = await inspector({ request: String(userText || ""), files, evidence: gate.evidenceLines() });
-        return v || { notGraded: "the Inspector gave no verdict" };
+        if (!v || typeof v !== "object") return { notGraded: "the Inspector gave no verdict" };
+        return v.notGraded ? v : { ...v, wrong: list(v.wrong), fix: list(v.fix), summary: String(v.summary || "") };
       } catch (e) {
         return { notGraded: `the Inspector failed: ${String(e?.message || e).slice(0, 120)}` };
       }
@@ -200,23 +242,26 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       return lines;
     },
 
-    /** The line under the answer that tells Michael what was verified. Empty when nothing was written. */
+    /** The line under the answer that tells Michael what was verified. Empty when no code was written. Never throws. */
     closingNote() {
-      if (!gateEnabled(env) || !writes.size) return "";
-      const miss = gate.missing();
-      const parts = [];
-      const anyTests = [...tests.values()].filter((t) => t.status === "passed").length;
-      const anyLooks = [...looks.values()].filter((l) => l.clean).length;
-      const anyRuns = [...runs.values()].filter((r) => r.status === "ok").length;
-      if (anyTests) parts.push("tests passed");
-      if (anyLooks) parts.push("page looked at, no problems");
-      if (anyRuns) parts.push("ran on the virtual phone");
-      if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${inspection.wrong[0] || inspection.summary || "see above"})`}`);
-      else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
-      const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));
-      let line = `\n\n— DONE CHECK: ${parts.length ? parts.join(" · ") : "nothing verified"}.`;
-      if (notOk.length) line += ` NOT VERIFIED:${notOk.map((n) => `\n- ${n}`).join("")}`;
-      return line;
+      try {
+        if (!gateEnabled(env) || !builtCode()) return "";
+        if (sandboxOn()) return "\n\n— DONE CHECK: not verified: the Sandbox button is on, so tests, looks and phone runs could not happen. Turn it off and ask again to verify.";
+        const miss = gate.missing();
+        const parts = [];
+        const anyTests = [...tests.values()].filter((t) => t.status === "passed").length;
+        const anyLooks = [...looks.values()].filter((l) => l.clean).length;
+        const anyRuns = [...runs.values()].filter((r) => r.status === "ok").length;
+        if (anyTests) parts.push("tests passed");
+        if (anyLooks) parts.push("page looked at, no problems");
+        if (anyRuns) parts.push("ran on the virtual phone");
+        if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${list(inspection.wrong)[0] || inspection.summary || "see above"}${inspectorNudged && !regraded ? "; not graded again after the fix" : ""})`}`);
+        else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
+        const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));
+        let line = `\n\n— DONE CHECK: ${parts.length ? parts.join(" · ") : "nothing verified"}.`;
+        if (notOk.length) line += ` NOT VERIFIED:${notOk.map((n) => `\n- ${n}`).join("")}`;
+        return line;
+      } catch { return ""; }
     },
   };
   return gate;

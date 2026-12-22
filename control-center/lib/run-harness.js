@@ -198,6 +198,15 @@ export function processStart(pid) {
 }
 const alive = (pid, started) => { try { process.kill(pid, 0); } catch { return false; } return !started || processStart(pid) === started; };
 
+/** The dev servers in the registry, by "http://host:port" (localhost written as 127.0.0.1) -> folder. For the done gate. */
+export function serversByUrl() {
+  const out = new Map();
+  for (const s of readRegistry()) {
+    try { const u = new URL(s.url); out.set(`${u.protocol}//${u.hostname === "localhost" ? "127.0.0.1" : u.hostname}:${u.port}`, s.folder); } catch { /* skip */ }
+  }
+  return out;
+}
+
 export function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();

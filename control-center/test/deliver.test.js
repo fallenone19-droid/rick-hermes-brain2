@@ -12,7 +12,7 @@ import path from "node:path";
 
 process.env.CONTROL_CENTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "deliver-data-"));
 process.env.CC_PUBLIC_URL = "http://cc.test:8788";
-const { DELIVER_TOOL, deliverProject, describeDelivery, detectDeliveryKind, listDeliveries, publicBase, serveDelivery } = await import("../lib/deliver.js");
+const { DELIVERY_CSP, DELIVER_TOOL, collectSourceEntries, deliverProject, describeDelivery, detectDeliveryKind, listDeliveries, publicBase, serveDelivery } = await import("../lib/deliver.js");
 
 const fakeRes = () => { const r = { status: 0, headers: null, body: null, writeHead(s, h) { r.status = s; r.headers = h; }, end(b) { r.body = b; } }; return r; };
 const saved = [];
@@ -39,6 +39,10 @@ test("a web page is delivered: site copied (no node_modules), zip attached, reco
   // the routes
   const page = fakeRes(); assert.equal(serveDelivery({}, page, "/deliveries"), true); assert.equal(page.status, 200); assert.match(page.body, /Tip calculator[\s\S]*Try it/);
   const site = fakeRes(); assert.equal(serveDelivery({}, site, `/deliveries/${r.id}/`), true); assert.equal(site.status, 200); assert.match(site.headers["Content-Type"], /text\/html/); assert.match(String(site.body), /Tip calc/);
+  assert.equal(site.headers["Content-Security-Policy"], DELIVERY_CSP, "a delivered page runs in a sandboxed origin");
+  assert.match(DELIVERY_CSP, /^sandbox /); assert.doesNotMatch(DELIVERY_CSP, /allow-same-origin/);
+  const badEsc = fakeRes(); assert.equal(serveDelivery({}, badEsc, `/deliveries/${r.id}/%`), true); assert.equal(badEsc.status, 404, "a bad percent escape is not found, not a crash");
+  const badEsc2 = fakeRes(); serveDelivery({}, badEsc2, `/deliveries/${r.id}/%E0%A4%A`); assert.equal(badEsc2.status, 404);
   const js = fakeRes(); serveDelivery({}, js, `/deliveries/${r.id}/app.js`); assert.match(js.headers["Content-Type"], /javascript/);
   const out = fakeRes(); serveDelivery({}, out, `/deliveries/${r.id}/../../index.json`); assert.equal(out.status, 404);
   const enc = fakeRes(); serveDelivery({}, enc, `/deliveries/${r.id}/%2e%2e/%2e%2e/index.json`); assert.equal(enc.status, 404);
@@ -56,4 +60,30 @@ test("tested is required; a missing folder is refused; an Android project withou
   assert.equal(a.kind, "android"); assert.match(a.card, /no APK yet: build_android first/); assert.doesNotMatch(a.card, /Try it/); assert.match(a.card, /app id com\.x\.y/);
   assert.equal(DELIVER_TOOL.function.parameters.required.join(","), "folder,title,tested");
   assert.equal(publicBase({ PORT: "8790", CC_TAILSCALE_IP: "100.1.2.3" }), "http://100.1.2.3:8790");
+});
+
+test("review fixes: secret-ish files stay out of the site and the zip; a venv does not break the zip; backend kinds get no served copy; a damaged index is kept aside", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "deliver-sec-"));
+  fs.writeFileSync(path.join(d, "index.html"), "<p>x</p>");
+  for (const f of [".env.local", "id_rsa", "credentials.json", "server.pem", ".npmrc", "my-secrets.txt"]) fs.writeFileSync(path.join(d, f), "KEY=secret");
+  fs.mkdirSync(path.join(d, "venv", "lib"), { recursive: true }); fs.writeFileSync(path.join(d, "venv", "lib", "big.bin"), Buffer.alloc(30 * 1024 * 1024));
+  const entries = collectSourceEntries(d);
+  assert.deepEqual(entries.map((e) => e.path), ["index.html"], "only the page: no secrets, no venv");
+  const r = await deliverProject({ folder: d, title: "Sec", tested: "t" }, { tenantBindKey: "t", saveChatFile: save });
+  assert.equal(r.ok, true, r.reason);
+  for (const f of [".env.local", "id_rsa", "credentials.json", "server.pem", ".npmrc", "my-secrets.txt", "venv"]) assert.ok(!fs.existsSync(path.join(r.home, "site", f)), `${f} must not be served`);
+  const env = fakeRes(); serveDelivery({}, env, `/deliveries/${r.id}/.env.local`); assert.equal(env.status, 404);
+  const be = fs.mkdtempSync(path.join(os.tmpdir(), "deliver-node-"));
+  fs.writeFileSync(path.join(be, "package.json"), JSON.stringify({ scripts: { start: "node s.js" } })); fs.writeFileSync(path.join(be, "s.js"), "");
+  const rb = await deliverProject({ folder: be, title: "Api", tested: "t" }, { tenantBindKey: "t", saveChatFile: save });
+  assert.equal(rb.kind, "node-app"); assert.equal(rb.tryUrl, ""); assert.ok(!fs.existsSync(path.join(rb.home, "site")), "a backend is not served as a page");
+  const idx = path.join(process.env.CONTROL_CENTER_DATA_DIR, "deliveries", "index.json");
+  const before = listDeliveries().length;
+  fs.writeFileSync(idx, "{not json");
+  assert.deepEqual(listDeliveries(), []);
+  assert.ok(fs.readdirSync(path.dirname(idx)).some((f) => f.startsWith("index.json.corrupt-")), "the damaged list is kept aside");
+  fs.writeFileSync(idx, JSON.stringify([null, { id: "dl_ok", title: "<b>x</b>", kind: "web", tested: "t", files: [], at: "2026-12-22T00:00:00Z" }]));
+  const page = fakeRes(); serveDelivery({}, page, "/deliveries"); assert.equal(page.status, 200); assert.match(page.body, /&lt;b&gt;x&lt;\/b&gt;/);
+  assert.ok(before >= 2);
+  assert.equal(publicBase({ PORT: "8788" }).startsWith("http://"), true);
 });

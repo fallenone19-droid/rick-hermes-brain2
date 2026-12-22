@@ -10,7 +10,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chatInspectionPrompt, claudeChatInspector, createDoneGate, projectOf } from "../lib/done-gate.js";
+import { chatInspectionPrompt, claudeChatInspector, createDoneGate, endsWithQuestion, projectOf } from "../lib/done-gate.js";
+import { describeLook } from "../lib/page-eyes.js";
+import { devServer } from "../lib/run-harness.js";
 
 const proj = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "gate-")); fs.writeFileSync(path.join(d, "package.json"), "{}"); return d; };
 const env = { CHAT_DONE_INSPECTOR: "0" };
@@ -27,7 +29,7 @@ test("code written: asks for run_tests once; a FAILED run asks for the fix; a PA
   const g = createDoneGate({ env });
   g.note("write_file", { path: path.join(d, "sum.js") }, "ok");
   const n1 = await g.nextStep("make sum");
-  assert.match(n1.message, /run_tests .*never|write tests for the main behaviours/);
+  assert.match(n1.message, /write tests for the main behaviours/);
   assert.match(n1.message, /Automatic done check/);
   g.note("run_tests", { folder: d }, "TESTS FAILED (node --test; 1 passed, 1 failed; exit 1; 0.2s).\nFAILING:\n- adds");
   const n2 = await g.nextStep("make sum");
@@ -124,4 +126,71 @@ test("chatInspectionPrompt holds the request, evidence and file bodies inside jo
   const down = claudeChatInspector({ grader: async () => ({ ok: false, reason: "not_installed", detail: "no claude" }), parseVerdict: () => null });
   assert.match((await down({ request: "r", files: [], evidence: [] })).notGraded, /not_installed/);
   assert.equal(projectOf(path.join(d, "deep", "x.js")), d);
+});
+
+test("review fixes: a note-only write is not gated and does not call the Inspector; a question to Michael is let through; Sandbox mode is not nudged", async () => {
+  const d = proj();
+  let calls = 0;
+  const g = createDoneGate({ env: {}, inspector: async () => { calls++; return { grade: "B", pass: true, summary: "", wrong: [], fix: [] }; } });
+  g.note("write_file", { path: path.join(d, "NOTES.md") }, "ok");
+  g.note("write_file", { path: path.join(d, "data.json") }, "ok");
+  assert.equal(await g.nextStep("write notes"), null);
+  assert.equal(calls, 0);
+  assert.equal(g.closingNote(), "");
+  const q = createDoneGate({ env });
+  q.note("write_file", { path: path.join(d, "a.js") }, "ok");
+  assert.equal(await q.nextStep("make a", "I wrote a.js. Should the button be red or blue?"), null, "a question waits for Michael");
+  assert.ok(await q.nextStep("make a", "Done, a.js is written."));
+  assert.equal(endsWithQuestion("Done.\nWhich colour do you want?\n"), true);
+  assert.equal(endsWithQuestion("Is it done? Yes, it is."), false);
+  const sb = createDoneGate({ env, sandboxOn: () => true });
+  sb.note("write_file", { path: path.join(d, "a.js") }, "ok");
+  sb.note("run_tests", { folder: d }, "Not run: that does not work while the Sandbox button is on.");
+  assert.equal(await sb.nextStep("make a", "Done."), null);
+  assert.match(sb.closingNote(), /Sandbox button is on/);
+});
+
+test("review fixes: Windows paths are turned into the tools' Linux paths before projects are keyed; apply_sandbox_changes counts as writes", async () => {
+  const d = proj();
+  const g = createDoneGate({ env, toLinux: (p) => (/^C:\\/i.test(p) ? p.replace(/^C:\\/i, "/mnt/c/").replace(/\\/g, "/") : p) });
+  g.note("write_file", { path: "C:\\Users\\falle\\Desktop\\tip\\index.html" }, "ok");
+  assert.match((await g.nextStep("x", "Done.")).message, /look_at_page \/mnt\/c\/Users\/falle\/Desktop\/tip/);
+  const s = createDoneGate({ env });
+  s.note("sandbox_changes", {}, "The sandbox holds 1 changed file:\nchanged: " + path.join(d, "a.js"));
+  assert.equal(s.builtSomething(), false, "listing the sandbox changes nothing real");
+  s.note("apply_sandbox_changes", {}, `Copied 2 changes onto the real files:\nchanged: ${path.join(d, "a.js")}\nadded: ${path.join(d, "b.js")}`);
+  assert.equal(s.builtSomething(), true);
+  assert.match((await s.nextStep("x", "Done.")).message, /run_tests/);
+});
+
+test("review fixes: a look at a dev server started in an EARLIER message counts (registry on disk); real describeLook wording is read right", async () => {
+  process.env.CONTROL_CENTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "gate-reg-"));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "gate-prev-"));
+  fs.writeFileSync(path.join(d, "index.html"), "<p>x</p>");
+  const started = await devServer({ action: "start", folder: d });
+  const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(started)[0];
+  try {
+    const g = createDoneGate({ env }); // a fresh gate: the server was started by a previous message
+    g.note("write_file", { path: path.join(d, "index.html") }, "ok");
+    const clean = describeLook({ status: "ok", url: "file:///x", device: "desktop", viewport: { width: 1100, height: 800 }, injected: true, title: "t", errors: [], failedLoads: [], issues: [], stepFailures: [], warnings: [], text: "hello", reportMissing: false });
+    g.note("look_at_page", { target: url.replace("127.0.0.1", "localhost") + "index.html" }, clean);
+    assert.equal(await g.nextStep("x", "Done."), null, "the look through the earlier server's URL counts");
+    assert.match(g.closingNote(), /page looked at, no problems/);
+    const bad = describeLook({ status: "ok", url: "file:///x", device: "desktop", viewport: { width: 1100, height: 800 }, injected: true, title: "t", errors: ["uncaught: boom"], failedLoads: [], issues: [], stepFailures: [], warnings: [], text: "hello", reportMissing: false });
+    g.note("write_file", { path: path.join(d, "index.html") }, "ok");
+    g.note("look_at_page", { target: d }, bad);
+    assert.match(g.closingNote(), /NOT VERIFIED:[\s\S]*page errors/);
+  } finally {
+    await devServer({ action: "stop" });
+  }
+});
+
+test("review fixes: a verdict without arrays or a throwing closing path never breaks the chat", async () => {
+  const d = proj();
+  const g = createDoneGate({ env: {}, inspector: async () => ({ grade: "C", pass: false, summary: "half" }) });
+  g.note("write_file", { path: path.join(d, "a.js") }, "ok");
+  g.note("run_tests", { folder: d }, "TESTS PASSED (x).");
+  const n = await g.nextStep("x", "Done.");
+  assert.match(n.message, /graded it C/);
+  assert.match(g.closingNote(), /Inspector C \(half; not graded again after the fix\)/);
 });

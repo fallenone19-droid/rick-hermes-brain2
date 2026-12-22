@@ -21,7 +21,7 @@ import { answerWorkingOn, readWorkerStatus } from "./worker-status.js";
 import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
-import { executeRickSecurityTool, rickToolsFor } from "./rick-security-tools.js";
+import { executeRickSecurityTool, resolveToolPath, rickToolsFor } from "./rick-security-tools.js";
 import { compactOldSteps, createRepeatWatch, fallbackStopText, looksLikeAToolCall, maxToolRounds, wrapUpInstruction } from "./chat-tool-rounds.js";
 import { SANDBOX_OFF_PROMPT, SANDBOX_ON_PROMPT } from "./chat-sandbox.js";
 import { looksLikeKeyMaterial, scrubSecrets } from "./secret-scrub.js";
@@ -2259,6 +2259,8 @@ async function executeRickChatRoutes(ctx) {
       const doneGate = createDoneGate({
         inspector: claudeChatInspector({ grader: claudeGrader, parseVerdict }),
         say: (text) => pushChatStream(lifecycleCtx.clientRequestId, `\n[${text}]\n`),
+        toLinux: (p) => resolveToolPath(p),
+        sandboxOn: () => Boolean(sandboxOn),
       });
       const wrapUp = async (why, rounds) => {
         compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
@@ -2289,7 +2291,7 @@ async function executeRickChatRoutes(ctx) {
         const { content: roundContent, calls } = thisTurn;
         if (!calls.length) {
            
-          const follow = round < maxRounds - 2 ? await doneGate.nextStep(ctx.text) : null;
+          const follow = round < maxRounds - 2 ? await doneGate.nextStep(ctx.text, roundContent) : null;
           if (follow) {
             toolMessages.push({ role: "assistant", content: roundContent || "(checking my work)" });
             toolMessages.push({ role: "user", content: follow.message });
