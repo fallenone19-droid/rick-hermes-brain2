@@ -18,9 +18,13 @@ import { plainWorkerNote } from "./lib/plain-english.js";
 import { assertNotLivePort } from "./lib/live-port-guard.js";
 import { bindHostsOrExit } from "./lib/bind-host.js";
 import http from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { webSearch } from "./lib/web-search.js";
 import path from "node:path";
-import { loadEnvFile, appRoot } from "./lib/env.js";
+import { loadEnvFile, appRoot, dataDir } from "./lib/env.js";
+// Rick never asks himself to search the web (lib/web-search.js rickSearchBridge): he has his own key.
+process.env.RICK_WEB_SEARCH_SELF = "1";
 import { send, redirect, readBody, clientIp } from "./lib/http.js";
 import { escapeHtml } from "./lib/html.js";
 import { applySecurityHeaders } from "./lib/security.js";
@@ -50,6 +54,25 @@ function mirrorDir() {
     process.env.RICK_LINUX_MIRROR ||
     "/mnt/c/Users/falle/AppData/Local/hermes/rick-linux-mirror"
   );
+}
+
+// Shared secret for the loopback-only /api/internal/* routes (Morty asking Rick to search the web for him).
+// Generated once and kept next to the DB, mode 600. Not a provider key: it only lets a process on this PC call the route.
+let _rickInternalTokenCache = null;
+function rickInternalToken() {
+  if (_rickInternalTokenCache) return _rickInternalTokenCache;
+  const dir = dataDir();
+  const file = path.join(dir, "internal-token.txt");
+  try {
+    _rickInternalTokenCache = readFileSync(file, "utf8").trim();
+    if (_rickInternalTokenCache) return _rickInternalTokenCache;
+  } catch {
+    /* not made yet */
+  }
+  mkdirSync(dir, { recursive: true });
+  _rickInternalTokenCache = randomBytes(32).toString("hex");
+  writeFileSync(file, _rickInternalTokenCache, { mode: 0o600 });
+  return _rickInternalTokenCache;
 }
 
 function readJsonSafe(file) {
@@ -2528,6 +2551,21 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/" && method === "GET") return homePage(req, res);
+  // Open-web search for Morty (lib/web-search.js, 2026-12-22): loopback only, shared token in data/internal-token.txt.
+  // Rick searches with his own Ollama key and returns the hits; the key never leaves this process.
+  if (p === "/api/internal/web-search" && method === "POST") {
+    const remote = req.socket?.remoteAddress || "";
+    if (!(remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1")) return send(res, 403, { ok: false, error: "loopback_only" });
+    if (String(req.headers["x-internal-token"] || "") !== rickInternalToken()) return send(res, 403, { ok: false, error: "bad_token" });
+    const body = await readBody(req);
+    if (typeof body?.query !== "string" || !body.query.trim()) return send(res, 400, { ok: false, error: "query required" });
+    try {
+      const r = await webSearch({ query: body.query, focus: body.focus || "web", maxResults: body.maxResults, deep: false });
+      return send(res, 200, { ok: true, results: r.results, sources: r.sources });
+    } catch (e) {
+      return send(res, 500, { ok: false, error: String(e?.message || e).slice(0, 200) });
+    }
+  }
   // Deliveries (lib/deliver.js): the list and the delivered web builds, signed-in only, same origin as the chat.
   if (p === "/deliveries" || p.startsWith("/deliveries/")) {
     if (!requireAuth(req, res)) return;

@@ -16,6 +16,8 @@ import { BUILD_ANDROID_TOOL, RUN_ANDROID_TOOL, buildAndDescribe, runAndDescribe 
 import { DELIVER_TOOL, deliverProject, describeDelivery } from "./deliver.js";
 import { PLAN_TOOL, SPAWN_WORKER_TOOL, WORKERS_TOOL, runPlanTool, runWorkersTool, spawnWorker } from "./build-plan.js";
 import { CODE_TOOLS, EDIT_FILE_TOOL, addDependency, gitTool, lint, listFiles, replaceOnce, searchCode } from "./code-tools.js";
+import { READ_DOCS_TOOL, WEB_SEARCH_TOOL, readDocs } from "./web-tools.js";
+import { webSearch } from "./web-search.js";
 import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
@@ -75,6 +77,8 @@ export const RICK_SECURITY_TOOLS = [
   WORKERS_TOOL,
   EDIT_FILE_TOOL,
   ...CODE_TOOLS,
+  WEB_SEARCH_TOOL,
+  READ_DOCS_TOOL,
   {
     type: "function",
     function: {
@@ -467,6 +471,8 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       if (host === "3090") return "error: add_dependency works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return await addDependency({ name: a.name, version: a.version, folder: resolveToolPath(a.folder), manager: a.manager, dev: a.dev === true });
     }
+    if (name === "web_search") return (await webSearch({ query: a.query, focus: a.focus, deep: a.deep === true, maxResults: a.maxResults })).text;
+    if (name === "read_docs") return await readDocs(a);
     if (name === "plan") return runPlanTool(a, ctx.tenantBindKey);
     if (name === "spawn_worker") {
       if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
