@@ -66,3 +66,55 @@ test("save/list/forget_memory shared handlers", () => {
   assert.equal(MEMORY_TOOLS.length, 3);
   closeDb();
 });
+
+test("item 8 review: Windows, ~ and relative paths never map to the server's own folder; quoted paths with spaces; sub-folder notes agree with lookups", async () => {
+  const { normalizeFolder } = await import("../lib/memory-tools.js");
+  // the control-center itself has notes (Rick works on himself)
+  runProjectMemoryTool({ action: "remember", folder: process.cwd(), note: "CC NOTE" }, "t");
+  assert.equal(projectFolderOf("C:\\Users\\x\\proj\\a.js"), "/mnt/c/Users/x/proj", "Windows path stays a Windows project");
+  assert.equal(projectFolderOf("src/app.js"), "", "relative paths are not a project");
+  assert.equal(normalizeFolder("~/proj"), path.join(process.env.HOME || "/home/omni", "proj"));
+  assert.equal(projectFolderOf("/home"), ""); assert.equal(projectFolderOf("/tmp"), ""); assert.equal(projectFolderOf("/"), "");
+  const hook = createProjectMemoryHook("t");
+  assert.equal(hook.annotate("read_file", { path: "C:\\Users\\x\\proj\\a.js" }, "x"), "x");
+  const gitOut = hook.annotate("git", { folder: proj, path: "src/app.js" }, "x");
+  assert.equal(gitOut.includes("CC NOTE"), false);
+  assert.match(gitOut, /PROJECT NOTES for/, "relative path joined onto the folder");
+  assert.equal(hook.annotate("project_memory", { action: "list", folder: proj }, "listed"), "listed", "its own output is not annotated");
+  assert.equal(hook.annotate("read_file", { path: path.join(proj, "src", "app.js") }, undefined), undefined);
+  assert.equal(projectMemoryBlock("t", ["open C:\\Users\\falle\\Desktop\\x please", "open ~/stuff please"]).block.includes("CC NOTE"), false);
+  // quoted paths with spaces, markdown/code wrappers, trailing punctuation, forward-slash Windows
+  assert.deepEqual(foldersIn('look at "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/x" and `/home/omni/my proj/a.js`.'), ["/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/x", "/home/omni/my proj/a.js"]);
+  assert.deepEqual(foldersIn("see **/home/x/y** or <code>/home/z/w</code> or C:/Users/q, and /home/omni/proj! ~user/x"), ["/home/x/y", "/home/z/w", "C:/Users/q", "/home/omni/proj"]);
+  // remember on a sub-folder is found by the hook on a file in that sub-folder and by list on the repo root
+  const sub = path.join(proj, "src");
+  runProjectMemoryTool({ action: "remember", folder: sub, note: "SRC NOTE" }, "t");
+  assert.match(runProjectMemoryTool({ action: "list", folder: proj }, "t"), /SRC NOTE/);
+  assert.match(createProjectMemoryHook("t").annotate("read_file", { path: path.join(sub, "app.js") }, "x"), /SRC NOTE/);
+  // nested marker: a sub-app with its own package.json still belongs to the outer repo
+  const nested = path.join(proj, "apps", "web"); fs.mkdirSync(nested, { recursive: true }); fs.writeFileSync(path.join(nested, "package.json"), "{}");
+  assert.equal(projectFolderOf(path.join(nested, "index.js")), proj);
+  assert.match(runProjectMemoryTool({ action: "remember", folder: "src/x", note: "n" }, "t"), /folder is required \(an absolute path/);
+});
+
+test("item 8 review: secret detection, caps and ordering", () => {
+  const ok = ["the API key = process.env.OLLAMA_API_KEY", "token=process.env.X", "set password = whatever Michael picks", "the token is read from the env file", "password field is on the login page"];
+  for (const n of ok) assert.match(runProjectMemoryTool({ action: "remember", folder: proj, note: n }, "t2"), /^Noted/, n);
+  const bad = ["db is postgres://rick:hunter2secret@db/x", "aws secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "Authorization: Bearer abcdefghijklmnop123456", "key 0123456789abcdef0123456789abcdef", "-----BEGIN RSA PRIVATE KEY-----", "OLLAMA_API_KEY is abcdefgh12345"];
+  for (const n of bad) assert.match(runProjectMemoryTool({ action: "remember", folder: proj, note: n }, "t2"), /secret/, n);
+  // save_memory capped, prompt block bounded
+  for (let i = 0; i < 40; i++) runMemoryTool("save_memory", { content: `fact ${i} ${"x".repeat(2000)}` }, "t3");
+  const first = /^mem_[a-z0-9_]+: (.*?) \(/.exec(runMemoryTool("list_memory", {}, "t3"))[1];
+  assert.equal(first.length <= 600, true, "save_memory content capped");
+  // project block bounded even with 60 long notes on three projects
+  const dirs = [1, 2, 3].map((i) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `big${i}-`)); fs.writeFileSync(path.join(d, "package.json"), "{}"); return d; });
+  for (const d of dirs) for (let i = 0; i < 60; i++) runProjectMemoryTool({ action: "remember", folder: d, note: `note ${i} ${"y".repeat(550)}` }, "t4");
+  assert.match(runProjectMemoryTool({ action: "remember", folder: dirs[0], note: "one more" }, "t4"), /already has 60 notes/);
+  const { block } = projectMemoryBlock("t4", [`fix ${dirs[0]} and ${dirs[1]} and ${dirs[2]}`]);
+  assert.equal(block.length < 12_000, true, `block is ${block.length}`);
+  assert.match(block, /newest \d+ shown/);
+  // ordering is stable with identical timestamps
+  const notes = runProjectMemoryTool({ action: "list", folder: dirs[2] }, "t4");
+  const nums = [...notes.matchAll(/note (\d+) /g)].map((m) => Number(m[1]));
+  assert.deepEqual(nums, [...nums].sort((a, b) => a - b));
+});

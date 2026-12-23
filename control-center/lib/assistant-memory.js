@@ -22,7 +22,7 @@ export function listMemory(tenantBindKey, limit = 200) {
   return getDbInternal()
     .prepare(
       `SELECT memory_id, content, created_at FROM assistant_memory
-       WHERE tenant_bind_key = ? ORDER BY created_at DESC LIMIT ?`,
+       WHERE tenant_bind_key = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     )
     .all(tenantBindKey, limit)
     .map((r) => ({ memoryId: r.memory_id, content: r.content, createdAt: r.created_at }));
@@ -36,10 +36,18 @@ export function forgetMemory(tenantBindKey, memoryId) {
 }
 
 /** Most-recent-first text block for the system prompt, capped so it can't crowd out the real conversation. */
-export function recentMemoryForPrompt(tenantBindKey, maxItems = 40) {
+export function recentMemoryForPrompt(tenantBindKey, maxItems = 40, maxChars = 6_000) {
   const items = listMemory(tenantBindKey, maxItems);
   if (!items.length) return "";
-  return items.map((m) => `- ${m.content}`).join("\n");
+  // newest first; stop before the block outgrows maxChars so the prompt stays bounded however much was saved
+  const lines = [];
+  let used = 0;
+  for (const m of items) {
+    const line = `- ${m.content}`;
+    if (used + line.length > maxChars && lines.length) break;
+    lines.push(line); used += line.length + 1;
+  }
+  return lines.join("\n");
 }
 
 export function createReminder(tenantBindKey, message, dueAtIso) {
