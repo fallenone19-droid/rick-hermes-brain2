@@ -99,6 +99,8 @@ export type ResearchRunOpts = {
   credibilityPurpose?: CredibilityPurpose;
   /** Test injection — Brave fetch / key. Never used in production UI. */
   braveDeps?: ExecuteResearchSearchOpts["braveDeps"];
+  /** Test injection — Ollama search fetch / key. Never used in production UI. */
+  ollamaDeps?: ExecuteResearchSearchOpts["ollamaDeps"];
   /** Test injection — page fetch HTTP. */
   pageFetchDeps?: PageFetchDeps;
   /** Stage 8 — attach an existing research plan (immutable copy stored on run). */
@@ -402,6 +404,7 @@ export async function runResearch(
         maxResults: opts.maxResults,
         runId,
         braveDeps: opts.braveDeps,
+        ollamaDeps: opts.ollamaDeps,
         maxQueries: researchPlan?.budget?.maxQueries,
         queriesUsed: 0,
       });
@@ -661,6 +664,7 @@ export async function runResearch(
         maxResults: opts.maxResults,
         runId,
         braveDeps: opts.braveDeps,
+        ollamaDeps: opts.ollamaDeps,
         maxQueries: researchPlan?.budget?.maxQueries,
         queriesUsed: costAccounting?.braveRequests ?? 0,
       });
