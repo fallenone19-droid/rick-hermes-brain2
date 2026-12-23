@@ -99,3 +99,54 @@ test("license rule: Michael's allowlist and refusals", () => {
   for (const bad of ["GPL-3.0", "LGPL-2.1", "AGPL-3.0-only", "CC-BY-NC-4.0", "SSPL-1.0", "BUSL-1.1", "(MIT AND GPL-2.0)", "Elastic License 2.0"]) assert.equal(classifyLicense(bad), "disallowed", bad);
   assert.equal(classifyLicense("MPL-2.0"), "allowed_unmodified"); assert.equal(classifyLicense("SEE LICENSE IN x"), "unknown"); assert.equal(classifyLicense(""), "unknown");
 });
+
+test("review fixes: CRLF files keep their endings, deeper new indentation is scaled to the file, git never shows secret files, revert_file refuses a folder, path is relative to folder", async () => {
+  const crlf = "function a() {\r\n    return 1;\r\n}\r\n";
+  const r1 = replaceOnce(crlf, "function a() {\n  return 1;\n}", "function a() {\n  return 2;\n}");
+  assert.equal(r1.text, "function a() {\r\n    return 2;\r\n}\r\n", "tolerant match on a CRLF file keeps CRLF");
+  assert.equal(replaceOnce(crlf, "return 1;", "return 3;").text, "function a() {\r\n    return 3;\r\n}\r\n");
+  const four = "function a() {\n    if (x) {\n        return 1;\n    }\n}\n";
+  const r2 = replaceOnce(four, "  if (x) {\n    return 1;\n  }", "  if (x) {\n    if (y) {\n      return 2;\n    }\n    return 1;\n  }");
+  assert.equal(r2.text, "function a() {\n    if (x) {\n        if (y) {\n            return 2;\n        }\n        return 1;\n    }\n}\n", "a deeper block gets the file's 4-space unit");
+  // git on a repo with a .env
+  const repo = path.join(tmp, "secretrepo"); fs.mkdirSync(path.join(repo, "sub"), { recursive: true });
+  const g = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  fs.writeFileSync(path.join(repo, ".env"), "TOKEN=abc123secret\n"); fs.writeFileSync(path.join(repo, "a.js"), "1\n"); fs.writeFileSync(path.join(repo, "sub", "b.js"), "2\n"); fs.writeFileSync(path.join(repo, "sub", "a.js"), "sub-a\n");
+  g("init", "-q"); g("add", "."); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first");
+  fs.writeFileSync(path.join(repo, ".env"), "TOKEN=zzz999secret\n"); fs.writeFileSync(path.join(repo, "a.js"), "1\nAPI_KEY=sk-abcdefghijklmnopqrstuvwxyz\n");
+  const diff = await gitTool({ action: "diff", folder: repo });
+  assert.doesNotMatch(diff, /zzz999|abc123/, "the .env change is not in the diff"); assert.match(diff, /a\.js/); assert.match(diff, /\[secret blanked\]/, "a key-looking value inside a normal file is blanked");
+  assert.match(await gitTool({ action: "diff", folder: repo, path: ".env" }), /BLOCKED: \.env is a secrets file/);
+  const show = await gitTool({ action: "show", folder: repo, sha: "HEAD" });
+  assert.doesNotMatch(show, /abc123/); assert.match(show, /sub\/b\.js/);
+  assert.match(await gitTool({ action: "revert_file", folder: repo, path: "sub" }), /is a folder; revert_file restores one file/);
+  fs.writeFileSync(path.join(repo, "sub", "a.js"), "changed\n");
+  assert.match(await gitTool({ action: "revert_file", folder: path.join(repo, "sub"), path: "a.js" }), /Restored sub\/a\.js/, "relative to folder, not the repo top");
+  assert.equal(fs.readFileSync(path.join(repo, "sub", "a.js"), "utf8"), "sub-a\n"); assert.match(fs.readFileSync(path.join(repo, "a.js"), "utf8"), /API_KEY/, "the top-level a.js was not touched");
+});
+
+test("review fixes: search with a folder glob and a bad regex on the grep path, hidden folders skipped, secret values blanked", async () => {
+  fs.mkdirSync(path.join(proj, ".config", "gh"), { recursive: true }); fs.writeFileSync(path.join(proj, ".config", "gh", "hosts.yml"), "oauth_token: ghp_FAKEFAKEFAKEFAKEFAKEFAKE\n");
+  fs.writeFileSync(path.join(proj, "src", "cfg.js"), "const GH_TOKEN = 'ghp_FAKEFAKEFAKEFAKEFAKEFAKE';\n");
+  const hits = await searchCode({ pattern: "ghp_", folder: proj });
+  assert.doesNotMatch(hits, /hosts\.yml/); assert.match(hits, /cfg\.js:1:.*\[secret blanked\]/); assert.doesNotMatch(hits, /ghp_FAKEFAKE/);
+  assert.match(await searchCode({ pattern: "twice", folder: proj, glob: "src/**/*.js" }), /1 match/, "a glob with a folder part works on grep too");
+  assert.match(await searchCode({ pattern: "twice", folder: proj, glob: "src/deep/*.js" }), /deep\/util\.js/);
+  const bad = await searchCode({ pattern: "(", folder: proj, regex: true });
+  assert.match(bad, /error: bad regex/);
+  fs.rmSync(path.join(proj, "src", "cfg.js"));
+});
+
+test("review fixes: PyPI conflicting license metadata takes the worst verdict, license_expression wins when present, classifier spellings", async () => {
+  const pypi = (info) => async () => ({ ok: true, status: 200, json: async () => ({ info }) });
+  const c1 = await checkDependency({ name: "pkg", manager: "pip" }, pypi({ name: "pkg", version: "1", license: "MIT", classifiers: ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)"] }));
+  assert.equal(c1.verdict, "disallowed", "a stale MIT text field cannot greenlight a GPL classifier");
+  const c2 = await checkDependency({ name: "pkg", manager: "pip" }, pypi({ name: "pkg", version: "1", license: "GPL", license_expression: "MIT", classifiers: [] }));
+  assert.equal(c2.verdict, "allowed", "the SPDX expression is the authority");
+  const c3 = await checkDependency({ name: "pkg", manager: "pip" }, pypi({ name: "pkg", version: "1", classifiers: ["License :: OSI Approved :: ISC License (ISCL)"] }));
+  assert.equal(c3.verdict, "allowed");
+  assert.equal(classifyLicense("Mozilla Public License 2.0 (MPL 2.0)"), "allowed_unmodified");
+  assert.equal(classifyLicense("CC0 1.0 Universal (CC0 1.0) Public Domain Dedication"), "allowed");
+  assert.equal(classifyLicense("GNU Library or Lesser General Public License (LGPL)"), "disallowed");
+  assert.match(await addDependency({ name: "pkg", folder: proj, manager: "pip", version: "^1.2" }, { fetchImpl: pypi({ name: "pkg", version: "1", license_expression: "MIT" }) }), /no \^ or ~/);
+});

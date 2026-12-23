@@ -419,6 +419,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "edit_file") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
       if (isNetworkPath(a.path)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: edit_file works on this PC only; for the 3090 read the file, then write_file with host \"3090\".";
       if (typeof a.old_text !== "string" || !a.old_text) return "error: old_text is required";
       if (typeof a.new_text !== "string") return "error: new_text is required";
       if (a.new_text.includes(REMOVED)) return `BLOCKED: new_text holds the placeholder "${REMOVED}", which stands where a secret was blanked out; writing it would replace the real value.`;
@@ -439,26 +440,31 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "search_code") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: search_code works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return await searchCode({ pattern: a.pattern, folder: resolveToolPath(a.folder), glob: a.glob, regex: a.regex === true, caseSensitive: a.case_sensitive === true });
     }
     if (name === "list_files") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: list_files works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return listFiles({ folder: resolveToolPath(a.folder), depth: a.depth });
     }
     if (name === "git") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: git works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return await gitTool({ action: a.action, folder: resolveToolPath(a.folder), path: typeof a.path === "string" ? a.path : undefined, sha: a.sha, count: a.count, staged: a.staged === true, backup: (paths) => backupBefore(paths) });
     }
     if (name === "lint") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: lint works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return await lint({ folder: resolveToolPath(a.folder) });
     }
     if (name === "add_dependency") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      if (host === "3090") return "error: add_dependency works on this PC only; use run_shell with host \"3090\" for the 3090.";
       return await addDependency({ name: a.name, version: a.version, folder: resolveToolPath(a.folder), manager: a.manager, dev: a.dev === true });
     }
     if (name === "plan") return runPlanTool(a, ctx.tenantBindKey);

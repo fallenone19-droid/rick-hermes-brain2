@@ -60,9 +60,10 @@ try {
     return answer(body.tools ? readFile(`r${sent.length}`, 1) : { content: 'The file keeps giving the same text, so I stopped. Say "keep going" to try another way.' });
   };
   result = await send("read that one file until it changes", "creq_tool_rounds_smoke_2");
-  assert.equal(sent.length, SAME_STEP_LIMIT + 1, "four same steps, then one last turn");
+  // two real reads, then the nudge replaces the tool result; four identical nudged rounds stop the run (2026-12-22)
+  assert.equal(sent.length, 2 + SAME_STEP_LIMIT + 1, "two reads, four nudged same steps, then one last turn");
   assert.equal(sent.at(-1).tools, undefined);
-  assert.equal(sent.at(-1).messages.at(-1).content, wrapUpInstruction("repeat", SAME_STEP_LIMIT));
+  assert.equal(sent.at(-1).messages.at(-1).content, wrapUpInstruction("repeat", 2 + SAME_STEP_LIMIT));
   assert.match(result.reply.content, /^The file keeps giving the same text/);
 
   // 3. the model server times out after three tool steps: a plain stop text, and the message is NOT run again from the start

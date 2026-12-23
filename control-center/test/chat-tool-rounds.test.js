@@ -130,9 +130,40 @@ describe("the tool step limit of one chat message", () => {
       return reply({ content: "", tool_calls: [call(`c${sent.length}`, "read_file", { path: path.join(files, "f1.txt") })] });
     };
     const result = await send("read that one file until it changes");
-    assert.equal(sent.length, SAME_STEP_LIMIT + 1);
-    assert.equal(sent.at(-1).messages.at(-1).content, wrapUpInstruction("repeat", SAME_STEP_LIMIT));
+    // two real reads, then the nudge takes the place of the tool result; four identical nudged rounds stop the run
+    assert.equal(sent.length, 2 + SAME_STEP_LIMIT + 1);
+    const toolResults = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
+    assert.equal(toolResults.length, 2 + SAME_STEP_LIMIT);
+    assert.doesNotMatch(toolResults[1], /Not run: you have already run/);
+    assert.match(toolResults[2], /Not run: you have already run this exact step more than once in this message and nothing has changed since/);
+    assert.equal(sent.at(-1).messages.at(-1).content, wrapUpInstruction("repeat", 2 + SAME_STEP_LIMIT));
     assert.match(result.reply.content, /^The file read keeps giving the same text/);
+  });
+
+  it("the nudge (2026-12-22): a long cycle of checks on a finished job is cut short, a check after a change is allowed, workers(wait) is never nudged", async () => {
+    const watch = createRepeatWatch();
+    const folder = "/tmp/p";
+    // Morty's real loop: run_tests, git diff, plan show, look, read-only shell, deliver ... over and over
+    const cycle = [["run_tests", { folder }], ["git", { action: "diff", folder }], ["plan", { action: "show", id: "pl_1" }], ["run_shell", { command: `cd ${folder} && ls -la`, host: "local" }], ["deliver", { folder, title: "x", tested: "y" }]];
+    const nudgedAt = [];
+    for (let i = 0; i < 6; i++) for (const [name, args] of cycle) if (watch.before(name, args)) nudgedAt.push(`${i}:${name}`);
+    assert.deepEqual(nudgedAt.slice(0, 5), ["2:run_tests", "2:git", "2:plan", "2:run_shell", "2:deliver"], "third pass of the cycle is refused, including the third delivery");
+    assert.equal(watch.tooManyNudges(), true);
+    // a change in between makes the same check fair again
+    const w2 = createRepeatWatch();
+    assert.equal(w2.before("run_tests", { folder }), null); assert.equal(w2.before("run_tests", { folder }), null);
+    assert.equal(w2.before("edit_file", { path: "/tmp/p/a.js", old_text: "a", new_text: "b" }), null);
+    assert.equal(w2.before("run_tests", { folder }), null, "after an edit the test run is new");
+    assert.equal(w2.before("run_tests", { folder }), null);
+    assert.match(w2.before("run_tests", { folder }), /Not run/);
+    assert.equal(w2.before("run_shell", { command: "cd /tmp/p && npm install left-pad" }), null, "a changing shell command resets");
+    assert.equal(w2.before("run_tests", { folder }), null);
+    // different arguments are different steps
+    const w3 = createRepeatWatch();
+    for (let i = 0; i < 6; i++) assert.equal(w3.before("read_file", { path: `/tmp/p/${i}.js` }), null);
+    // workers(wait) is the normal way to wait and is never refused
+    for (let i = 0; i < 6; i++) assert.equal(w3.before("workers", { action: "wait", id: "wk_1" }), null);
+    assert.equal(w3.nudgeCount(), 0);
   });
 
   it("the limit is 150 unless set, and a setting is kept between 5 and 500", () => {

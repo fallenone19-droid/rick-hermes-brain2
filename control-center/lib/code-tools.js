@@ -23,8 +23,15 @@ import { classifyLicense } from "./license-check.js";
 
 const OUT_CAP = 14_000;
 export const SKIP_DIRS = new Set(["node_modules", ".git", ".hg", ".svn", "dist", "build", ".next", ".nuxt", ".svelte-kit", "out", "coverage", ".gradle", ".idea", ".vscode", "__pycache__", ".pytest_cache", ".mypy_cache", ".venv", "venv", "target", ".cache", ".turbo", ".parcel-cache", "vendor"]);
-const SECRET_NAME_RE = /(^|\/)(\.env(\..*)?|hermes\.env|.*\.pem|.*\.key|id_rsa.*|.*credentials.*|.*secrets?\..*|\.npmrc|\.netrc)$/i;
-const isSecretName = (p) => SECRET_NAME_RE.test(p.replace(/\\/g, "/"));
+const SECRET_NAME_RE = /(^|\/)(\.env(\..*)?|hermes\.env|.*\.pem|.*\.key|.*\.p12|.*\.pfx|id_(rsa|ed25519|ecdsa|dsa)(\.pub)?|.*credentials.*|.*secrets?(\.|$).*|\.npmrc|\.netrc|\.pypirc|hosts\.yml|.*token.*\.(json|txt|yml|yaml))$/i;
+const SECRET_DIR_RE = /(^|\/)(\.ssh|\.gnupg|\.aws|\.azure|\.config\/gh|\.docker|\.kube|\.hermes|hermes)(\/|$)/i;
+export const isSecretName = (p) => { const q = String(p).replace(/\\/g, "/"); return SECRET_NAME_RE.test(q) || SECRET_DIR_RE.test(q); };
+/** git pathspecs that keep secret files out of diff/show/log output. */
+const GIT_SECRET_EXCLUDES = [":(exclude,glob)**/.env", ":(exclude,glob)**/.env.*", ":(exclude,glob)**/hermes.env", ":(exclude,glob)**/*.pem", ":(exclude,glob)**/*.key", ":(exclude,glob)**/*credentials*", ":(exclude,glob)**/*secret*", ":(exclude,glob)**/.npmrc", ":(exclude,glob)**/.netrc", ":(exclude,glob)**/id_rsa*", ":(exclude,glob)**/id_ed25519*"];
+/** Values that look like keys or tokens are blanked in text that goes to the model (a light net under the file-name rule). */
+const SECRET_VALUE_RE = /\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)/g;
+const KEYVAL_RE = /^(\s*[+-]?\s*(?:export\s+)?[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?\s*[=:]\s*)(["']?)([^\s"']{8,})(\2)/gim;
+export const blankSecrets = (t) => String(t).replace(SECRET_VALUE_RE, "[secret blanked]").replace(KEYVAL_RE, "$1$2[secret blanked]$4");
 
 const run = (cmd, args, opts = {}) =>
   new Promise((resolve) => {
@@ -43,15 +50,24 @@ const normWs = (s) => s.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim();
  * Replaces oldText with newText exactly once. Exact match first; if that fails, a whitespace-tolerant match (same text, any
  * indentation/spacing) is accepted when it is unique. Returns { text } or { error }.
  */
-export function replaceOnce(before, oldText, newText) {
-  if (!oldText) return { error: "old_text is empty" };
+export function replaceOnce(beforeRaw, oldTextRaw, newTextRaw) {
+  if (!oldTextRaw) return { error: "old_text is empty" };
+  // Windows line endings: match and edit on \n, put \r\n back at the end so the file keeps its own endings
+  const crlf = /\r\n/.test(beforeRaw);
+  const before = crlf ? beforeRaw.replace(/\r\n/g, "\n") : beforeRaw;
+  const oldText = oldTextRaw.replace(/\r\n/g, "\n");
+  const newText = newTextRaw.replace(/\r\n/g, "\n");
+  const finish = (r) => (crlf && r.text != null ? { ...r, text: r.text.replace(/\n/g, "\r\n") } : r);
+  return finish(replaceOnceLf(before, oldText, newText));
+}
+function replaceOnceLf(before, oldText, newText) {
   const exact = before.split(oldText).length - 1;
   if (exact === 1) return { text: before.replace(oldText, () => newText), how: "exact" };
   if (exact > 1) return { error: `old_text occurs ${exact} times. Include more of the surrounding lines so it matches one place only.` };
   // whitespace-tolerant: find lines whose normalised form equals the normalised old_text
   const want = normWs(oldText);
   const lines = before.split("\n");
-  const wantLines = oldText.trim().split("\n").length;
+  const wantLines = oldText.replace(/^(\s*\n)+/, "").replace(/(\n\s*)+$/, "").split("\n").length;
   const hits = [];
   for (let i = 0; i + wantLines <= lines.length; i++) {
     if (normWs(lines.slice(i, i + wantLines).join("\n")) === want) hits.push(i);
@@ -62,9 +78,25 @@ export function replaceOnce(before, oldText, newText) {
     // indentation the matching file line really has, so a 2-space guess lands on a 4-space file correctly
     const indentOf = (l) => /^[ \t]*/.exec(l)[0];
     const map = new Map();
-    oldText.trim().split("\n").forEach((l, k) => { if (l.trim() && !map.has(indentOf(l))) map.set(indentOf(l), indentOf(lines[i + k])); });
-    const fallback = map.get(indentOf(oldText.trim().split("\n")[0])) ?? "";
-    const replacement = newText === "" ? [] : newText.replace(/\n$/, "").split("\n").map((l) => (l.trim() ? (map.get(indentOf(l)) ?? fallback + indentOf(l)) + l.trimStart() : l));
+    // only blank LINES are dropped at the ends; the first line's own indentation must survive for the map
+    oldText.replace(/^(\s*\n)+/, "").replace(/(\n\s*)+$/, "").split("\n").forEach((l, k) => { if (l.trim() && !map.has(indentOf(l))) map.set(indentOf(l), indentOf(lines[i + k])); });
+    // an indentation the model never used in old_text (a deeper new block) is scaled: model unit -> file unit
+    const width = (ind) => ind.replace(/\t/g, "    ").length;
+    const pairs = [...map.entries()].map(([m, f]) => [width(m), f]).sort((a, b) => a[0] - b[0]);
+    const base = pairs[0] || [0, ""];
+    const next = pairs.find((pr) => pr[0] > base[0]);
+    const unitModel = next ? next[0] - base[0] : 0;
+    const unitFile = next ? width(next[1]) - width(base[1]) : 0;
+    const fileChar = /\t/.test(base[1] + (next?.[1] || "")) ? "\t" : " ";
+    const fileTab = fileChar === "\t";
+    const guess = (ind) => {
+      if (map.has(ind)) return map.get(ind);
+      if (!next || unitModel <= 0) return base[1] + ind;
+      const levels = Math.round((width(ind) - base[0]) / unitModel);
+      const w = Math.max(0, width(base[1]) + levels * unitFile);
+      return fileTab ? "\t".repeat(Math.round(w / 4)) : " ".repeat(w);
+    };
+    const replacement = newText === "" ? [] : newText.replace(/\n$/, "").split("\n").map((l) => (l.trim() ? guess(indentOf(l)) + l.trimStart() : l));
     const text = [...lines.slice(0, i), ...replacement, ...lines.slice(i + wantLines)].join("\n");
     return { text, how: "whitespace-tolerant" };
   }
@@ -94,19 +126,30 @@ export async function searchCode({ pattern, folder, glob, regex = false, maxResu
     r = await run("rg", args, { cwd: folder });
     if (r.code === 2 && /regex parse error|error parsing/i.test(r.stderr)) return `error: bad regex: ${r.stderr.split("\n").slice(0, 3).join(" ").slice(0, 300)}`;
   } else {
+    // GNU grep: --include matches file NAMES only, so a glob with a folder part is split into folder filter + name glob
     const args = ["-rn", "-I", "--color=never", regex ? "-E" : "-F"];
     if (!caseSensitive) args.push("-i");
     for (const d of skips) args.push(`--exclude-dir=${d}`);
-    args.push("--exclude=*.min.js", "--exclude=*.map", "--exclude=*.lock", "--exclude=package-lock.json");
-    if (glob) args.push(`--include=${glob}`);
-    args.push("--", pattern, ".");
+    args.push("--exclude-dir=.?*", "--exclude=*.min.js", "--exclude=*.map", "--exclude=*.lock", "--exclude=package-lock.json");
+    let root = ".";
+    let nameGlob = glob || "";
+    if (nameGlob.includes("/")) {
+      const parts = nameGlob.split("/");
+      nameGlob = parts.pop();
+      const dirParts = parts.filter((x) => x && x !== "**" && !/[*?]/.test(x));
+      if (dirParts.length && isDir(path.join(folder, ...dirParts))) root = dirParts.join("/");
+    }
+    if (nameGlob) args.push(`--include=${nameGlob}`);
+    args.push("--", pattern, root);
     r = await run("grep", args, { cwd: folder });
+    if (r.code === 2 && /unmatched|invalid|unknown|regex|repetition|range/i.test(r.stderr) && !/permission denied/i.test(r.stderr)) return `error: bad regex: ${r.stderr.split("\n").slice(0, 3).join(" ").slice(0, 300)}`;
   }
   if (r.code === 124) return "error: the search timed out (60 s); narrow the folder or the glob.";
-  const lines = r.stdout.split("\n").filter(Boolean).filter((l) => !isSecretName(l.split(":")[0] || ""));
-  if (!lines.length) return `No matches for ${regex ? "regex" : ""} "${pattern}" under ${folder}${glob ? ` (files ${glob})` : ""}.`;
+  const unreadable = r.code === 2 ? (r.stderr.match(/permission denied/gi) || []).length : 0;
+  const lines = r.stdout.split("\n").filter(Boolean).filter((l) => !isSecretName(l.split(":")[0] || "")).map(blankSecrets);
+  if (!lines.length) return `No matches for ${regex ? "regex " : ""}"${pattern}" under ${folder}${glob ? ` (files ${glob})` : ""}.${unreadable ? ` ${unreadable} unreadable place${unreadable === 1 ? "" : "s"} skipped.` : ""}`;
   const shown = lines.slice(0, maxResults).map((l) => l.replace(/^\.\//, "")).map((l) => (l.length > 320 ? `${l.slice(0, 320)}…` : l));
-  return clip(`${lines.length} match${lines.length === 1 ? "" : "es"}${lines.length > maxResults ? ` (showing ${maxResults})` : ""} under ${folder}:\n${shown.join("\n")}`);
+  return clip(`${lines.length} match${lines.length === 1 ? "" : "es"}${lines.length > maxResults ? ` (showing ${maxResults})` : ""} under ${folder}${unreadable ? ` (${unreadable} unreadable place${unreadable === 1 ? "" : "s"} skipped)` : ""}:\n${shown.join("\n")}`);
 }
 
 /* ------------------------------------------------------------- list_files */
@@ -135,7 +178,7 @@ export function listFiles({ folder, depth = 3, maxEntries = 400 }) {
         else { let n = 0; try { n = fs.readdirSync(p).length; } catch { /* unreadable */ } if (n) out.push(`${prefix}  … ${n} entries deeper`); }
       } else {
         let size = 0; try { size = fs.statSync(p).size; } catch { /* gone */ }
-        out.push(`${prefix}${e.name}${isSecretName(e.name) ? "  (secrets: not readable by tools)" : `  ${fmtSize(size)}`}`); count++;
+        out.push(`${prefix}${e.name}${isSecretName(path.join(dir, e.name)) ? "  (secrets: not readable by tools)" : `  ${fmtSize(size)}`}`); count++;
       }
     }
   };
@@ -151,18 +194,19 @@ async function gitTop(folder) {
   if (r.code !== 0) return { error: `error: ${folder} is not inside a git repository (run_shell "git init" there first if you want history).` };
   return { top: r.stdout.trim() };
 }
-const safeRel = (top, p) => {
-  const abs = path.resolve(top, p);
+const safeRel = (top, folder, p) => {
+  const abs = path.resolve(folder, p);
   if (abs !== top && !abs.startsWith(top + path.sep)) return null;
   return path.relative(top, abs) || ".";
 };
 
-export async function gitTool({ action, folder, path: file, sha, count = 15, staged = false, backup }) {
+export async function gitTool({ action, folder, path: file, sha, count = 15, staged = false, backup, author = "Rick (live chat)", email = "rick-chat@local" }) {
   const t = await gitTop(folder);
   if (t.error) return t.error;
   const { top } = t;
   const g = (args, opts) => run("git", ["-C", top, ...args], opts);
-  const show = (r) => (r.code === 0 ? clip(r.stdout.trim() || "(nothing)") : `error: ${(r.stderr || r.stdout).trim().slice(0, 1500)}`);
+  const show = (r) => (r.code === 0 ? clip(blankSecrets(r.stdout.trim() || "(nothing)")) : `error: ${(r.stderr || r.stdout).trim().slice(0, 1500)}`);
+  if (file && isSecretName(file)) return `BLOCKED: ${file} is a secrets file; its contents must not be sent to the model, so git will not show it.`;
   switch (String(action || "status")) {
     case "status": {
       const s = await g(["status", "--short", "--branch"]);
@@ -173,36 +217,37 @@ export async function gitTool({ action, folder, path: file, sha, count = 15, sta
       const args = ["diff", "--stat", "-p", "--no-color"];
       if (staged) args.splice(1, 0, "--cached");
       if (sha) args.splice(1, 0, sha);
-      if (file) { const rel = safeRel(top, file); if (!rel) return "error: path is outside the repository"; args.push("--", rel); }
+      if (file) { const rel = safeRel(top, folder, file); if (!rel) return "error: path is outside the repository"; args.push("--", rel); } else args.push("--", ".", ...GIT_SECRET_EXCLUDES);
       const r = await g(args);
-      if (r.code === 0 && !r.stdout.trim()) return staged ? "Nothing staged." : sha ? `No difference against ${sha}.` : "No uncommitted changes (working tree matches HEAD).";
+      if (r.code === 0 && !r.stdout.trim()) return staged ? "Nothing staged." : sha ? `No difference against ${sha}.` : "No uncommitted changes (working tree matches HEAD; secret files are never shown).";
       return show(r);
     }
     case "log": {
       const n = Math.max(1, Math.min(100, Number(count) || 15));
       const args = ["log", `-${n}`, "--format=%h  %cr  %an  %s", "--no-color"];
-      if (file) { const rel = safeRel(top, file); if (!rel) return "error: path is outside the repository"; args.push("--", rel); }
+      if (file) { const rel = safeRel(top, folder, file); if (!rel) return "error: path is outside the repository"; args.push("--", rel); }
       return show(await g(args));
     }
     case "show": {
       if (!sha || !/^[0-9a-f]{4,40}$|^HEAD(~\d+)?$/i.test(sha)) return "error: show needs a commit sha (from git log) or HEAD~n";
-      return show(await g(["show", "--stat", "-p", "--no-color", sha]));
+      return show(await g(["show", "--stat", "-p", "--no-color", sha, "--", ".", ...GIT_SECRET_EXCLUDES]));
     }
     case "revert_file": {
       if (!file) return "error: revert_file needs path";
-      const rel = safeRel(top, file); if (!rel || rel === ".") return "error: path must be a file inside the repository";
+      const rel = safeRel(top, folder, file); if (!rel || rel === ".") return "error: path must be a file inside the repository";
       const abs = path.join(top, rel);
-      const inHead = await g(["cat-file", "-e", `HEAD:${rel.split(path.sep).join("/")}`]);
-      if (inHead.code !== 0) return `error: ${rel} is not in the last commit (it is new), so there is nothing to restore it to. Delete it with run_shell if that is what you want.`;
+      const kind = await g(["cat-file", "-t", `HEAD:${rel.split(path.sep).join("/")}`]);
+      if (kind.code !== 0) return `error: ${rel} is not in the last commit (it is new), so there is nothing to restore it to. Delete it with run_shell if that is what you want.`;
+      if (kind.stdout.trim() !== "blob") return `error: ${rel} is a folder; revert_file restores one file at a time. Name the files.`;
       if (typeof backup === "function") { try { await backup([abs]); } catch { /* best effort */ } }
       const r = await g(["checkout", "HEAD", "--", rel]);
-      return r.code === 0 ? `Restored ${rel} to the last commit's version (your uncommitted edits to it are gone; a backup copy was kept when backups are on).` : show(r);
+      return r.code === 0 ? `Restored ${rel} to the last commit's version (your uncommitted edits to it are gone${typeof backup === "function" ? "; a backup copy was kept" : ""}).` : show(r);
     }
     case "revert_commit": {
       if (!sha || !/^[0-9a-f]{4,40}$/i.test(sha)) return "error: revert_commit needs a commit sha from git log";
       const dirty = await g(["status", "--porcelain", "--untracked-files=no"]);
       if (dirty.stdout.trim()) return "error: there are uncommitted changes; commit them first (write_file commits automatically) or revert_file them, then revert the commit.";
-      const r = await g(["-c", "user.name=Rick (live chat)", "-c", "user.email=rick-chat@local", "revert", "--no-edit", sha]);
+      const r = await g(["-c", `user.name=${author}`, "-c", `user.email=${email}`, "revert", "--no-edit", sha]);
       if (r.code !== 0) { await g(["revert", "--abort"]); return `error: could not revert ${sha} cleanly: ${(r.stderr || r.stdout).trim().slice(0, 800)}`; }
       const last = await g(["log", "-1", "--format=%h %s"]);
       return `Reverted ${sha} with a new commit: ${last.stdout.trim()} (history was not rewritten).`;
@@ -262,9 +307,9 @@ export async function lint({ folder }) {
     parts.push(bad.length ? `node --check: ${bad.length} file${bad.length === 1 ? "" : "s"} with syntax errors\n${bad.join("\n")}` : `node --check: ${files.length} JS files parse (no eslint config in this project)`);
   }
   if (hasExt(folder, [".py"])) {
-    const r = await run("python3", ["-I", "-m", "compileall", "-q", "-x", "(\\.venv|venv|node_modules|__pycache__)", folder], { timeout: 120_000 });
+    const r = await run("python3", ["-I", "-m", "compileall", "-q", "-x", "/(\\.venv|venv|node_modules|__pycache__|\\.git)(/|$)", folder], { timeout: 120_000 });
     parts.push(r.code === 0 ? "python: all files compile" : `python compile errors:\n${clip((r.stdout + r.stderr).trim(), 4000)}`);
-    const pf = await run("python3", ["-I", "-m", "pyflakes", folder], { timeout: 120_000 });
+    const pf = await run("python3", ["-m", "pyflakes", folder], { timeout: 120_000 });
     if (!/No module named/.test(pf.stderr)) parts.push(pf.code === 0 && !pf.stdout.trim() ? "pyflakes: clean" : `pyflakes:\n${clip(pf.stdout.trim(), 4000)}`);
   }
   if (hasFile(folder, "go.mod") && which("go")) { const r = await run("go", ["vet", "./..."], { cwd: folder, timeout: 180_000 }); parts.push(r.code === 0 ? "go vet: clean" : `go vet:\n${clip(r.stderr.trim(), 4000)}`); }
@@ -294,8 +339,8 @@ export async function lookupPip(name, fetchImpl = fetch) {
   const j = await res.json();
   const info = j.info || {};
   const classifiers = (info.classifiers || []).filter((c) => c.startsWith("License ::")).map((c) => c.split("::").pop().trim());
-  const cands = [info.license_expression, ...classifiers, info.license].filter((x) => x && String(x).length < 80);
-  return { name: info.name, version: info.version, license: cands.join(" OR ") || "", licenseCandidates: cands, description: String(info.summary || "").slice(0, 160) };
+  const cands = [...classifiers, info.license].filter((x) => x && String(x).length < 80);
+  return { name: info.name, version: info.version, license: info.license_expression || cands.join(" / ") || "", licenseExpression: info.license_expression || "", licenseCandidates: cands, description: String(info.summary || "").slice(0, 160) };
 }
 
 /** Looks a package up and decides. Returns { ok, verdict, info, reason }. */
@@ -306,7 +351,15 @@ export async function checkDependency({ name, manager = "npm" }, fetchImpl = fet
   try { info = manager === "pip" ? await lookupPip(name, fetchImpl) : await lookupNpm(name, fetchImpl); } catch (e) { return { ok: false, reason: `could not reach the ${manager === "pip" ? "PyPI" : "npm"} registry: ${String(e?.message || e).slice(0, 120)}` }; }
   if (info.error) return { ok: false, reason: info.error };
   // for pip, take the best candidate (a classifier is often cleaner than the free-text license field)
-  const verdict = manager === "pip" && info.licenseCandidates?.length ? info.licenseCandidates.map(classifyLicense).reduce((b, v) => (RANK[v] > RANK[b] ? v : b), "unknown") : classifyLicense(info.license);
+  // PyPI: the SPDX license_expression is the authority when present; otherwise every classifier and the free-text field
+  // must agree — the WORST verdict wins, so a stale "MIT" text field cannot greenlight a GPL classifier
+  const verdict = manager === "pip"
+    ? info.licenseExpression
+      ? classifyLicense(info.licenseExpression)
+      : info.licenseCandidates?.length
+        ? info.licenseCandidates.map(classifyLicense).reduce((w, v) => (RANK[v] < RANK[w] ? v : w), "allowed")
+        : "unknown"
+    : classifyLicense(info.license);
   const ok = verdict === "allowed" || verdict === "allowed_unmodified";
   const reason = ok
     ? `${info.name}@${info.version} — license ${info.license || "?"} (${verdict === "allowed_unmodified" ? "allowed only unmodified: do not edit its files" : "allowed"})`
@@ -321,6 +374,7 @@ export async function addDependency({ name, version, folder, manager = "npm", de
   if (!name) return "error: name is required";
   if (!isDir(folder)) return `error: folder not found: ${folder}`;
   if (version && !VERSION_RE.test(version)) return "error: version looks wrong";
+  if (version && manager === "pip" && /[\^~]/.test(version)) return "error: pip versions take ==1.2.3, >=1.2 or a plain 1.2.3 (no ^ or ~)";
   manager = String(manager || "npm").toLowerCase();
   if (manager !== "npm" && manager !== "pip") return `error: manager must be npm or pip (got "${manager}")`;
   const check = await checkDependency({ name, manager }, fetchImpl);

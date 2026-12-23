@@ -10,6 +10,9 @@
  *   - a stuck model, the thing the limit is really for, is caught early: the same step, or the same short cycle of
  *     up to three steps (A, B, A, B ...), coming back with the same results 4 times in a row stops the run. A step
  *     whose output changes every time (a clock, a process id) is not caught this way; the limit still catches it;
+ *   - the nudge (2026-12-22, after Morty re-ran run_tests/git/plan/deliver for 90 steps on a finished job): the same
+ *     call with the same arguments, run a third time with nothing changed on disk in between, is not run; the model
+ *     is told to answer now or do a different step instead. After 5 such nudges in one message the run wraps up;
  *   - either way the model gets ONE last turn with no tools to say what it finished, what is left and what failed.
  *     If that turn fails or comes back empty, a plain sentence with the list of the last steps is used. A model
  *     server error in the middle of the work ends the same way. The chat never ends on a bare stop line;
@@ -42,9 +45,43 @@ export function cutText(text, n) {
  * true once the last rounds are the same cycle of 1 to LONGEST_CYCLE rounds (same calls, same arguments, same
  * results) repeated SAME_STEP_LIMIT times in a row.
  */
+/** Tool calls that change something on disk; after one of these, running the same check again is fair. */
+const CHANGING_TOOLS = new Set(["write_file", "edit_file", "apply_sandbox_changes", "add_dependency", "build_android", "workers"]); // workers: a finished worker may have changed files
+const READ_ONLY_SHELL = /^\s*(cd\s+[^&;|]+&&\s*)?(ls|ll|cat|less|head|tail|wc|grep|rg|find|pwd|echo|printf|tree|stat|file|which|type|du|df|date|whoami|uname|env|printenv|npm\s+(ls|list|view|info)|git\s+(status|log|diff|show|branch)|node\s+--check|python3?\s+-m\s+py_compile)\b[^&;|]*$/;
+export const NUDGE_LIMIT = 5;
+
 export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGEST_CYCLE) {
   const keys = [];
+  const runs = new Map(); // call key -> number of times it was run since the last change
+  let changeSeq = 0;
+  let nudges = 0;
+  const changes = (name, args) => {
+    if (CHANGING_TOOLS.has(name)) return true;
+    if (name === "run_shell") return !READ_ONLY_SHELL.test(String(args?.command || ""));
+    if (name === "git") return /^revert/.test(String(args?.action || ""));
+    if (name === "dev_server") return args?.action === "start" || args?.action === "stop";
+    return false;
+  };
   return {
+    /**
+     * The nudge (Michael, 2026-12-22): called before a tool runs. The same call with the same arguments, run again
+     * when nothing has changed since, is a check that can only give the same answer. The first re-run is allowed
+     * (models like to confirm once); from the third identical run on, the tool is NOT run and this text goes back
+     * instead. Any change on disk (a write, an edit, a non-read-only shell command ...) resets the counts.
+     * Returns null when the call should simply run.
+     */
+    before(name, args) {
+      if (changes(name, args)) { changeSeq += 1; runs.clear(); return null; } // workers(wait) again is normal, and counts as a change
+      const key = `${changeSeq}|${name}|${JSON.stringify(args ?? {})}`;
+      const n = (runs.get(key) || 0) + 1;
+      runs.set(key, n);
+      if (n < 3) return null;
+      nudges += 1;
+      return "Not run: you have already run this exact step more than once in this message and nothing has changed since, so it can only give the same answer again. Stop checking. If the job is done, write your answer for Michael now, in plain words, with no more tool calls. If something still needs doing, do that different step instead.";
+    },
+    /** True once the nudge has had to fire NUDGE_LIMIT times: the model is not taking the hint, so the run wraps up. */
+    tooManyNudges() { return nudges >= NUDGE_LIMIT; },
+    nudgeCount() { return nudges; },
     note(calls) {
       keys.push(JSON.stringify((calls || []).map((c) => [c.name, c.args, c.out])));
       if (keys.length > limit * longestCycle) keys.shift();
@@ -60,7 +97,7 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
 
 /** Why the loop stopped, in the words the model and Michael are given. */
 export function stopReason(why, rounds, detail = "") {
-  if (why === "repeat") return `the same step kept coming back with the same result ${SAME_STEP_LIMIT} times`;
+  if (why === "repeat") return `the same steps kept being run again with nothing changed in between`;
   if (why === "error") return `the model server stopped answering in the middle of the work, after ${rounds} tool step${rounds === 1 ? "" : "s"}${detail ? ` (${cutText(detail, 160)})` : ""}`;
   return `this message reached the limit of ${rounds} tool steps`;
 }

@@ -14,10 +14,10 @@ const ALIASES = [
   [/^bsd[- ]?2([- ]clause)?( license)?$/, "bsd-2-clause"],
   [/^bsd[- ]?3([- ]clause)?( license)?$/, "bsd-3-clause"],
   [/^bsd( license)?$/, "bsd-3-clause"],
-  [/^isc( license)?( \(iscl\))?$/, "isc"],
+  [/^isc( license)?$/, "isc"],
   [/^zlib(\/libpng)?( license)?$/, "zlib"],
   [/^the unlicense$|^unlicense$/, "unlicense"],
-  [/^cc0([- ]1\.0)?( universal)?$/, "cc0-1.0"],
+  [/^cc0([- ]1\.0)?( universal)?( public domain dedication)?$/, "cc0-1.0"],
   [/^mpl[- ]?2(\.0)?$|^mozilla public license,? (version )?2(\.0)?( \(mpl 2\.0\))?$/, "mpl-2.0"],
   [/^python software foundation license$/, "python-2.0"],
 ];
@@ -29,7 +29,9 @@ const normalize = (name) => String(name || "").trim().toLowerCase().replace(/\s+
 export function classifyLicense(name) {
   const raw = normalize(name);
   if (!raw) return "unknown";
-  const expr = raw.replace(/^\(|\)$/g, "");
+  // "ISC License (ISCL)", "Mozilla Public License 2.0 (MPL 2.0)": the bracketed short name is a PyPI classifier habit
+  const expr = raw.replace(/\s*\((mit|isc|iscl|mpl ?2\.0|gpl ?v?\d|lgpl ?v?\d|agpl ?v?\d|bsd|cc0 ?1\.0|zlib|apache ?2\.0)\)/gi, "").trim().replace(/^\(|\)$/g, "");
+  if (/gnu library or lesser general public/i.test(expr)) return "disallowed";
   if (/ or /.test(expr)) return expr.split(/ or /).map(classifyLicense).reduce((best, v) => (RANK[v] > RANK[best] ? v : best), "disallowed");
   if (/ and /.test(expr)) return expr.split(/ and /).map(classifyLicense).reduce((worst, v) => (RANK[v] < RANK[worst] ? v : worst), "allowed");
   if (DISALLOWED.test(expr)) return "disallowed";
