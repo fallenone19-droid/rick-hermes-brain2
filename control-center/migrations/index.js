@@ -816,4 +816,58 @@ export const migrations = [
       `);
     },
   },
+
+  {
+    version: 16,
+    name: "016_assistant_memory_and_reminders",
+    up(db) {
+      // Durable memory across chat threads (Morty had it since 2026-12-20; Rick gets it 2026-12-22, missing tools item 8):
+      // a fact saved in one conversation is visible in a brand-new one. Per tenant_bind_key; one owner, not a notes system.
+      // The reminders table comes along for parity with Morty's lib/assistant-memory.js (no delivery loop yet).
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS assistant_memory (
+          memory_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_assistant_memory_tenant
+          ON assistant_memory (tenant_bind_key, created_at);
+
+        CREATE TABLE IF NOT EXISTS assistant_reminders (
+          reminder_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          message TEXT NOT NULL,
+          due_at TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'PENDING',
+          created_at TEXT NOT NULL,
+          sent_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_assistant_reminders_due
+          ON assistant_reminders (status, due_at);
+      `);
+    },
+  },
+  {
+    version: 17,
+    name: "017_project_memory",
+    up(db) {
+      // Notes tied to one project folder (Michael, 2026-12-22, missing tools item 8): decisions, conventions, gotchas and
+      // todos the assistant saves while working, shown again whenever that folder comes up. project_key is the real path,
+      // lower-cased, so every spelling of the folder finds the same notes. Per tenant_bind_key like assistant_memory.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS project_memory (
+          memory_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL,
+          project_key TEXT NOT NULL,
+          folder TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'fact',
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_memory_project
+          ON project_memory (tenant_bind_key, project_key, created_at);
+      `);
+    },
+  },
 ];
