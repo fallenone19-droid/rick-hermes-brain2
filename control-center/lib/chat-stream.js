@@ -132,3 +132,10 @@ export async function readProviderSse(body, onDelta, onChoice) {
   if (tail.startsWith("data:")) handle(tail.slice(5).trim());
   return full;
 }
+
+/** True while a reply for this tenant is still being produced (a channel is open and not ended). */
+export function chatInFlight(bindKey) {
+  const k = String(bindKey || "");
+  for (const ch of channels.values()) if (ch.bindKey === k && !ch.done) return true;
+  return false;
+}

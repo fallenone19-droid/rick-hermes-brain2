@@ -26,6 +26,9 @@ export const WORKER_MAX_ROUNDS = 40;
 export const WORKER_TIMEOUT_MS = 25 * 60_000;
 export const WAIT_CAP_MS = 10 * 60_000;
 const OUT_CAP = 12_000;
+/** Build budget (item 10, 2026-12-23): a plan is a build; defaults, overridable per plan at create. */
+export const DEFAULT_BUDGET = { minutes: 120, steps: 400, strongerAsks: 5 };
+const BUDGET_FREE_TOOLS = new Set(["plan", "workers", "deliver", "project_memory", "save_memory", "list_memory", "forget_memory", "secrets"]);
 const EXCLUDED_FROM_WORKERS = new Set(["plan", "spawn_worker", "workers", "deliver", "ask_morty", "sandbox_changes", "apply_sandbox_changes", "discard_sandbox_changes", "sandbox_status"]);
 
 const plansDir = () => path.join(dataDir(), "plans");
@@ -52,13 +55,58 @@ export function listPlans(tenantBindKey, { openOnly = false } = {}) {
   return out.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
 }
 export const getPlan = (id) => (/^pl_[a-z0-9]+$/.test(String(id)) ? readJson(path.join(plansDir(), `${id}.json`)) : null);
-const savePlan = (p) => { p.updated = nowIso(); writeJson(path.join(plansDir(), `${p.id}.json`), p); return p; };
+export const savePlan = (p) => { p.updated = nowIso(); writeJson(path.join(plansDir(), `${p.id}.json`), p); return p; };
 
 export function renderPlan(p) {
   const done = p.steps.filter((s) => s.status === "done").length;
   const lines = [`PLAN ${p.id}: ${p.title} — ${done}/${p.steps.length} done${p.status !== "open" ? ` — ${p.status.toUpperCase()}` : ""}${p.folder ? ` — folder ${p.folder}` : ""}`];
+  if (p.budget) lines.push(`budget: ${budgetLine(p)}`);
   for (const s of p.steps) lines.push(`${s.n}. [${s.status === "done" ? "x" : s.status === "doing" ? ">" : s.status === "blocked" ? "!" : s.status === "skipped" ? "-" : " "}] ${s.text}${s.note ? ` — ${s.note}` : ""}`);
   return lines.join("\n");
+}
+
+export function budgetLine(p) {
+  const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
+  const u = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
+  const mins = Math.round((Date.now() - new Date(p.created || p.updated).getTime()) / 60_000);
+  return `${mins} of ${b.minutes} minutes, ${u.steps} of ${b.steps} tool steps, ${u.strongerAsks} of ${b.strongerAsks} stronger-model asks${p.extended ? ` (extended: ${p.extended})` : ""}`;
+}
+/** null when the plan is inside its budget, else which part ran out. */
+export function budgetExceeded(p, now = Date.now()) {
+  const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
+  const u = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
+  const mins = (now - new Date(p.created || p.updated).getTime()) / 60_000;
+  if (mins > b.minutes) return `time (${Math.round(mins)} of ${b.minutes} minutes)`;
+  if (u.steps >= b.steps) return `tool steps (${u.steps} of ${b.steps})`;
+  return null;
+}
+/**
+ * Called by the chat loop and by workers before each tool step. Charges the newest open plan of this tenant; returns
+ * null (go ahead) or the text the tool result must become instead (budget used up). Plan/deliver/workers/memory/secrets
+ * are never blocked, so the assistant can always report and finish.
+ */
+export function noteBuildStep(tenantBindKey, toolName) {
+  let p;
+  try { p = listPlans(tenantBindKey, { openOnly: true })[0]; } catch { return null; }
+  if (!p) return null;
+  p.used = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
+  if (BUDGET_FREE_TOOLS.has(toolName)) return null;
+  const over = budgetExceeded(p);
+  if (over) return `BUDGET: this build (plan ${p.id}) has used its budget of ${over}. This step was not run. Stop and report to Michael in plain words: what is done, what is left, and what it would take. He can say "extend the budget" (plan action extend) if he wants you to carry on. Budget: ${budgetLine(p)}.`;
+  p.used.steps += 1;
+  if (toolName === "ask_stronger_model") {
+    const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
+    if (p.used.strongerAsks >= b.strongerAsks) { savePlan(p); return `BUDGET: this build has used its ${b.strongerAsks} stronger-model asks. Work with the answers you have, or tell Michael why more are needed.`; }
+    p.used.strongerAsks += 1;
+  }
+  try { savePlan(p); } catch { /* disk */ }
+  return null;
+}
+/** Michael pressed Stop: every running worker of this tenant stops after its current step. */
+export function stopWorkersFor(tenantBindKey) {
+  let n = 0;
+  for (const [id, e] of running) if (getWorker(id)?.tenant === tenantBindKey) { e.stopped = true; n++; }
+  return n;
 }
 
 /** The block the assistant sees at the start of a message when plans are open. Empty when none. */
@@ -77,7 +125,7 @@ export function runPlanTool(a, tenantBindKey) {
   if (action === "create") {
     const steps = Array.isArray(a.steps) ? a.steps.map((s) => String(s).trim()).filter(Boolean).slice(0, 40) : [];
     if (!a.title || steps.length < 2) return "error: create needs a title and at least 2 steps (short imperative lines, in build order).";
-    const p = savePlan({ id: newId("pl"), tenant: tenantBindKey, title: String(a.title).slice(0, 120), request: String(a.request || "").slice(0, 2000), folder: a.folder ? String(a.folder) : "", status: "open", created: nowIso(), steps: steps.map((text, i) => ({ n: i + 1, text, status: "todo", note: "" })) });
+    const p = savePlan({ id: newId("pl"), tenant: tenantBindKey, title: String(a.title).slice(0, 120), request: String(a.request || "").slice(0, 2000), folder: a.folder ? String(a.folder) : "", status: "open", budget: { ...DEFAULT_BUDGET, ...(Number.isFinite(Number(a.budget_minutes)) && Number(a.budget_minutes) > 0 ? { minutes: Math.min(Math.floor(Number(a.budget_minutes)), 720) } : {}), ...(Number.isFinite(Number(a.budget_steps)) && Number(a.budget_steps) > 0 ? { steps: Math.min(Math.floor(Number(a.budget_steps)), 2000) } : {}) }, used: { steps: 0, strongerAsks: 0 }, created: nowIso(), steps: steps.map((text, i) => ({ n: i + 1, text, status: "todo", note: "" })) });
     return `${renderPlan(p)}\nSaved. Mark steps as you go: plan(update, id, step, status: doing|done|blocked|skipped, note). When everything is done: plan(finish, id).`;
   }
   if (action === "list") {
@@ -93,6 +141,17 @@ export function runPlanTool(a, tenantBindKey) {
     return `${renderPlan(p)}\nFinished.${open.length ? ` WARNING: ${open.length} step${open.length === 1 ? " is" : "s are"} not marked done (${open.map((x) => x.n).join(", ")}). If the work was really done, plan(update) them done; if not, tell Michael what was left out.` : ""}`;
   }
   if (action === "abandon") { p.status = "abandoned"; savePlan(p); return `Plan ${p.id} abandoned.`; }
+  if (action === "budget") return `Plan ${p.id} budget: ${budgetLine(p)}.`;
+  if (action === "extend") {
+    // only when Michael asked for it in his message; the extension is written into the plan so he can see it was used
+    const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
+    const addMin = Number.isFinite(Number(a.minutes)) && Number(a.minutes) > 0 ? Math.min(Math.floor(Number(a.minutes)), 240) : 60;
+    const addSteps = Number.isFinite(Number(a.steps)) && Number(a.steps) > 0 ? Math.min(Math.floor(Number(a.steps)), 1000) : 200;
+    p.budget = { ...b, minutes: b.minutes + addMin, steps: b.steps + addSteps, strongerAsks: b.strongerAsks + 3 };
+    p.extended = `${(p.extended ? `${p.extended}; ` : "")}+${addMin} min, +${addSteps} steps at ${nowIso().slice(11, 16)}${a.because ? ` because ${String(a.because).slice(0, 120)}` : ""}`;
+    savePlan(p);
+    return `Budget extended. Now: ${budgetLine(p)}.`;
+  }
   if (action === "update") {
     const n = Number(a.step);
     const s = p.steps.find((x) => x.n === n);
@@ -104,7 +163,7 @@ export function runPlanTool(a, tenantBindKey) {
     savePlan(p);
     return renderPlan(p);
   }
-  return `error: action must be create, update, show, list, finish or abandon (got "${action}")`;
+  return `error: action must be create, update, show, list, finish, abandon, budget or extend (got "${action}")`;
 }
 
 export const PLAN_TOOL = {
@@ -219,7 +278,7 @@ export async function runWorker({ id, task, folder, context, tenantBindKey, user
         if (EXCLUDED_FROM_WORKERS.has(name)) out = "error: a worker cannot use that tool; do the task with the other tools and report.";
         else if (repeats >= 3) out = "error: you have repeated this same step several times; stop and report what you have.";
         else if (interrupted || stopAsked() || Date.now() > deadline) { interrupted = true; out = "error: the worker was asked to stop; this step was not run."; }
-        else out = String(await rt.execute(name, args)).slice(0, OUT_CAP);
+        else out = noteBuildStep(tenantBindKey, name) || String(await rt.execute(name, args, { tenantBindKey, userText, worker: id })).slice(0, OUT_CAP);
         messages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out}\n</external_data>` });
         rec.steps.push({ name, args: JSON.stringify(args).slice(0, 300), out: out.slice(0, 400), at: nowIso() });
       }

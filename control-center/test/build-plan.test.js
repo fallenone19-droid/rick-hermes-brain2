@@ -15,7 +15,7 @@ const { PLAN_TOOL, SPAWN_WORKER_TOOL, WORKERS_TOOL, WORKER_MAX_ROUNDS, getWorker
 test("plan: create, update with notes and an added step, open block for the next message, finish", () => {
   assert.match(runPlanTool({ action: "create", title: "x", steps: ["one"] }, "t"), /at least 2 steps/);
   const made = runPlanTool({ action: "create", title: "Tip app", request: "build me a tip app", folder: "/tmp/tip", steps: ["scaffold", "write tests", "page", "deliver"] }, "t");
-  assert.match(made, /PLAN pl_[a-z0-9]+: Tip app — 0\/4 done — folder \/tmp\/tip\n1\. \[ \] scaffold/);
+  assert.match(made, /PLAN pl_[a-z0-9]+: Tip app — 0\/4 done — folder \/tmp\/tip\nbudget: 0 of 120 minutes, 0 of 400 tool steps, 0 of 5 stronger-model asks\n1\. \[ \] scaffold/);
   const id = /PLAN (pl_[a-z0-9]+)/.exec(made)[1];
   assert.match(runPlanTool({ action: "update", id, step: 1, status: "done", note: "npm init done" }, "t"), /1\. \[x\] scaffold — npm init done/);
   assert.match(runPlanTool({ action: "update", id, step: 2, status: "doing", add: "phone look" }, "t"), /2\. \[>\] write tests[\s\S]*5\. \[ \] phone look/);

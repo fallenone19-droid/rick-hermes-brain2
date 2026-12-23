@@ -491,6 +491,7 @@ export function chatWithRickPageHtml(opts = {}) {
             <input type="file" id="chat-file-input" class="sr-only" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.json,.log,.mp3,.m4a,.wav,.ogg,.mp4,.webm" tabindex="-1"/>
             <button type="button" class="secondary chat-sandbox-btn" id="chat-sandbox-btn" aria-pressed="false" data-assistant-name="${escapeHtml(assistantName(assistantId()))}" title="On: the next message is tried in a sandbox and nothing on the real PC changes">Sandbox: off</button>
             <button class="primary" type="submit" id="chat-send-btn">Send</button>
+            <button type="button" class="secondary chat-stop-btn" id="chat-stop-btn" hidden title="Stop the running work after its current step">■ Stop</button>
             <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
             <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
           </div>

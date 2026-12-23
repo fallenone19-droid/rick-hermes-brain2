@@ -35,27 +35,32 @@ export function setStrongerRuntime(r) { runtime = r; }
 export function getStrongerRuntime() { return runtime; }
 
 export function budgetLimits(env = process.env) {
-  const n = (k, d) => { const v = Number(env[k]); return Number.isFinite(v) && v > 0 ? Math.floor(v) : d; };
+  // "0" switches the tool off; non-numeric or negative → default
+  const n = (k, d) => { const raw = String(env[k] ?? "").trim(); if (raw === "") return d; const v = Number(raw); return Number.isFinite(v) && v >= 0 ? Math.floor(v) : d; };
   return { dailyCalls: n("STRONGER_MODEL_DAILY_CALLS", 20), dailyTokens: n("STRONGER_MODEL_DAILY_TOKENS", 300_000) };
 }
+/** Rough token count for a prompt we are about to send (4 chars per token), used to refuse before paying. */
+export const estimateTokens = (chars) => Math.ceil(chars / 4);
 
 function dayStart(now) { return `${now.toISOString().slice(0, 10)}T00:00:00.000Z`; }
 
 /** Today's use so far: calls, tokens, and how many in the last ten minutes. */
 export function usageToday(now = new Date()) {
   const db = getDbInternal();
-  const day = db.prepare("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM model_escalations WHERE at >= ? AND ok = 1").get(dayStart(now));
+  // ok=1 answered; error='pending' is an ask in flight (reserved so parallel callers cannot all pass the check at once)
+  const day = db.prepare("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM model_escalations WHERE at >= ? AND (ok = 1 OR error = 'pending')").get(dayStart(now));
   const burst = db.prepare("SELECT COUNT(*) AS n FROM model_escalations WHERE at >= ?").get(new Date(now.getTime() - BURST_WINDOW_MS).toISOString()).n;
   return { calls: day.calls, tokens: day.tokens, burst };
 }
 
 /** null when an ask may go ahead, else the plain reason it may not. */
-export function budgetCheck(now = new Date(), env = process.env) {
+export function budgetCheck(now = new Date(), env = process.env, aboutToSpend = 0) {
   const lim = budgetLimits(env);
+  if (lim.dailyCalls === 0) return "not asked: the stronger model is switched off (STRONGER_MODEL_DAILY_CALLS=0).";
   const u = usageToday(now);
   if (u.burst >= BURST_MAX) return `not asked: ${BURST_MAX} asks in the last ten minutes already. Work with the answers you have; ask again later if still stuck.`;
   if (u.calls >= lim.dailyCalls) return `not asked: today's budget of ${lim.dailyCalls} asks to the stronger model is used up (resets at midnight UTC). If this is important, tell Michael — STRONGER_MODEL_DAILY_CALLS raises it.`;
-  if (u.tokens >= lim.dailyTokens) return `not asked: today's token budget for the stronger model (${lim.dailyTokens.toLocaleString()}) is used up (resets at midnight UTC). Tell Michael if more is needed — STRONGER_MODEL_DAILY_TOKENS raises it.`;
+  if (u.tokens + aboutToSpend > lim.dailyTokens) return `not asked: today's token budget for the stronger model (${lim.dailyTokens.toLocaleString()}) is used up (resets at midnight UTC). Tell Michael if more is needed — STRONGER_MODEL_DAILY_TOKENS raises it.`;
   return null;
 }
 
@@ -70,21 +75,38 @@ export function budgetText(now = new Date(), env = process.env) {
 }
 
 function record(row) {
+  const id = newId("esc");
   getDbInternal().prepare("INSERT INTO model_escalations (escalation_id, tenant_bind_key, caller, at, model, question, prompt_tokens, completion_tokens, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(newId("esc"), row.tenantBindKey || "", row.caller || "", row.at, row.model || "", row.question.slice(0, 2000), row.promptTokens || 0, row.completionTokens || 0, row.ok ? 1 : 0, row.error ? String(row.error).slice(0, 300) : null);
+    .run(id, row.tenantBindKey || "", row.caller || "", row.at, row.model || "", row.question.slice(0, 2000), row.promptTokens || 0, row.completionTokens || 0, row.ok ? 1 : 0, row.error ? String(row.error).slice(0, 300) : null);
+  return id;
+}
+/** Budget check + reservation in one transaction: concurrent asks cannot all slip under the cap. */
+function reserve(row, env, estimate) {
+  // synchronous check + insert: nothing can interleave inside one JS turn, so parallel asks see each other's reservation
+  const over = budgetCheck(new Date(row.at), env, estimate);
+  if (over) return { over };
+  return { id: record({ ...row, promptTokens: estimate, completionTokens: 0, ok: false, error: "pending" }) };
+}
+function finish(id, { ok, promptTokens, completionTokens, error }) {
+  getDbInternal().prepare("UPDATE model_escalations SET ok = ?, prompt_tokens = ?, completion_tokens = ?, error = ? WHERE escalation_id = ?").run(ok ? 1 : 0, promptTokens || 0, completionTokens || 0, error ? String(error).slice(0, 300) : null, id);
 }
 
 /** Attached files as one text block; secret files and missing files are named, never read. */
-export function readAttachments(files, resolvePath = (p) => p) {
+export function readAttachments(files, resolvePath = (p) => p, secretReason = null) {
   const out = [];
   let total = 0;
   for (const raw of (Array.isArray(files) ? files : []).slice(0, 8)) {
-    const p = resolvePath(String(raw));
-    if (isSecretName(p)) { out.push(`--- ${raw}: not attached (secret file)`); continue; }
+    let p = resolvePath(String(raw));
+    try { p = fs.realpathSync(p); } catch { /* checked below */ }
+    if (/^\/(proc|sys|dev)(\/|$)/.test(p)) { out.push(`--- ${raw}: not attached (a running program's state, not a project file)`); continue; }
+    const why = isSecretName(p) || isSecretName(String(raw)) ? "secret file" : secretReason ? secretReason(p) : "";
+    if (why) { out.push(`--- ${raw}: not attached (${why})`); continue; }
     try {
       const st = fs.statSync(p);
       if (!st.isFile()) { out.push(`--- ${raw}: not a file`); continue; }
-      let text = fs.readFileSync(p, "utf8");
+      const buf = fs.readFileSync(p);
+      if (buf.subarray(0, 8192).includes(0)) { out.push(`--- ${raw}: not attached (binary file)`); continue; }
+      let text = buf.toString("utf8");
       if (text.length > FILE_MAX) text = `${text.slice(0, FILE_MAX)}\n... (cut at ${FILE_MAX} characters)`;
       if (total + text.length > FILES_MAX_TOTAL) { out.push(`--- ${raw}: not attached (attachments already at ${FILES_MAX_TOTAL} characters)`); continue; }
       total += text.length;
@@ -115,9 +137,12 @@ export async function callModelOnce({ base, key, model, messages, fetchFn = fetc
     signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`the model endpoint answered ${res.status}${data?.error?.message ? `: ${String(data.error.message).slice(0, 160)}` : ""}`);
+  const errText = data?.error?.message || (typeof data?.error === "string" ? data.error : "");
+  if (!res.ok) throw new Error(`the model endpoint answered ${res.status}${errText ? `: ${String(errText).slice(0, 160)}` : ""}`);
   const msg = data?.choices?.[0]?.message;
-  const text = String(msg?.content || "").trim() || (msg?.reasoning ? `(the model only reasoned, no final answer)\n${String(msg.reasoning).slice(0, 2000)}` : "");
+  const content = Array.isArray(msg?.content) ? msg.content.map((p) => (typeof p === "string" ? p : p?.text || "")).join("") : msg?.content;
+  const reasoning = msg?.reasoning || msg?.reasoning_content;
+  const text = String(content || "").trim() || (reasoning ? `(the model only reasoned, no final answer)\n${String(reasoning).slice(0, 2000)}` : "");
   if (!text) throw new Error("the model answered with nothing");
   return { text, promptTokens: data?.usage?.prompt_tokens || 0, completionTokens: data?.usage?.completion_tokens || 0 };
 }
@@ -130,20 +155,23 @@ export async function askDirect({ question, context = "", attachments = "", call
   if (!rt || rt.kind !== "direct") return "error: the stronger model is not configured on this side.";
   const key = typeof rt.key === "function" ? rt.key() : rt.key;
   if (!key) return "error: the stronger model needs OLLAMA_API_KEY in this process; it is not set.";
-  const over = budgetCheck(now, env);
-  if (over) return over;
   const q = blankSecrets(String(question || "").trim().slice(0, QUESTION_MAX));
   const c = blankSecrets(String(context || "").slice(0, CONTEXT_MAX));
-  const messages = buildAskMessages({ question: q, context: c, attachments });
+  const att = blankSecrets(String(attachments || "").slice(0, FILES_MAX_TOTAL + 2_000));
+  const messages = buildAskMessages({ question: q, context: c, attachments: att });
+  const estimate = estimateTokens(messages.reduce((n, m) => n + m.content.length, 0)) + ANSWER_MAX_TOKENS / 4;
   const at = now.toISOString();
+  const r0 = reserve({ tenantBindKey, caller, at, model: rt.model, question: q }, env, estimate);
+  if (r0.over) return r0.over;
   try {
     const r = await callModelOnce({ base: rt.base, key, model: rt.model, messages, fetchFn: rt.fetch || fetch });
-    record({ tenantBindKey, caller, at, model: rt.model, question: q, promptTokens: r.promptTokens, completionTokens: r.completionTokens, ok: true });
+    // when the endpoint sends no usage, keep the estimate so the token budget still fills
+    finish(r0.id, { ok: true, promptTokens: r.promptTokens || estimate, completionTokens: r.completionTokens || estimateTokens(r.text.length) });
     const u = usageToday(now);
     const lim = budgetLimits(env);
     return `${rt.model} answered:\n\n${r.text}\n\n(stronger-model budget today: ${u.calls} of ${lim.dailyCalls} asks)`;
   } catch (e) {
-    record({ tenantBindKey, caller, at, model: rt.model, question: q, ok: false, error: e.message });
+    finish(r0.id, { ok: false, error: e.message });
     return `error: could not ask ${rt.model} (${String(e.message).slice(0, 200)})`;
   }
 }
@@ -170,7 +198,7 @@ async function askViaRick({ question, context, attachments, caller }, rt) {
 }
 
 /** The tool handler. ctx: { tenantBindKey, resolvePath?, caller? }. Never throws. */
-export async function runAskStrongerModel(a, ctx = {}) {
+export async function runAskStrongerModel(a, ctx = {}) { // ctx: { tenantBindKey, caller, resolvePath?, secretReason? }
   try {
     if (String(a?.action || "ask") === "budget") {
       if (runtime?.kind === "rick") return "The budget lives on Rick's side (he holds the key); it is shown after each answer.";
@@ -178,7 +206,7 @@ export async function runAskStrongerModel(a, ctx = {}) {
     }
     const question = String(a?.question || "").trim();
     if (!question) return "error: question is required — say what you are stuck on, what you tried, and what you expected.";
-    const attachments = readAttachments(a?.files, ctx.resolvePath);
+    const attachments = readAttachments(a?.files, ctx.resolvePath, ctx.secretReason || null);
     const args = { question, context: String(a?.context || ""), attachments, caller: ctx.caller || "self", tenantBindKey: ctx.tenantBindKey };
     if (!runtime) return "error: the stronger model is not configured.";
     return runtime.kind === "rick" ? await askViaRick(args, runtime) : await askDirect(args, runtime);
@@ -200,7 +228,7 @@ export const ASK_STRONGER_MODEL_TOOL = {
         context: { type: "string", description: "Code, error output, what was tried (up to 40k characters)" },
         files: { type: "array", items: { type: "string" }, description: "Paths of files to attach (up to 8, 25k characters each)" },
       },
-      required: ["action"],
+      required: ["question"],
     },
   },
 };

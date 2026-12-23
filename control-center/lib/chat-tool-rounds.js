@@ -98,6 +98,8 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
 /** Why the loop stopped, in the words the model and Michael are given. */
 export function stopReason(why, rounds, detail = "") {
   if (why === "repeat") return `the same steps kept being run again with nothing changed in between`;
+  if (why === "stopped") return `Michael pressed Stop`;
+  if (why === "budget") return `this build has used its time or step budget`;
   if (why === "error") return `the model server stopped answering in the middle of the work, after ${rounds} tool step${rounds === 1 ? "" : "s"}${detail ? ` (${cutText(detail, 160)})` : ""}`;
   return `this message reached the limit of ${rounds} tool steps`;
 }
@@ -110,7 +112,7 @@ export function wrapUpInstruction(why, rounds) {
     "1. what you finished (name the files or things that now exist),",
     "2. what is not done yet,",
     "3. anything that failed, with the real error,",
-    why === "repeat" ? "4. why you think that step kept giving the same result, and what you would try instead." : "4. the next step you would take.",
+    why === "repeat" ? "4. why you think that step kept giving the same result, and what you would try instead." : why === "budget" ? "4. what it would take to finish (time, steps), so Michael can decide whether to extend the budget." : "4. the next step you would take.",
     'End by telling him he can say "keep going" and you will carry on from here.',
   ].join("\n");
 }

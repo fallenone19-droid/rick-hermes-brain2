@@ -75,3 +75,40 @@ test("Morty's path: the question goes to Rick's loopback route with the token; 4
   assert.equal(m.ASK_STRONGER_MODEL_TOOL.function.name, "ask_stronger_model");
   closeDb();
 });
+
+test("item 9 review: attachments follow symlinks, refuse /proc and binaries, honour the caller's secret guard; off switch; atomic budget; response shapes", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "esc-att-"));
+  fs.writeFileSync(path.join(dir, ".env"), "DB=postgres://admin:hunter2pass@db/x\n");
+  fs.symlinkSync(path.join(dir, ".env"), path.join(dir, "settings.txt"));
+  fs.writeFileSync(path.join(dir, "pic.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]));
+  fs.writeFileSync(path.join(dir, "notes.txt"), "plain notes");
+  const att = m.readAttachments([path.join(dir, "settings.txt"), "/proc/self/environ", path.join(dir, "pic.png"), path.join(dir, "notes.txt"), "/home/omni/.claude.json"], (p) => p, (p) => (p.endsWith(".claude.json") ? "is inside a secrets folder" : ""));
+  assert.match(att, /settings\.txt: not attached \(secret file\)/);
+  assert.match(att, /environ: not attached \(a running program's state/);
+  assert.match(att, /pic\.png: not attached \(binary file\)/);
+  assert.match(att, /\.claude\.json: not attached \(is inside a secrets folder\)/);
+  assert.match(att, /notes\.txt \(txt\)\nplain notes/);
+  assert.doesNotMatch(att, /hunter2pass/);
+  // off switch and garbage env
+  assert.deepEqual(m.budgetLimits({ STRONGER_MODEL_DAILY_CALLS: "0" }), { dailyCalls: 0, dailyTokens: 300_000 });
+  assert.deepEqual(m.budgetLimits({ STRONGER_MODEL_DAILY_CALLS: "abc", STRONGER_MODEL_DAILY_TOKENS: "-5" }), { dailyCalls: 20, dailyTokens: 300_000 });
+  assert.match(m.budgetCheck(new Date(), { STRONGER_MODEL_DAILY_CALLS: "0" }), /switched off/);
+  // three asks at once with room for only one: exactly one goes through
+  const far = new Date(Date.now() + 3 * 86_400_000);
+  let calls = 0;
+  m.setStrongerRuntime({ kind: "direct", base: "https://cloud.example/v1", key: "k".repeat(20), model: "big-model", fetch: async () => { calls++; await new Promise((r) => setTimeout(r, 30)); return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }); } });
+  const env = { STRONGER_MODEL_DAILY_CALLS: "1" };
+  const rs = await Promise.all([1, 2, 3].map((i) => m.askDirect({ question: `q${i}`, now: far, env })));
+  assert.equal(rs.filter((r) => r.startsWith("big-model answered")).length, 1, rs.join(" | "));
+  assert.equal(calls, 1);
+  assert.equal(m.usageToday(far).tokens > 0, true, "no usage from the endpoint → the estimate is kept");
+  // a too-big prompt is refused before paying
+  assert.match(m.budgetCheck(far, { STRONGER_MODEL_DAILY_TOKENS: "100" }, 5_000), /token budget/);
+  // response shapes
+  const shape = async (payload) => { m.setStrongerRuntime({ kind: "direct", base: "x", key: "k".repeat(20), model: "mm", fetch: async () => new Response(JSON.stringify(payload), { status: 200 }) }); return m.askDirect({ question: "q", now: new Date(far.getTime() + 86_400_000), env: {} }); };
+  assert.match(await shape({ choices: [{ message: { content: "", reasoning_content: "thinking..." } }] }), /only reasoned, no final answer\)\nthinking/);
+  assert.match(await shape({ choices: [{ message: { content: [{ type: "text", text: "part one " }, { type: "text", text: "part two" }] } }] }), /mm answered:\n\npart one part two/);
+  m.setStrongerRuntime({ kind: "direct", base: "x", key: "k".repeat(20), model: "mm", fetch: async () => new Response(JSON.stringify({ error: "rate limited, slow down" }), { status: 429 }) });
+  assert.match(await m.askDirect({ question: "q", now: new Date(far.getTime() + 2 * 86_400_000), env: {} }), /answered 429: rate limited, slow down/);
+  assert.deepEqual(m.ASK_STRONGER_MODEL_TOOL.function.parameters.required, ["question"]);
+});

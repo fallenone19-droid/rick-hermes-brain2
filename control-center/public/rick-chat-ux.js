@@ -20,6 +20,18 @@
   const input = document.getElementById("chat-input");
   const csrfInput = document.getElementById("rick-chat-csrf");
   const sendBtn = document.getElementById("chat-send-btn");
+  // Stop (item 10): visible only while a reply is running; posts /api/chat/stop (same CSRF token as Send).
+  const stopBtn = document.getElementById("chat-stop-btn");
+  if (stopBtn) {
+    stopBtn.addEventListener("click", function () {
+      stopBtn.disabled = true;
+      stopBtn.textContent = "Stopping…";
+      fetch("/api/chat/stop", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ csrf: csrfInput ? csrfInput.value : "" }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { const st = document.getElementById("chat-composer-status"); if (d && d.message && st) { st.hidden = false; st.textContent = d.message; } })
+        .catch(function () { stopBtn.disabled = false; stopBtn.textContent = "■ Stop"; });
+    });
+  }
   const working = document.getElementById("chat-working");
   const workingText = document.getElementById("chat-working-text");
   const composerStatus = document.getElementById("chat-composer-status");
@@ -252,6 +264,7 @@
     inFlight = next;
     input.disabled = next;
     if (sendBtn) sendBtn.disabled = next;
+    if (stopBtn) { stopBtn.hidden = !next; if (!next) { stopBtn.disabled = false; stopBtn.textContent = "■ Stop"; } }
   }
 
   function setNewChatButtonsDisabled(disabled) {

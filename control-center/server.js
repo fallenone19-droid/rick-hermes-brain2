@@ -3,7 +3,9 @@
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
-import { subscribeChatStream } from "./lib/chat-stream.js";
+import { subscribeChatStream, chatInFlight } from "./lib/chat-stream.js";
+import { requestStop } from "./lib/guardrails.js";
+import { stopWorkersFor } from "./lib/build-plan.js";
 import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
 import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
@@ -1903,6 +1905,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Stop (item 10, 2026-12-23): the Stop button. Halts this tenant's running tool loop after its current step and stops
+  // the workers. Same sign-in and CSRF checks as /api/chat; no effect when nothing is running.
+  if (p === "/api/chat/stop" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const bind = resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    const running = chatInFlight(bind);
+    const workers = stopWorkersFor(bind);
+    if (running) requestStop(bind, "michael");
+    send(res, 200, { ok: true, stopped: running, workersStopped: workers, message: running ? `Stopping after the current step. Rick will report where things stand.` : workers ? `No reply was running; ${workers} background worker${workers === 1 ? "" : "s"} asked to stop.` : "Nothing is running." });
+    return;
+  }
   if (p === "/api/chat/new" && method === "POST") {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);
