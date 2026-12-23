@@ -870,4 +870,27 @@ export const migrations = [
       `);
     },
   },
+
+  {
+    version: 18,
+    name: "018_model_escalations",
+    up(db) {
+      // ask_stronger_model ledger (Michael, 2026-12-23, missing tools item 9): one row per ask, also the daily budget.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS model_escalations (
+          escalation_id TEXT PRIMARY KEY,
+          tenant_bind_key TEXT NOT NULL DEFAULT '',
+          caller TEXT NOT NULL DEFAULT '',
+          at TEXT NOT NULL,
+          model TEXT NOT NULL DEFAULT '',
+          question TEXT NOT NULL DEFAULT '',
+          prompt_tokens INTEGER NOT NULL DEFAULT 0,
+          completion_tokens INTEGER NOT NULL DEFAULT 0,
+          ok INTEGER NOT NULL DEFAULT 0,
+          error TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_model_escalations_at ON model_escalations (at);
+      `);
+    },
+  },
 ];

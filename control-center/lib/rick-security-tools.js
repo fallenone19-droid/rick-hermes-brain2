@@ -18,6 +18,7 @@ import { PLAN_TOOL, SPAWN_WORKER_TOOL, WORKERS_TOOL, runPlanTool, runWorkersTool
 import { CODE_TOOLS, EDIT_FILE_TOOL, addDependency, gitTool, lint, listFiles, replaceOnce, searchCode } from "./code-tools.js";
 import { READ_DOCS_TOOL, WEB_SEARCH_TOOL, readDocs } from "./web-tools.js";
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES, PROJECT_MEMORY_TOOL, runMemoryTool, runProjectMemoryTool } from "./memory-tools.js";
+import { ASK_STRONGER_MODEL_TOOL, runAskStrongerModel } from "./stronger-model.js";
 import { webSearch } from "./web-search.js";
 import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
@@ -82,6 +83,7 @@ export const RICK_SECURITY_TOOLS = [
   READ_DOCS_TOOL,
   ...MEMORY_TOOLS,
   PROJECT_MEMORY_TOOL,
+  ASK_STRONGER_MODEL_TOOL,
   {
     type: "function",
     function: {
@@ -478,6 +480,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "read_docs") return await readDocs(a);
     if (MEMORY_TOOL_NAMES.has(name)) return runMemoryTool(name, a, ctx.tenantBindKey);
     if (name === "project_memory") return runProjectMemoryTool({ ...a, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : a.folder }, ctx.tenantBindKey);
+    if (name === "ask_stronger_model") return await runAskStrongerModel(a, { tenantBindKey: ctx.tenantBindKey, caller: "rick", resolvePath: (f) => resolveToolPath(f) });
     if (name === "plan") return runPlanTool(a, ctx.tenantBindKey);
     if (name === "spawn_worker") {
       if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;

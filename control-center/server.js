@@ -21,6 +21,7 @@ import http from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { webSearch } from "./lib/web-search.js";
+import { askDirect } from "./lib/stronger-model.js";
 import path from "node:path";
 import { loadEnvFile, appRoot, dataDir } from "./lib/env.js";
 // Rick never asks himself to search the web (lib/web-search.js rickSearchBridge): he has his own key.
@@ -2490,6 +2491,22 @@ const server = http.createServer(async (req, res) => {
 
   // Open-web search for Morty (lib/web-search.js, 2026-12-22): loopback only, shared token in data/internal-token.txt.
   // Rick searches with his own Ollama key and returns the hits; the key never leaves this process.
+  // Stronger model for Morty (lib/stronger-model.js, 2026-12-23): loopback only, shared token; Rick's key and Rick's
+  // daily budget apply (caller "morty" in the ledger). Attachments were read on Morty's side with his own secret filter.
+  if (p === "/api/internal/ask-model" && method === "POST") {
+    try {
+      const remote = req.socket?.remoteAddress || "";
+      if (!(remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1")) return send(res, 403, { ok: false, error: "loopback_only" });
+      if (String(req.headers["x-internal-token"] || "") !== rickInternalToken()) return send(res, 403, { ok: false, error: "bad_token" });
+      if (Number(req.headers["content-length"] || 0) > 400_000) return send(res, 413, { ok: false, error: "body too large" });
+      const body = await readBody(req);
+      if (typeof body?.question !== "string" || !body.question.trim()) return send(res, 400, { ok: false, error: "question required" });
+      const answer = await askDirect({ question: body.question, context: typeof body.context === "string" ? body.context : "", attachments: typeof body.attachments === "string" ? body.attachments.slice(0, 70_000) : "", caller: "morty", tenantBindKey: "BOUND:morty-bridge" });
+      return send(res, 200, { ok: true, answer });
+    } catch (e) {
+      return send(res, 500, { ok: false, error: String(e?.message || e).slice(0, 200) });
+    }
+  }
   if (p === "/api/internal/web-search" && method === "POST") {
     try {
       const remote = req.socket?.remoteAddress || "";
