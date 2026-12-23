@@ -150,7 +150,24 @@ function requirePriority(raw) {
 
 export function buildResearchSourceRegistry() {
   const brave = Boolean(process.env.BRAVE_API_KEY || process.env.BRAVE_SEARCH_API_KEY);
+  const ollama = Boolean(
+    (process.env.OLLAMA_SEARCH_API_KEY && !/^local/i.test(process.env.OLLAMA_SEARCH_API_KEY)) ||
+      (process.env.OLLAMA_API_KEY && !/^local/i.test(process.env.OLLAMA_API_KEY)),
+  );
   return [
+    {
+      SOURCE_ID: "ollama_web_search",
+      SOURCE_NAME: "Ollama Web Search",
+      SOURCE_TYPE: "search",
+      LIVE_OR_FIXTURE: ollama ? "LIVE" : "FIXTURE",
+      AVAILABLE: true,
+      CONFIGURED: ollama,
+      AUTH_REQUIRED: true,
+      READ_ONLY: true,
+      FRESHNESS: ollama ? "UNKNOWN" : "N/A",
+      LAST_SUCCESS: null,
+      LAST_ERROR: ollama ? null : "WAITING_FOR_HUMAN_CONFIGURATION",
+    },
     {
       SOURCE_ID: "brave_web_search",
       SOURCE_NAME: "Brave Web Search",
@@ -207,8 +224,10 @@ export function buildResearchSourceRegistry() {
 }
 
 export function liveResearchStatus() {
-  const brave = buildResearchSourceRegistry().find((s) => s.SOURCE_ID === "brave_web_search");
-  return brave?.CONFIGURED ? "AVAILABLE" : "UNAVAILABLE";
+  const sources = buildResearchSourceRegistry();
+  const ollama = sources.find((s) => s.SOURCE_ID === "ollama_web_search");
+  const brave = sources.find((s) => s.SOURCE_ID === "brave_web_search");
+  return ollama?.CONFIGURED || brave?.CONFIGURED ? "AVAILABLE" : "UNAVAILABLE";
 }
 
 function disposition(p) {
