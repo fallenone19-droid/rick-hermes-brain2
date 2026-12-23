@@ -140,7 +140,24 @@ async function saveScans(store: ScanStore): Promise<void> {
  */
 export function buildResearchSourceRegistry(): ResearchSourceRow[] {
   const braveKey = Boolean(process.env.BRAVE_API_KEY || process.env.BRAVE_SEARCH_API_KEY);
+  const ollamaKey = Boolean(
+    (process.env.OLLAMA_SEARCH_API_KEY && !/^local/i.test(process.env.OLLAMA_SEARCH_API_KEY)) ||
+      (process.env.OLLAMA_API_KEY && !/^local/i.test(process.env.OLLAMA_API_KEY)),
+  );
   return [
+    {
+      SOURCE_ID: "ollama_web_search",
+      SOURCE_NAME: "Ollama Web Search",
+      SOURCE_TYPE: "search",
+      LIVE_OR_FIXTURE: ollamaKey ? "LIVE" : "FIXTURE",
+      AVAILABLE: true,
+      CONFIGURED: ollamaKey,
+      AUTH_REQUIRED: true,
+      READ_ONLY: true,
+      FRESHNESS: ollamaKey ? "UNKNOWN" : "N/A",
+      LAST_SUCCESS: null,
+      LAST_ERROR: ollamaKey ? null : "WAITING_FOR_HUMAN_CONFIGURATION",
+    },
     {
       SOURCE_ID: "brave_web_search",
       SOURCE_NAME: "Brave Web Search",
