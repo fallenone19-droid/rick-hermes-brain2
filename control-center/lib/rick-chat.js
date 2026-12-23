@@ -2311,6 +2311,7 @@ async function executeRickChatRoutes(ctx) {
       const failureDetail = (e) => (/timeout|abort/i.test(`${e?.name} ${e?.message}`) ? "it took too long to answer" : "the connection failed");
       clearStop(tenantBindKey); // a Stop from an earlier message must not kill this one
       let haltWhy = "";
+      let touchedPlan = false; // plan() used in this message → tool steps are charged to the plan's budget
       for (let round = 0; round < maxRounds; round++) {
         let thisTurn;
         try {
@@ -2355,7 +2356,8 @@ async function executeRickChatRoutes(ctx) {
           // Secret values are blanked before the result goes to the model provider (lib/secret-scrub.js).
           const nudge = sandboxOn ? null : repeats.before(fnName, fnArgs);
           const stopHit = stopRequested(tenantBindKey);
-          const budgetHit = stopHit || sandboxOn ? null : noteBuildStep(tenantBindKey, fnName);
+          if (fnName === "plan") touchedPlan = true;
+          const budgetHit = stopHit || sandboxOn ? null : noteBuildStep(tenantBindKey, fnName, { args: fnArgs, touchedPlan });
           if (stopHit) haltWhy = "stopped"; else if (budgetHit) haltWhy = haltWhy || "budget";
           const out = stopHit ? STOP_TOOL_RESULT : budgetHit ?? projectHook.annotate(fnName, fnArgs, nudge ?? scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, tenantBindKey, post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } })));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });

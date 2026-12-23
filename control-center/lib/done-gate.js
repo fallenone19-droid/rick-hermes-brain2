@@ -31,7 +31,7 @@ const NOTE = "[Automatic done check from the chat system, before your answer goe
 const CODE_EXT = /\.(m?[jt]sx?|c[jt]s|py|go|rs|java|kt|kts|rb|php|cs|swift|dart|vue|svelte)$/i;
 const PAGE_EXT = /\.(html?|css)$/i;
 const ANDROID_EXT = /\.(kt|kts|java)$|(^|\/)AndroidManifest\.xml$/i;
-const failedOut = (out) => /^(error\b|Not written|Not read|Not run|BLOCKED)/i.test(String(out || "").trim());
+const failedOut = (out) => /^(error\b|Not written|Not read|Not run|BLOCKED|STOPPED|BUDGET)/i.test(String(out || "").trim());
 const notRun = (out) => /^Not run\b/i.test(String(out || "").trim());
 
 export function gateEnabled(env = process.env) { return env.CHAT_DONE_GATE !== "0"; }

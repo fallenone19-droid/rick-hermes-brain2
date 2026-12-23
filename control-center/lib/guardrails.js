@@ -12,7 +12,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { dataDir } from "./env.js";
+import os from "node:os";
+import { appRoot, dataDir, rickRoot } from "./env.js";
 
 // ---------- STOP ----------
 const stops = new Map(); // tenantBindKey -> { at, by }
@@ -30,14 +31,14 @@ export const SECRETS_FILE_NAME = "app-secrets.env";
 export function secretsFile() { return path.join(dataDir(), SECRETS_FILE_NAME); }
 const NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
-/** Names only — values never leave this function. */
+/** Names only — values never leave this function. Duplicates once, empty values left out. */
 export function listSecretNames(file = secretsFile()) {
   let text;
   try { text = fs.readFileSync(file, "utf8"); } catch { return null; }
   const names = [];
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
-    if (m && !line.trim().startsWith("#")) names.push(m[1]);
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S.*)?$/.exec(line);
+    if (m && m[2] && !line.trim().startsWith("#") && !names.includes(m[1])) names.push(m[1]);
   }
   return names;
 }
@@ -54,7 +55,29 @@ function readSecretValue(name, file = secretsFile()) {
   }
   return null;
 }
-const quoteEnv = (v) => (/[\s#"'\\$`]/.test(v) ? `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "\\$")}"` : v);
+/**
+ * A .env line value that Node --env-file, dotenv and this server's loadEnvFile all read back unchanged: bare when it is
+ * plain, single quotes when it has no single quote (taken literally by all three), double quotes otherwise with nothing
+ * escaped. Values with both quote kinds or a newline are refused (null) — they cannot be written safely.
+ */
+export function quoteEnv(v) {
+  if (/[\r\n]/.test(v)) return null;
+  if (/^[A-Za-z0-9_./:@+=,-]*$/.test(v)) return v;
+  if (!v.includes("'")) return `'${v}'`;
+  if (!v.includes('"') && !v.includes("\\")) return `"${v}"`;
+  return null;
+}
+/** Folders whose .env is read by a server process here, or that are not projects at all. */
+export function isForbiddenEnvFolder(dir) {
+  const d = path.resolve(dir);
+  const roots = [appRoot(), rickRoot(), dataDir(), "/home/omni/rick-dev", "/home/omni/rick-canonical-runtime", "/home/omni/morty-center", os.homedir()];
+  for (const r of roots) { const rr = path.resolve(r); if (d === rr) return true; }
+  for (const r of [appRoot(), rickRoot(), "/home/omni/rick-dev", "/home/omni/rick-canonical-runtime", "/home/omni/morty-center"]) { const rr = path.resolve(r); if (d.startsWith(`${rr}/`)) return true; }
+  if (/[/\\](\.ssh|\.gnupg|\.aws|\.config|\.claude|hermes)([/\\]|$)/i.test(d)) return true;
+  if (path.basename(d) === "control-center" && fs.existsSync(path.join(d, "server.js"))) return true;
+  return false;
+}
+const SECRET_LIKE_NAME = /(KEY|TOKEN|SECRET|PASS|PASSWORD|API|AUTH|DSN|CREDENTIAL|PRIVATE|CERT)/;
 
 /** Puts one secret into <folder>/.env as AS=value (replacing an existing AS line), keeps .env out of git. */
 export function putSecretInEnv({ name, folder, as }, { file = secretsFile(), resolvePath = (p) => p } = {}) {
@@ -62,9 +85,12 @@ export function putSecretInEnv({ name, folder, as }, { file = secretsFile(), res
   if (!key) return "error: name is required (secrets list shows the names).";
   const target = String(as || key).trim();
   if (!NAME_RE.test(target)) return `error: "${target}" is not a valid environment variable name (UPPER_CASE letters, digits, _).`;
-  const dir = resolvePath(String(folder || "").trim());
+  if (!SECRET_LIKE_NAME.test(target)) return `error: the variable name should say it is a secret (contain KEY, TOKEN, SECRET, PASSWORD, API, AUTH or DSN) — e.g. ${target}_KEY — so every tool keeps treating it as one.`;
+  const rawFolder = String(folder || "").trim();
+  if (!/^(\/|[A-Za-z]:[\\/]|~\/|\\\\)/.test(rawFolder)) return "error: folder is required as an absolute path to the project (not a relative path).";
+  const dir = resolvePath(rawFolder);
   if (!dir || !path.isAbsolute(dir)) return "error: folder is required (the project folder, absolute path).";
-  if (/[/\\](\.ssh|\.gnupg|\.aws|hermes)([/\\]|$)/i.test(dir) || path.resolve(dir) === path.resolve(dataDir())) return "error: that folder is not a project folder.";
+  if (isForbiddenEnvFolder(dir)) return "error: that folder is not a project folder (the assistants' own folders, data and config folders are refused).";
   let st;
   try { st = fs.statSync(dir); } catch { return `error: folder does not exist: ${dir}`; }
   if (!st.isDirectory()) return `error: not a folder: ${dir}`;
@@ -78,7 +104,9 @@ export function putSecretInEnv({ name, folder, as }, { file = secretsFile(), res
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const re = new RegExp(`^\\s*(?:export\\s+)?${target}\\s*=`);
   const idx = lines.findIndex((l) => re.test(l));
-  const newLine = `${target}=${quoteEnv(value)}`;
+  const quoted = quoteEnv(value);
+  if (quoted === null) return `error: the value of ${key} cannot be written to a .env file safely (it mixes both quote kinds or spans lines). Ask Michael to store it another way.`;
+  const newLine = `${target}=${quoted}`;
   const replaced = idx >= 0;
   if (replaced) lines[idx] = newLine; else lines.push(newLine);
   fs.writeFileSync(envPath, `${lines.join("\n")}\n`, { mode: 0o600 });

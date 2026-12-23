@@ -65,18 +65,21 @@ export function renderPlan(p) {
   return lines.join("\n");
 }
 
+const ACTIVE_GAP_MS = 10 * 60_000; // a pause longer than this (Michael away, another topic) is not build time
+function usedMinutes(p) { return Math.round(((p.used || {}).ms || 0) / 60_000); }
 export function budgetLine(p) {
   const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
   const u = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
-  const mins = Math.round((Date.now() - new Date(p.created || p.updated).getTime()) / 60_000);
+  const mins = usedMinutes(p);
   return `${mins} of ${b.minutes} minutes, ${u.steps} of ${b.steps} tool steps, ${u.strongerAsks} of ${b.strongerAsks} stronger-model asks${p.extended ? ` (extended: ${p.extended})` : ""}`;
 }
 /** null when the plan is inside its budget, else which part ran out. */
 export function budgetExceeded(p, now = Date.now()) {
   const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
   const u = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
-  const mins = (now - new Date(p.created || p.updated).getTime()) / 60_000;
-  if (mins > b.minutes) return `time (${Math.round(mins)} of ${b.minutes} minutes)`;
+  void now;
+  const mins = usedMinutes(p);
+  if (mins >= b.minutes) return `time (${mins} of ${b.minutes} minutes of work)`;
   if (u.steps >= b.steps) return `tool steps (${u.steps} of ${b.steps})`;
   return null;
 }
@@ -85,20 +88,37 @@ export function budgetExceeded(p, now = Date.now()) {
  * null (go ahead) or the text the tool result must become instead (budget used up). Plan/deliver/workers/memory/secrets
  * are never blocked, so the assistant can always report and finish.
  */
-export function noteBuildStep(tenantBindKey, toolName) {
-  let p;
-  try { p = listPlans(tenantBindKey, { openOnly: true })[0]; } catch { return null; }
-  if (!p) return null;
-  p.used = { steps: 0, strongerAsks: 0, ...(p.used || {}) };
+/**
+ * Which open plan a tool step belongs to: the one whose folder holds the step's path/folder argument; else, when this
+ * message has used plan() (so it is working the plan), the newest open plan; else none — a message about something
+ * else is never charged to an old plan.
+ */
+function planForStep(tenantBindKey, args, touchedPlan) {
+  let open;
+  try { open = listPlans(tenantBindKey, { openOnly: true }); } catch { return null; }
+  if (!open.length) return null;
+  const cand = ["path", "folder", "target", "file", "apk", "cwd"].map((k) => args?.[k]).find((v) => typeof v === "string" && v.startsWith("/"));
+  if (cand) {
+    const hit = open.find((p) => p.folder && (cand === p.folder || cand.startsWith(`${p.folder.replace(/\/+$/, "")}/`)));
+    if (hit) return hit;
+  }
+  return touchedPlan ? open[0] : null;
+}
+export function noteBuildStep(tenantBindKey, toolName, { args = null, touchedPlan = false, now = Date.now() } = {}) {
   if (BUDGET_FREE_TOOLS.has(toolName)) return null;
-  const over = budgetExceeded(p);
+  const p = planForStep(tenantBindKey, args, touchedPlan);
+  if (!p) return null;
+  p.used = { steps: 0, strongerAsks: 0, ms: 0, lastAt: 0, ...(p.used || {}) };
+  const over = budgetExceeded(p, now);
   if (over) return `BUDGET: this build (plan ${p.id}) has used its budget of ${over}. This step was not run. Stop and report to Michael in plain words: what is done, what is left, and what it would take. He can say "extend the budget" (plan action extend) if he wants you to carry on. Budget: ${budgetLine(p)}.`;
-  p.used.steps += 1;
   if (toolName === "ask_stronger_model") {
     const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
-    if (p.used.strongerAsks >= b.strongerAsks) { savePlan(p); return `BUDGET: this build has used its ${b.strongerAsks} stronger-model asks. Work with the answers you have, or tell Michael why more are needed.`; }
+    if (p.used.strongerAsks >= b.strongerAsks) return `BUDGET: this build has used its ${b.strongerAsks} stronger-model asks. Work with the answers you have, or tell Michael why more are needed.`;
     p.used.strongerAsks += 1;
   }
+  p.used.steps += 1;
+  if (p.used.lastAt && now - p.used.lastAt < ACTIVE_GAP_MS) p.used.ms += now - p.used.lastAt; // active build time only
+  p.used.lastAt = now;
   try { savePlan(p); } catch { /* disk */ }
   return null;
 }
@@ -144,6 +164,7 @@ export function runPlanTool(a, tenantBindKey) {
   if (action === "budget") return `Plan ${p.id} budget: ${budgetLine(p)}.`;
   if (action === "extend") {
     // only when Michael asked for it in his message; the extension is written into the plan so he can see it was used
+    if (typeof a.because !== "string" || a.because.trim().length < 8) return "error: extend needs 'because' — Michael's words asking to carry on (the extension is written into the plan for him to see).";
     const b = { ...DEFAULT_BUDGET, ...(p.budget || {}) };
     const addMin = Number.isFinite(Number(a.minutes)) && Number(a.minutes) > 0 ? Math.min(Math.floor(Number(a.minutes)), 240) : 60;
     const addSteps = Number.isFinite(Number(a.steps)) && Number(a.steps) > 0 ? Math.min(Math.floor(Number(a.steps)), 1000) : 200;
@@ -174,7 +195,10 @@ export const PLAN_TOOL = {
     parameters: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["create", "update", "show", "list", "finish", "abandon"] },
+        action: { type: "string", enum: ["create", "update", "show", "list", "finish", "abandon", "budget", "extend"] },
+        budget_minutes: { type: "integer", description: "create: minutes of build work allowed (default 120)." },
+        budget_steps: { type: "integer", description: "create: tool steps allowed (default 400)." },
+        because: { type: "string", description: "extend: Michael's words asking to carry on." },
         id: { type: "string", description: "Plan id (pl_...). Defaults to the newest open plan." },
         title: { type: "string" },
         request: { type: "string", description: "create: Michael's request in his words, so a later message knows what 'done' means." },
@@ -278,7 +302,7 @@ export async function runWorker({ id, task, folder, context, tenantBindKey, user
         if (EXCLUDED_FROM_WORKERS.has(name)) out = "error: a worker cannot use that tool; do the task with the other tools and report.";
         else if (repeats >= 3) out = "error: you have repeated this same step several times; stop and report what you have.";
         else if (interrupted || stopAsked() || Date.now() > deadline) { interrupted = true; out = "error: the worker was asked to stop; this step was not run."; }
-        else out = noteBuildStep(tenantBindKey, name) || String(await rt.execute(name, args, { tenantBindKey, userText, worker: id })).slice(0, OUT_CAP);
+        else out = noteBuildStep(tenantBindKey, name, { args: { ...args, folder: args.folder || folder }, touchedPlan: true }) || String(await rt.execute(name, args, { tenantBindKey, userText, worker: id })).slice(0, OUT_CAP);
         messages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out}\n</external_data>` });
         rec.steps.push({ name, args: JSON.stringify(args).slice(0, 300), out: out.slice(0, 400), at: nowIso() });
       }
