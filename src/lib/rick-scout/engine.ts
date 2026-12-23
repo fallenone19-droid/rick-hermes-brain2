@@ -256,7 +256,7 @@ export async function runOpportunityScout(
       warnings.push("Provider failure simulated");
       await emitScoutEvent({
         kind: "PROVIDER_FAILURE",
-        message: "Brave provider failure — no fixture fallback",
+        message: "Live search provider failure — no fixture fallback",
         scoutRunId: runId,
         significance: "important",
       });
@@ -306,7 +306,7 @@ export async function runOpportunityScout(
             // Live-only: do not substitute fixture as LIVE success for discovery
             // but Stage 1 still screens seed bank labeled HEURISTIC for continuity
             warnings.push(
-              "LIVE mode: seed screening continues as HEURISTIC ideation only — not claimed as Brave results",
+              "LIVE mode: seed screening continues as HEURISTIC ideation only — not claimed as live search results",
             );
           }
         }
@@ -455,7 +455,7 @@ export async function runOpportunityScout(
       // Deep research: fixture-safe or live
       let research: ResearchRun | null = null;
       if (mode === "fixture") {
-        // Synthetic evidence-backed mark without Brave
+        // Synthetic evidence-backed mark without live search
         c.deepResearchRunId = `rr_fixture_${c.id}`;
         researchRunIds.push(c.deepResearchRunId);
         consume(usage, "researchRunsUsed", 1);
@@ -507,7 +507,7 @@ export async function runOpportunityScout(
             (research.costAccounting?.braveRequests ?? 0) === 0
           ) {
             warnings.push(
-              `MONITORING ${c.title}: Brave avoided (cache/known-source path)`,
+              `MONITORING ${c.title}: live search avoided (cache/known-source path)`,
             );
           }
         } catch (e) {
@@ -517,7 +517,7 @@ export async function runOpportunityScout(
         }
       }
 
-      // Trend (fixture profile — never claim Brave count as trend)
+      // Trend (fixture profile — never claim live search count as trend)
       const trendObs = [
         {
           id: `to_${c.id}_1`,
