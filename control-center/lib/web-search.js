@@ -9,6 +9,7 @@ import net from "node:net";
 
 const UA = "assistant-search/1.0";
 const SOURCE_TIMEOUT_MS = 8_000;
+const RICK_BRIDGE_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 15 * 60_000;
 const BACKOFF_MS = 10 * 60_000;
 const THIN_RESULTS = 3;
@@ -27,7 +28,8 @@ const day = (d) => {
 const enc = encodeURIComponent;
 
 async function getJson(fetchFn, url, init = {}) {
-  const res = await fetchFn(url, { ...init, headers: { "user-agent": UA, accept: "application/json", ...(init.headers || {}) }, signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS) });
+  const { timeoutMs = SOURCE_TIMEOUT_MS, ...rest } = init;
+  const res = await fetchFn(url, { ...rest, headers: { "user-agent": UA, accept: "application/json", ...(rest.headers || {}) }, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`);
     err.status = res.status;
@@ -150,8 +152,11 @@ export const SOURCES = {
     weight: 1.15,
     needsRick: true,
     async run(q, { fetch, rick }) {
-      const j = await getJson(fetch, `${rick.url}/api/internal/web-search`, { method: "POST", headers: { "x-internal-token": rick.token, "content-type": "application/json" }, body: JSON.stringify({ query: q, focus: "web", maxResults: 8 }) });
-      return (j.results || []).filter((r) => r.url && r.source === "ollama").map((r) => ({ title: r.title || r.url, url: r.url, snippet: stripTags(r.snippet || ""), date: r.date || null }));
+      // Rick runs several sources with 8 s each; give him room (RICK_BRIDGE_TIMEOUT_MS)
+      const j = await getJson(fetch, `${rick.url}/api/internal/web-search`, { method: "POST", headers: { "x-internal-token": rick.token, "content-type": "application/json" }, body: JSON.stringify({ query: q, focus: "web", maxResults: 8 }), timeoutMs: RICK_BRIDGE_TIMEOUT_MS });
+      const hits = (j.results || []).filter((r) => r.url && r.source === "ollama").map((r) => ({ title: r.title || r.url, url: r.url, snippet: stripTags(r.snippet || ""), date: r.date || null }));
+      if (!hits.length && /^not set up/.test(String(j.sources?.ollama || ""))) { const err = new Error("Rick has no Ollama search key either, so the open web was not searched"); err.plain = true; throw err; }
+      return hits;
     },
   },
   ollama: {
@@ -253,17 +258,43 @@ export function mergeAndRank(query, bySource, { max = 8, now = new Date() } = {}
     .slice(0, max);
 }
 
-function isPrivateAddress(ip) {
+/** Expands an IPv6 text form to 8 hex groups (lower-case), or null when it is not IPv6. */
+function v6Groups(ip) {
+  let v = String(ip).toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  // an embedded dotted IPv4 tail (::ffff:127.0.0.1) becomes two hex groups
+  const tail = /:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(v);
+  if (tail) { const o = tail[1].split(".").map(Number); if (o.some((n) => n > 255)) return null; v = `${v.slice(0, tail.index + 1)}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`; }
+  if (!net.isIPv6(v)) return null;
+  const halves = v.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - left.length - right.length : 0;
+  const groups = [...left, ...Array(Math.max(0, fill)).fill("0"), ...right].map((g) => parseInt(g || "0", 16));
+  return groups.length === 8 ? groups : null;
+}
+export function isPrivateAddress(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split(".").map(Number);
     return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
   }
-  const v = ip.toLowerCase();
-  if (v.startsWith("::ffff:")) return isPrivateAddress(v.slice(7));
-  return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("ff");
+  const g = v6Groups(ip);
+  if (!g) return true; // not an address we understand: refuse
+  const isZero = (from, to) => g.slice(from, to).every((x) => x === 0);
+  const v4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  if (isZero(0, 5) && g[5] === 0xffff) return isPrivateAddress(v4(g[6], g[7])); // IPv4-mapped, in any spelling (hex groups or dotted)
+  if (isZero(0, 6)) return true; // :: , ::1 and IPv4-compatible ::a.b.c.d
+  if (g[0] === 0x64 && g[1] === 0xff9b && isZero(2, 6)) return isPrivateAddress(v4(g[6], g[7])); // NAT64 64:ff9b::/96
+  if (g[0] === 0x2002) return isPrivateAddress(v4(g[1], g[2])); // 6to4 2002::/16 carries an IPv4
+  const top = g[0];
+  return (top & 0xfe00) === 0xfc00 || (top & 0xffc0) === 0xfe80 || (top & 0xffc0) === 0xfec0 || (top & 0xff00) === 0xff00 || (top & 0xffff) === 0x0100; // ULA, link-local, site-local, multicast, discard
 }
 
-/** A public http(s) address only: deep read must never be steered at this PC, the 3090 or the LAN by a search result. */
+/**
+ * A public http(s) address only: deep read must never be steered at this PC, the 3090 or the LAN by a search result.
+ * Known residual: the name is resolved here and again by fetch (a 0-TTL hostile record could change in between); the
+ * routes it could then reach are read-only GETs, and Rick's internal routes need a token header, so this is accepted.
+ */
 export async function assertPublicUrl(raw, lookup = dns.lookup) {
   let u;
   try {
@@ -314,7 +345,7 @@ const KEYWORD_SOURCES = new Set(["wikipedia", "hackernews", "github", "npm", "nv
 /** A hit must share at least this much of the query's meaning-carrying words, or it is noise (Ollama's own ranking is trusted as is). */
 const MIN_MATCH = 0.34;
 /** Sources that rank by meaning themselves (a real search engine behind them): their hits are kept even when the words differ. */
-const RANKED_SOURCES = new Set(["ollama", "rick", "mdn"]);
+const RANKED_SOURCES = new Set(["ollama", "rick"]); // MDN's search is keyword-ish: its hits must match the query like the others
 const cache = new Map();
 const health = {};
 /** Which sources are working, backing off or failing, for a status line or a health page. */
@@ -341,9 +372,10 @@ async function runSource(name, query, ctx) {
     return { name, hits, status: `${hits.length} result${hits.length === 1 ? "" : "s"}` };
   } catch (e) {
     h.failed += 1;
-    const limited = e.status === 403 || e.status === 429;
+    // 429 is a rate limit everywhere; 403 means that only at GitHub and NVD (their limit answer) — from Rick it means a refused token
+    const limited = e.status === 429 || (e.status === 403 && (name === "github" || name === "nvd"));
     if (limited) h.backoffUntil = ctx.now.getTime() + BACKOFF_MS;
-    const why = limited ? "rate limited" : e.name === "TimeoutError" || e.name === "AbortError" ? "timed out" : String(e.message || e).slice(0, 80);
+    const why = limited ? "rate limited" : e.plain ? e.message : e.name === "TimeoutError" || e.name === "AbortError" ? "timed out" : e.status === 403 && name === "rick" ? "Rick refused the token (HTTP 403); restart Morty so he reads Rick's current token" : String(e.message || e).slice(0, 80);
     h.last = `failed (${why}) ${ctx.now.toISOString()}`;
     return { name, hits: [], status: `FAILED: ${why}` };
   }

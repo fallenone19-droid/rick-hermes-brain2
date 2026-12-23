@@ -11,8 +11,9 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 const publicLookup = async () => [{ address: "93.184.216.34" }];
 const routes = {
   "docs.example.com": html("<h1>Options</h1><p>intro text here</p><h2>base</h2><p>The base option sets the public path. Default is /.</p><h2>root</h2><p>Project root directory.</p>"),
-  "registry.npmjs.org": json({ name: "tiny-lib", "dist-tags": { latest: "2.0.0" }, versions: { "2.0.0": { description: "a tiny lib", license: "MIT", repository: { url: "git+https://github.com/x/tiny-lib.git" } } }, readme: "# tiny-lib\n\nUse `tiny()` to do things.\n\n## Options\n\nretries: how many times to retry." , homepage: "https://tiny.example" }),
-  "pypi.org": (url) => (url.includes("/reqlite/") ? json({ info: { name: "reqlite", version: "1.2", summary: "tiny http", license_expression: "Apache-2.0", description: "Reqlite docs. Call get(url). Retries are configured with max_retries.", project_urls: { Documentation: "https://reqlite.readthedocs.io", Source: "https://github.com/x/reqlite" } } }) : json({}, 404)),
+  "registry.npmjs.org": (url) => (url.endsWith("/tiny-lib/latest") ? json({ name: "tiny-lib", version: "2.0.0", description: "a tiny lib", license: "MIT", repository: { url: "git+https://github.com/x/tiny-lib.git" }, homepage: "https://tiny.example" }) : json({}, 404)),
+  "raw.githubusercontent.com": (url) => (url.endsWith("/x/tiny-lib/HEAD/README.md") ? new Response("# tiny-lib\n\nUse `tiny()` to do things.\n\n## Options\n\nretries: how many times to retry.", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } }) : json({}, 404)),
+  "pypi.org": (url) => (url.includes("/requests/") ? json({ info: { name: "requests", version: "2.3", summary: "python http", license: "Apache-2.0", description: "Requests docs", project_urls: {} } }) : url.includes("/reqlite/") ? json({ info: { name: "reqlite", version: "1.2", summary: "tiny http", license_expression: "Apache-2.0", description: "Reqlite docs. Call get(url). Retries are configured with max_retries.", project_urls: { Documentation: "https://reqlite.readthedocs.io", Source: "https://github.com/x/reqlite" } } }) : json({}, 404)),
   "developer.mozilla.org": (url) => (url.includes("/api/v1/search") ? json({ documents: [{ mdn_url: "/en-US/docs/Web/API/AbortSignal", title: "AbortSignal", summary: "A signal object." }, { mdn_url: "/en-US/docs/Web/API/AbortController", title: "AbortController" }] }) : html("<h1>AbortSignal</h1><p>The AbortSignal interface represents a signal object. abort() cancels.</p>", "AbortSignal - Web APIs | MDN")),
   "bin.example.com": () => new Response("x", { status: 200, headers: { "content-type": "application/octet-stream" } }),
 };
@@ -31,7 +32,8 @@ test("url: readable text with headings, menus and scripts gone; find returns pas
 
 test("package: npm README and PyPI description from the registry, with license and docs links; mdn opens the top hit", async () => {
   const npm = await readDocs({ package: "tiny-lib" }, deps);
-  assert.match(npm, /^tiny-lib 2\.0\.0 \(npm\) — a tiny lib\nhttps:\/\/www\.npmjs\.com\/package\/tiny-lib/); assert.match(npm, /License: MIT\nHomepage: https:\/\/tiny\.example\nSource: https:\/\/github\.com\/x\/tiny-lib/); assert.match(npm, /retries: how many times to retry/);
+  assert.match(npm, /^tiny-lib 2\.0\.0 \(npm\) — a tiny lib\nhttps:\/\/www\.npmjs\.com\/package\/tiny-lib/); assert.match(npm, /License: MIT\nHomepage: https:\/\/tiny\.example\nSource: https:\/\/github\.com\/x\/tiny-lib\nREADME from x\/tiny-lib README on GitHub/); assert.match(npm, /retries: how many times to retry/);
+  assert.match(await readDocs({ package: "requests" }, deps), /^requests 2\.3 \(PyPI\)/, "a lowercase name npm does not know falls back to PyPI");
   assert.match(await readDocs({ package: "tiny-lib", find: "retries" }, deps), /PASSAGES WITH "retries"/);
   const pip = await readDocs({ package: "reqlite", manager: "pip" }, deps);
   assert.match(pip, /reqlite 1\.2 \(PyPI\) — tiny http/); assert.match(pip, /License: Apache-2\.0\nDocs: https:\/\/reqlite\.readthedocs\.io/); assert.match(pip, /max_retries/);

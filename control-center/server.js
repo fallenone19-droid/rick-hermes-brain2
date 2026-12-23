@@ -2491,12 +2491,13 @@ const server = http.createServer(async (req, res) => {
   // Open-web search for Morty (lib/web-search.js, 2026-12-22): loopback only, shared token in data/internal-token.txt.
   // Rick searches with his own Ollama key and returns the hits; the key never leaves this process.
   if (p === "/api/internal/web-search" && method === "POST") {
-    const remote = req.socket?.remoteAddress || "";
-    if (!(remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1")) return send(res, 403, { ok: false, error: "loopback_only" });
-    if (String(req.headers["x-internal-token"] || "") !== rickInternalToken()) return send(res, 403, { ok: false, error: "bad_token" });
-    const body = await readBody(req);
-    if (typeof body?.query !== "string" || !body.query.trim()) return send(res, 400, { ok: false, error: "query required" });
     try {
+      const remote = req.socket?.remoteAddress || "";
+      if (!(remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1")) return send(res, 403, { ok: false, error: "loopback_only" });
+      if (String(req.headers["x-internal-token"] || "") !== rickInternalToken()) return send(res, 403, { ok: false, error: "bad_token" });
+      if (Number(req.headers["content-length"] || 0) > 64_000) return send(res, 413, { ok: false, error: "body too large" });
+      const body = await readBody(req);
+      if (typeof body?.query !== "string" || !body.query.trim()) return send(res, 400, { ok: false, error: "query required" });
       const r = await webSearch({ query: body.query, focus: body.focus || "web", maxResults: body.maxResults, deep: false });
       return send(res, 200, { ok: true, results: r.results, sources: r.sources });
     } catch (e) {

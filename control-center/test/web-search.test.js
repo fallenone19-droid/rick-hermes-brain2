@@ -2,7 +2,10 @@
 // No network: every source is answered by a scripted fetch.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { assertPublicUrl, keywordQuery, mergeAndRank, ollamaSearchKey, readableText, resetWebSearchState, routeQuery, sourceHealth, webSearch } from "../lib/web-search.js";
+import { assertPublicUrl, isPrivateAddress, keywordQuery, mergeAndRank, ollamaSearchKey, readableText, resetWebSearchState, routeQuery, sourceHealth, webSearch } from "../lib/web-search.js";
+
+/** No Rick bridge unless a test asks for it: the real token file may exist on this PC. */
+const noRick = () => { throw new Error("ENOENT"); };
 
 beforeEach(() => resetWebSearchState());
 
@@ -16,7 +19,7 @@ function fakeFetch(routes) {
     const host = new URL(url).hostname;
     const r = routes[host];
     if (!r) return json({}, 404);
-    return typeof r === "function" ? r(String(url), init) : r;
+    return typeof r === "function" ? r(String(url), init) : r.clone();
   };
   fn.calls = calls;
   return fn;
@@ -67,7 +70,7 @@ test("a failed source is named as FAILED and the others still answer", async () 
     "api.duckduckgo.com": json({}, 500),
     "hn.algolia.com": json({ hits: [] }),
   });
-  const r = await webSearch({ query: "ada lovelace" }, { fetch, env: {} });
+  const r = await webSearch({ query: "ada lovelace" }, { fetch, env: {}, readFile: noRick });
   assert.equal(r.results[0].title, "Ada Lovelace");
   assert.match(r.sources.duckduckgo, /^FAILED: HTTP 500/);
   assert.match(r.text, /duckduckgo FAILED/);
@@ -88,7 +91,7 @@ test("thin free results fall back to Ollama when a key is set, and say so plainl
   assert.equal(withKey.results[0].source, "ollama");
   resetWebSearchState();
   const fetch = fakeFetch(routes);
-  const noKey = await webSearch({ query: "obscure blog topic" }, { fetch, env: { OLLAMA_API_KEY: "local-3090" } });
+  const noKey = await webSearch({ query: "obscure blog topic" }, { fetch, env: { OLLAMA_API_KEY: "local-3090" }, readFile: noRick });
   assert.equal(noKey.results.length, 0);
   assert.match(noKey.text, /ollama not set up/);
   assert.ok(!fetch.calls.some((c) => c.url.includes("ollama.com")), "no request is sent without a real key");
@@ -106,16 +109,16 @@ test("focus web asks Ollama even when the free sources have plenty", async () =>
     "api.duckduckgo.com": json({}),
     "ollama.com": json({ results: [{ title: "Ubuntu news", url: "https://news.example/ubuntu", content: "ubuntu release" }] }),
   });
-  const r = await webSearch({ query: "ubuntu", focus: "web" }, { fetch, env: { OLLAMA_SEARCH_API_KEY: KEY } });
+  const r = await webSearch({ query: "ubuntu", focus: "web" }, { fetch, env: { OLLAMA_SEARCH_API_KEY: KEY }, readFile: noRick });
   assert.ok(r.results.some((x) => x.source === "ollama"));
 });
 
 test("a rate-limited source is skipped for a while instead of being hammered", async () => {
   const fetch = fakeFetch({ "services.nvd.nist.gov": json({}, 429), "api.osv.dev": json({}, 404), "api.github.com": json({ items: [] }) });
-  const first = await webSearch({ query: "CVE-2024-0001" }, { fetch, env: {} });
+  const first = await webSearch({ query: "CVE-2024-0001" }, { fetch, env: {}, readFile: noRick });
   assert.match(first.sources.nvd, /FAILED: rate limited/);
   const before = fetch.calls.filter((c) => c.url.includes("nvd.nist.gov")).length;
-  const second = await webSearch({ query: "CVE-2024-0002" }, { fetch, env: {} });
+  const second = await webSearch({ query: "CVE-2024-0002" }, { fetch, env: {}, readFile: noRick });
   assert.match(second.sources.nvd, /^skipped \(rate limited/);
   assert.equal(fetch.calls.filter((c) => c.url.includes("nvd.nist.gov")).length, before);
   assert.ok(sourceHealth().nvd.failed >= 1);
@@ -123,9 +126,9 @@ test("a rate-limited source is skipped for a while instead of being hammered", a
 
 test("a repeat search comes from the cache; a search where everything failed is not cached", async () => {
   const fetch = fakeFetch({ "en.wikipedia.org": wiki("Nmap"), "api.duckduckgo.com": json({}), "hn.algolia.com": json({ hits: [] }) });
-  await webSearch({ query: "nmap tool" }, { fetch, env: {} });
+  await webSearch({ query: "nmap tool" }, { fetch, env: {}, readFile: noRick });
   const n = fetch.calls.length;
-  const again = await webSearch({ query: "NMAP tool" }, { fetch, env: {} });
+  const again = await webSearch({ query: "NMAP tool" }, { fetch, env: {}, readFile: noRick });
   assert.equal(fetch.calls.length, n);
   assert.match(again.text, /served from cache/);
   resetWebSearchState();
@@ -178,7 +181,7 @@ test("item 7: MDN answers web-platform questions; without a key the open web goe
   assert.ok(routeQuery("fetch abort signal timeout javascript").includes("mdn"));
   assert.ok(!routeQuery("python requests retry").includes("mdn"));
   const fetch = fakeFetch({
-    "developer.mozilla.org": json({ documents: [{ mdn_url: "/en-US/docs/Web/API/AbortSignal", title: "AbortSignal", summary: "signal" }] }),
+    "developer.mozilla.org": json({ documents: [{ mdn_url: "/en-US/docs/Web/API/AbortSignal", title: "AbortSignal", summary: "An abort signal lets a fetch be cancelled, for example on a timeout." }] }),
     "api.stackexchange.com": json({ items: [] }), "api.github.com": json({ items: [] }), "hn.algolia.com": json({ hits: [] }), "en.wikipedia.org": wiki(),
     "127.0.0.1": (url, init) => { assert.equal(init.headers["x-internal-token"], "tok123"); return json({ ok: true, results: [{ title: "Fresh blog post", url: "https://blog.example/abort", snippet: "abort signal timeout", source: "ollama" }, { title: "wiki dup", url: "https://en.wikipedia.org/wiki/X", snippet: "x", source: "wikipedia" }] }); },
   });
@@ -194,4 +197,21 @@ test("item 7: MDN answers web-platform questions; without a key the open web goe
   // no token file on this PC: same honest note, nothing thrown
   const r3 = await webSearch({ query: "other fresh news" }, { fetch, env: {}, readFile: () => { throw new Error("ENOENT"); } });
   assert.match(r3.sources.ollama, /not set up/);
+});
+
+test("item 7 review: IPv4-mapped and tunnelled IPv6 spellings of private addresses are refused; a 403 from Rick is not a rate limit; MDN must match the words", async () => {
+  for (const bad of ["::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "::ffff:6442:4008", "64:ff9b::7f00:1", "2002:7f00:1::", "fec0::1", "::", "::1", "fd12::1", "fe80::1"]) assert.equal(isPrivateAddress(bad), true, bad);
+  for (const ok of ["::ffff:5db8:d822", "2606:4700::1111", "93.184.216.34", "172.32.0.1"]) assert.equal(isPrivateAddress(ok), false, ok);
+  await assert.rejects(assertPublicUrl("http://[::ffff:7f00:1]:8788/api/health", publicLookup), /private or local/);
+  await assert.rejects(assertPublicUrl("http://[::ffff:127.0.0.1]/", publicLookup), /private or local/);
+  const fetch = fakeFetch({ "en.wikipedia.org": wiki(), "api.duckduckgo.com": json({}), "hn.algolia.com": json({ hits: [] }), "127.0.0.1": json({ ok: false, error: "bad_token" }, 403) });
+  const r = await webSearch({ query: "fresh news tonight" }, { fetch, env: {}, readFile: () => "tok" });
+  assert.match(r.sources.rick, /^FAILED: Rick refused the token/);
+  assert.doesNotMatch(r.sources.rick, /rate limited/);
+  const fetch2 = fakeFetch({ "en.wikipedia.org": wiki(), "api.duckduckgo.com": json({}), "hn.algolia.com": json({ hits: [] }), "127.0.0.1": json({ ok: true, results: [{ title: "w", url: "https://en.wikipedia.org/wiki/W", source: "wikipedia" }], sources: { ollama: "not set up (no key)" } }) });
+  const r2 = await webSearch({ query: "fresh news tonight again" }, { fetch: fetch2, env: {}, readFile: () => "tok" });
+  assert.match(r2.sources.rick, /FAILED: Rick has no Ollama search key either/);
+  // an MDN hit that shares none of the query's words is dropped like any other
+  const ranked = mergeAndRank("node test runner mock timers", { mdn: [{ title: "regexp.test() (MDN)", url: "https://developer.mozilla.org/x", snippet: "tests a string" }], stackexchange: [{ title: "node test runner mock timers", url: "https://stackoverflow.com/q/1", snippet: "mock.timers" }] });
+  assert.deepEqual(ranked.map((x) => x.source), ["stackexchange"]);
 });

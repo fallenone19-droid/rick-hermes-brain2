@@ -59,11 +59,36 @@ async function fetchPage(url, { fetch: fetchFn = fetch, lookup = dns.lookup } = 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const type = res.headers.get("content-type") || "";
     if (!/text\/|xhtml|json|xml/i.test(type)) throw new Error(`not a text page (${type.split(";")[0] || "unknown type"})`);
-    const body = (await res.text()).slice(0, PAGE_MAX_BYTES);
+    const body = await readCapped(res, type);
     const isHtml = /html|xml/i.test(type) || /^\s*<(!doctype|html)/i.test(body);
     return { url: current, html: isHtml ? body : "", text: isHtml ? readableText(body) : body };
   }
   throw new Error("too many redirects");
+}
+
+/** The body as text, honouring the page's charset, never more than PAGE_MAX_BYTES read. */
+async function readCapped(res, type) {
+  const label = (/charset=([\w-]+)/i.exec(type) || [])[1] || "utf-8";
+  let bytes;
+  if (res.body?.getReader) {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (total < PAGE_MAX_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); total += value.length;
+    }
+    try { await reader.cancel(); } catch { /* already closed */ }
+    bytes = new Uint8Array(Math.min(total, PAGE_MAX_BYTES));
+    let off = 0;
+    for (const c of chunks) { const n = Math.min(c.length, bytes.length - off); bytes.set(c.subarray(0, n), off); off += n; if (off >= bytes.length) break; }
+  } else {
+    bytes = new Uint8Array(await res.arrayBuffer()).subarray(0, PAGE_MAX_BYTES);
+  }
+  let decoder;
+  try { decoder = new TextDecoder(label); } catch { decoder = new TextDecoder("utf-8"); }
+  return decoder.decode(bytes);
 }
 
 function render({ title, url, headings, text, find, extra }) {
@@ -94,7 +119,15 @@ export async function readDocs(a, deps = {}) {
     }
     if (a?.package) {
       const name = String(a.package).trim();
-      const manager = String(a.manager || (PIP_NAME_RE.test(name) && !NPM_NAME_RE.test(name) ? "pip" : "npm")).toLowerCase();
+      let manager = String(a.manager || "").toLowerCase();
+      if (!manager) {
+        // no manager given: a name that only PyPI allows is pip; otherwise ask npm first and fall back to PyPI
+        if (PIP_NAME_RE.test(name) && !NPM_NAME_RE.test(name)) manager = "pip";
+        else {
+          const probe = await f(`https://registry.npmjs.org/${encodeURIComponent(name).replace("%40", "@")}/latest`, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+          manager = probe.status === 404 && PIP_NAME_RE.test(name) ? "pip" : "npm";
+        }
+      }
       if (manager === "pip") {
         if (!PIP_NAME_RE.test(name)) return `error: "${name}" is not a valid PyPI package name`;
         const res = await f(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
@@ -107,15 +140,27 @@ export async function readDocs(a, deps = {}) {
         return render({ title: `${info.name} ${info.version} (PyPI) — ${info.summary || ""}`, url: info.package_url || `https://pypi.org/project/${name}/`, text, find, extra: `License: ${info.license_expression || info.license || "?"}${docs ? `\nDocs: ${docs}${find ? "" : "  (read_docs with that url for the full manual)"}` : ""}${urls.Source || urls.Repository || urls.Homepage ? `\nSource: ${urls.Source || urls.Repository || urls.Homepage}` : ""}` });
       }
       if (!NPM_NAME_RE.test(name)) return `error: "${name}" is not a valid npm package name`;
-      const res = await f(`https://registry.npmjs.org/${encodeURIComponent(name).replace("%40", "@")}`, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+      // the small /latest document (a few KB) instead of the whole package history (react: 7 MB, typescript: 16 MB)
+      const res = await f(`https://registry.npmjs.org/${encodeURIComponent(name).replace("%40", "@")}/latest`, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
       if (res.status === 404) return `npm has no package named ${name}.`;
       if (!res.ok) return `error: the npm registry answered ${res.status}`;
-      const j = await res.json();
-      const latest = j["dist-tags"]?.latest || "";
-      const v = j.versions?.[latest] || {};
-      const lic = typeof v.license === "string" ? v.license : v.license?.type || (typeof j.license === "string" ? j.license : "") || "?";
-      const readme = String(j.readme || v.readme || "").replace(/<[^>]+>/g, "").replace(/\n{3,}/g, "\n\n").trim(); // READMEs mix markdown with HTML badges
-      return render({ title: `${j.name} ${latest} (npm) — ${v.description || j.description || ""}`, url: `https://www.npmjs.com/package/${j.name}`, text: readme || "(no README on the registry)", find, extra: `License: ${lic}${j.homepage ? `\nHomepage: ${j.homepage}` : ""}${v.repository?.url ? `\nSource: ${String(v.repository.url).replace(/^git\+|\.git$/g, "")}` : ""}${j.deprecated || v.deprecated ? `\nWARNING deprecated: ${String(j.deprecated || v.deprecated).slice(0, 200)}` : ""}` });
+      const v = await res.json();
+      const lic = typeof v.license === "string" ? v.license : v.license?.type || "?";
+      const repo = v.repository?.url ? String(v.repository.url).replace(/^git\+/, "").replace(/\.git$/, "").replace(/^git:\/\//, "https://").replace(/^ssh:\/\/git@/, "https://") : "";
+      let readme = String(v.readme || "").trim();
+      let readmeFrom = "the registry";
+      if (!readme) {
+        // /latest rarely carries the README: take it from the repository (GitHub raw) or the homepage
+        const gh = /github\.com\/([^/]+)\/([^/#?]+)/.exec(repo || v.homepage || "");
+        if (gh) {
+          for (const branch of ["HEAD", "main", "master"]) {
+            try { const page = await fetchPage(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${branch}/README.md`, deps); readme = page.text; readmeFrom = `${gh[1]}/${gh[2]} README on GitHub`; break; } catch { /* next branch */ }
+          }
+        }
+        if (!readme && v.homepage && !/github\.com/.test(v.homepage)) { try { const page = await fetchPage(v.homepage, deps); readme = page.text; readmeFrom = `the homepage ${page.url}`; } catch { /* no homepage text */ } }
+      }
+      readme = readme.replace(/<[^>]+>/g, "").replace(/\n{3,}/g, "\n\n").trim(); // READMEs mix markdown with HTML badges
+      return render({ title: `${v.name} ${v.version} (npm) — ${v.description || ""}`, url: `https://www.npmjs.com/package/${v.name}`, text: readme || "(no README on the registry, the repository or the homepage)", find, extra: `License: ${lic}${v.homepage ? `\nHomepage: ${v.homepage}` : ""}${repo ? `\nSource: ${repo}` : ""}${readme ? `\nREADME from ${readmeFrom}` : ""}${v.deprecated ? `\nWARNING deprecated: ${String(v.deprecated).slice(0, 200)}` : ""}` });
     }
     if (a?.mdn) {
       const q = String(a.mdn).trim().slice(0, 120);
