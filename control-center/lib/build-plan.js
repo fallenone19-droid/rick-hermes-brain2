@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./env.js";
 
-export const WORKER_MAX = 4;
+export const WORKER_MAX = 4; // shared by every tenant (one user today)
 export const WORKER_MAX_ROUNDS = 40;
 export const WORKER_TIMEOUT_MS = 25 * 60_000;
 export const WAIT_CAP_MS = 10 * 60_000;
@@ -84,10 +84,14 @@ export function runPlanTool(a, tenantBindKey) {
     const all = listPlans(tenantBindKey);
     return all.length ? all.slice(0, 10).map((p) => `${p.id} — ${p.title} — ${p.steps.filter((s) => s.status === "done").length}/${p.steps.length} done — ${p.status} — updated ${p.updated}`).join("\n") : "No plans yet.";
   }
-  const p = getPlan(a.id) || (listPlans(tenantBindKey, { openOnly: true })[0] ?? null);
-  if (!p || p.tenant !== tenantBindKey) return "error: no such plan (give id, or create one).";
+  const p = a.id ? getPlan(a.id) : (listPlans(tenantBindKey, { openOnly: true })[0] ?? null);
+  if (!p || p.tenant !== tenantBindKey) return a.id ? `error: no plan ${a.id} (plan(list) shows yours).` : "error: no open plan (create one, or give an id).";
   if (action === "show") return renderPlan(p);
-  if (action === "finish") { p.status = "finished"; savePlan(p); return `${renderPlan(p)}\nFinished.`; }
+  if (action === "finish") {
+    const open = p.steps.filter((x) => x.status === "todo" || x.status === "doing" || x.status === "blocked");
+    p.status = "finished"; savePlan(p);
+    return `${renderPlan(p)}\nFinished.${open.length ? ` WARNING: ${open.length} step${open.length === 1 ? " is" : "s are"} not marked done (${open.map((x) => x.n).join(", ")}). If the work was really done, plan(update) them done; if not, tell Michael what was left out.` : ""}`;
+  }
   if (action === "abandon") { p.status = "abandoned"; savePlan(p); return `Plan ${p.id} abandoned.`; }
   if (action === "update") {
     const n = Number(a.step);
@@ -146,8 +150,14 @@ export function listWorkers(tenantBindKey) {
 /** On startup: a worker still marked running belongs to a process that is gone. */
 export function markInterruptedWorkers() {
   let n = 0;
-  for (const w of listAllWorkers()) if (w.status === "running" && !running.has(w.id)) { w.status = "interrupted"; w.result = w.result || "interrupted: the server restarted while this worker was running; spawn it again if its task still matters"; w.finished = nowIso(); writeJson(workerFile(w.id), w); n++; }
+  for (const w of listAllWorkers()) if (w.status === "running" && !running.has(w.id) && !processAlive(w.pid)) { w.status = "interrupted"; w.result = w.result || "interrupted: the server restarted while this worker was running; spawn it again if its task still matters"; w.finished = nowIso(); writeJson(workerFile(w.id), w); n++; }
   return n;
+}
+/** True when the recorded owner process still exists (a worker of a live server, seen from another process). */
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === process.pid) return true;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
 }
 function listAllWorkers() {
   let names = [];
@@ -165,43 +175,56 @@ const WORKER_SYSTEM = [
  * deps (for tests): { call(messages, tools) -> { content, calls }, execute(name, args) -> text }.
  */
 export async function runWorker({ id, task, folder, context, tenantBindKey, userText }, deps = null) {
-  const rec = { id, tenant: tenantBindKey, task: String(task), folder: folder || "", status: "running", started: nowIso(), steps: [], result: "", rounds: 0 };
-  writeJson(workerFile(id), rec);
-  const rt = deps || defaultDeps(tenantBindKey, userText);
-  const tools = rt.tools();
+  const rec = { id, pid: process.pid, tenant: tenantBindKey, task: String(task), folder: folder || "", status: "running", started: nowIso(), steps: [], result: "", rounds: 0 };
+  let rt;
+  let tools;
+  try {
+    writeJson(workerFile(id), rec);
+    rt = deps || defaultDeps(tenantBindKey, userText);
+    tools = rt.tools();
+  } catch (e) {
+    rec.status = "failed"; rec.result = `failed before the first step: ${String(e?.message || e).slice(0, 300)}`; rec.finished = nowIso();
+    try { writeJson(workerFile(id), rec); } catch { /* disk */ }
+    running.delete(id);
+    return rec;
+  }
   const messages = [
     { role: "system", content: WORKER_SYSTEM },
     { role: "user", content: `TASK:\n${task}${folder ? `\n\nFOLDER: ${folder}` : ""}${context ? `\n\nCONTEXT FROM THE MAIN ASSISTANT:\n${context}` : ""}` },
   ];
   const deadline = Date.now() + WORKER_TIMEOUT_MS;
-  let sameCount = 0;
-  let lastKey = "";
+  const recentKeys = [];
+  const contextChars = rt.contextChars || DEFAULT_CONTEXT_CHARS;
+  const stopAsked = () => running.get(id)?.stopped === true;
   try {
     for (let round = 0; round < WORKER_MAX_ROUNDS; round++) {
       if (Date.now() > deadline) { rec.result = `stopped: the worker ran past ${WORKER_TIMEOUT_MS / 60_000} minutes. Steps so far: ${rec.steps.length}.`; rec.status = "timeout"; break; }
-      if (running.get(id)?.stopped) { rec.result = "stopped by the main assistant"; rec.status = "stopped"; break; }
+      if (stopAsked()) { rec.result = "stopped by the main assistant"; rec.status = "stopped"; break; }
+      compactMessages(messages, contextChars);
       const last = round === WORKER_MAX_ROUNDS - 1;
       const turn = await rt.call(last ? [...messages, { role: "user", content: "[Step limit reached: answer now with your report, no more tools.]" }] : messages, last ? undefined : tools);
       rec.rounds = round + 1;
-      const calls = Array.isArray(turn?.calls) ? turn.calls : [];
+      const calls = (Array.isArray(turn?.calls) ? turn.calls : []).filter((c) => c && typeof c.function?.name === "string").map((c, i) => ({ ...c, id: c.id || `call_${round}_${i}`, type: c.type || "function" }));
       if (!calls.length) { rec.result = String(turn?.content || "").trim() || "(the worker gave no report)"; rec.status = "done"; break; }
       messages.push({ role: "assistant", content: turn.content || "", tool_calls: calls });
-      const key = JSON.stringify(calls.map((c) => [c.function?.name, c.function?.arguments]));
-      sameCount = key === lastKey ? sameCount + 1 : 0;
-      lastKey = key;
+      const key = JSON.stringify(calls.map((c) => [c.function.name, c.function.arguments]));
+      recentKeys.push(key); if (recentKeys.length > 8) recentKeys.shift();
+      const repeats = recentKeys.filter((k) => k === key).length; // the same step seen this many times in the last 8 rounds (catches A,B,A,B too)
+      let interrupted = false;
       for (const c of calls) {
-        const name = c?.function?.name;
+        const name = c.function.name;
         let args = {};
-        try { args = JSON.parse(c?.function?.arguments || "{}"); } catch { /* bad json */ }
+        try { args = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ }
         let out;
         if (EXCLUDED_FROM_WORKERS.has(name)) out = "error: a worker cannot use that tool; do the task with the other tools and report.";
-        else if (sameCount >= 3) out = "error: you have repeated the same step four times; stop and report what you have.";
+        else if (repeats >= 3) out = "error: you have repeated this same step several times; stop and report what you have.";
+        else if (interrupted || stopAsked() || Date.now() > deadline) { interrupted = true; out = "error: the worker was asked to stop; this step was not run."; }
         else out = String(await rt.execute(name, args)).slice(0, OUT_CAP);
         messages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out}\n</external_data>` });
         rec.steps.push({ name, args: JSON.stringify(args).slice(0, 300), out: out.slice(0, 400), at: nowIso() });
       }
       writeJson(workerFile(id), rec);
-      if (sameCount >= 4) { rec.result = "stopped: the worker was going in circles. Steps so far: " + rec.steps.map((s) => s.name).join(", "); rec.status = "stuck"; break; }
+      if (repeats >= 4) { rec.result = "stopped: the worker was going in circles. Steps so far: " + rec.steps.map((s) => s.name).join(", "); rec.status = "stuck"; break; }
     }
     if (rec.status === "running") { rec.status = "limit"; rec.result = rec.result || `stopped at the ${WORKER_MAX_ROUNDS}-step limit without a report`; }
   } catch (e) {
@@ -214,23 +237,44 @@ export async function runWorker({ id, task, folder, context, tenantBindKey, user
   return rec;
 }
 
+const DEFAULT_CONTEXT_CHARS = 90_000;
+/** Keeps the system + task messages and the newest turns; older tool outputs are shortened to a stub so a long worker never pushes its own task out of the model's window. */
+export function compactMessages(messages, maxChars) {
+  const size = () => messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 0) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);
+  if (size() <= maxChars) return 0;
+  let trimmed = 0;
+  for (let i = 2; i < messages.length - 6 && size() > maxChars; i++) {
+    const m = messages[i];
+    if (m.role === "tool" && typeof m.content === "string" && m.content.length > 200) { m.content = `<external_data>\n(earlier output trimmed to save room: ${m.content.length} characters; read the file or run the step again if you need it)\n</external_data>`; trimmed++; }
+  }
+  return trimmed;
+}
+/** One model call with two retries on a bad status or a timeout, so a single hiccup does not kill a 20-minute worker. */
+async function callWithRetry(fn, tries = 3) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (e) { lastErr = e; if (i < tries - 1) await new Promise((r) => setTimeout(r, 4_000 * (i + 1))); }
+  }
+  throw lastErr;
+}
 function defaultDeps(tenantBindKey, userText) {
   if (!runtime) throw new Error("workers are not set up in this chat (setWorkerRuntime was not called)");
   const rt = runtime;
   return {
     tools: () => rt.tools().filter((t) => !EXCLUDED_FROM_WORKERS.has(t?.function?.name)),
-    async call(messages, tools) {
+    contextChars: rt.contextChars,
+    call: (messages, tools) => callWithRetry(async () => {
       const res = await fetch(`${rt.base}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${String(rt.key() || "").trim()}` },
-        body: JSON.stringify({ model: rt.model, messages, tools, temperature: 0.3, stream: false }),
+        body: JSON.stringify({ model: rt.model, messages, tools, temperature: 0.3, stream: false, ...(rt.maxTokens ? { max_tokens: rt.maxTokens } : {}) }),
         signal: AbortSignal.timeout(rt.timeoutMs || 180_000),
       });
-      if (!res.ok) throw new Error(`model error ${res.status}`);
+      if (!res.ok) throw new Error(`model error ${res.status}${res.status === 400 ? " (bad request: the context may be too long)" : ""}`);
       const data = await res.json();
       const msg = data?.choices?.[0]?.message || {};
       return { content: msg.content || "", calls: Array.isArray(msg.tool_calls) ? msg.tool_calls : [] };
-    },
+    }),
     async execute(name, args) {
       const out = await rt.execute(name, args, { tenantBindKey, userText, sandbox: false });
       return rt.scrub ? rt.scrub(String(out)) : String(out);
@@ -246,7 +290,12 @@ export function spawnWorker({ task, folder, context, tenantBindKey, userText }, 
   if (active.length >= WORKER_MAX) return `error: ${WORKER_MAX} workers are already running (${active.join(", ")}); wait for one with workers(wait) first.`;
   const id = newId("wk");
   const entry = { stopped: false };
-  entry.promise = runWorker({ id, task: String(task), folder: folder ? String(folder) : "", context: context ? String(context).slice(0, 6000) : "", tenantBindKey, userText }, deps).catch((e) => ({ id, status: "failed", result: String(e?.message || e) }));
+  entry.promise = runWorker({ id, task: String(task), folder: folder ? String(folder) : "", context: context ? String(context).slice(0, 6000) : "", tenantBindKey, userText }, deps).catch((e) => {
+    const rec = { ...(getWorker(id) || { id, tenant: tenantBindKey, task: String(task), steps: [], rounds: 0 }), status: "failed", result: `failed: ${String(e?.message || e).slice(0, 300)}`, finished: nowIso() };
+    try { writeJson(workerFile(id), rec); } catch { /* disk */ }
+    running.delete(id);
+    return rec;
+  });
   running.set(id, entry);
   return `WORKER STARTED: ${id}${folder ? ` in ${folder}` : ""}. It runs in the background with the same tools. Spawn the other independent parts now, then workers(wait) to collect the reports; do not redo its task yourself.`;
 }
@@ -269,15 +318,17 @@ export async function runWorkersTool(a, tenantBindKey) {
     const w = a.id ? getWorker(a.id) : mine()[0];
     return w && w.tenant === tenantBindKey ? describeWorker(w, { full: true }) : "error: no such worker.";
   }
+  const ownsRunning = (id) => running.has(id) && getWorker(id)?.tenant === tenantBindKey;
   if (action === "stop") {
-    const ids = a.id ? [String(a.id)] : [...running.keys()];
-    for (const id of ids) if (running.has(id)) running.get(id).stopped = true;
+    const ids = (a.id ? [String(a.id)] : [...running.keys()]).filter(ownsRunning);
+    for (const id of ids) running.get(id).stopped = true;
     return ids.length ? `Stop asked for ${ids.join(", ")} (takes effect after their current step).` : "Nothing running.";
   }
   if (action === "wait") {
-    const want = a.id ? [String(a.id)] : [...running.keys()].filter((k) => getWorker(k)?.tenant === tenantBindKey);
+    const want = (a.id ? [String(a.id)] : [...running.keys()]).filter((k) => getWorker(k)?.tenant === tenantBindKey);
     const pending = want.filter((id) => running.has(id));
-    const ms = Math.min(WAIT_CAP_MS, Math.max(5_000, Number(a.timeout_seconds || 600) * 1000));
+    const secs = Number(a.timeout_seconds);
+    const ms = Math.min(WAIT_CAP_MS, Math.max(5_000, (Number.isFinite(secs) && secs > 0 ? secs : 600) * 1000));
     if (pending.length) {
       let timer;
       await Promise.race([Promise.allSettled(pending.map((id) => running.get(id).promise)), new Promise((r) => { timer = setTimeout(r, ms); })]);

@@ -15,6 +15,7 @@ import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, devServer, runTests } f
 import { BUILD_ANDROID_TOOL, RUN_ANDROID_TOOL, buildAndDescribe, runAndDescribe } from "./android-harness.js";
 import { DELIVER_TOOL, deliverProject, describeDelivery } from "./deliver.js";
 import { PLAN_TOOL, SPAWN_WORKER_TOOL, WORKERS_TOOL, runPlanTool, runWorkersTool, spawnWorker } from "./build-plan.js";
+import { CODE_TOOLS, EDIT_FILE_TOOL, addDependency, gitTool, lint, listFiles, replaceOnce, searchCode } from "./code-tools.js";
 import { saveChatFile } from "./chat-files.js";
 import { backupReposIfDue, repoRootOf } from "./repo-backup.js";
 import {
@@ -72,6 +73,8 @@ export const RICK_SECURITY_TOOLS = [
   PLAN_TOOL,
   SPAWN_WORKER_TOOL,
   WORKERS_TOOL,
+  EDIT_FILE_TOOL,
+  ...CODE_TOOLS,
   {
     type: "function",
     function: {
@@ -320,7 +323,6 @@ async function backupBefore(paths = []) {
   if (process.env.NODE_TEST_CONTEXT && !process.env.RICK_REPO_BACKUP_DIR) return;
   const extra = [];
   for (const p of paths) {
-    // eslint-disable-next-line no-await-in-loop
     const root = await repoRootOf(p).catch(() => null);
     if (root) extra.push(root);
   }
@@ -397,7 +399,6 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       afterApply: async (applied) => {
         const notes = new Set();
         for (const c of applied.slice(0, 200)) {
-          // eslint-disable-next-line no-await-in-loop
           const r = await autoCommitIfInGitRepo(c.path, "local", `from the sandbox: ${path.basename(c.path)}`).catch(() => null);
           if (r) notes.add(r);
           if (r === "committed") { const g = await selfEditGuardAfterCommit(c.path, path.basename(c.path), ctx); if (g) notes.add(g.trim()); }
@@ -414,6 +415,51 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "dev_server") {
       if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
       return await devServer({ action: a.action, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, command: typeof a.command === "string" ? a.command : "", port: a.port, id: typeof a.id === "string" ? a.id : "" });
+    }
+    if (name === "edit_file") {
+      if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      if (isNetworkPath(a.path)) return NETWORK_PATH_REFUSAL;
+      if (typeof a.old_text !== "string" || !a.old_text) return "error: old_text is required";
+      if (typeof a.new_text !== "string") return "error: new_text is required";
+      if (a.new_text.includes(REMOVED)) return `BLOCKED: new_text holds the placeholder "${REMOVED}", which stands where a secret was blanked out; writing it would replace the real value.`;
+      const secretWhy = secretPathReason(a.path);
+      if (secretWhy) return `BLOCKED: ${a.path} ${secretWhy} (hermes.env / .env / keys) — editing it needs Michael's explicit yes first, even in live chat.`;
+      const target = resolveToolPath(a.path);
+      let before;
+      try { before = fs.readFileSync(target, "utf8"); } catch { return `error: cannot read ${a.path} (edit_file changes a file that exists; use write_file to create one)`; }
+      const rep = replaceOnce(before, a.old_text, a.new_text);
+      if (rep.error) return `error: ${rep.error}`;
+      await backupBefore([target]);
+      fs.writeFileSync(target, rep.text);
+      const committed = await autoCommitIfInGitRepo(target, host, a.path);
+      const guard = committed === "committed" ? await selfEditGuardAfterCommit(target, a.path, ctx) : "";
+      const spacing = rep.how === "exact" ? "" : "; old_text matched with different spacing, the file's indentation was kept";
+      return committed ? `ok (${committed}${spacing})${guard}` : `ok (not inside a git repo — no auto-commit${spacing})`;
+    }
+    if (name === "search_code") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await searchCode({ pattern: a.pattern, folder: resolveToolPath(a.folder), glob: a.glob, regex: a.regex === true, caseSensitive: a.case_sensitive === true });
+    }
+    if (name === "list_files") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return listFiles({ folder: resolveToolPath(a.folder), depth: a.depth });
+    }
+    if (name === "git") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await gitTool({ action: a.action, folder: resolveToolPath(a.folder), path: typeof a.path === "string" ? a.path : undefined, sha: a.sha, count: a.count, staged: a.staged === true, backup: (paths) => backupBefore(paths) });
+    }
+    if (name === "lint") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await lint({ folder: resolveToolPath(a.folder) });
+    }
+    if (name === "add_dependency") {
+      if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
+      if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
+      return await addDependency({ name: a.name, version: a.version, folder: resolveToolPath(a.folder), manager: a.manager, dev: a.dev === true });
     }
     if (name === "plan") return runPlanTool(a, ctx.tenantBindKey);
     if (name === "spawn_worker") {

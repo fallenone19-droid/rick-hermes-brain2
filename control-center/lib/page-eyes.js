@@ -343,7 +343,7 @@ export const LOOK_TOOL = {
 };
 
 /** The screenshot token regex: a look result's chat-file token for a png, used by the chat loop to show the image to a vision model. */
-export const SHOT_TOOL_NAMES = new Set(["look_at_page", "run_android"]);
+export const SHOT_TOOL_NAMES = new Set(["look_at_page", "run_android", "workers"]); // workers: screenshots a worker took come back in its report
 export const LOOK_SHOT_TOKEN_RE = /\[\[file:(cf_[0-9a-f]{24})\|(look-[a-z]+(?:-\d+)?\.png)\]\]/g;
 
 /** The screenshot tokens in a round's tool outputs (look_at_page and run_android), in order, without repeats. */
