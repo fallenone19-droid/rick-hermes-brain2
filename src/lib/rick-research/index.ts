@@ -382,6 +382,16 @@ export type {
 } from "@/lib/rick-research/adapters/page-fetch-types";
 export type { ExecutePageFetchResult } from "@/lib/rick-research/execute-page-fetch";
 export {
+  OLLAMA_SEARCH_SOURCE_ID,
+  OLLAMA_SEARCH_PROVIDER,
+  OLLAMA_SEARCH_ENV_VAR,
+  OLLAMA_SEARCH_ENDPOINT,
+  ollamaWebSearch,
+  normalizeOllamaSearchResults,
+  validateOllamaSearchQuery,
+  getOllamaSearchApiKey,
+} from "@/lib/rick-research/adapters/ollama-search";
+export {
   BRAVE_SOURCE_ID,
   BRAVE_PROVIDER,
   BRAVE_ENV_VAR,
