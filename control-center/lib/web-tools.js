@@ -153,8 +153,10 @@ export async function readDocs(a, deps = {}) {
         // /latest rarely carries the README: take it from the repository (GitHub raw) or the homepage
         const gh = /github\.com\/([^/]+)\/([^/#?]+)/.exec(repo || v.homepage || "");
         if (gh) {
-          for (const branch of ["HEAD", "main", "master"]) {
-            try { const page = await fetchPage(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${branch}/README.md`, deps); readme = page.text; readmeFrom = `${gh[1]}/${gh[2]} README on GitHub`; break; } catch { /* next branch */ }
+          outer: for (const branch of ["HEAD", "main", "master"]) {
+            for (const file of ["README.md", "readme.md", "Readme.md", "README"]) {
+              try { const page = await fetchPage(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${branch}/${file}`, deps); readme = page.text; readmeFrom = `${gh[1]}/${gh[2]} ${file} on GitHub`; break outer; } catch { /* next casing / branch */ }
+            }
           }
         }
         if (!readme && v.homepage && !/github\.com/.test(v.homepage)) { try { const page = await fetchPage(v.homepage, deps); readme = page.text; readmeFrom = `the homepage ${page.url}`; } catch { /* no homepage text */ } }

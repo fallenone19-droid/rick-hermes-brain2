@@ -32,7 +32,7 @@ test("url: readable text with headings, menus and scripts gone; find returns pas
 
 test("package: npm README and PyPI description from the registry, with license and docs links; mdn opens the top hit", async () => {
   const npm = await readDocs({ package: "tiny-lib" }, deps);
-  assert.match(npm, /^tiny-lib 2\.0\.0 \(npm\) — a tiny lib\nhttps:\/\/www\.npmjs\.com\/package\/tiny-lib/); assert.match(npm, /License: MIT\nHomepage: https:\/\/tiny\.example\nSource: https:\/\/github\.com\/x\/tiny-lib\nREADME from x\/tiny-lib README on GitHub/); assert.match(npm, /retries: how many times to retry/);
+  assert.match(npm, /^tiny-lib 2\.0\.0 \(npm\) — a tiny lib\nhttps:\/\/www\.npmjs\.com\/package\/tiny-lib/); assert.match(npm, /License: MIT\nHomepage: https:\/\/tiny\.example\nSource: https:\/\/github\.com\/x\/tiny-lib\nREADME from x\/tiny-lib README.md on GitHub/); assert.match(npm, /retries: how many times to retry/);
   assert.match(await readDocs({ package: "requests" }, deps), /^requests 2\.3 \(PyPI\)/, "a lowercase name npm does not know falls back to PyPI");
   assert.match(await readDocs({ package: "tiny-lib", find: "retries" }, deps), /PASSAGES WITH "retries"/);
   const pip = await readDocs({ package: "reqlite", manager: "pip" }, deps);
