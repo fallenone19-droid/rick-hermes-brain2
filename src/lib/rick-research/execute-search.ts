@@ -1,6 +1,7 @@
 /**
  * Research search executor — routes capability then calls adapter.
- * Does not put Brave HTTP details here.
+ * Does not put provider HTTP details here.
+ * 2026-12-23: Ollama is the live GENERAL_WEB_SEARCH provider (Brave retired).
  */
 import type { ResearchEvidence, ResearchMode } from "@/lib/rick-research/types";
 import { routeResearchCapability } from "@/lib/rick-research/router";
@@ -10,11 +11,16 @@ import {
   type GeneralWebSearchResult,
 } from "@/lib/rick-research/adapters/types";
 import {
-  BRAVE_PROVIDER,
   BRAVE_SOURCE_ID,
   braveWebSearch,
   type BraveSearchDeps,
 } from "@/lib/rick-research/adapters/brave-search";
+import {
+  OLLAMA_SEARCH_PROVIDER,
+  OLLAMA_SEARCH_SOURCE_ID,
+  ollamaWebSearch,
+  type OllamaSearchDeps,
+} from "@/lib/rick-research/adapters/ollama-search";
 
 export type ExecuteResearchSearchOpts = {
   query: string;
@@ -22,12 +28,14 @@ export type ExecuteResearchSearchOpts = {
   requireLive?: boolean;
   maxResults?: number;
   runId?: string;
-  /** Stage 8 query budget — refuse additional Brave calls beyond maxQueries. */
+  /** Stage 8 query budget — refuse additional provider calls beyond maxQueries. */
   maxQueries?: number;
-  /** Count of Brave searches already executed in this run. */
+  /** Count of provider searches already executed in this run. */
   queriesUsed?: number;
   /** Test injection for Brave HTTP. */
   braveDeps?: BraveSearchDeps;
+  /** Test injection for Ollama HTTP. */
+  ollamaDeps?: OllamaSearchDeps;
 };
 
 export type ExecuteResearchSearchResult = {
@@ -44,7 +52,7 @@ export type ExecuteResearchSearchResult = {
 };
 
 /**
- * Execute GENERAL_WEB_SEARCH via router → Brave adapter.
+ * Execute GENERAL_WEB_SEARCH via router → adapter (Ollama first, Brave fallback).
  * Never falls back to fixtures.
  */
 export async function executeResearchSearch(
@@ -59,7 +67,7 @@ export async function executeResearchSearch(
   if (opts.maxQueries != null && used >= opts.maxQueries) {
     return {
       status: "FAILED",
-      provider: BRAVE_PROVIDER,
+      provider: OLLAMA_SEARCH_PROVIDER,
       query: opts.query,
       evidence: [],
       warnings: [
@@ -112,9 +120,12 @@ export async function executeResearchSearch(
     };
   }
 
-  const selected = route.selectedSources.find((s) => s.id === BRAVE_SOURCE_ID);
+  // Prefer Ollama (Brave retired 2026-12-23); Brave remains as a fallback adapter.
+  const selected =
+    route.selectedSources.find((s) => s.id === OLLAMA_SEARCH_SOURCE_ID) ??
+    route.selectedSources.find((s) => s.id === BRAVE_SOURCE_ID);
   if (!selected) {
-    // A non-Brave LIVE source was selected but we only implement Brave in Stage 3
+    // A non-Ollama/non-Brave LIVE source was selected but no Stage 3 executor exists for it
     return {
       status: "UNAVAILABLE",
       query: opts.query,
@@ -129,21 +140,32 @@ export async function executeResearchSearch(
     };
   }
 
+  const useOllama = selected.id === OLLAMA_SEARCH_SOURCE_ID;
+
   try {
-    const result: GeneralWebSearchResult = await braveWebSearch(
-      {
-        query: opts.query,
-        maxResults: opts.maxResults,
-        runId,
-      },
-      opts.braveDeps,
-    );
+    const result: GeneralWebSearchResult = useOllama
+      ? await ollamaWebSearch(
+          {
+            query: opts.query,
+            maxResults: opts.maxResults,
+            runId,
+          },
+          opts.ollamaDeps,
+        )
+      : await braveWebSearch(
+          {
+            query: opts.query,
+            maxResults: opts.maxResults,
+            runId,
+          },
+          opts.braveDeps,
+        );
 
     console.info(
       JSON.stringify({
         event: "research_search",
         runId,
-        provider: BRAVE_PROVIDER,
+        provider: result.provider,
         query: opts.query.slice(0, 120),
         started,
         ended: nowIso(),
@@ -161,7 +183,7 @@ export async function executeResearchSearch(
       evidence: result.results,
       warnings: result.warnings,
       routeStatus: route.status,
-      selectedSourceIds: [BRAVE_SOURCE_ID],
+      selectedSourceIds: [selected.id],
       rejectedSources: baseReject,
     };
   } catch (err) {
@@ -179,7 +201,7 @@ export async function executeResearchSearch(
         JSON.stringify({
           event: "research_search",
           runId,
-          provider: BRAVE_PROVIDER,
+          provider: err.provider,
           query: opts.query.slice(0, 120),
           started,
           ended: nowIso(),
@@ -194,17 +216,17 @@ export async function executeResearchSearch(
           ? "LIVE_RESEARCH_UNAVAILABLE (security blocked — no fixture fallback)"
           : err.code === "MISSING_CREDENTIALS"
             ? "LIVE_RESEARCH_UNAVAILABLE (missing credentials — no fixture fallback)"
-            : `LIVE RESEARCH FAILED — Provider: Brave Search — Reason: ${err.code}`;
+            : `LIVE RESEARCH FAILED — Provider: ${err.provider} — Reason: ${err.code}`;
 
       return {
         status,
-        provider: BRAVE_PROVIDER,
+        provider: err.provider,
         query: opts.query,
         evidence: [],
         warnings: [liveLabel, err.message],
         errorCode: err.code,
         routeStatus: route.status,
-        selectedSourceIds: [BRAVE_SOURCE_ID],
+        selectedSourceIds: [selected.id],
         rejectedSources: baseReject,
       };
     }
