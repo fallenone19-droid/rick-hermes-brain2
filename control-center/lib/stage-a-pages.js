@@ -493,6 +493,7 @@ export function chatWithRickPageHtml(opts = {}) {
             <button class="primary" type="submit" id="chat-send-btn">Send</button>
             <button type="button" class="secondary chat-stop-btn" id="chat-stop-btn" hidden title="Stop the running work after its current step">■ Stop</button>
             <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
+            <button type="button" class="secondary" id="chat-refresh-btn" data-rick-chat-refresh="1" title="Recheck the current request and refresh the chat — never retries or resends">⟳ Refresh</button>
             <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
           </div>
         </form>

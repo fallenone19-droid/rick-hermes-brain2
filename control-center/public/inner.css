@@ -1968,3 +1968,10 @@ body.home-shell.auth-shell {
 #job-board button.jb-inspect:disabled{opacity:.5;cursor:default}
 #job-board .jb-msg{grid-column:1/-1;font-size:13px}
 .inner .chat-bubble-body.jb-verdict{white-space:pre-wrap}
+
+/* Refresh action inside an UNKNOWN bubble (same request id, no retry). */
+.inner .chat-refresh-inline {
+  margin-top: 8px;
+  font-size: 12px;
+  padding: 4px 10px;
+}

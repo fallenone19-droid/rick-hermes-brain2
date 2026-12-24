@@ -22,6 +22,7 @@
   const sendBtn = document.getElementById("chat-send-btn");
   // Stop (item 10): visible only while a reply is running; posts /api/chat/stop (same CSRF token as Send).
   const stopBtn = document.getElementById("chat-stop-btn");
+  const refreshBtn = document.getElementById("chat-refresh-btn");
   if (stopBtn) {
     stopBtn.addEventListener("click", function () {
       stopBtn.disabled = true;
@@ -99,6 +100,13 @@
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
   const POLL_INTERVAL_MS = 2000;
+  /**
+   * Poll ceiling = time since the server LAST ANSWERED about this request,
+   * not total wall time. Rick's build jobs routinely run past 15 minutes;
+   * while the server keeps saying QUEUED/RUNNING we keep polling. Only when
+   * the status endpoint has been unreachable/unverifiable for this long do we
+   * stop and show honest UNKNOWN (identity retained; Refresh rechecks).
+   */
   const POLL_MAX_MS = 15 * 60 * 1000;
   let inFlight = false;
   let stickToBottom = true;
@@ -508,12 +516,120 @@
   }
 
   /**
+   * One status recheck of the SAME request identity (no POST, no new id).
+   * Used on page load after an UNKNOWN and by the Refresh button. If the
+   * server says the request is still running, active polling resumes;
+   * if it is terminal, the reply renders in place.
+   */
+  function recheckActiveRequest(key, csrf) {
+    setBusy(false);
+    setWorking(false);
+    if (composerStatus) {
+      composerStatus.hidden = false;
+      composerStatus.textContent =
+        "Rechecking prior request (same id retained — observation only)…";
+    }
+    return fetch(statusUrl(key), {
+      method: "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "X-CSRF-Token": csrf || "" },
+    })
+      .then(function (res) {
+        return res.json().then(function (data) {
+          return { res: res, data: data };
+        });
+      })
+      .then(function (pack) {
+        if (suppressActiveObservation) return;
+        const data = pack.data;
+        if (!pack.res.ok || !data) {
+          if (composerStatus) {
+            composerStatus.textContent =
+              "Prior request UNKNOWN (same id retained — observation only)";
+          }
+          return;
+        }
+        if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
+          pollCeilingReached = false;
+          setBusy(true);
+          pollUntilTerminal(key, null, csrf);
+          return;
+        }
+        renderTerminalFromData(
+          {
+            ok: data.state === "COMPLETED",
+            unknown: data.state === "UNKNOWN" || data.unknown,
+            reply: data.reply,
+            userMessage: data.userMessage,
+            error: data.lastError || data.lastErrorCode,
+            state: data.state,
+            clientRequestId: data.clientRequestId || activeClientRequestId,
+            requestId: data.requestId,
+          },
+          null,
+        );
+      })
+      .catch(function () {
+        /* keep identity; user can refresh again */
+        if (composerStatus) {
+          composerStatus.textContent =
+            "Prior request UNKNOWN (same id retained — observation only)";
+        }
+      });
+  }
+
+  /**
+   * Refresh: recheck the remembered request in place when there is one;
+   * otherwise reload the page so the transcript matches the server.
+   */
+  function refreshChat() {
+    const key = activeRequestId || activeClientRequestId;
+    if (key && (pollCeilingReached || !inFlight)) {
+      recheckActiveRequest(key, csrfInput.value);
+      return;
+    }
+    if (key && inFlight) {
+      // Still actively polling — nothing stale to recheck.
+      if (composerStatus) {
+        composerStatus.hidden = false;
+        composerStatus.textContent = "Still observing the running request…";
+      }
+      return;
+    }
+    window.location.reload();
+  }
+
+  /** Add a Refresh action to an UNKNOWN bubble (same request id, no POST). */
+  function attachRefreshAction(bubbleEl) {
+    if (!bubbleEl) return;
+    const body = bubbleEl.querySelector(".chat-bubble-body") || bubbleEl;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "secondary chat-refresh-inline";
+    btn.setAttribute("data-rick-chat-refresh", "1");
+    btn.textContent = "⟳ Refresh";
+    btn.title = "Recheck this same request — no retry, no new request";
+    btn.addEventListener("click", function () {
+      refreshChat();
+    });
+    body.appendChild(document.createElement("br"));
+    body.appendChild(btn);
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", function () {
+      refreshChat();
+    });
+  }
+
+  /**
    * Poll observation-only status for the SAME request identity.
    * Never POSTs again; never mints a new clientRequestId.
    * Poll ceiling may stop active polling but must NOT discard identity.
    */
   function pollUntilTerminal(requestKey, pendingEl, csrf) {
     const started = Date.now();
+    let lastGoodStatusAt = started;
     const observedClientRequestId = activeClientRequestId;
     setWorking(true, "Rick is still working…");
     if (composerStatus) {
@@ -538,8 +654,8 @@
       ) {
         return;
       }
-      if (Date.now() - started > POLL_MAX_MS) {
-        // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
+      if (Date.now() - lastGoodStatusAt > POLL_MAX_MS) {
+        // Ceiling: no verified server answer for POLL_MAX_MS — stop polling, keep identity, show honest UNKNOWN.
         const ceiling = Life.decideOnPollCeiling({
           clientRequestId: activeClientRequestId,
           requestId: activeRequestId || requestKey,
@@ -550,13 +666,14 @@
           ceiling.requestId,
           ceiling.state || "UNKNOWN",
         );
-        appendBubble({
+        const ceilingBubble = appendBubble({
           role: "assistant",
           content:
-            "Request state is UNKNOWN after waiting. Rick will not automatically repeat this action. Identity retained — refresh to recheck the same request.",
+            "Request state is UNKNOWN after waiting: Rick's server has not answered about this request for 15 minutes. Rick will not automatically repeat this action. Identity retained — press Refresh to recheck the same request.",
           error: true,
           clientRequestId: activeClientRequestId,
         });
+        attachRefreshAction(ceilingBubble);
         setWorking(false);
         setBusy(false);
         if (pendingEl) pendingEl.classList.remove("chat-pending");
@@ -593,6 +710,7 @@
             return;
           }
           if (v.bindRequestId) activeRequestId = v.bindRequestId;
+          lastGoodStatusAt = Date.now();
           const decision = Life.decideAfterStatusPayload(
             data,
             activeClientRequestId,
@@ -688,9 +806,10 @@
       showDetachedStatusNotice(msg);
     }
 
+    let lastGoodStatusAt = started;
     function tick() {
-      if (Date.now() - started > POLL_MAX_MS) {
-        // Ceiling without verified status — do not mutate detached store.
+      if (Date.now() - lastGoodStatusAt > POLL_MAX_MS) {
+        // Ceiling: no verified status for POLL_MAX_MS — do not mutate detached store.
         current.pollingStopped = true;
         current.state = "UNKNOWN";
         finishDetachedNotice(
@@ -728,6 +847,7 @@
             return;
           }
           if (verified.bindRequestId) current.requestId = verified.bindRequestId;
+          lastGoodStatusAt = Date.now();
           const ui = Life.decideDetachedObservationUi({
             observation: current,
             activeThreadId: currentActiveThreadId(),
@@ -970,50 +1090,7 @@
 
     if (resume.action === "recheck_status") {
       // Honest UNKNOWN — retain identity; do not auto-execute/retry.
-      setBusy(false);
-      setWorking(false);
-      if (composerStatus) {
-        composerStatus.hidden = false;
-        composerStatus.textContent =
-          "Prior request UNKNOWN (same id retained — observation only)";
-      }
-      // One status recheck without POST.
-      fetch(statusUrl(key), {
-        method: "GET",
-        credentials: "same-origin",
-        headers: { Accept: "application/json", "X-CSRF-Token": csrf || "" },
-      })
-        .then(function (res) {
-          return res.json().then(function (data) {
-            return { res: res, data: data };
-          });
-        })
-        .then(function (pack) {
-          if (suppressActiveObservation) return;
-          const data = pack.data;
-          if (!pack.res.ok || !data) return;
-          if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
-            setBusy(true);
-            pollUntilTerminal(key, null, csrf);
-            return;
-          }
-          renderTerminalFromData(
-            {
-              ok: data.state === "COMPLETED",
-              unknown: data.state === "UNKNOWN" || data.unknown,
-              reply: data.reply,
-              userMessage: data.userMessage,
-              error: data.lastError || data.lastErrorCode,
-              state: data.state,
-              clientRequestId: data.clientRequestId || activeClientRequestId,
-              requestId: data.requestId,
-            },
-            null,
-          );
-        })
-        .catch(function () {
-          /* keep identity; user can refresh again */
-        });
+      recheckActiveRequest(key, csrf);
       return;
     }
 
