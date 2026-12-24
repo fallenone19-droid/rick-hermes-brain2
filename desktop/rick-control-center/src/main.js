@@ -41,6 +41,8 @@ const {
   DEPLOYED_MANIFEST_NAME,
   MANIFEST_NAME,
   describePayloadFailure,
+  buildGitManagedRuntimeProbe,
+  decideGitManagedRuntime,
 } = require("./runtime-payload");
 const fs = require("node:fs");
 const {
@@ -283,6 +285,39 @@ async function readDeployedManifestViaWsl(distro) {
 }
 
 async function ensureControlCenterPayload(distro, portInfo) {
+  // Git-managed runtime: Rick lands on main and /home/omni/rick-canonical-runtime is a git checkout.
+  // Never copy a snapshot over it — just connect (or start the backend from the checkout).
+  const gitProbe = buildWslExecCommand(distro, buildGitManagedRuntimeProbe(walls.CANONICAL_WSL_RUNTIME));
+  const gitRes = await runCmd(gitProbe.exe, gitProbe.args);
+  const gitDecision = decideGitManagedRuntime(`${gitRes.stdout || ""}${gitRes.stderr || ""}`);
+  if (gitDecision.gitManaged) {
+    sendSplash({ phase: "Connecting to Rick…" });
+    const deployedManifest = await readDeployedManifestViaWsl(distro);
+    const safety = planActiveBackendUpdateSafety({
+      updateNeeded: false,
+      listening: Boolean(portInfo?.listening),
+      health: portInfo?.health || null,
+      launchedByApp: Boolean(supervisor.launchedByApp),
+    });
+    const plan = { action: "NOOP", reason: "GIT_MANAGED_RUNTIME", updateNeeded: false, packagedHash: null, deployedHash: deployedManifest?.CONTROL_CENTER_PAYLOAD_HASH || null };
+    lastPayloadDiagnostics = {
+      payloadSource: "git_managed_runtime",
+      packagedControlCenterCommit: null,
+      deployedControlCenterCommit: deployedManifest?.CONTROL_CENTER_SOURCE_COMMIT || null,
+      controlCenterPayloadHash: null,
+      runtimeUpdateStatus: plan.action,
+      runtimeUpdateAction: safety.action,
+    };
+    return {
+      ok: true,
+      action: safety.action === "ATTACH" ? "NOOP_ATTACH" : "NOOP",
+      packagedManifest: null,
+      deployedManifest,
+      plan,
+      safety,
+      source: "git_managed_runtime",
+    };
+  }
   sendSplash({ phase: "Updating Control Center…" });
   const deployedManifest = await readDeployedManifestViaWsl(distro);
   const resolved = resolveControlCenterPayloadSource({

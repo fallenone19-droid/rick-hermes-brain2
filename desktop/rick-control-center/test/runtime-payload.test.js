@@ -537,3 +537,26 @@ it("a failed validation is described in words, never as an object", () => {
   assert.match(text, /public\//);
   assert.doesNotMatch(text, /\[object Object\]/);
 });
+
+describe("git-managed runtime (2026-12-23): the app never deploys over a git checkout", () => {
+  const rp = require("../src/runtime-payload");
+  it("probe checks the runtime root's .git and prints one marker", () => {
+    const cmd = rp.buildGitManagedRuntimeProbe("/home/omni/rick-canonical-runtime");
+    assert.match(cmd, /\[ -e '\/home\/omni\/rick-canonical-runtime\/\.git' \]/);
+    assert.match(cmd, /RICK_RUNTIME_GIT_CHECKOUT/);
+    assert.throws(() => rp.buildGitManagedRuntimeProbe("/bad'quote"), /RUNTIME_ROOT_INVALID/);
+  });
+  it("git checkout -> skip deploy; plain folder -> deploy allowed; garbage -> deploy allowed but flagged", () => {
+    assert.deepEqual(rp.decideGitManagedRuntime("RICK_RUNTIME_GIT_CHECKOUT\n"), { gitManaged: true, action: "SKIP_DEPLOY_GIT_MANAGED", reason: "GIT_MANAGED_RUNTIME" });
+    assert.deepEqual(rp.decideGitManagedRuntime("RICK_RUNTIME_NOT_GIT\n"), { gitManaged: false, action: "DEPLOY_ALLOWED", reason: "NOT_GIT_CHECKOUT" });
+    assert.equal(rp.decideGitManagedRuntime("").reason, "PROBE_UNREADABLE");
+    assert.equal(rp.decideGitManagedRuntime(undefined).gitManaged, false);
+  });
+  it("a git-managed runtime attaches when the backend is healthy and starts it when not — never BLOCK_UPDATE", () => {
+    const healthy = rp.planActiveBackendUpdateSafety({ updateNeeded: false, listening: true, health: { healthy: true }, launchedByApp: false });
+    assert.equal(healthy.action, "ATTACH");
+    const down = rp.planActiveBackendUpdateSafety({ updateNeeded: false, listening: false, health: null, launchedByApp: false });
+    assert.notEqual(down.action, "BLOCK_UPDATE");
+  });
+});
+

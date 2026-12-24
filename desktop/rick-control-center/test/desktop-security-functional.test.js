@@ -53,7 +53,7 @@ describe("desktop walls / identity", () => {
   it("holds Stage 1 product identity and permanent walls", () => {
     assert.equal(walls.PRODUCT_NAME, "Rick Control Center");
     assert.equal(walls.APP_ID, "com.omni.rick.controlcenter");
-    assert.equal(walls.APP_VERSION, "2.5.0");
+    assert.equal(walls.APP_VERSION, "2.5.1");
     assert.equal(walls.PREFER_WINDOWS_DESKTOP_SYNC_PAYLOAD, true);
     assert.equal(walls.REFUSE_PACKAGED_REGRESSION_OVER_SYNC, true);
     assert.equal(walls.DESKTOP_FRAMEWORK, "Electron");

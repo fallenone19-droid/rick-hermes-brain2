@@ -809,7 +809,31 @@ function buildWslStopRickBackendScript(opts = {}) {
   ].join("\n");
 }
 
+
+// Git-managed runtime (2026-12-23): since Rick lands on main and the WSL runtime is a real git checkout,
+// the desktop app must never copy a packaged/Desktop snapshot over it. The probe runs inside WSL and prints
+// one marker; the decision is pure so it can be tested without Windows or WSL.
+const GIT_MANAGED_RUNTIME_MARKER = "RICK_RUNTIME_GIT_CHECKOUT";
+const NOT_GIT_RUNTIME_MARKER = "RICK_RUNTIME_NOT_GIT";
+function buildGitManagedRuntimeProbe(runtimeRoot) {
+  const root = String(runtimeRoot || "").trim();
+  if (!root || /['\n\r]/.test(root)) throw new Error("RUNTIME_ROOT_INVALID");
+  return `if [ -e '${root}/.git' ]; then echo ${GIT_MANAGED_RUNTIME_MARKER}; else echo ${NOT_GIT_RUNTIME_MARKER}; fi`;
+}
+function decideGitManagedRuntime(probeOutput) {
+  const out = String(probeOutput || "");
+  const gitManaged = out.includes(GIT_MANAGED_RUNTIME_MARKER);
+  return {
+    gitManaged,
+    action: gitManaged ? "SKIP_DEPLOY_GIT_MANAGED" : "DEPLOY_ALLOWED",
+    reason: gitManaged ? "GIT_MANAGED_RUNTIME" : out.includes(NOT_GIT_RUNTIME_MARKER) ? "NOT_GIT_CHECKOUT" : "PROBE_UNREADABLE",
+  };
+}
+
 module.exports = {
+  GIT_MANAGED_RUNTIME_MARKER,
+  buildGitManagedRuntimeProbe,
+  decideGitManagedRuntime,
   MANIFEST_NAME,
   DEPLOYED_MANIFEST_NAME,
   PRESERVE_NAMES,

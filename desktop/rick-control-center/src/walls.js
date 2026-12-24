@@ -8,7 +8,7 @@ module.exports = {
   AUTHORIZATION: "APPROVE_RICK_WINDOWS_DESKTOP_APP",
   PRODUCT_NAME: "Rick Control Center",
   APP_ID: "com.omni.rick.controlcenter",
-  APP_VERSION: "2.5.0",
+  APP_VERSION: "2.5.1",
   DESKTOP_FRAMEWORK: "Electron",
 
   RICK_WINDOWS_DESKTOP_APP: "IN_PROGRESS",

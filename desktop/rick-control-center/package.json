@@ -1,7 +1,7 @@
 {
   "name": "rick-control-center-desktop",
   "productName": "Rick Control Center",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "description": "Windows desktop shell for the canonical Rick Control Center",
   "author": "OMNI / Rick",
