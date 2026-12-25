@@ -66,10 +66,15 @@
     return out;
   }
 
-  /** Inline pieces: `code`, **bold**, [text](http-url). Returns [{t:"text"|"code"|"b"|"a", text, href?}]. */
+  /**
+   * Inline pieces: `code`, **bold**, ![alt](http-image-url), [text](http-url).
+   * Returns [{t:"text"|"code"|"b"|"img"|"a", text, href?, src?}].
+   * Images (added 2026-12-25, "there is no picture morty"): a markdown image with an
+   * http(s) source renders as a real picture; anything else stays plain text.
+   */
   function parseInline(src) {
     const parts = [];
-    const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|!\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
     let last = 0;
     let m;
     const s = String(src || "");
@@ -77,7 +82,8 @@
       if (m.index > last) parts.push({ t: "text", text: s.slice(last, m.index) });
       if (m[1] != null) parts.push({ t: "code", text: m[1] });
       else if (m[2] != null) parts.push({ t: "b", text: m[2] });
-      else parts.push({ t: "a", text: m[3], href: m[4] });
+      else if (m[4] != null) parts.push({ t: "img", text: m[3] || "picture", src: m[4] });
+      else parts.push({ t: "a", text: m[5], href: m[6] });
       last = re.lastIndex;
     }
     if (last < s.length) parts.push({ t: "text", text: s.slice(last) });
@@ -88,6 +94,29 @@
     parseInline(src).forEach(function (p) {
       if (p.t === "text") {
         el.appendChild(document.createTextNode(p.text));
+        return;
+      }
+      if (p.t === "img") {
+        // A picture in the reply: shown inline, opens full size in a new tab. No referrer leaves
+        // the Command Center; a broken link falls back to its alt text instead of a blank box.
+        const link = document.createElement("a");
+        link.href = p.src;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "chat-img-link";
+        const img = document.createElement("img");
+        img.className = "chat-img";
+        img.alt = p.text;
+        img.title = p.text;
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.referrerPolicy = "no-referrer";
+        img.src = p.src;
+        img.addEventListener("error", function () {
+          link.textContent = "[picture did not load: " + p.text + "] " + p.src;
+        });
+        link.appendChild(img);
+        el.appendChild(link);
         return;
       }
       const node = document.createElement(p.t === "code" ? "code" : p.t === "b" ? "strong" : "a");

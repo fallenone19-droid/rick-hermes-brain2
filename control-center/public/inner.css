@@ -2012,3 +2012,18 @@ body.home-shell.auth-shell {
 .inner .chat-live-prose {
   white-space: pre-wrap;
 }
+
+/* Pictures in a reply (markdown image with an http(s) source). */
+.inner .chat-img {
+  display: block;
+  max-width: min(100%, 520px);
+  max-height: 420px;
+  height: auto;
+  border-radius: 8px;
+  margin: 6px 0;
+}
+.inner .chat-img-link {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

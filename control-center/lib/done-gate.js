@@ -38,6 +38,13 @@ export function gateEnabled(env = process.env) { return env.CHAT_DONE_GATE !== "
 const maxNudges = (env) => { const n = Number(env.CHAT_DONE_MAX_NUDGES); return Number.isFinite(n) && n >= 0 ? n : MAX_NUDGES; };
 
 /** True when the answer ends by asking Michael something: he answers first, the gate waits. */
+/** Every http(s) URL in a piece of text, trailing punctuation trimmed. */
+export function urlsIn(text) {
+  const out = [];
+  for (const m of String(text || "").matchAll(/https?:\/\/[^\s"'<>\\)\]]+/g)) out.push(m[0].replace(/[.,;:!?]+$/, ""));
+  return out;
+}
+
 export function endsWithQuestion(text) {
   const lines = String(text || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
   const last = lines[lines.length - 1] || "";
@@ -75,6 +82,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const runs = new Map(); // project -> { at, status }
   const servers = new Map(); // "http://127.0.0.1:1234" -> project (this message's dev_server starts)
   const asked = new Set(); // "<kind>:<project>" already nudged
+  const seenUrls = new Set(); // every http(s) URL a tool of this message was given or returned (pictures must come from here)
   let nudges = 0;
   let inspection = null; // verdict { grade, pass, summary, wrong, fix } | { notGraded }
   let inspectorNudged = false;
@@ -109,6 +117,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       try {
         const a = args && typeof args === "object" ? args : {};
         const text = String(out || "");
+        for (const u of urlsIn(JSON.stringify(a))) seenUrls.add(u);
+        for (const u of urlsIn(text)) seenUrls.add(u);
         if ((name === "write_file" || name === "edit_file") && a.host !== "3090" && typeof a.path === "string" && !failedOut(text)) noteWrite(a.path);
         if (name === "apply_sandbox_changes" && /^Copied \d+ changes? onto the real files/.test(text)) {
           for (const m of text.matchAll(/^(?:changed|added|new|replaced): (\S.*)$/gm)) noteWrite(m[1].trim());
@@ -143,6 +153,21 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     },
     /** Did this message write code, a page or an app anywhere? */
     builtSomething() { return builtCode(); },
+
+    /**
+     * Pictures in the answer (![alt](http-url)) whose URL no tool of this message fetched, checked or was handed
+     * (added 2026-12-25: Morty answered "show me a cat" with a made-up unsplash link, twice). A URL counts as
+     * checked when it, or a longer/shorter form of it, went through any tool call or came back in any tool output.
+     */
+    unverifiedPictures(answerText) {
+      const out = [];
+      for (const m of String(answerText || "").matchAll(/!\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g)) {
+        const u = m[1];
+        const ok = seenUrls.has(u) || [...seenUrls].some((v) => v.length > 24 && (u.startsWith(v) || v.startsWith(u)));
+        if (!ok && !out.includes(u)) out.push(u);
+      }
+      return out;
+    },
 
     /** Everything still missing, per project: [{ project, kind, text }]. Empty when the work is verified. */
     missing() {
@@ -183,7 +208,17 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
      */
     async nextStep(userText, answerText = "") {
       try {
-        if (!gateEnabled(env) || !builtCode() || sandboxOn() || endsWithQuestion(answerText)) return null;
+        if (!gateEnabled(env)) return null;
+        // A picture nobody checked is never final, whether or not code was written.
+        const pics = gate.unverifiedPictures(answerText);
+        if (pics.length && !asked.has("picture") && nudges < limit) {
+          nudges++; asked.add("picture");
+          return {
+            label: "done check: picture link not verified; the answer above is not final",
+            message: `${NOTE}\nYour answer shows ${pics.length === 1 ? "a picture" : `${pics.length} pictures`} from ${pics.length === 1 ? "a link" : "links"} that no tool in this message fetched or checked:${pics.map((u) => `\n- ${u}`).join("")}\nA guessed or remembered image link shows Michael a broken box. Do this now with the tools: find a real image (web_search), check the link answers (run_shell: curl -sIL <url> — HTTP 200 and Content-Type image/...), then download it and attach_file_to_chat it (or, if attaching is not possible, use the checked link as ![what it shows](url)). Then answer again with only what you verified. No test pages, no project folders.`,
+          };
+        }
+        if (!builtCode() || sandboxOn() || endsWithQuestion(answerText)) return null;
         const miss = gate.missing();
         if (miss.length) {
           const fresh = miss.filter((m) => !asked.has(`${m.kind}:${m.project}`));
@@ -243,9 +278,13 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     },
 
     /** The line under the answer that tells Michael what was verified. Empty when no code was written. Never throws. */
-    closingNote() {
+    closingNote(answerText = "") {
       try {
-        if (!gateEnabled(env) || !builtCode()) return "";
+        if (!gateEnabled(env)) return "";
+        const pics = gate.unverifiedPictures(answerText);
+        if (!builtCode()) {
+          return pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "";
+        }
         if (sandboxOn()) return "\n\n— DONE CHECK: not verified: the Sandbox button is on, so tests, looks and phone runs could not happen. Turn it off and ask again to verify.";
         const miss = gate.missing();
         const parts = [];
@@ -258,6 +297,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${list(inspection.wrong)[0] || inspection.summary || "see above"}${inspectorNudged && !regraded ? "; not graded again after the fix" : ""})`}`);
         else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
         const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));
+        for (const u of pics) notOk.push(`picture link never checked by a tool in this message (may not load): ${u}`);
         let line = `\n\n— DONE CHECK: ${parts.length ? parts.join(" · ") : "nothing verified"}.`;
         if (notOk.length) line += ` NOT VERIFIED:${notOk.map((n) => `\n- ${n}`).join("")}`;
         return line;
