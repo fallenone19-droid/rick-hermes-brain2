@@ -44,3 +44,16 @@ test("look_at_image: not a picture, unreadable, too big, or no vision model → 
   assert.match(await lookAtImage({ path: "/a.png" }, { readBytes: async () => png(2, 2), vision: null }), /no vision model is set up here/);
   assert.match(await lookAtImage({}, {}), /^error: path is required/);
 });
+
+test("look_at_image find: asks for JSON boxes on the 0-1000 grid and answers with pixel boxes and centres", async () => {
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ choices: [{ message: { content: '```json\n[{"what":"Rick\'s nose","box":[310,527,340,560],"found":true},{"what":"a hat","found":false}]\n```' } }] }) }; };
+  try {
+    const out = await lookAtImage({ path: "/tmp/rm.png", find: ["Rick's nose", "a hat"] }, { readBytes: async () => png(1024, 640), vision: { model: "m", base: "http://v/v1" } });
+    assert.match(sent.messages[0].content[0].text, /Locate each of these.*1\. Rick's nose\n2\. a hat.*Answer ONLY with JSON/s);
+    assert.match(out, /FOUND Rick's nose: pixels x 317-348, y 337-358; CENTRE \(333, 348\); width 31, height 21/);
+    assert.match(out, /NOT FOUND: a hat/);
+    assert.match(out, /do not round them to guesses/);
+  } finally { globalThis.fetch = realFetch; }
+});

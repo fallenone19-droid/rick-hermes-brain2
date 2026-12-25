@@ -387,7 +387,8 @@ export const IMAGE_LOOK_TOOL = {
       properties: {
         path: { type: "string", description: "The image file." },
         host: { type: "string", enum: ["local", "3090"] },
-        question: { type: "string", description: "What you want to know about it. Default: describe it, with the rough pixel position of each main thing." },
+        question: { type: "string", description: "What you want to know about it. Default: describe it, with the position of each main thing." },
+        find: { type: "array", items: { type: "string" }, description: "Names of things to locate exactly, e.g. [\"Rick's nose\", \"Morty's nose\"]. The answer then gives each one's pixel box and centre, ready to use in drawing code. Use this before drawing on a picture, and again afterwards (e.g. find the mustache and the nose) to check placement." },
       },
       required: ["path"],
     },
@@ -422,6 +423,37 @@ export function imageSize(b) {
   return null;
 }
 export const IMAGE_LOOK_MAX_BYTES = 8 * 1024 * 1024;
+/** The question for `find`: strict JSON boxes on the 0-1000 grid. */
+export function findQuestion(names) {
+  const list = names.map((x, i) => `${i + 1}. ${x}`).join("\n");
+  return `Locate each of these in the picture:\n${list}\nAnswer ONLY with JSON, nothing else: [{"what":"<name as given>","box":[x1,y1,x2,y2],"found":true}] — box on the 0-1000 grid (x 0 left → 1000 right, y 0 top → 1000 bottom), tight around the thing. If one is not in the picture, give "found":false and no box.`;
+}
+/** Parse the vision model's JSON answer into pixel boxes. Returns [{ what, found, grid, px, centre }] or null when unparseable. */
+export function parseFound(text, size) {
+  const m = /\[[\s\S]*\]/.exec(String(text || "").replace(/```(?:json)?/g, ""));
+  if (!m) return null;
+  let arr;
+  try { arr = JSON.parse(m[0]); } catch { return null; }
+  if (!Array.isArray(arr)) return null;
+  return arr.map((it) => {
+    const what = String(it?.what ?? it?.name ?? "?");
+    const b = Array.isArray(it?.box || it?.bbox) ? (it.box || it.bbox).map(Number) : null;
+    const ok = it?.found !== false && b && b.length === 4 && b.every((v) => Number.isFinite(v));
+    if (!ok) return { what, found: false };
+    const g = [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])];
+    if (!size) return { what, found: true, grid: g };
+    const px = [Math.round(g[0] * size.width / 1000), Math.round(g[1] * size.height / 1000), Math.round(g[2] * size.width / 1000), Math.round(g[3] * size.height / 1000)];
+    return { what, found: true, grid: g, px, centre: [Math.round((px[0] + px[2]) / 2), Math.round((px[1] + px[3]) / 2)] };
+  });
+}
+/** Lines the model can copy numbers from. */
+export function describeFound(found, size) {
+  return found.map((f) => {
+    if (!f.found) return `NOT FOUND: ${f.what}`;
+    if (!f.px) return `FOUND ${f.what}: grid box [${f.grid.join(", ")}] (picture size unknown; pixels = grid × size / 1000)`;
+    return `FOUND ${f.what}: pixels x ${f.px[0]}-${f.px[2]}, y ${f.px[1]}-${f.px[3]}; CENTRE (${f.centre[0]}, ${f.centre[1]}); width ${f.px[2] - f.px[0]}, height ${f.px[3] - f.px[1]}`;
+  }).join("\n") + (size ? `\n(picture ${size.width}x${size.height} px; use these pixel numbers as they are in your drawing code — do not round them to guesses)` : "");
+}
 export const IMAGE_DEFAULT_QUESTION =
   "Describe this picture plainly: what is in it, and for each main thing (every person or character, their face, eyes, nose, mouth, any text or object) give its position as a bounding box [x1,y1,x2,y2] on the 0-1000 grid. Say what looks wrong, misplaced or unfinished, if anything.";
 /** Qwen-VL family models place things on a 0-1000 grid, whatever the pixel size; the tool says so and converts. */
@@ -459,7 +491,7 @@ export async function visionAsk(bytes, mime, question, { model, base, apiKey = "
  * The look_at_image tool. `readBytes(path, host)` returns a Buffer (the caller knows how to read local or the 3090).
  * Returns the text for the model; never throws.
  */
-export async function lookAtImage({ path: p, host = "local", question } = {}, { readBytes, vision } = {}) {
+export async function lookAtImage({ path: p, host = "local", question, find } = {}, { readBytes, vision } = {}) {
   if (typeof p !== "string" || !p) return "error: path is required";
   let bytes;
   try { bytes = await readBytes(p, host === "3090" ? "3090" : "local"); } catch (e) { return `error: could not read ${p} on ${host}: ${String(e?.message || e).slice(0, 200)}`; }
@@ -468,10 +500,18 @@ export async function lookAtImage({ path: p, host = "local", question } = {}, { 
   if (!kind) return `error: ${p} is not a png/jpg/gif/webp picture (first bytes: ${bytes.subarray(0, 4).toString("hex")}). Convert it first (python3 with Pillow: Image.open(...).save('x.png')).`;
   if (bytes.length > IMAGE_LOOK_MAX_BYTES) return `error: ${p} is ${bytes.length} bytes; shrink it under 8 MB first (Pillow: img.thumbnail((2000, 2000)))`;
   const size = imageSize(bytes);
+  const names = Array.isArray(find) ? find.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 12) : [];
+  const head = `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.`;
+  if (names.length) {
+    const raw = await visionAsk(bytes, IMAGE_MIME[kind], findQuestion(names), vision || {}, size);
+    const found = parseFound(raw, size);
+    if (found) return `${head}\n${describeFound(found, size)}`;
+    return `${head}\nThe vision model did not answer in the expected form; its words were:\n${raw}\n(Positions it gives are on a 0-1000 grid, not pixels.)`;
+  }
   const q = typeof question === "string" && question.trim() ? question.trim() : IMAGE_DEFAULT_QUESTION;
   const answer = await visionAsk(bytes, IMAGE_MIME[kind], q, vision || {}, size);
   const conv = size ? `\nPOSITIONS ABOVE ARE ON A 0-1000 GRID, NOT PIXELS. To get pixels: x_px = x * ${size.width} / 1000, y_px = y * ${size.height} / 1000 (so grid 500,500 is pixel ${Math.round(size.width / 2)},${Math.round(size.height / 2)}).` : "\nPOSITIONS ABOVE ARE ON A 0-1000 GRID, NOT PIXELS: multiply by the picture's width/1000 and height/1000.";
-  return `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.\nWHAT THE VISION MODEL SEES:\n${answer}${conv}`;
+  return `${head}\nWHAT THE VISION MODEL SEES:\n${answer}${conv}`;
 }
 
 export const VISION_QUESTION =

@@ -559,7 +559,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
         }
         return fs.readFileSync(resolveToolPath(pth));
       };
-      return await lookAtImage({ path: a.path, host: a.host, question: a.question }, { readBytes, vision });
+      return await lookAtImage({ path: a.path, host: a.host, question: a.question, find: a.find }, { readBytes, vision });
     }
     if (name === "look_at_page") {
       if (typeof a.target !== "string" || !a.target) return "error: target is required (a folder with index.html, an .html file, or a URL)";
