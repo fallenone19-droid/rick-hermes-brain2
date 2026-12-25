@@ -214,9 +214,9 @@ export function freePort() {
     s.on("error", reject);
   });
 }
-function portOpen(port) {
+function portOpen(port, host = "127.0.0.1") {
   return new Promise((resolve) => {
-    const s = net.connect({ port, host: "127.0.0.1" });
+    const s = net.connect({ port, host });
     s.once("connect", () => { s.destroy(); resolve(true); });
     s.once("error", () => resolve(false));
     s.setTimeout(1000, () => { s.destroy(); resolve(false); });
@@ -232,9 +232,31 @@ export function detectServeCommand(folder, port) {
     for (const f of ["server.js", "server.mjs", "index.js", "app.js", "src/server.js", "src/index.js"]) if (exists(path.join(folder, f))) return { cmd: process.execPath, args: [f], why: `node ${f}` };
   }
   for (const f of ["app.py", "main.py", "server.py"]) if (exists(path.join(folder, f))) return { cmd: "python3", args: [f], why: `python3 ${f}` };
-  if (exists(path.join(folder, "index.html"))) return { cmd: "python3", args: ["-m", "http.server", String(port), "--bind", "127.0.0.1"], why: "a static page folder, served with a simple file server", static: true };
+  if (exists(path.join(folder, "index.html"))) return { cmd: "python3", args: ["-m", "http.server", String(port), "--bind", "0.0.0.0"], why: "a static page folder, served with a simple file server", static: true };
   return null;
 }
+
+/**
+ * This PC's Tailscale address (100.64.0.0/10), or "". A dev server listens on every interface, so Michael's own
+ * devices on the tailnet can open it; 127.0.0.1 only works inside this PC. (2026-12-25: "I want him to do it, can he
+ * run a local server so I can view it in my browser".)
+ */
+export function tailscaleAddress(env = process.env) {
+  if (env.CC_TAILSCALE_IP) return String(env.CC_TAILSCALE_IP);
+  try {
+    for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === "IPv4" && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(i.address)) return i.address;
+  } catch { /* no interfaces */ }
+  return "";
+}
+/** The link Michael can open for a server on `port`: only when it really answers on the Tailscale address. */
+export async function shareUrlFor(port, { env = process.env, probe = portOpen } = {}) {
+  const ts = tailscaleAddress(env);
+  if (!ts) return "";
+  return (await probe(port, ts)) ? `http://${ts}:${port}/` : "";
+}
+const forMichael = (shareUrl) => shareUrl
+  ? `FOR MICHAEL (open this in his browser, on this PC or on his phone with Tailscale; give him this exact link in your answer, the 127.0.0.1 address only works inside this PC): ${shareUrl}`
+  : "FOR MICHAEL: no address he can open was found (Tailscale is down, or this server only listens on localhost). Deliver the project instead: its Try it link works from his browser.";
 
 function tidy(list) {
   const now = Date.now();
@@ -256,7 +278,7 @@ export async function devServer({ action = "list", folder, command, port: wantPo
   const find = (key) => list.find((s) => s.id === key || String(s.port) === String(key) || s.folder === path.resolve(String(key || "")));
   if (action === "list") {
     if (!list.length) return "No dev servers are running (started by dev_server).";
-    return `Running dev servers:${list.map((s) => `\n- ${s.id}: ${s.url} — ${s.why} — folder ${s.folder} — up ${Math.round((Date.now() - s.startedAt) / 60_000)} min`).join("")}`;
+    return `Running dev servers:${list.map((s) => `\n- ${s.id}: ${s.url}${s.shareUrl ? ` (Michael's link: ${s.shareUrl})` : ""} — ${s.why} — folder ${s.folder} — up ${Math.round((Date.now() - s.startedAt) / 60_000)} min`).join("")}`;
   }
   if (action === "logs") {
     const s = find(id || folder || wantPort);
@@ -295,7 +317,7 @@ export async function devServer({ action = "list", folder, command, port: wantPo
   let exited = null;
   let startError = "";
   try {
-    child = spawn(spec.cmd, spec.args, { cwd: dir, env: bareEnv({ PORT: String(port), HOST: "127.0.0.1", BROWSER: "none", NODE_ENV: "development" }), detached: true, stdio: ["ignore", fd, fd] });
+    child = spawn(spec.cmd, spec.args, { cwd: dir, env: bareEnv({ PORT: String(port), HOST: "0.0.0.0", BROWSER: "none", NODE_ENV: "development" }), detached: true, stdio: ["ignore", fd, fd] });
     // a missing program arrives as an 'error' event, not a throw: without this listener it would take the chat server down
     child.on("error", (e) => { startError = String(e?.message || e); exited = exited ?? 1; });
     child.on("exit", (code) => { exited = code ?? 1; });
@@ -321,12 +343,13 @@ export async function devServer({ action = "list", folder, command, port: wantPo
     const why = startError ? `the program could not start (${startError.slice(0, 120)})` : exited !== null ? `the server exited with code ${exited}` : `nothing answered on port ${port} within ${SERVER_START_TIMEOUT_MS / 1000}s (does the server read PORT? it was started with PORT=${port})`;
     return `DEV SERVER DID NOT START: ${why}.\n--- log ---\n${logTail(logFile) || "(no output)"}`;
   }
-  const rec = { id: sid, pid: child.pid, started: processStart(child.pid), port: Number(/:(\d+)\//.exec(url)[1]), url, folder: dir, why: spec.why, logFile, startedAt: Date.now() };
+  const shareUrl = await shareUrlFor(Number(/:(\d+)\//.exec(url)[1]));
+  const rec = { id: sid, pid: child.pid, started: processStart(child.pid), port: Number(/:(\d+)\//.exec(url)[1]), url, shareUrl, folder: dir, why: spec.why, logFile, startedAt: Date.now() };
   // the registry is read again here: another chat may have started or stopped a server while this one was coming up
   list = tidy(readRegistry()).filter((s) => s.id !== rec.id);
   list.push(rec);
   writeRegistry(list);
-  return `DEV SERVER RUNNING: ${url} (${sid}; ${spec.why}; folder ${dir}). Open it with look_at_page("${url}") to see it; 'logs' shows its output; 'stop' ends it. It is stopped automatically after 3 hours.\n--- first log lines ---\n${logTail(logFile, 15) || "(no output yet)"}`;
+  return `DEV SERVER RUNNING: ${url} (${sid}; ${spec.why}; folder ${dir}). Open it with look_at_page("${url}") to see it.\n${forMichael(shareUrl)}\n'logs' shows its output; 'stop' ends it. It is stopped automatically after 3 hours.\n--- first log lines ---\n${logTail(logFile, 15) || "(no output yet)"}`;
 }
 
 export const DEV_SERVER_TOOL = {
@@ -334,7 +357,7 @@ export const DEV_SERVER_TOOL = {
   function: {
     name: "dev_server",
     description:
-      "Start, stop, list or read the log of a development server for a project, so you can open it with look_at_page and test it for real. 'start' detects how to serve the folder (package.json dev/start script, server.js, app.py, or a static file server for a folder with index.html) or runs the command you give, gives it PORT (a server that picks its own port, like Vite, is taken on that port), waits until it answers and returns the URL. A running server already serves your later file edits (static pages and dev servers reload themselves): do not stop and start it after every change, only when the server code itself changed. Servers are remembered across messages; 'stop' ends them.",
+      "Start, stop, list or read the log of a development server for a project, so you can open it with look_at_page and test it for real. 'start' detects how to serve the folder (package.json dev/start script, server.js, app.py, or a static file server for a folder with index.html) or runs the command you give, gives it PORT (a server that picks its own port, like Vite, is taken on that port), waits until it answers and returns the URL, plus a FOR MICHAEL link he can open in his own browser (the 127.0.0.1 address works only inside this PC): when he asks to see or test the page himself, start the server and give him that link. A running server already serves your later file edits (static pages and dev servers reload themselves): do not stop and start it after every change, only when the server code itself changed. Servers are remembered across messages; 'stop' ends them.",
     parameters: {
       type: "object",
       properties: {

@@ -139,3 +139,14 @@ test("review fixes: a missing program does not crash the server; two servers sta
   assert.ok(/^\d+$/.test(processStart(process.pid)));
   assert.equal(processStart(2 ** 22 - 1), "");
 });
+
+test("dev_server: a static folder is served on every interface and Michael gets a Tailscale link (2026-12-25)", async () => {
+  const { detectServeCommand, tailscaleAddress, shareUrlFor } = await import("../lib/run-harness.js");
+  const os = await import("node:os"); const fs = await import("node:fs"); const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "serve-"));
+  fs.writeFileSync(path.join(dir, "index.html"), "<h1>hi</h1>");
+  assert.deepEqual(detectServeCommand(dir, 4321).args.slice(-2), ["--bind", "0.0.0.0"]);
+  assert.equal(tailscaleAddress({ CC_TAILSCALE_IP: "100.107.13.126" }), "100.107.13.126");
+  assert.equal(await shareUrlFor(4321, { env: { CC_TAILSCALE_IP: "100.107.13.126" }, probe: async (p, h) => h === "100.107.13.126" && p === 4321 }), "http://100.107.13.126:4321/");
+  assert.equal(await shareUrlFor(4321, { env: { CC_TAILSCALE_IP: "100.107.13.126" }, probe: async () => false }), "", "not answering there → no link");
+});
