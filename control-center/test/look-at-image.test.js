@@ -28,7 +28,8 @@ test("look_at_image: reads through the caller, sends the picture and the pixel s
     assert.match(out, /^IMAGE \/tmp\/rm\.png \(local\): png, 1024x640 px, 40 bytes\.\nWHAT THE VISION MODEL SEES:\nTwo faces/);
     assert.equal(calls[0].url, "http://v/v1/chat/completions");
     const content = calls[0].body.messages[0].content;
-    assert.match(content[0].text, /where are the noses\?.*1024x640 pixels/);
+    assert.match(content[0].text, /where are the noses\?.*0-1000 grid.*1024x640 pixels/);
+    assert.match(out, /POSITIONS ABOVE ARE ON A 0-1000 GRID.*x_px = x \* 1024 \/ 1000/);
     assert.match(content[1].image_url.url, /^data:image\/png;base64,/);
     assert.equal(calls[0].body.model, "qwen3-vl:8b");
   } finally { globalThis.fetch = realFetch; }

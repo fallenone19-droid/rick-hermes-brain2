@@ -423,13 +423,15 @@ export function imageSize(b) {
 }
 export const IMAGE_LOOK_MAX_BYTES = 8 * 1024 * 1024;
 export const IMAGE_DEFAULT_QUESTION =
-  "Describe this picture plainly: what is in it, and for each main thing (every person or character, their face, eyes, nose, mouth, any text or object) give its rough position as x,y pixel coordinates and size, using the pixel width and height given. Say what looks wrong, misplaced or unfinished, if anything.";
+  "Describe this picture plainly: what is in it, and for each main thing (every person or character, their face, eyes, nose, mouth, any text or object) give its position as a bounding box [x1,y1,x2,y2] on the 0-1000 grid. Say what looks wrong, misplaced or unfinished, if anything.";
+/** Qwen-VL family models place things on a 0-1000 grid, whatever the pixel size; the tool says so and converts. */
+export const GRID_NOTE = " Give every position or box on a 0-1000 grid: x from 0 at the left edge to 1000 at the right edge, y from 0 at the top to 1000 at the bottom.";
 /**
  * Ask the vision model about an image. `vision` = { model, base, apiKey }. Returns text, never throws.
  */
 export async function visionAsk(bytes, mime, question, { model, base, apiKey = "", timeoutMs = 240_000 } = {}, size = null) {
   if (!model || !base) return "(no vision model is set up here)";
-  const dims = size ? ` The picture is ${size.width}x${size.height} pixels (x goes right from 0, y goes down from 0).` : "";
+  const dims = `${GRID_NOTE}${size ? ` (The picture is ${size.width}x${size.height} pixels.)` : ""}`;
   try {
     const res = await fetch(`${String(base).replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
@@ -468,7 +470,8 @@ export async function lookAtImage({ path: p, host = "local", question } = {}, { 
   const size = imageSize(bytes);
   const q = typeof question === "string" && question.trim() ? question.trim() : IMAGE_DEFAULT_QUESTION;
   const answer = await visionAsk(bytes, IMAGE_MIME[kind], q, vision || {}, size);
-  return `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.\nWHAT THE VISION MODEL SEES:\n${answer}`;
+  const conv = size ? `\nPOSITIONS ABOVE ARE ON A 0-1000 GRID, NOT PIXELS. To get pixels: x_px = x * ${size.width} / 1000, y_px = y * ${size.height} / 1000 (so grid 500,500 is pixel ${Math.round(size.width / 2)},${Math.round(size.height / 2)}).` : "\nPOSITIONS ABOVE ARE ON A 0-1000 GRID, NOT PIXELS: multiply by the picture's width/1000 and height/1000.";
+  return `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.\nWHAT THE VISION MODEL SEES:\n${answer}${conv}`;
 }
 
 export const VISION_QUESTION =
