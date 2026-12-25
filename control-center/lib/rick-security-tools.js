@@ -79,12 +79,20 @@ function isImageMagic(b) {
 }
 
 
+/** The tool shell's Python: a private venv with pip (Pillow, numpy, requests). First on PATH so `python3`/`pip` just work. */
+export const TOOL_PYTHON_BIN = process.env.TOOL_PYTHON_BIN || "/home/omni/tool-python/bin";
+function toolEnv(extra) {
+  const base = { ...process.env, ...(extra || {}) };
+  const p = String(base.PATH || "");
+  if (!p.split(":").includes(TOOL_PYTHON_BIN)) base.PATH = `${TOOL_PYTHON_BIN}${p ? ":" + p : ""}`;
+  return base;
+}
 function run(cmd, args, opts = {}) {
   return new Promise((resolve) => {
     execFile(
       cmd,
       args,
-      { timeout: 180_000, maxBuffer: 8 * 1024 * 1024, ...opts },
+      { timeout: 180_000, maxBuffer: 8 * 1024 * 1024, ...opts, env: toolEnv(opts.env) },
       (err, stdout, stderr) => {
         resolve({
           code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
