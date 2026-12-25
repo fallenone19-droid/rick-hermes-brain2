@@ -1445,8 +1445,8 @@ body.home-shell.auth-shell {
 
 .inner .chat-att-img {
   display: block;
-  max-width: 320px;
-  max-height: 240px;
+  max-width: min(100%, 520px);
+  max-height: 420px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }

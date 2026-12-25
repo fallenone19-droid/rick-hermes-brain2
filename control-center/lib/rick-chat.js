@@ -4,6 +4,7 @@
  */
 import { CURRENT_SETUP_LINES } from "./rick-current-setup.js";
 import { expandFileTokensForModel } from "./chat-files.js";
+import { inlineExternalPictures } from "./inline-pictures.js";
 import { LOOK_SHOT_TOKEN_RE, SHOT_TOOL_NAMES, appendScreenshots, screenshotTokensIn } from "./page-eyes.js";
 import { claudeChatInspector, createDoneGate } from "./done-gate.js";
 import { markInterruptedWorkers, noteBuildStep, openPlansBlock, setWorkerRuntime, stopWorkersFor } from "./build-plan.js";
@@ -2393,7 +2394,15 @@ async function executeRickChatRoutes(ctx) {
         }
         if (!res.ok) { finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
       }
-      const content = appendScreenshots(`${String(finalRawContent || "").trim() || "(empty model response)"}${doneGate.closingNote(finalRawContent)}`, lookTokens);
+      // Pictures from the web in the answer are downloaded into the chat files so they show in the chat itself
+      // (the note below still judges the answer as the model wrote it).
+      const answerAsWritten = finalRawContent;
+      try {
+        const pics = await inlineExternalPictures(finalRawContent, { tenantBindKey });
+        if (pics.inlined.length) finalRawContent = pics.text;
+        for (const f of pics.failed) console.warn(`[chat] picture not inlined: ${f.url} (${f.reason})`);
+      } catch { /* the answer goes out as written */ }
+      const content = appendScreenshots(`${String(finalRawContent || "").trim() || "(empty model response)"}${doneGate.closingNote(answerAsWritten)}`, lookTokens);
       const provenance = enforceLlmDiagnosticProvenance(content, {
         routeKind: "llm",
         toolsExecuted: usedTools,
