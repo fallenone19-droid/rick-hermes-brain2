@@ -423,10 +423,11 @@ export function imageSize(b) {
   return null;
 }
 export const IMAGE_LOOK_MAX_BYTES = 8 * 1024 * 1024;
+export const FIND_ATTEMPTS = 3;
 /** The question for `find`: strict JSON boxes on the 0-1000 grid. */
 export function findQuestion(names) {
   const list = names.map((x, i) => `${i + 1}. ${x}`).join("\n");
-  return `Locate each of these in the picture:\n${list}\nAnswer ONLY with JSON, nothing else: [{"what":"<name as given>","box":[x1,y1,x2,y2],"found":true}] — box on the 0-1000 grid (x 0 left → 1000 right, y 0 top → 1000 bottom), tight around the thing. If one is not in the picture, give "found":false and no box.`;
+  return `Locate each of these in the picture:\n${list}\nAnswer ONLY with JSON, nothing else: [{"what":"<name as given>","box":[x1,y1,x2,y2],"found":true}] — box on the 0-1000 grid (x 0 left → 1000 right, y 0 top → 1000 bottom), tight around the thing. Do not calculate, convert or explain anything; just look and give the boxes. If one is not in the picture, give "found":false and no box.`;
 }
 /** Parse the vision model's JSON answer into pixel boxes. Returns [{ what, found, grid, px, centre }] or null when unparseable. */
 export function parseFound(text, size) {
@@ -434,7 +435,7 @@ export function parseFound(text, size) {
   if (!m) return null;
   let arr;
   try { arr = JSON.parse(m[0]); } catch { return null; }
-  if (!Array.isArray(arr)) return null;
+  if (!Array.isArray(arr) || !arr.length || !arr.every((it) => it && typeof it === "object" && !Array.isArray(it))) return null;
   return arr.map((it) => {
     const what = String(it?.what ?? it?.name ?? "?");
     const b = Array.isArray(it?.box || it?.bbox) ? (it.box || it.bbox).map(Number) : null;
@@ -461,9 +462,11 @@ export const GRID_NOTE = " Give every position or box on a 0-1000 grid: x from 0
 /**
  * Ask the vision model about an image. `vision` = { model, base, apiKey }. Returns text, never throws.
  */
-export async function visionAsk(bytes, mime, question, { model, base, apiKey = "", timeoutMs = 240_000 } = {}, size = null) {
+export async function visionAsk(bytes, mime, question, { model, base, apiKey = "", timeoutMs = 240_000 } = {}, _size = null) {
   if (!model || !base) return "(no vision model is set up here)";
-  const dims = `${GRID_NOTE}${size ? ` (The picture is ${size.width}x${size.height} pixels.)` : ""}`;
+  // Never tell the vision model the pixel size: a thinking model then spends its whole budget converting grid to
+  // pixels in its head and answers nothing (seen 2026-12-25). The tool does the conversion afterwards.
+  const dims = GRID_NOTE;
   try {
     const res = await fetch(`${String(base).replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
@@ -471,7 +474,7 @@ export async function visionAsk(bytes, mime, question, { model, base, apiKey = "
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: [{ type: "text", text: `${question}${dims}` }, { type: "image_url", image_url: { url: `data:${mime};base64,${bytes.toString("base64")}` } }] }],
-        max_tokens: 1500,
+        max_tokens: 4000,
         stream: false,
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -503,10 +506,16 @@ export async function lookAtImage({ path: p, host = "local", question, find } = 
   const names = Array.isArray(find) ? find.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 12) : [];
   const head = `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.`;
   if (names.length) {
-    const raw = await visionAsk(bytes, IMAGE_MIME[kind], findQuestion(names), vision || {}, size);
-    const found = parseFound(raw, size);
-    if (found) return `${head}\n${describeFound(found, size)}`;
-    return `${head}\nThe vision model did not answer in the expected form; its words were:\n${raw}\n(Positions it gives are on a 0-1000 grid, not pixels.)`;
+    // A thinking vision model sometimes spends its whole budget reasoning and answers nothing (about 1 call in 5
+    // on the 3090, 2026-12-25): ask again rather than hand the coder model a failure it would paper over with guesses.
+    let raw = "";
+    for (let attempt = 1; attempt <= FIND_ATTEMPTS; attempt++) {
+      raw = await visionAsk(bytes, IMAGE_MIME[kind], findQuestion(names), vision || {}, size);
+      const found = parseFound(raw, size);
+      if (found) return `${head}\n${describeFound(found, size)}`;
+      if (/^\(no vision model|^\(the vision model answered|could not be reached/.test(raw)) break;
+    }
+    return `${head}\nThe vision model did not answer in the expected form after ${FIND_ATTEMPTS} tries; its last words were:\n${raw}\n(Positions it gives are on a 0-1000 grid, not pixels. Do NOT guess coordinates from this: call look_at_image with find again.)`;
   }
   const q = typeof question === "string" && question.trim() ? question.trim() : IMAGE_DEFAULT_QUESTION;
   const answer = await visionAsk(bytes, IMAGE_MIME[kind], q, vision || {}, size);

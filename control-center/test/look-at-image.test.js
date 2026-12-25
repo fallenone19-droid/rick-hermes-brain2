@@ -28,7 +28,8 @@ test("look_at_image: reads through the caller, sends the picture and the pixel s
     assert.match(out, /^IMAGE \/tmp\/rm\.png \(local\): png, 1024x640 px, 40 bytes\.\nWHAT THE VISION MODEL SEES:\nTwo faces/);
     assert.equal(calls[0].url, "http://v/v1/chat/completions");
     const content = calls[0].body.messages[0].content;
-    assert.match(content[0].text, /where are the noses\?.*0-1000 grid.*1024x640 pixels/);
+    assert.match(content[0].text, /where are the noses\?.*0-1000 grid/);
+    assert.doesNotMatch(content[0].text, /1024x640/);
     assert.match(out, /POSITIONS ABOVE ARE ON A 0-1000 GRID.*x_px = x \* 1024 \/ 1000/);
     assert.match(content[1].image_url.url, /^data:image\/png;base64,/);
     assert.equal(calls[0].body.model, "qwen3-vl:8b");
@@ -55,5 +56,16 @@ test("look_at_image find: asks for JSON boxes on the 0-1000 grid and answers wit
     assert.match(out, /FOUND Rick's nose: pixels x 317-348, y 337-358; CENTRE \(333, 348\); width 31, height 21/);
     assert.match(out, /NOT FOUND: a hat/);
     assert.match(out, /do not round them to guesses/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("look_at_image find: a reasoning-only answer is asked again; the second good answer is used", async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; const content = calls === 1 ? "" : '[{"what":"nose","box":[100,100,200,200],"found":true}]'; return { ok: true, json: async () => ({ choices: [{ message: { content, reasoning: "Let's compute... [500, 280, 780, 930]" } }] }) }; };
+  try {
+    const out = await lookAtImage({ path: "/a.png", find: ["nose"] }, { readBytes: async () => png(1000, 1000), vision: { model: "m", base: "http://v/v1" } });
+    assert.equal(calls, 2);
+    assert.match(out, /FOUND nose: pixels x 100-200, y 100-200; CENTRE \(150, 150\)/);
   } finally { globalThis.fetch = realFetch; }
 });
