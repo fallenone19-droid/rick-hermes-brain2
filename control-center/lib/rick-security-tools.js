@@ -10,7 +10,7 @@ import path from "node:path";
 import { dataDir } from "./env.js";
 import { guardSelfEdit } from "./self-edit-guard.js";
 import { SCAN_TOOL, describeScan, scanCode } from "./code-scan.js";
-import { LOOK_TOOL, lookAndDescribe } from "./page-eyes.js";
+import { LOOK_TOOL, IMAGE_LOOK_TOOL, lookAndDescribe, lookAtImage } from "./page-eyes.js";
 import { DEV_SERVER_TOOL, RUN_TESTS_TOOL, describeTests, devServer, runTests } from "./run-harness.js";
 import { BUILD_ANDROID_TOOL, RUN_ANDROID_TOOL, buildAndDescribe, runAndDescribe } from "./android-harness.js";
 import { DELIVER_TOOL, deliverProject, describeDelivery } from "./deliver.js";
@@ -112,6 +112,7 @@ const fmt = (r) =>
 export const RICK_SECURITY_TOOLS = [
   SCAN_TOOL,
   LOOK_TOOL,
+  IMAGE_LOOK_TOOL,
   RUN_TESTS_TOOL,
   DEV_SERVER_TOOL,
   BUILD_ANDROID_TOOL,
@@ -546,6 +547,19 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       for (const k of ["folder", "apk"]) if (typeof a[k] === "string" && a[k] && isNetworkPath(a[k])) return NETWORK_PATH_REFUSAL;
       lookCounter += 1;
       return await runAndDescribe({ folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined, appId: typeof a.appId === "string" ? a.appId : "", stop: a.stop === true }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter });
+    }
+    if (name === "look_at_image") {
+      if (typeof a.path !== "string" || !a.path) return "error: path is required";
+      const vision = { model: process.env.RICK_VISION_MODEL || "glm-5.3-flash", base: process.env.RICK_VISION_BASE || "https://ollama.com/v1", apiKey: String(process.env.OLLAMA_API_KEY || "").trim() };
+      const readBytes = async (pth, host) => {
+        if (host === "3090") {
+          const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `base64 -w0 -- ${shq(pth)}`]);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).slice(0, 300));
+          return Buffer.from(r.stdout.trim(), "base64");
+        }
+        return fs.readFileSync(resolveToolPath(pth));
+      };
+      return await lookAtImage({ path: a.path, host: a.host, question: a.question }, { readBytes, vision });
     }
     if (name === "look_at_page") {
       if (typeof a.target !== "string" || !a.target) return "error: target is required (a folder with index.html, an .html file, or a URL)";

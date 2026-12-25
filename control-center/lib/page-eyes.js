@@ -370,6 +370,107 @@ export function appendScreenshots(text, tokens) {
 What I saw (screenshots): ${missing.join(" ")}`;
 }
 
+/* ------------------------------------------------------------- look_at_image (added 2026-12-25) */
+/**
+ * "give them mustaches" (Michael, 2026-12-25): the model drew two black bars in Rick's hair because it edited the
+ * picture blind. look_at_image sends any picture file to the vision model with a question, so the model can see
+ * what it is about to edit (where the faces are, in pixels) and check what it produced before answering.
+ */
+export const IMAGE_LOOK_TOOL = {
+  type: "function",
+  function: {
+    name: "look_at_image",
+    description:
+      "Look at a picture file (png/jpg/gif/webp, local or the 3090) with the vision model and get a plain description, or the answer to a question about it (for example: 'where are the two characters' noses, as x,y pixel positions?'). Use it BEFORE editing a picture to find out where things are, and AFTER making or changing one to check the result really shows what was asked — never answer that an image edit is done without having looked at the output.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "The image file." },
+        host: { type: "string", enum: ["local", "3090"] },
+        question: { type: "string", description: "What you want to know about it. Default: describe it, with the rough pixel position of each main thing." },
+      },
+      required: ["path"],
+    },
+  },
+};
+const IMAGE_MIME = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+/** png/jpg/gif/webp by magic bytes, else null. */
+export function imageKind(b) {
+  if (!b || b.length < 12) return null;
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "gif";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "webp";
+  return null;
+}
+/** Pixel size from the header (png, gif, baseline/progressive jpg); null when unknown. */
+export function imageSize(b) {
+  const kind = imageKind(b);
+  try {
+    if (kind === "png") return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+    if (kind === "gif") return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
+    if (kind === "jpg") {
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const marker = b[i + 1];
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+        i += 2 + b.readUInt16BE(i + 2);
+      }
+    }
+  } catch { /* header too short or odd */ }
+  return null;
+}
+export const IMAGE_LOOK_MAX_BYTES = 8 * 1024 * 1024;
+export const IMAGE_DEFAULT_QUESTION =
+  "Describe this picture plainly: what is in it, and for each main thing (every person or character, their face, eyes, nose, mouth, any text or object) give its rough position as x,y pixel coordinates and size, using the pixel width and height given. Say what looks wrong, misplaced or unfinished, if anything.";
+/**
+ * Ask the vision model about an image. `vision` = { model, base, apiKey }. Returns text, never throws.
+ */
+export async function visionAsk(bytes, mime, question, { model, base, apiKey = "", timeoutMs = 240_000 } = {}, size = null) {
+  if (!model || !base) return "(no vision model is set up here)";
+  const dims = size ? ` The picture is ${size.width}x${size.height} pixels (x goes right from 0, y goes down from 0).` : "";
+  try {
+    const res = await fetch(`${String(base).replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: [{ type: "text", text: `${question}${dims}` }, { type: "image_url", image_url: { url: `data:${mime};base64,${bytes.toString("base64")}` } }] }],
+        max_tokens: 1500,
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return `(the vision model answered ${res.status})`;
+    const j = await res.json();
+    const m = j?.choices?.[0]?.message || {};
+    const text = String(m.content || "").trim();
+    if (text) return text.slice(0, 2500);
+    const reasoning = String(m.reasoning || m.reasoning_content || "").trim();
+    return reasoning ? `(from its unfinished reasoning) ${reasoning.slice(-800)}` : "(the vision model said nothing)";
+  } catch (e) {
+    return `(the vision model could not be reached: ${String(e?.name === "TimeoutError" ? "timed out" : e?.message || e).slice(0, 100)})`;
+  }
+}
+/**
+ * The look_at_image tool. `readBytes(path, host)` returns a Buffer (the caller knows how to read local or the 3090).
+ * Returns the text for the model; never throws.
+ */
+export async function lookAtImage({ path: p, host = "local", question } = {}, { readBytes, vision } = {}) {
+  if (typeof p !== "string" || !p) return "error: path is required";
+  let bytes;
+  try { bytes = await readBytes(p, host === "3090" ? "3090" : "local"); } catch (e) { return `error: could not read ${p} on ${host}: ${String(e?.message || e).slice(0, 200)}`; }
+  if (!bytes || !bytes.length) return `error: ${p} is empty`;
+  const kind = imageKind(bytes);
+  if (!kind) return `error: ${p} is not a png/jpg/gif/webp picture (first bytes: ${bytes.subarray(0, 4).toString("hex")}). Convert it first (python3 with Pillow: Image.open(...).save('x.png')).`;
+  if (bytes.length > IMAGE_LOOK_MAX_BYTES) return `error: ${p} is ${bytes.length} bytes; shrink it under 8 MB first (Pillow: img.thumbnail((2000, 2000)))`;
+  const size = imageSize(bytes);
+  const q = typeof question === "string" && question.trim() ? question.trim() : IMAGE_DEFAULT_QUESTION;
+  const answer = await visionAsk(bytes, IMAGE_MIME[kind], q, vision || {}, size);
+  return `IMAGE ${p} (${host}): ${kind}, ${size ? `${size.width}x${size.height} px, ` : ""}${bytes.length} bytes.\nWHAT THE VISION MODEL SEES:\n${answer}`;
+}
+
 export const VISION_QUESTION =
   "You are reviewing a screenshot of a web page an assistant just built, shown at the size given. Say in plain words, at most 6 short lines: what the page shows; anything that looks broken, overlapping, cut off, misaligned, empty where content should be, unreadable, or unfinished; and whether it looks like a finished page a person could use. Be concrete (name the element and where it is). If nothing looks wrong, say so in one line.";
 
