@@ -9,7 +9,7 @@
  * picture stays even when the remote link dies. A download that fails for any reason leaves the markdown as it
  * was (the page falls back to a link).
  */
-import { contentMatches, saveChatFile } from "./chat-files.js";
+import { contentMatches, getChatFileForTenant, saveChatFile } from "./chat-files.js";
 
 export const MAX_PICTURES_PER_ANSWER = 4;
 export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
@@ -91,4 +91,22 @@ export async function inlineExternalPictures(text, { tenantBindKey, save = saveC
     return caption ? `${caption}\n${token}` : token;
   });
   return out;
+}
+
+/**
+ * File links the model typed that point at nothing (2026-12-25: Morty ended an answer with screenshot and zip
+ * tokens copied from an older answer, some with made-up ids, so Michael saw broken boxes). Every [[file:cf_…|name]]
+ * in the answer must be a real chat file of this tenant; the others are replaced by a plain note.
+ * Returns { text, dropped: [{ id, name }] }. Never throws.
+ */
+export function dropMissingFileTokens(text, { tenantBindKey, lookup = getChatFileForTenant } = {}) {
+  const dropped = [];
+  const out = String(text || "").replace(/\[\[file:(cf_[0-9a-f]{24})\|([^\]]*)\]\]/g, (whole, id, name) => {
+    let row = null;
+    try { row = lookup(id, tenantBindKey); } catch { row = null; }
+    if (row) return whole;
+    dropped.push({ id, name });
+    return `(the file "${name}" does not exist, its link was removed)`;
+  });
+  return { text: out, dropped };
 }

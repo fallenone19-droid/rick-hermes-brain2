@@ -4,7 +4,7 @@
  */
 import { CURRENT_SETUP_LINES } from "./rick-current-setup.js";
 import { expandFileTokensForModel } from "./chat-files.js";
-import { inlineExternalPictures } from "./inline-pictures.js";
+import { inlineExternalPictures, dropMissingFileTokens } from "./inline-pictures.js";
 import { LOOK_SHOT_TOKEN_RE, SHOT_TOOL_NAMES, appendScreenshots, screenshotTokensIn } from "./page-eyes.js";
 import { claudeChatInspector, createDoneGate } from "./done-gate.js";
 import { markInterruptedWorkers, noteBuildStep, openPlansBlock, setWorkerRuntime, stopWorkersFor } from "./build-plan.js";
@@ -2403,6 +2403,10 @@ async function executeRickChatRoutes(ctx) {
         const pics = await inlineExternalPictures(finalRawContent, { tenantBindKey });
         if (pics.inlined.length) finalRawContent = pics.text;
         for (const f of pics.failed) console.warn(`[chat] picture not inlined: ${f.url} (${f.reason})`);
+      } catch { /* the answer goes out as written */ }
+      try {
+        const gone = dropMissingFileTokens(finalRawContent, { tenantBindKey });
+        if (gone.dropped.length) { finalRawContent = gone.text; console.warn(`[chat] removed ${gone.dropped.length} file link(s) that point at nothing`); }
       } catch { /* the answer goes out as written */ }
       const content = appendScreenshots(`${String(finalRawContent || "").trim() || "(empty model response)"}${doneGate.closingNote(answerAsWritten)}`, lookTokens);
       const provenance = enforceLlmDiagnosticProvenance(content, {

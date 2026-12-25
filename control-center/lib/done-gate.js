@@ -27,6 +27,10 @@ import path from "node:path";
 import { serversByUrl } from "./run-harness.js";
 
 export const MAX_NUDGES = 3;
+/** The answer says finished work was done. */
+export const UNBACKED_CLAIM_RE = /\b(?:I(?:['’]ve| have)|I)\s+(?:successfully\s+)?(?:completed|finished|added|delivered|built|fixed|updated|created|made|improved|implemented|applied|changed)\b/i;
+/** Michael's message asks for something to be changed or made. */
+export const CHANGE_REQUEST_RE = /\b(?:add|make|fix|change|update|build|create|improve|need|needs|should|want|please|redo|remove|replace|use|put|show|give|try|better)\b/i;
 const NOTE = "[Automatic done check from the chat system, before your answer goes to Michael. This is not a message from him.]";
 const CODE_EXT = /\.(m?[jt]sx?|c[jt]s|py|go|rs|java|kt|kts|rb|php|cs|swift|dart|vue|svelte)$/i;
 const PAGE_EXT = /\.(html?|css)$/i;
@@ -84,6 +88,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const asked = new Set(); // "<kind>:<project>" already nudged
   const seenUrls = new Set(); // every http(s) URL a tool of this message was given or returned (pictures must come from here)
   let nudges = 0;
+  let toolCalls = 0; // tools this message ran at all (a "done" answer with none is a claim, not work)
   let inspection = null; // verdict { grade, pass, summary, wrong, fix } | { notGraded }
   let inspectorNudged = false;
   let regraded = false;
@@ -114,6 +119,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const gate = {
     /** Tell the gate about one tool call that ran. Never throws. */
     note(name, args, out) {
+      toolCalls++;
       try {
         const a = args && typeof args === "object" ? args : {};
         const text = String(out || "");
@@ -151,6 +157,15 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         }
       } catch { /* a note that cannot be read is dropped, never thrown into the chat */ }
     },
+    /**
+     * "I've completed it" with no tool run in this message (2026-12-25: Michael asked for images on the lawn care
+     * site; Morty answered in one model call, no tools, with a finished-sounding summary copied from his previous
+     * answer, including file links that did not exist). True when the answer says work is done and nothing ran.
+     */
+    claimsUnbackedWork(answerText) {
+      return toolCalls === 0 && UNBACKED_CLAIM_RE.test(String(answerText || "")) && !endsWithQuestion(answerText);
+    },
+
     /** Did this message write code, a page or an app anywhere? */
     builtSomething() { return builtCode(); },
 
@@ -209,6 +224,14 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     async nextStep(userText, answerText = "") {
       try {
         if (!gateEnabled(env)) return null;
+        // "Done" with no work behind it is never final when Michael asked for a change.
+        if (gate.claimsUnbackedWork(answerText) && CHANGE_REQUEST_RE.test(String(userText || "")) && !asked.has("nowork") && nudges < limit) {
+          nudges++; asked.add("nowork");
+          return {
+            label: "done check: no work was done in this message; the answer above is not final",
+            message: `${NOTE}\nYour answer says the work is done, but you ran no tool in this message: nothing was changed, built, checked or attached. Do not repeat the earlier summary. Do the work Michael just asked for now with the tools (read the project files, make the change, run_tests, look_at_page on desktop and phone), then answer with only what you actually did this time and the real links your tools gave you. If you cannot do it, say exactly what stopped you.`,
+          };
+        }
         // A picture nobody checked is never final, whether or not code was written.
         const pics = gate.unverifiedPictures(answerText);
         if (pics.length && !asked.has("picture") && nudges < limit) {
@@ -282,6 +305,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       try {
         if (!gateEnabled(env)) return "";
         const pics = gate.unverifiedPictures(answerText);
+        const unbacked = gate.claimsUnbackedWork(answerText) ? "\n\n— DONE CHECK: NOT VERIFIED: no tool ran in this message, so nothing described above was actually done by this reply." : "";
+        if (unbacked) return unbacked;
         if (!builtCode()) {
           return pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "";
         }
