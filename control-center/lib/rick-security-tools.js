@@ -45,6 +45,40 @@ try {
 const SSH_HOST = process.env.RICK_SECURITY_SSH_HOST || "rick-3090";
 const MAX_OUT = 20_000;
 
+/**
+ * fetch_url is for text. A binary body (a PNG, a zip, a PDF…) must never be pasted into the model's context:
+ * on 2026-12-25 one fetched image put ~20k characters of garbage into the prompt, overflowed the 32k window and
+ * the model server answered 500. Binary gets a one-line description and the right next step instead.
+ * @param {{ status: number, headers?: { get?: (k: string) => string | null } }} r
+ * @param {string} url
+ * @param {ArrayBuffer} ab
+ */
+export function describeFetchedBody(r, url, ab) {
+  const buf = Buffer.from(ab || new ArrayBuffer(0));
+  const ct = String(r.headers?.get?.("content-type") || "").toLowerCase();
+  const textual = /^(text\/|application\/(json|xml|javascript|x-javascript|ecmascript|x-www-form-urlencoded|ld\+json|xhtml\+xml|rss\+xml|atom\+xml)|image\/svg)/.test(ct);
+  const head = buf.subarray(0, 4096);
+  const looksBinary = !textual && (ct.length > 0 || head.includes(0) || isImageMagic(head));
+  if (looksBinary || head.includes(0) || isImageMagic(head)) {
+    const kind = isImageMagic(head) || (ct.startsWith("image/") ? "image" : ct.split(";")[0] || "binary");
+    const base = (() => { try { return decodeURIComponent(new URL(url).pathname.split("/").pop() || "") || "file"; } catch { return "file"; } })();
+    return `status ${r.status}\nBINARY CONTENT, not text: ${kind}${ct ? ` (${ct.split(";")[0]})` : ""}, ${buf.length} bytes — not shown. To use it: run_shell: curl -sL -o /tmp/${base.replace(/[^A-Za-z0-9._-]/g, "_")} "${url}" — then, for a picture, attach_file_to_chat that file (it shows in the chat); for a PDF/docx, read_document it.`;
+  }
+  const t = buf.toString("utf8");
+  return `status ${r.status}\n${t.slice(0, MAX_OUT)}`;
+}
+function isImageMagic(b) {
+  if (b.length < 12) return null;
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "gif";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "webp";
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "pdf";
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return "zip";
+  return null;
+}
+
+
 function run(cmd, args, opts = {}) {
   return new Promise((resolve) => {
     execFile(
@@ -578,8 +612,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "fetch_url") {
       if (typeof a.url !== "string" || !a.url) return "error: url is required";
       const r = await fetch(a.url, { method: a.method || "GET", signal: AbortSignal.timeout(20_000) });
-      const t = await r.text();
-      return `status ${r.status}\n${t.slice(0, MAX_OUT)}`;
+      return describeFetchedBody(r, a.url, await r.arrayBuffer());
     }
     if (name === "ask_morty") {
       if (typeof a.message !== "string" || !a.message.trim()) return "error: message is required";
