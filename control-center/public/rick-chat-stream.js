@@ -297,6 +297,79 @@
     if (box) bubble.appendChild(box);
   }
 
+  /**
+   * Split the live stream into tool-step lines and prose. The server marks each
+   * step as its own "[...]" line ("[running run_shell({...})]", "[done check: ...]").
+   * Those used to fill the whole screen; now they fold under one "Task running" line.
+   * @param {string} text
+   * @returns {{ steps: string[], prose: string }}
+   */
+  function splitLiveSteps(text) {
+    const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+    const steps = [];
+    const prose = [];
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim();
+      const m = /^\[(.*)\]$/.exec(t);
+      if (m && m[1].trim()) steps.push(m[1].trim());
+      else prose.push(lines[i]);
+    }
+    return { steps: steps, prose: prose.join("\n").replace(/\n{3,}/g, "\n\n").trim() };
+  }
+
+  /** One-line label for the folded step list. */
+  function stepsSummaryLabel(steps, done) {
+    const n = steps.length;
+    const last = n ? steps[n - 1] : "";
+    const short = last.length > 90 ? last.slice(0, 87) + "…" : last;
+    const head = done ? "Task finished" : "Task running";
+    return head + " · " + n + (n === 1 ? " step" : " steps") + (short ? " · " + short : "") + " — click to see what Rick is doing";
+  }
+
+  /**
+   * Render live text into the bubble body: a folded <details> of steps (kept across
+   * updates so an open panel stays open) and the prose beneath it. textContent only.
+   */
+  function renderLive(body, text) {
+    if (!body) return;
+    const parts = splitLiveSteps(text);
+    let details = body.querySelector("details.chat-steps");
+    if (parts.steps.length) {
+      if (!details) {
+        details = document.createElement("details");
+        details.className = "chat-steps";
+        const summary = document.createElement("summary");
+        summary.className = "chat-steps-summary";
+        details.appendChild(summary);
+        const list = document.createElement("ol");
+        list.className = "chat-steps-list";
+        details.appendChild(list);
+        body.insertBefore(details, body.firstChild);
+      }
+      const summary = details.querySelector("summary");
+      if (summary) summary.textContent = stepsSummaryLabel(parts.steps, false);
+      const list = details.querySelector("ol");
+      if (list) {
+        while (list.childNodes.length > parts.steps.length) list.removeChild(list.lastChild);
+        for (let i = 0; i < parts.steps.length; i++) {
+          let li = list.childNodes[i];
+          if (!li) {
+            li = document.createElement("li");
+            list.appendChild(li);
+          }
+          if (li.textContent !== parts.steps[i]) li.textContent = parts.steps[i];
+        }
+      }
+    }
+    let prose = body.querySelector(".chat-live-prose");
+    if (!prose) {
+      prose = document.createElement("div");
+      prose.className = "chat-live-prose";
+      body.appendChild(prose);
+    }
+    prose.textContent = parts.prose || (parts.steps.length ? "" : "Rick is typing…");
+  }
+
   function boot() {
     const thread = document.getElementById("chat-thread");
     if (!thread) return;
@@ -358,7 +431,7 @@
         safety = setTimeout(dropLive, 20000);
         return;
       }
-      if (body) body.textContent = liveText || "Rick is typing…";
+      renderLive(body, liveText);
       thread.scrollTop = thread.scrollHeight;
     }
 
@@ -372,8 +445,8 @@
       live.setAttribute("data-live", "1");
       const body = document.createElement("div");
       body.className = "chat-bubble-body";
-      body.textContent = "Rick is typing…";
       live.appendChild(body);
+      renderLive(body, "");
       thread.appendChild(live);
       openSource(requestId);
     }
@@ -398,7 +471,7 @@
     scan();
   }
 
-  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf, copyText: copyText, legacyCopy: legacyCopy };
+  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf, copyText: copyText, legacyCopy: legacyCopy, splitLiveSteps: splitLiveSteps, stepsSummaryLabel: stepsSummaryLabel };
   if (typeof document !== "undefined" && document.getElementById) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
     else boot();

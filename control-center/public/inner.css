@@ -1975,3 +1975,40 @@ body.home-shell.auth-shell {
   font-size: 12px;
   padding: 4px 10px;
 }
+
+/* Live tool steps fold under one "Task running" line; click to open. */
+.inner .chat-steps {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.06);
+}
+.inner .chat-steps > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--muted);
+  list-style: revert;
+  overflow-wrap: anywhere;
+}
+.inner .chat-steps[open] > summary {
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+}
+.inner .chat-steps-list {
+  margin: 0;
+  padding: 6px 10px 6px 30px;
+  max-height: 260px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inner .chat-steps-list li {
+  margin: 0 0 2px;
+}
+.inner .chat-live-prose {
+  white-space: pre-wrap;
+}
