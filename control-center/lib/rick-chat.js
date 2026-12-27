@@ -14,7 +14,7 @@ import { recentMemoryForPrompt } from "./assistant-memory.js";
 import { setStrongerRuntime } from "./stronger-model.js";
 import { RICK_SECURITY_TOOLS } from "./rick-security-tools.js";
 import { claudeGrader, parseVerdict } from "./job-inspector.js";
-import { openChatStream, pushChatStream, endChatStream, readProviderSse, chatInFlight } from "./chat-stream.js";
+import { openChatStream, pushChatStream, endChatStream, readProviderSse, chatInFlight, thinkingTagger } from "./chat-stream.js";
 import { reviewSkillsBlock } from "./review-skills.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
@@ -1495,12 +1495,19 @@ async function executeRickChatRoutes(ctx) {
    * On ARCHIVED USER threads, authority comes solely from the RUNNING
    * chat_requests row (lifecycleCtx.chatRequestId), not role=assistant.
    */
+  // Thinking (2026-12-27): every model round's reasoning for this message, joined and capped, saved
+  // in the reply's meta so the page can fold it above the answer later (data-think). Never in content.
+  const thinkingLog = [];
+  const thinkingMeta = () => {
+    const joined = thinkingLog.join("").trim();
+    return joined ? { thinking: joined.length > 12000 ? joined.slice(0, 12000) + "…" : joined } : {};
+  };
   const insertAssistantReply = (content, meta = {}) =>
     insertMessage(
       threadId,
       "assistant",
       content,
-      { ...meta, chatRequestId: lifecycleCtx.chatRequestId },
+      { ...thinkingMeta(), ...meta, chatRequestId: lifecycleCtx.chatRequestId },
       {
         callerBindKey: tenantBindKey,
         item6ChatRequestId: lifecycleCtx.chatRequestId,
@@ -2235,9 +2242,10 @@ async function executeRickChatRoutes(ctx) {
         if (String(res.headers?.get?.("content-type") || "").includes("text/event-stream") && res.body) {
           const acc = [];
           let finishReason = null;
+          const tagger = thinkingTagger((t) => pushChatStream(lifecycleCtx.clientRequestId, t), thinkingLog);
           const fullContent = await readProviderSse(
             res.body,
-            (d) => pushChatStream(lifecycleCtx.clientRequestId, d),
+            (d) => tagger.content(d),
             (choice) => {
               if (choice.finish_reason) finishReason = choice.finish_reason;
               for (const tc of choice.delta?.tool_calls || []) {
@@ -2248,13 +2256,21 @@ async function executeRickChatRoutes(ctx) {
                 if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
               }
             },
+            (thought) => tagger.reasoning(thought),
           );
+          tagger.close();
           const calls = acc.filter((c) => c && c.function?.name);
           return { content: fullContent, calls, finishReason };
         }
         const data = await res.json();
         const msg = data?.choices?.[0]?.message;
         const calls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
+        const thought = msg?.reasoning || msg?.reasoning_content;
+        if (typeof thought === "string" && thought) {
+          const tagger = thinkingTagger((t) => pushChatStream(lifecycleCtx.clientRequestId, t), thinkingLog);
+          tagger.reasoning(thought);
+          tagger.close();
+        }
         if (!calls.length && msg?.content) pushChatStream(lifecycleCtx.clientRequestId, msg.content);
         return { content: msg?.content || "", calls, finishReason: data?.choices?.[0]?.finish_reason || null };
       };

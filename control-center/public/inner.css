@@ -2027,3 +2027,69 @@ body.home-shell.auth-shell {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+
+/* Thinking + fuller markdown (2026-12-27, Michael: "add the thinking blocks and markdown first"). */
+.inner .chat-think {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px dashed rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.05);
+}
+.inner .chat-think > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--muted);
+  font-style: italic;
+  list-style: revert;
+  overflow-wrap: anywhere;
+}
+.inner .chat-think[open] > summary {
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.35);
+}
+.inner .chat-think-body {
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inner .chat-md h3,
+.inner .chat-md h5,
+.inner .chat-md blockquote,
+.inner .chat-md hr,
+.inner .chat-table-wrap {
+  margin: 0 0 8px;
+}
+.inner .chat-md h3 { font-size: 1.2em; }
+.inner .chat-md h5 { font-size: 1em; }
+.inner .chat-md blockquote {
+  padding: 4px 12px;
+  border-left: 3px solid rgba(128, 128, 128, 0.45);
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.inner .chat-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.inner .chat-md del { opacity: 0.7; }
+.inner .chat-task { vertical-align: middle; margin: 0 2px 0 0; }
+.inner .chat-table-wrap { overflow-x: auto; }
+.inner .chat-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 50%;
+}
+.inner .chat-table th,
+.inner .chat-table td {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.inner .chat-table th { background: var(--panel); }

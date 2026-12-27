@@ -95,7 +95,7 @@ export function subscribeChatStream(clientRequestId, callerBindKey, cb) {
  * chunk, so a caller can also watch delta.tool_calls / finish_reason without this function knowing
  * anything about tools itself.
  */
-export async function readProviderSse(body, onDelta, onChoice) {
+export async function readProviderSse(body, onDelta, onChoice, onReasoning) {
   const reader = body.getReader();
   const dec = new TextDecoder();
   let buf = "";
@@ -106,6 +106,11 @@ export async function readProviderSse(body, onDelta, onChoice) {
       const choice = JSON.parse(payload)?.choices?.[0];
       if (!choice) return;
       onChoice?.(choice);
+      // Reasoning models (Muse, gpt-oss, qwen3 thinking) send their thinking as its own field,
+      // before the answer. Handed to onReasoning (2026-12-27) so the page can fold it; never
+      // part of the returned reply text.
+      const thought = choice.delta?.reasoning ?? choice.delta?.reasoning_content;
+      if (typeof thought === "string" && thought) onReasoning?.(thought);
       const piece = choice.delta?.content;
       if (typeof piece === "string" && piece) {
         full += piece;
@@ -131,6 +136,44 @@ export async function readProviderSse(body, onDelta, onChoice) {
   const tail = (buf + dec.decode()).trim();
   if (tail.startsWith("data:")) handle(tail.slice(5).trim());
   return full;
+}
+
+/** Most thinking text pushed to the live stream per model round; the saved copy is capped separately. */
+export const THINK_STREAM_CAP = 6000;
+
+/**
+ * Wrap one model round's reasoning in <think> tags on the live stream (the page folds them) and
+ * remember it for the saved message. Pure bookkeeping; `push` is the stream writer.
+ * @returns {{ reasoning(piece: string): void, content(piece: string): void, close(): void }}
+ */
+export function thinkingTagger(push, log) {
+  let open = false;
+  let sent = 0;
+  return {
+    reasoning(piece) {
+      const t = String(piece || "");
+      if (!t) return;
+      if (!open) {
+        open = true;
+        push("<think>");
+      }
+      log.push(t);
+      if (sent < THINK_STREAM_CAP) {
+        const room = THINK_STREAM_CAP - sent;
+        push(t.length > room ? t.slice(0, room) + "…" : t);
+      }
+      sent += t.length;
+    },
+    content(piece) {
+      this.close();
+      if (piece) push(piece);
+    },
+    close() {
+      if (!open) return;
+      open = false;
+      push("</think>\n");
+    },
+  };
 }
 
 /** True while a reply for this tenant is still being produced (a channel is open and not ended). */

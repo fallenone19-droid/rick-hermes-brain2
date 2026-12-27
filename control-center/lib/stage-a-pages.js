@@ -290,6 +290,17 @@ export function jobDetailPageHtml(opts = {}) {
 </div>`;
 }
 
+/** The reasoning saved with an assistant message (meta.thinking, 2026-12-27), or "" when there is none. */
+function savedThinking(row) {
+  if (!row || !row.meta_json) return "";
+  try {
+    const t = JSON.parse(row.meta_json)?.thinking;
+    return typeof t === "string" ? t : "";
+  } catch {
+    return "";
+  }
+}
+
 export function chatWithRickPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
   const conn = chatConnectionStatus();
@@ -309,7 +320,8 @@ export function chatWithRickPageHtml(opts = {}) {
         .map((m) => {
           const clock = chatClock(m.created_at);
           const who = m.role === "user" ? "You" : "Rick";
-          return `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"><div class="note"><span class="who">${who}</span> <time datetime="${escapeHtml(m.created_at)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`;
+          const think = m.role === "assistant" ? savedThinking(m) : "";
+          return `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"${think ? ` data-think="${escapeHtml(think)}"` : ""}><div class="note"><span class="who">${who}</span> <time datetime="${escapeHtml(m.created_at)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`;
         })
         .join("")
     : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything. You can attach screenshots, PDFs and files with 📎.</div>`;

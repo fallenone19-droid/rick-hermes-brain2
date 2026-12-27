@@ -230,6 +230,7 @@
     if (opts.messageId) el.setAttribute("data-message-id", opts.messageId);
     if (opts.clientRequestId)
       el.setAttribute("data-client-request-id", opts.clientRequestId);
+    if (opts.thinking) el.setAttribute("data-think", opts.thinking);
     el.setAttribute("data-role", role === "user" ? "user" : "assistant");
     const note = document.createElement("div");
     note.className = "note";
@@ -502,6 +503,7 @@
       content: content,
       messageId: reply.messageId,
       createdAt: reply.createdAt,
+      thinking: (reply.meta && typeof reply.meta.thinking === "string") ? reply.meta.thinking : "",
       error: data.ok === false,
     });
     if (data.jobCreated && window.RickChatJobWatch) {
