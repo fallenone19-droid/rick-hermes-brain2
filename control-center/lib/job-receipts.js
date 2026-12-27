@@ -244,6 +244,19 @@ export function upsertReceipt(job, patch = {}) {
   return next;
 }
 
+/**
+ * Michael's Delete button on the Jobs page (2026-12-27): takes this assistant's receipt for a job off the shared board.
+ * Only the owner's own file is removed; the job's folder, its chat and the other assistant's receipts are not touched.
+ */
+export function deleteReceipt(jobId, opts = {}) {
+  const dir = opts.dir || sharedDir();
+  const file = fileFor(dir, opts.owner || assistantId(), jobId);
+  if (!fs.existsSync(file)) return false;
+  fs.rmSync(file, { force: true });
+  writeBoard(dir, { now: opts.now });
+  return true;
+}
+
 /** "Still working": keeps an in-progress receipt from going stale during a long build. */
 export function heartbeat(jobId, opts = {}) {
   const dir = opts.dir || sharedDir();

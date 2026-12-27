@@ -45,6 +45,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
       { href: "/tasks", label: "Tasks", icon: "tasks" },
       { href: "/projects", label: "Projects", icon: "projects" },
       { href: "/chat", label: "Rick", icon: "rick" },
+      { href: "/jobs-board", label: "Jobs", icon: "tasks" },
       { href: "/morty-chat", label: "Morty", icon: "agents" },
       { href: "/studio", label: "Studio", icon: "projects" },
       { href: "/approvals", label: "Approvals", icon: "approvals" },

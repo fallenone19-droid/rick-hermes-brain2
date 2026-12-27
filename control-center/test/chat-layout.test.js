@@ -147,7 +147,9 @@ describe("the real chat page", () => {
       assert.match(chat, /<aside class="chat-side" id="chat-panel" aria-label="Rick status">/);
       const css = (await get("/inner.css")).body;
       assert.match(css, /\.inner\.inner-wide \{\s*max-width: none;/);
-      assert.match(css, /grid-template-columns: 280px minmax\(0, 1fr\) 320px;/);
+      // narrower rails since 2026-12-17 (b740b049: the conversation gets most of the screen); the preview pane widens the right column while open
+      assert.match(css, /grid-template-columns: 240px minmax\(0, 1fr\) 280px;/);
+      assert.match(css, /\.chat-flagship\.chat-preview-open \{ grid-template-columns: 200px minmax\(0, 1fr\) minmax\(380px, 1\.15fr\); \}/);
 
       // the technical facts moved to Settings > Details
       const settings = (await get("/settings")).body;

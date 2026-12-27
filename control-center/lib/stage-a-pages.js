@@ -291,6 +291,16 @@ export function jobDetailPageHtml(opts = {}) {
 }
 
 /** The reasoning saved with an assistant message (meta.thinking, 2026-12-27), or "" when there is none. */
+/** The files a reply changed (meta.changes, lib/text-diff.js) as JSON for the bubble's data-changes, or "". */
+function savedChanges(row) {
+  if (!row || !row.meta_json) return "";
+  try {
+    const c = JSON.parse(row.meta_json)?.changes;
+    return Array.isArray(c) && c.length ? JSON.stringify(c) : "";
+  } catch {
+    return "";
+  }
+}
 function savedThinking(row) {
   if (!row || !row.meta_json) return "";
   try {
@@ -321,7 +331,8 @@ export function chatWithRickPageHtml(opts = {}) {
           const clock = chatClock(m.created_at);
           const who = m.role === "user" ? "You" : "Rick";
           const think = m.role === "assistant" ? savedThinking(m) : "";
-          return `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"${think ? ` data-think="${escapeHtml(think)}"` : ""}><div class="note"><span class="who">${who}</span> <time datetime="${escapeHtml(m.created_at)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`;
+          const changes = m.role === "assistant" ? savedChanges(m) : "";
+          return `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"${think ? ` data-think="${escapeHtml(think)}"` : ""}${changes ? ` data-changes="${escapeHtml(changes)}"` : ""}><div class="note"><span class="who">${who}</span> <time datetime="${escapeHtml(m.created_at)}" title="${escapeHtml(clock.full)}">${escapeHtml(clock.text)}</time></div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`;
         })
         .join("")
     : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything. You can attach screenshots, PDFs and files with 📎.</div>`;
@@ -533,6 +544,19 @@ export function chatWithRickPageHtml(opts = {}) {
         <ul class="timeline">${sideApprovals}</ul>
         <p class="card-actions"><a href="/approvals">Inbox</a></p>
       </section>
+    </aside>
+    <aside class="chat-preview" id="chat-preview" hidden aria-label="Preview of a build">
+      <div class="chat-preview-head">
+        <strong class="chat-preview-title" id="chat-preview-title">Preview</strong>
+        <span class="chat-preview-tools">
+          <button type="button" class="secondary" id="chat-preview-phone" aria-pressed="false" title="Show it at phone width (390 px)">📱 Phone</button>
+          <button type="button" class="secondary" id="chat-preview-reload" title="Load it again">⟳</button>
+          <a class="secondary chat-preview-open-link" id="chat-preview-open" href="about:blank" target="_blank" rel="noopener noreferrer" title="Open it in its own tab">↗ Open</a>
+          <button type="button" class="secondary" id="chat-preview-close" title="Close the preview">✕</button>
+        </span>
+      </div>
+      <iframe class="chat-preview-frame" id="chat-preview-frame" src="about:blank" title="Preview of the build" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"></iframe>
+      <p class="note chat-preview-note">The build runs here as a signed-out page from a different origin. If it stays blank, use ↗ Open.</p>
     </aside>
   </div>
 </div>`;

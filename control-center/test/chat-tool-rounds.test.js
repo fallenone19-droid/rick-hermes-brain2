@@ -37,7 +37,7 @@ describe("the tool step limit of one chat message", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-tool-rounds-"));
     files = fs.mkdtempSync(path.join(os.tmpdir(), "cc-tool-rounds-files-"));
     for (let i = 0; i < 60; i += 1) fs.writeFileSync(path.join(files, `f${i}.txt`), `file ${i}\n${"y".repeat(3000)}\n`);
-    Object.assign(process.env, { CONTROL_CENTER_DATA_DIR: dir, OLLAMA_API_KEY: "test-key-not-real", RICK_CLARIFY_FIRST: "0" });
+    Object.assign(process.env, { CONTROL_CENTER_DATA_DIR: dir, OLLAMA_API_KEY: "test-key-not-real", RICK_CLARIFY_FIRST: "0", CHAT_AUTO_CONTINUE: "0" }); // the automatic windows have their own test (job-checkpoint.test.js)
     closeDb();
     runMigrations();
     origFetch = globalThis.fetch;
@@ -48,7 +48,7 @@ describe("the tool step limit of one chat message", () => {
     closeDb();
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(files, { recursive: true, force: true });
-    for (const k of ["OLLAMA_API_KEY", "RICK_CLARIFY_FIRST", "CHAT_MAX_TOOL_ROUNDS"]) delete process.env[k];
+    for (const k of ["OLLAMA_API_KEY", "RICK_CLARIFY_FIRST", "CHAT_MAX_TOOL_ROUNDS", "CHAT_AUTO_CONTINUE"]) delete process.env[k];
   });
 
   const send = (message) =>

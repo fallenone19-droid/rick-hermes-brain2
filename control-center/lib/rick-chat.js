@@ -15,6 +15,8 @@ import { setStrongerRuntime } from "./stronger-model.js";
 import { RICK_SECURITY_TOOLS } from "./rick-security-tools.js";
 import { claudeGrader, parseVerdict } from "./job-inspector.js";
 import { openChatStream, pushChatStream, endChatStream, readProviderSse, chatInFlight, thinkingTagger } from "./chat-stream.js";
+import { fileChangeRecord, changesMeta, changeStepLine } from "./text-diff.js";
+import { saveCheckpoint, openCheckpoint, closeCheckpoint, noteResume, isKeepGoing, resumeBlock, extendPlanBudget, autoContinueWindows, checkpointPrompt, continueLine, resumeLine } from "./job-checkpoint.js";
 import { reviewSkillsBlock } from "./review-skills.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
@@ -884,7 +886,7 @@ export function buildContextSystem() {
     "YOUR EYES: look_at_page opens a page you built in a real browser and gives you a screenshot (Michael sees it in the chat and you see it too), the page errors, failed loads, layout problems and the page text. After you build or change a page, LOOK AT IT before you say it is done; for anything meant for a phone, look as phone too. Fix what it reports, then look again. A page you never looked at is not finished.",
     "YOUR TEST BENCH (added 2026-12-22): run_tests runs a project's tests and tells you exactly which failed and why; dev_server starts the project's server (or a static file server for a page folder) on a free port and returns the URL, which you then open with look_at_page, and it stops it; build_android builds an Android project's debug APK offline and attaches it; run_android installs the APK on the virtual phone, starts the app, takes a screenshot (Michael sees it) and reports a crash with the log lines. The order for every build is: write it, run_tests (write tests if there are none), start it with dev_server and look_at_page it (or build_android then run_android for a phone app), fix what you find, repeat, and only then say it is done, saying what you ran and what you saw. Code you never ran is not finished.",
     "DONE CHECK (added 2026-12-22): when you wrote code in a message and give your final answer, the chat system checks the evidence first: run_tests passed after your last change, the page looked at after your last change with no errors, a phone app built and run after your last change, and then the Inspector grades the work against the request (A or B passes). If something is missing you get one automatic message asking for it; do it with the tools and answer again. A DONE CHECK line under your answer tells Michael what was verified, so never claim tests or looks you did not run.",
-    "DELIVERING (added 2026-12-22): when a build is done and verified, end with deliver(folder, title, tested): it gives Michael one thing to open (a Try-it link for a web page that works on his phone too, the source zip, the APK for an Android app) and a card you put at the end of your answer unchanged. Say in `tested` what you ran and saw, honestly. After his critique, fix, verify again and deliver again with a version label. A build he cannot open is not delivered.",
+    "DELIVERING (added 2026-12-22): when a build is done and verified, end with deliver(folder, title, tested): it gives Michael one thing to open (a Try-it link for a web page that works on his phone too, the source zip, the APK for an Android app) and a card you put at the end of your answer unchanged. Say in `tested` what you ran and saw, honestly. After his critique, fix, verify again and deliver again with a version label. A build he cannot open is not delivered. THE DELIVERY GATE (2026-12-27) is code, not advice: deliver() is REFUSED until, in this same message and after your last change to that folder, run_tests passed (a page with no runner is excused), the page was looked at with no problems, an Android app was built and ran on the virtual phone, and the Inspector graded it B or better. A refusal tells you exactly what is missing or what the Inspector found: do that for real, then deliver again. You cannot talk your way past it.",
     "LONG BUILDS (added 2026-12-22): for anything more than a few steps, first plan(create) with the steps in build order, then mark each step doing/done as you go; the plan is on disk and shown to you at the start of every message, so after a restart or a new message you continue, never start over. Parts that do not depend on each other go to workers: spawn_worker with a self-contained task (folder, exact job, what done means, the interfaces to match), up to 4 at once, then workers(wait) to collect their reports; you integrate, run the tests, look, and deliver. Workers see no chat history and cannot spawn workers or deliver.",
     "CODE TOOLS (added 2026-12-22): list_files before guessing file names; search_code to find where something lives and what else uses it; edit_file for small changes (write_file only for new files or full rewrites); lint after edits, then run_tests; git(diff) to see what you changed, git(log/show) for history, git(revert_file) to undo a bad edit — never git via run_shell for push/reset/force. add_dependency for every package (it checks the license against Michael's rule: MIT/Apache/BSD/ISC only; GPL/LGPL/AGPL, non-commercial and unknown licenses are refused) — never npm install or pip install through run_shell.",
     "PICTURES (added 2026-12-25): when Michael asks to see a picture, photo or image: never invent or guess an image URL (made-up unsplash/wikimedia links show as a broken box). Find a real one with web_search, check it answers with `curl -sIL <url>` (HTTP 200 and a Content-Type of image/...), then put it in your answer as ![what it shows](url) — the chat renders that as a picture, and that is the whole job: one picture, no test pages, no project folders, no run_tests.",
@@ -1502,12 +1504,21 @@ async function executeRickChatRoutes(ctx) {
     const joined = thinkingLog.join("").trim();
     return joined ? { thinking: joined.length > 12000 ? joined.slice(0, 12000) + "…" : joined } : {};
   };
+  // "What changed" (2026-12-27): every file write_file / edit_file touched in this message, as a line diff, saved in the
+  // reply's meta.changes (lib/text-diff.js) and shown live as one "[changed …]" step line.
+  const fileChanges = [];
+  const onFileChange = (change) => {
+    const rec = fileChangeRecord(change);
+    if (rec.kind === "unchanged") return;
+    fileChanges.push(rec);
+    pushChatStream(lifecycleCtx.clientRequestId, `\n${changeStepLine(rec)}\n`);
+  };
   const insertAssistantReply = (content, meta = {}) =>
     insertMessage(
       threadId,
       "assistant",
       content,
-      { ...thinkingMeta(), ...meta, chatRequestId: lifecycleCtx.chatRequestId },
+      { ...thinkingMeta(), ...changesMeta(fileChanges), ...meta, chatRequestId: lifecycleCtx.chatRequestId },
       {
         callerBindKey: tenantBindKey,
         item6ChatRequestId: lifecycleCtx.chatRequestId,
@@ -2202,10 +2213,16 @@ async function executeRickChatRoutes(ctx) {
     const reviewSkills = reviewSkillsBlock(text);
     const projectMem = projectMemoryBlock(tenantBindKey, [text, (() => { try { return openPlansBlock(tenantBindKey); } catch { return ""; } })()]);
     const projectHook = createProjectMemoryHook(tenantBindKey, projectMem.shown);
+    // Resume (lib/job-checkpoint.js): an earlier turn in this chat stopped short; its checkpoint goes in front of the model.
+    const resumeCp = (() => { try { return openCheckpoint(threadId); } catch { return null; } })();
+    const resumeKeepGoing = Boolean(resumeCp) && isKeepGoing(text);
+    const resumeExtended = resumeKeepGoing && resumeCp.planId ? (() => { try { return extendPlanBudget(resumeCp.planId); } catch { return null; } })() : null;
+    if (resumeCp) { try { noteResume(threadId); } catch { /* disk */ } }
     const toolMessages = [
       { role: "system", content: `${buildContextSystem()}\n${sandboxOn ? SANDBOX_ON_PROMPT : SANDBOX_OFF_PROMPT}` },
       ...(reviewSkills ? [{ role: "system", content: reviewSkills }] : []),
       ...(() => { try { const b = openPlansBlock(tenantBindKey); return b ? [{ role: "system", content: b }] : []; } catch { return []; } })(),
+      ...(resumeCp ? [{ role: "system", content: resumeBlock(resumeCp, { keepGoing: resumeKeepGoing, extended: resumeExtended }) }] : []),
       ...(() => { try { const m = recentMemoryForPrompt(tenantBindKey); return m ? [{ role: "system", content: `Things Michael asked you to remember across conversations (save_memory):\n${m}` }] : []; } catch { return []; } })(),
       ...(projectMem.block ? [{ role: "system", content: projectMem.block }] : []),
       ...history.filter((m) => m.role !== "system"),
@@ -2316,6 +2333,10 @@ async function executeRickChatRoutes(ctx) {
         toLinux: (p) => resolveToolPath(p),
         sandboxOn: () => Boolean(sandboxOn),
       });
+      // Checkpoints (lib/job-checkpoint.js): why and where this message stopped short, and the automatic step windows used.
+      let stoppedWhy = "";
+      let stoppedRounds = 0;
+      let windows = 0;
       const wrapUp = async (why, rounds) => {
         compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
         toolMessages.push({ role: "user", content: wrapUpInstruction(why, rounds) });
@@ -2333,6 +2354,7 @@ async function executeRickChatRoutes(ctx) {
       // the start, which would run every write and command of this message a second time.
       const failureDetail = (e) => (/timeout|abort/i.test(`${e?.name} ${e?.message}`) ? "it took too long to answer" : "the connection failed");
       clearStop(tenantBindKey); // a Stop from an earlier message must not kill this one
+      if (resumeCp) pushChatStream(lifecycleCtx.clientRequestId, `\n${resumeLine(resumeCp, resumeKeepGoing)}\n`);
       let haltWhy = "";
       let touchedPlan = false; // plan() used in this message → tool steps are charged to the plan's budget
       for (let round = 0; round < maxRounds; round++) {
@@ -2382,7 +2404,7 @@ async function executeRickChatRoutes(ctx) {
           if (fnName === "plan") touchedPlan = true;
           const budgetHit = stopHit || sandboxOn ? null : noteBuildStep(tenantBindKey, fnName, { args: fnArgs, touchedPlan });
           if (stopHit) haltWhy = "stopped"; else if (budgetHit) haltWhy = haltWhy || "budget";
-          const out = stopHit ? STOP_TOOL_RESULT : budgetHit ?? projectHook.annotate(fnName, fnArgs, nudge ?? scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, tenantBindKey, post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } })));
+          const out = stopHit ? STOP_TOOL_RESULT : budgetHit ?? projectHook.annotate(fnName, fnArgs, nudge ?? scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, tenantBindKey, onFileChange, deliveryCheck: (folder) => doneGate.deliveryCheck(folder, ctx.text), post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } })));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
           thisRound.push({ name: fnName, args: fnArgs, out });
           ranSteps.push({ name: fnName, args: fnArgs });
@@ -2397,9 +2419,17 @@ async function executeRickChatRoutes(ctx) {
           body.model = RICK_CHAT_VISION_MODEL;
         }
         const stopWhy = haltWhy || (repeats.note(thisRound) || repeats.tooManyNudges() ? "repeat" : round === maxRounds - 1 ? "limit" : "");
-        if (stopWhy) {
-           
-          finalRawContent = await wrapUp(stopWhy, round + 1);
+        // Only the step window ran out, the work is real, and windows are left: a short written checkpoint, then on with it.
+        if (stopWhy === "limit" && windows < autoContinueWindows() && (fileChanges.length || touchedPlan)) {
+          windows += 1;
+          const stepsSoFar = (windows) * maxRounds;
+          pushChatStream(lifecycleCtx.clientRequestId, `\n${continueLine(windows, autoContinueWindows(), stepsSoFar)}\n`);
+          toolMessages.push({ role: "user", content: checkpointPrompt(windows, autoContinueWindows(), stepsSoFar) });
+          round = -1; // a fresh window; the for loop's increment makes it 0
+        } else if (stopWhy) {
+          stoppedWhy = stopWhy;
+          stoppedRounds = round + 1 + windows * maxRounds;
+          finalRawContent = await wrapUp(stopWhy, stoppedRounds);
           break;
         }
         compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
@@ -2425,6 +2455,10 @@ async function executeRickChatRoutes(ctx) {
         if (gone.dropped.length) { finalRawContent = gone.text; console.warn(`[chat] removed ${gone.dropped.length} file link(s) that point at nothing`); }
       } catch { /* the answer goes out as written */ }
       const content = appendScreenshots(`${String(finalRawContent || "").trim() || "(empty model response)"}${doneGate.closingNote(answerAsWritten)}`, lookTokens);
+      try {
+        if (stoppedWhy) saveCheckpoint(threadId, { tenantBindKey, why: stoppedWhy, rounds: stoppedRounds, windows, request: text, changes: fileChanges, steps: ranSteps, summary: answerAsWritten, doneNote: String(doneGate.closingNote(answerAsWritten) || "").replace(/^\s*—\s*/, ""), job: null }); // Rick builds jobs in the job lane, not in this loop
+        else closeCheckpoint(threadId, "finished");
+      } catch (e) { console.warn("[chat] checkpoint not written:", e?.message || e); }
       const provenance = enforceLlmDiagnosticProvenance(content, {
         routeKind: "llm",
         toolsExecuted: usedTools,

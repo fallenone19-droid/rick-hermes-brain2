@@ -385,6 +385,85 @@
     });
   }
 
+  /** The changes saved on a bubble (data-changes, JSON from the reply's meta.changes), or []. */
+  function parseChanges(json) {
+    if (!json) return [];
+    try {
+      const list = JSON.parse(json);
+      return Array.isArray(list) ? list.filter(function (c) { return c && typeof c.path === "string"; }) : [];
+    } catch (e) { return []; }
+  }
+
+  function changesSummaryLabel(changes) {
+    var added = 0, removed = 0;
+    for (var i = 0; i < changes.length; i++) { added += Number(changes[i].added) || 0; removed += Number(changes[i].removed) || 0; }
+    return "What changed · " + changes.length + (changes.length === 1 ? " file" : " files") + " · +" + added + " −" + removed + " — click to see the diff";
+  }
+
+  /** A diff's text as coloured lines: + added, − removed, @@ hunk headers, the rest context. textContent only. */
+  function fillDiff(pre, text) {
+    var lines = String(text || "").split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      var span = document.createElement("span");
+      span.className = l.charAt(0) === "+" ? "diff-add" : l.charAt(0) === "-" ? "diff-del" : l.indexOf("@@") === 0 ? "diff-hunk" : "diff-ctx";
+      span.textContent = l;
+      pre.appendChild(span);
+      pre.appendChild(document.createTextNode("\n"));
+    }
+  }
+
+  /**
+   * "What changed" (2026-12-27): a folded list of the files this reply changed, each with its own folded diff. Goes right
+   * after the thinking fold (and the steps, when live), before the answer.
+   */
+  function renderChanges(container, changes) {
+    var old = container.querySelector("details.chat-changes");
+    if (old) old.parentNode.removeChild(old);
+    if (!changes || !changes.length) return;
+    var details = document.createElement("details");
+    details.className = "chat-changes";
+    var summary = document.createElement("summary");
+    summary.className = "chat-changes-summary";
+    summary.textContent = changesSummaryLabel(changes);
+    details.appendChild(summary);
+    var list = document.createElement("div");
+    list.className = "chat-changes-list";
+    for (var i = 0; i < changes.length; i++) {
+      var c = changes[i];
+      var file = document.createElement("details");
+      file.className = "chat-change";
+      var head = document.createElement("summary");
+      head.className = "chat-change-summary";
+      var name = document.createElement("code");
+      name.textContent = c.path;
+      head.appendChild(name);
+      head.appendChild(document.createTextNode(" · " + (c.kind || "edited") + " · "));
+      var plus = document.createElement("span"); plus.className = "diff-add"; plus.textContent = "+" + (Number(c.added) || 0);
+      var minus = document.createElement("span"); minus.className = "diff-del"; minus.textContent = "−" + (Number(c.removed) || 0);
+      head.appendChild(plus); head.appendChild(document.createTextNode(" ")); head.appendChild(minus);
+      file.appendChild(head);
+      if (c.diff) {
+        var pre = document.createElement("pre");
+        pre.className = "chat-diff";
+        fillDiff(pre, c.diff);
+        file.appendChild(pre);
+      }
+      if (c.note) {
+        var note = document.createElement("p");
+        note.className = "note chat-change-note";
+        note.textContent = c.note;
+        file.appendChild(note);
+      }
+      list.appendChild(file);
+    }
+    details.appendChild(list);
+    var steps = container.querySelector("details.chat-steps");
+    var think = container.querySelector("details.chat-think");
+    var after = steps || think;
+    container.insertBefore(details, after ? after.nextSibling : container.firstChild);
+  }
+
   function formatFinished(bubble) {
     if (bubble.getAttribute("data-md") === "1") return;
     if (bubble.classList.contains("chat-error") || bubble.classList.contains("hint")) return;
@@ -403,6 +482,7 @@
     bubble.setAttribute("data-md", "1");
     renderInto(body, src);
     if (thinking) renderThinking(body, thinking, false);
+    renderChanges(body, parseChanges(bubble.getAttribute("data-changes")));
     const attBox = buildAttachmentsBox(parsed.files);
     if (attBox) bubble.appendChild(attBox);
     const tools = document.createElement("div");
@@ -666,7 +746,7 @@
     scan();
   }
 
-  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf, copyText: copyText, legacyCopy: legacyCopy, splitLiveSteps: splitLiveSteps, stepsSummaryLabel: stepsSummaryLabel, splitThinking: splitThinking, thinkSummaryLabel: thinkSummaryLabel };
+  if (typeof window !== "undefined") window.RickChatFormat = { parseBlocks: parseBlocks, parseInline: parseInline, parseAttachments: parseAttachments, kindOf: kindOf, copyText: copyText, legacyCopy: legacyCopy, splitLiveSteps: splitLiveSteps, stepsSummaryLabel: stepsSummaryLabel, splitThinking: splitThinking, thinkSummaryLabel: thinkSummaryLabel, parseChanges: parseChanges, changesSummaryLabel: changesSummaryLabel, renderChanges: renderChanges };
   if (typeof document !== "undefined" && document.getElementById) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
     else boot();

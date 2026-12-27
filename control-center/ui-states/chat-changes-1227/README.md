@@ -1,0 +1,1 @@
+"What changed" fold (2026-12-27): the real /chat page (test server, signed in) saved static with the real renderer, one reply carrying data-changes, the fold and its first file opened. Windows Chrome headless.

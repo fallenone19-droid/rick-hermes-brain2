@@ -125,7 +125,7 @@ function runLine(kind, folder, appId) {
  * Delivers `folder`. Never throws. Returns { ok, id, card, tryUrl, files, reason }.
  * `saveChatFile({tenantBindKey,name,buffer})` attaches files to the chat; without it (tests) nothing is attached.
  */
-export async function deliverProject({ folder, title, tested, apk, version } = {}, { tenantBindKey, saveChatFile, env = process.env, now = () => new Date() } = {}) {
+export async function deliverProject({ folder, title, tested, apk, version, verified } = {}, { tenantBindKey, saveChatFile, env = process.env, now = () => new Date() } = {}) {
   const dir = path.resolve(String(folder || ""));
   if (!folder || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return { ok: false, reason: `no such folder: ${dir}` };
   const name = String(title || path.basename(dir)).trim().slice(0, 120) || path.basename(dir);
@@ -170,7 +170,8 @@ export async function deliverProject({ folder, title, tested, apk, version } = {
         files.push("no APK yet: build_android first, then deliver again");
       }
     }
-    const rec = { id, title: name, kind, folder: dir, tryUrl, tested: what, files: files.map((f) => f.replace(/ \[\[file:[^\]]+\]\]/g, "")), attached, version: version ? String(version) : "", at: now().toISOString(), siteBytes };
+    const checked = String(verified || "").trim().slice(0, 400); // what the chat's delivery gate verified (lib/done-gate.js deliveryCheck), for Michael
+    const rec = { id, title: name, kind, folder: dir, tryUrl, tested: what, verified: checked, files: files.map((f) => f.replace(/ \[\[file:[^\]]+\]\]/g, "")), attached, version: version ? String(version) : "", at: now().toISOString(), siteBytes };
     const list = listDeliveries().filter((d) => d && d.id !== id);
     list.unshift(rec);
     saveDeliveries(list.slice(0, 200));
@@ -179,6 +180,7 @@ export async function deliverProject({ folder, title, tested, apk, version } = {
       tryUrl ? `Try it: [open it](${tryUrl}) (works on this PC and on your phone while you are signed in to the Command Center)` : "",
       `Download: ${files.join("; ") || "(nothing to attach)"}`,
       `What I tested: ${what}`,
+      checked ? `Checked by the chat system: ${checked}` : "",
       `Run it yourself: ${runLine(kind, dir, appId)}`,
       `All deliveries: ${publicBase(env)}/deliveries`,
       zipNote,
@@ -225,7 +227,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=
  * request. The caller has already checked that the browser is signed in. Paths never leave the delivery's site folder.
  */
 /** A delivered page runs in a sandboxed (opaque) origin: its scripts cannot act as Michael on the Command Center. */
-export const DELIVERY_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock";
+export const DELIVERY_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock; frame-ancestors 'self'";
 export function serveDelivery(req, res, pathname) {
   try {
     if (pathname === "/deliveries" || pathname === "/deliveries/") {
@@ -248,6 +250,8 @@ export function serveDelivery(req, res, pathname) {
     res.writeHead(200, {
       "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
       "Content-Security-Policy": DELIVERY_CSP,
+      // The chat's preview pane (public/chat-preview.js) frames a delivery; applySecurityHeaders set DENY for every page.
+      "X-Frame-Options": "SAMEORIGIN",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     });
@@ -263,7 +267,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export function deliveriesPage(list) {
   const rows = list.filter((d) => d && typeof d === "object").map((d) => `<li><strong>${esc(d.title)}</strong>${d.version ? ` <span class="v">${esc(d.version)}</span>` : ""} <span class="k">${esc(d.kind)}</span> <span class="t">${esc(String(d.at || "").slice(0, 16).replace("T", " "))}</span>
 ${d.tryUrl ? `<div><a href="/deliveries/${esc(d.id)}/">Try it</a></div>` : ""}
-<div class="tested">Tested: ${esc(d.tested)}</div>
+<div class="tested">Tested: ${esc(d.tested)}</div>${d.verified ? `<div class="tested">Checked by the chat system: ${esc(d.verified)}</div>` : ""}
 <div class="files">${(d.files || []).map(esc).join(" · ")}</div>
 <div class="folder">${esc(d.folder)}</div></li>`).join("\n");
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deliveries</title>

@@ -8,7 +8,8 @@ import { requestStop } from "./lib/guardrails.js";
 import { stopWorkersFor } from "./lib/build-plan.js";
 import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
-import { assistantId, assistantName, claimJob, bindClaim, listReceipts, STATUS_LABELS } from "./lib/job-receipts.js";
+import { assistantId, assistantName, claimJob, bindClaim, listReceipts, getReceipt, deleteReceipt, STATUS_LABELS } from "./lib/job-receipts.js";
+import { saveJobExample } from "./lib/job-examples.js";
 import { auditedSandboxDecision, sandboxSummary } from "./lib/chat-sandbox.js";
 import { executeRickSecurityTool } from "./lib/rick-security-tools.js";
 import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
@@ -1041,6 +1042,21 @@ function jobsPage(req, res) {
   );
 }
 
+/** The Jobs page (Michael, 2026-12-27: "take it off of chat and put it in the jobs tab"): the receipts board with its buttons, filled by public/job-board.js. */
+function jobsBoardPage(req, res) {
+  const me = assistantName(assistantId());
+  const other = me === "Morty" ? "Rick" : "Morty";
+  page(
+    req,
+    res,
+    "Jobs",
+    `<h1>Jobs</h1>
+     <p class="lede">Every job ${escapeHtml(me)} and ${escapeHtml(other)} hold, newest first. On ${escapeHtml(me)}'s own finished jobs: send it to the Inspector, put it in the library's example folder when it is correct, or delete it from this list.</p>
+     <input type="hidden" id="jobs-page-csrf" value="${escapeHtml(getCsrf(req))}"/>
+     <div id="jobs-page" class="jobs-page" data-me="${escapeHtml(me)}"><p class="note">Loading the jobs…</p></div>`,
+  );
+}
+
 function approvalsPage(req, res, flash) {
   const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   page(
@@ -1755,8 +1771,48 @@ const server = http.createServer(async (req, res) => {
         message: r.owner === me ? String(r.message || "").slice(0, 4000) : "",
         updatedAt: r.updatedAt,
         canInspect: r.owner === me && (r.status === "completed" || r.status === "needs_michael") && !jobInspectionInFlight(r.jobId) && !jobBuildInFlight(r.jobId),
+        // Michael's Jobs page buttons (2026-12-27): a correct job can go to the library once it is not being built or inspected; Delete needs the same quiet.
+        canExample: r.owner === me && !!r.repoPath && r.status !== "in_progress" && r.status !== "at_inspector" && !jobInspectionInFlight(r.jobId) && !jobBuildInFlight(r.jobId),
+        canDelete: r.owner === me && !jobInspectionInFlight(r.jobId) && !jobBuildInFlight(r.jobId),
       })),
     });
+    return;
+  }
+  // The Jobs page's Delete and "Put it in the example folder" buttons (public/job-board.js, Michael 2026-12-27).
+  // Delete takes this assistant's receipt off the shared board (folder and chat untouched); the example button copies a
+  // job Michael checked into the library's examples folder (lib/job-examples.js). Both need Michael's click and the CSRF token.
+  if (method === "POST" && /^\/api\/jobs\/[^/]+\/(delete|example)$/.test(p)) {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    const [, rawId, action] = /^\/api\/jobs\/([^/]+)\/(delete|example)$/.exec(p);
+    const jobId = decodeURIComponent(rawId);
+    const me = assistantId();
+    const receipt = getReceipt(jobId);
+    if (!receipt) {
+      send(res, 404, { ok: false, error: "JOB_RECEIPT_NOT_FOUND", message: `${assistantName(me)} does not hold this job. If it belongs to the other assistant, use that one's Jobs page.` });
+      return;
+    }
+    if (jobInspectionInFlight(jobId) || jobBuildInFlight(jobId)) {
+      send(res, 409, { ok: false, error: "JOB_BUSY", message: "This job is being built or inspected right now. Wait for that to finish (or press Stop) first." });
+      return;
+    }
+    const audit = (actionName, detail) => writeAudit({ actor: "michael", action: actionName, target: jobId, detail, ip: clientIp(req), tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) });
+    if (action === "delete") {
+      deleteReceipt(jobId);
+      audit("CHAT_JOB_RECEIPT_DELETED", `name=${receipt.name}`);
+      send(res, 200, { ok: true, message: "Taken off the Jobs list. Its folder and its chat were not touched." });
+      return;
+    }
+    let job = null;
+    try { job = getJob(jobId, resolveCallerTenantBindKey({ tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) })); } catch { job = null; }
+    const saved = saveJobExample({ receipt, job, note: String(body?.note || "").slice(0, 600), who: assistantName(me) });
+    if (!saved.ok) {
+      send(res, 409, { ok: false, error: "JOB_EXAMPLE_FAILED", message: `Not saved: ${saved.reason}.` });
+      return;
+    }
+    audit("CHAT_JOB_SAVED_AS_EXAMPLE", `name=${receipt.name} slug=${saved.slug} files=${saved.files}`);
+    send(res, 200, { ok: true, slug: saved.slug, files: saved.files, leftOut: saved.leftOut, message: `Saved in the library as examples/${saved.slug} (${saved.files} file${saved.files === 1 ? "" : "s"}${saved.leftOut.length ? `; ${saved.leftOut.length} large file${saved.leftOut.length === 1 ? "" : "s"} left out` : ""}). The note beside it can be edited.` });
     return;
   }
   // The Sandbox button (lib/chat-sandbox.js): what the sandbox holds, and Michael's own keep / throw-away buttons.
@@ -3606,6 +3662,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/jobs" && method === "GET") return jobsPage(req, res);
+  if (p === "/jobs-board" && method === "GET") return jobsBoardPage(req, res);
   if (p === "/approvals" && method === "GET") return approvalsPage(req, res);
   if (p === "/approvals/bound" && method === "POST") {
     const body = await readBody(req);

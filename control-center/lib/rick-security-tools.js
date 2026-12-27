@@ -486,6 +486,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       if (rep.error) return `error: ${rep.error}`;
       await backupBefore([target]);
       fs.writeFileSync(target, rep.text);
+      if (typeof ctx.onFileChange === "function") { try { ctx.onFileChange({ path: a.path, before, after: rep.text }); } catch { /* the panel is a bonus */ } }
       const committed = await autoCommitIfInGitRepo(target, host, a.path);
       const guard = committed === "committed" ? await selfEditGuardAfterCommit(target, a.path, ctx) : "";
       const spacing = rep.how === "exact" ? "" : "; old_text matched with different spacing, the file's indentation was kept";
@@ -536,7 +537,10 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "deliver") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
       if (isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
-      return describeDelivery(await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile }));
+      // The delivery gate (lib/done-gate.js deliveryCheck): tests, look, phone run and the Inspector's grade, in code.
+      let verified = "";
+      if (typeof ctx.deliveryCheck === "function") { const v = await ctx.deliveryCheck(resolveToolPath(a.folder)); if (!v.ok) return v.text; verified = v.verified || ""; }
+      return describeDelivery(await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, verified, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile }));
     }
     if (name === "build_android") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";
@@ -625,8 +629,11 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       }
       const target = resolveToolPath(a.path); // write the very path that was checked
       await backupBefore([target]);
+      let before = null;
+      try { before = fs.readFileSync(target, "utf8"); } catch { before = null; } // null: the file is new
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, a.content);
+      if (typeof ctx.onFileChange === "function") { try { ctx.onFileChange({ path: a.path, before, after: a.content }); } catch { /* the panel is a bonus */ } }
       const committed = await autoCommitIfInGitRepo(target, host, a.path);
       const guard = committed === "committed" ? await selfEditGuardAfterCommit(target, a.path, ctx) : "";
       return committed ? `ok (${committed})${guard}` : "ok (not inside a git repo — no auto-commit)";

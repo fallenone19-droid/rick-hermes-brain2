@@ -1,3 +1,4 @@
+import os from "node:os";
 import {
   createHmac,
   randomBytes,
@@ -91,6 +92,33 @@ export function applySecurityHeaders(req, res) {
   }
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+    `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src ${frameSources(req)}`,
   );
+}
+
+/**
+ * Where the chat's preview pane (public/chat-preview.js, 2026-12-27) may frame a page from: this origin (deliveries)
+ * and a development server on this PC under any port, by the names this PC answers to: localhost, 127.0.0.1, the host
+ * the page was opened on, and the Tailscale address (the phone opens it that way). Nothing from anywhere else.
+ */
+export function frameSources(req, env = process.env) {
+  const hosts = new Set(["localhost", "127.0.0.1"]);
+  const reqHost = String(req?.headers?.host || "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  if (/^[a-z0-9.-]+$/i.test(reqHost)) hosts.add(reqHost.toLowerCase());
+  const ts = tailscaleIp(env);
+  if (ts) hosts.add(ts);
+  return ["'self'", ...[...hosts].map((h) => `http://${h}:*`)].join(" ");
+}
+
+let tailscaleCache = { at: 0, ip: "" };
+function tailscaleIp(env) {
+  if ("CC_TAILSCALE_IP" in env) return String(env.CC_TAILSCALE_IP || "");
+  const now = Date.now();
+  if (now - tailscaleCache.at < 60_000) return tailscaleCache.ip;
+  let ip = "";
+  try {
+    for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === "IPv4" && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(i.address)) { ip = i.address; break; }
+  } catch { ip = ""; }
+  tailscaleCache = { at: now, ip };
+  return ip;
 }

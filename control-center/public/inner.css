@@ -1547,8 +1547,8 @@ body.home-shell.auth-shell {
 .inner .chat-threads-card .chat-session-list {
   max-height: max(80px, calc(100vh - 590px));
   overflow-y: auto;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 18px), transparent 100%);
 }
 
 .inner .chat-history .chat-jobs-card {
@@ -1953,21 +1953,25 @@ body.home-shell.auth-shell {
 .inner .morty-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
 .inner .morty-form .btn { justify-self: start; }
 .inner .morty-reply { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; max-height: 60vh; overflow-y: auto; }
-/* Jobs panel in the chat (job-board.js): receipts for Rick and Morty and the Send to Inspector button.
-   The #job-board id outranks the page's own list rules. */
-#job-board{margin:0 0 10px;border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.4}
-#job-board>summary{cursor:pointer;font-weight:600}
-#job-board ul.jb-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;max-height:220px;overflow-y:auto}
-#job-board li.jb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;margin:0;padding:8px 0 0;border-top:1px solid rgba(128,128,128,.2);list-style:none}
-#job-board li.jb-row::before,#job-board li.jb-row::marker{content:none}
-#job-board .jb-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#job-board .jb-status{font-size:12px;border:1px solid currentColor;border-radius:999px;padding:1px 8px;white-space:nowrap;justify-self:end}
-#job-board .jb-line{grid-column:1/-1;opacity:.8;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-#job-board li.jb-other{opacity:.75}
-#job-board button.jb-inspect{grid-column:1/-1;justify-self:start;font:inherit;padding:6px 14px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;min-height:36px}
-#job-board button.jb-inspect:disabled{opacity:.5;cursor:default}
-#job-board .jb-msg{grid-column:1/-1;font-size:13px}
-.inner .chat-bubble-body.jb-verdict{white-space:pre-wrap}
+/* Jobs page (/jobs-board, job-board.js; moved out of the chat 2026-12-27): receipts for Rick and Morty with the
+   Send to Inspector, Put in the example folder and Delete buttons. The #jobs-page id outranks the page's own list rules. */
+#jobs-page{font-size:14px;line-height:1.4}
+#jobs-page .jb-count{margin:0 0 10px;opacity:.85}
+#jobs-page ul.jb-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#jobs-page li.jb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;margin:0;padding:12px 14px;border:1px solid rgba(128,128,128,.3);border-radius:10px;list-style:none}
+#jobs-page li.jb-row::before,#jobs-page li.jb-row::marker{content:none}
+#jobs-page .jb-name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#jobs-page .jb-status{font-size:12px;border:1px solid currentColor;border-radius:999px;padding:1px 8px;white-space:nowrap;justify-self:end}
+#jobs-page .jb-line{grid-column:1/-1;opacity:.8;font-size:13px;overflow-wrap:anywhere}
+#jobs-page li.jb-other{opacity:.75}
+#jobs-page .jb-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#jobs-page .jb-actions button{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;min-height:34px}
+#jobs-page .jb-actions button:disabled{opacity:.5;cursor:default}
+#jobs-page .jb-actions button.jb-delete{opacity:.8}
+#jobs-page .jb-msg{grid-column:1/-1;font-size:13px}
+#jobs-page details.jb-verdict{grid-column:1/-1;font-size:13px}
+#jobs-page details.jb-verdict>summary{cursor:pointer;opacity:.85}
+#jobs-page .jb-verdict-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;max-height:280px;overflow:auto}
 
 /* Refresh action inside an UNKNOWN bubble (same request id, no retry). */
 .inner .chat-refresh-inline {
@@ -2093,3 +2097,68 @@ body.home-shell.auth-shell {
   vertical-align: top;
 }
 .inner .chat-table th { background: var(--panel); }
+
+/* Preview pane (2026-12-27, public/chat-preview.js): a build Rick linked (delivery or dev server) shown beside the
+   chat. While open it takes the status rail's column; on narrow screens it stacks right under the conversation. */
+.inner .chat-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  overflow: hidden;
+}
+.inner .chat-preview[hidden] { display: none; }
+.inner .chat-flagship.chat-preview-open { grid-template-columns: 200px minmax(0, 1fr) minmax(380px, 1.15fr); }
+.inner .chat-flagship.chat-preview-open .chat-side { display: none; }
+.inner .chat-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.inner .chat-preview-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inner .chat-preview-tools { display: flex; gap: 6px; flex: 0 0 auto; }
+.inner .chat-preview-tools button, .inner .chat-preview-tools a.secondary {
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.inner .chat-preview-tools button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.inner .chat-preview-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 360px;
+  border: 0;
+  background: white;
+}
+.inner .chat-preview.phone .chat-preview-frame { width: 390px; max-width: 100%; margin: 0 auto; }
+.inner .chat-preview-note { margin: 0; padding: 6px 10px; font-size: 11px; }
+.inner .chat-preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.inner .chat-preview-btn { font-size: 12px; padding: 4px 10px; }
+@media (max-width: 1100px) {
+  .inner .chat-flagship.chat-preview-open { grid-template-columns: 1fr; }
+  .inner .chat-flagship.chat-preview-open .chat-side { display: block; }
+  .inner .chat-preview { order: -1; height: 70vh; min-height: 420px; }
+}
+
+/* "What changed" (2026-12-27, rick-chat-stream.js renderChanges): the files a reply edited, each with a folded diff. */
+.inner .chat-changes { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, transparent); font-size: 13px; }
+.inner .chat-changes > summary { cursor: pointer; padding: 6px 10px; color: var(--muted); }
+.inner .chat-changes-list { padding: 0 8px 8px; display: grid; gap: 6px; }
+.inner .chat-change { border: 1px solid var(--line); border-radius: 8px; }
+.inner .chat-change > summary { cursor: pointer; padding: 5px 8px; overflow-wrap: anywhere; }
+.inner .chat-change > summary code { font-size: 12px; }
+.inner .chat-diff { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line); font: 12px/1.45 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); white-space: pre; overflow: auto; max-height: 420px; }
+.inner .chat-diff .diff-add, .inner .chat-change > summary .diff-add { color: var(--accent2, var(--accent)); }
+.inner .chat-diff .diff-del, .inner .chat-change > summary .diff-del { color: var(--bad, var(--warn)); }
+.inner .chat-diff .diff-add { background: color-mix(in srgb, var(--accent2, var(--accent)) 12%, transparent); }
+.inner .chat-diff .diff-del { background: color-mix(in srgb, var(--bad, var(--warn)) 12%, transparent); text-decoration: none; }
+.inner .chat-diff .diff-hunk { color: var(--muted); }
+.inner .chat-change-note { margin: 4px 8px 6px; font-size: 12px; }

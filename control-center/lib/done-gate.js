@@ -21,6 +21,16 @@
  * Nothing in here throws into the chat loop: every public method catches its own mistakes.
  *
  * Switches: CHAT_DONE_GATE=0 turns it off; CHAT_DONE_INSPECTOR=0 skips the Inspector; CHAT_DONE_MAX_NUDGES (default 3).
+ *
+ * THE DELIVERY GATE (Michael, 2026-12-27, chat upgrade item 6: "a complete finished product that I can check"). The
+ * nudges above only ask; when they run out the answer still goes out. deliver() is different: it is the hand-over, so
+ * it is REFUSED in code (deliveryCheck) until, for that folder, in this message: run_tests PASSED after the last change
+ * (a page folder with no runner is excused), the page was looked at after the last change with no problems (pages and
+ * served apps), an Android app was built and ran on the virtual phone after the last change, and the Inspector graded
+ * the work B or better (graded again after any change). Plumber run 3 (12-27) invented a Formspree form action and was
+ * graded C, and still said "delivered": under this gate the deliver call comes back with the C and the fix list instead.
+ * When the Inspector cannot answer at all (no Claude command, timeout) the delivery goes through and SAYS so on the card,
+ * because a broken grader must not hide finished work. CHAT_DELIVERY_GATE=0 turns this gate off; the model cannot.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -76,6 +86,35 @@ const hostKey = (u) => `${u.protocol}//${u.hostname === "localhost" ? "127.0.0.1
  * @param {(p: string) => string} [o.toLinux] turns a path the model wrote (maybe Windows-style) into the Linux path the tools used
  * @param {() => boolean} [o.sandboxOn] true while the Sandbox button is on (nothing real can be tested)
  */
+/** What a folder on disk is, when nothing was written to it in this message: android, page and/or code. */
+export function kindsOnDisk(proj) {
+  const kinds = new Set();
+  try {
+    const names = fs.readdirSync(proj);
+    if (names.some((n) => /^settings\.gradle(\.kts)?$|^build\.gradle(\.kts)?$/.test(n)) || fs.existsSync(path.join(proj, "app", "src", "main", "AndroidManifest.xml"))) { kinds.add("android"); return kinds; }
+    if (names.some((n) => PAGE_EXT.test(n))) kinds.add("page");
+    if (names.some((n) => CODE_EXT.test(n) || /^(package\.json|pyproject\.toml|go\.mod|Cargo\.toml)$/.test(n)) || ["src", "lib", "app"].some((d) => { try { return fs.readdirSync(path.join(proj, d)).some((n) => CODE_EXT.test(n)); } catch { return false; } })) kinds.add("code");
+  } catch { /* not readable: nothing to say */ }
+  return kinds;
+}
+const SOURCE_SKIP = new Set(["node_modules", ".git", ".gradle", ".idea", "build", "dist", ".next", ".cache", "__pycache__", ".venv", "venv", "coverage"]);
+/** The source files of a folder for the Inspector (code and pages first, bounded), when this message wrote none of them. */
+export function sourceFilesOf(proj, max = 24) {
+  const out = [];
+  const walk = (d, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= max * 4) return;
+      if (e.isDirectory()) { if (!SOURCE_SKIP.has(e.name) && !e.name.startsWith(".") && depth < 4) walk(path.join(d, e.name), depth + 1); continue; }
+      if (e.isFile() && (CODE_EXT.test(e.name) || PAGE_EXT.test(e.name) || /\.(json|md|toml|ya?ml)$/i.test(e.name)) && !/^package-lock|^yarn\.lock|^\.env/.test(e.name)) out.push(path.join(d, e.name));
+    }
+  };
+  walk(proj, 0);
+  const rank = (f) => (/\.(html?|m?[jt]sx?|c[jt]s|py|kt|java)$/i.test(f) ? 0 : PAGE_EXT.test(f) ? 1 : 2);
+  return out.sort((a, b) => rank(a) - rank(b) || a.length - b.length).slice(0, max);
+}
+
 export function createDoneGate({ env = process.env, inspector = null, say = () => {}, toLinux = (p) => p, sandboxOn = () => false } = {}) {
   const limit = maxNudges(env);
   let seq = 0;
@@ -92,6 +131,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   let inspection = null; // verdict { grade, pass, summary, wrong, fix } | { notGraded }
   let inspectorNudged = false;
   let regraded = false;
+  const deliveryGrades = new Map(); // project -> { at, verdict } the Inspector's grade for a deliver() attempt
+  const deliveryRefusals = []; // every refused deliver() of this message: { project, reasons }
 
   const abs = (p) => { try { return path.resolve(toLinux(String(p))); } catch { return path.resolve(String(p)); } };
   const list = (x) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean) : []);
@@ -300,6 +341,87 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       return lines;
     },
 
+    /**
+     * The delivery gate: may `folder` be delivered now? Returns { ok, text, verified }: when not ok, `text` is the
+     * tool result the model gets instead of a delivery (what to run, or the Inspector's grade and fix list); when ok,
+     * `verified` is the line the delivery card shows Michael. Evidence must be from THIS message and after the last
+     * change of the folder (a new message that only says "deliver it" has to run the tests and look first). Never throws.
+     */
+    async deliveryCheck(folder, userText = "") {
+      try {
+        if (!gateEnabled(env) || env.CHAT_DELIVERY_GATE === "0") return { ok: true, verified: "the delivery gate is off" };
+        const proj = projectOf(abs(folder));
+        if (sandboxOn()) return gate.refuseDelivery(proj, ["the Sandbox button is on: nothing can be tested or looked at, so nothing can be delivered. Ask Michael to turn it off."]);
+        const w = writes.get(proj);
+        const since = w ? w.at : 0;
+        const kinds = w && w.kinds.size ? w.kinds : kindsOnDisk(proj);
+        const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
+        const reasons = [];
+        const ok = [];
+        if (kinds.has("android")) {
+          if (!b || b.at < since) reasons.push(`build_android ${proj}${b ? " again (the app changed after the last build)" : ""}`);
+          else if (!b.ok) reasons.push(`the last build_android of ${proj} FAILED: fix it and build again`);
+          else if (!r || r.at < b.at) reasons.push(`run_android ${proj}: the new APK has to start on the virtual phone`);
+          else if (r.status !== "ok") reasons.push(`the app CRASHED on the virtual phone: fix it, build_android, run_android again`);
+          else ok.push("built and ran on the virtual phone");
+        } else {
+          const isPage = kinds.has("page");
+          if (!t || t.at < since) reasons.push(`run_tests ${proj}${t ? " again (files changed after the last run)" : isPage ? " (a page with no test runner comes back as NO TESTS TO RUN, which is fine)" : " (write tests for the main behaviours first if there are none)"}`);
+          else if (t.status === "failed") reasons.push(`the last run_tests of ${proj} FAILED: fix the code (or a wrong test) and run them again`);
+          else if (t.status === "could_not_run") reasons.push(`run_tests of ${proj} could not run: give it the right command, or fix what stopped it`);
+          else if (t.status === "none" && !isPage) reasons.push(`${proj} has no tests: write tests for the main behaviours and run_tests`);
+          else ok.push(t.status === "none" ? "no test runner (a page)" : "tests passed");
+          const served = [...servers.values()].includes(proj);
+          if (isPage || served) {
+            if (!l || l.at < since) reasons.push(`look_at_page ${proj}${l ? " again (the page changed after the last look)" : ""}; for anything meant for a phone, look as phone too`);
+            else if (!l.clean) reasons.push(`${l.what} for ${proj}: fix it and look again`);
+            else ok.push("page looked at, no problems");
+          }
+        }
+        if (reasons.length) return gate.refuseDelivery(proj, reasons);
+        if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
+          let g = deliveryGrades.get(proj);
+          if (!g || g.at < since) {
+            const files = w && w.files.size ? [...w.files].filter((f) => fs.existsSync(f)) : sourceFilesOf(proj);
+            say("the Inspector is grading the build before it is delivered");
+            let verdict;
+            try {
+              verdict = await inspector({ request: String(userText || ""), files, evidence: gate.evidenceLines().concat(w ? [] : [`${proj}: delivery asked for; evidence this message: ${ok.join(", ")}`]) });
+            } catch (e) { verdict = { notGraded: `the Inspector failed: ${String(e?.message || e).slice(0, 120)}` }; }
+            if (!verdict || typeof verdict !== "object") verdict = { notGraded: "the Inspector gave no verdict" };
+            g = { at: ++seq, verdict: verdict.notGraded ? verdict : { ...verdict, wrong: list(verdict.wrong), fix: list(verdict.fix), summary: String(verdict.summary || "") } };
+            deliveryGrades.set(proj, g);
+            inspection = g.verdict; // the newest grade is the one the closing note shows
+          }
+          const v = g.verdict;
+          if (v.notGraded) ok.push(`Inspector could not grade it (${v.notGraded})`);
+          else if (v.pass) ok.push(`Inspector ${v.grade}`);
+          else {
+            return gate.refuseDelivery(proj, [
+              `the Inspector graded this build ${v.grade}${v.summary ? ` (${v.summary})` : ""}. A delivery needs B or better. It found:${v.wrong.map((x) => `\n  - ${x}`).join("") || "\n  - (no detail)"}${v.fix.length ? `\n  Fix:${v.fix.map((x) => `\n  - ${x}`).join("")}` : ""}`,
+            ], "Fix these for real (do not argue with the grade and do not fake a check), run the tests and look again, then deliver again: the Inspector grades the new version.");
+          }
+        }
+        // delivered: its earlier refusals are history, not something Michael has to read about
+        for (let i = deliveryRefusals.length - 1; i >= 0; i--) if (deliveryRefusals[i].project === proj) deliveryRefusals.splice(i, 1);
+        return { ok: true, verified: ok.join(" · ") || "nothing to verify" };
+      } catch (e) {
+        say(`delivery check skipped: ${String(e?.message || e).slice(0, 80)}`);
+        return { ok: true, verified: "the delivery check could not run" };
+      }
+    },
+
+    /** The tool result for a refused deliver(). */
+    refuseDelivery(project, reasons, tail = "Do these now with the tools (do not describe them), fix what they find, then deliver again.") {
+      deliveryRefusals.push({ project, reasons });
+      const nth = deliveryRefusals.filter((x) => x.project === project).length;
+      return {
+        ok: false,
+        verified: "",
+        text: `DELIVERY REFUSED${nth > 1 ? ` (${nth} times this message)` : ""}: not verified yet.${reasons.map((x) => `\n- ${x}`).join("")}\n${tail}`,
+      };
+    },
+
     /** The line under the answer that tells Michael what was verified. Empty when no code was written. Never throws. */
     closingNote(answerText = "") {
       try {
@@ -307,8 +429,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         const pics = gate.unverifiedPictures(answerText);
         const unbacked = gate.claimsUnbackedWork(answerText) ? "\n\n— DONE CHECK: NOT VERIFIED: no tool ran in this message, so nothing described above was actually done by this reply." : "";
         if (unbacked) return unbacked;
+        const refused = deliveryRefusals.length ? `\n\n— DELIVERY: refused ${deliveryRefusals.length === 1 ? "once" : `${deliveryRefusals.length} times`} this message; the last time because: ${deliveryRefusals.at(-1).reasons.map((x) => x.split("\n")[0]).join("; ").slice(0, 400)}` : "";
         if (!builtCode()) {
-          return pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "";
+          return (pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "") + refused;
         }
         if (sandboxOn()) return "\n\n— DONE CHECK: not verified: the Sandbox button is on, so tests, looks and phone runs could not happen. Turn it off and ask again to verify.";
         const miss = gate.missing();
@@ -325,7 +448,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         for (const u of pics) notOk.push(`picture link never checked by a tool in this message (may not load): ${u}`);
         let line = `\n\n— DONE CHECK: ${parts.length ? parts.join(" · ") : "nothing verified"}.`;
         if (notOk.length) line += ` NOT VERIFIED:${notOk.map((n) => `\n- ${n}`).join("")}`;
-        return line;
+        return line + refused;
       } catch { return ""; }
     },
   };
