@@ -49,11 +49,22 @@ export function openCheckpoint(threadId) {
  * Called after a stop. `changes` are the What-changed records of the turn; `steps` the loop's own step log;
  * `summary` the model's closing text; `doneNote` the DONE CHECK line; `job` the job record when the turn was job work.
  */
-export function saveCheckpoint(threadId, { tenantBindKey, why, rounds = 0, windows = 0, request = "", changes = [], steps = [], summary = "", doneNote = "", job = null, now = new Date() } = {}) {
+export function saveCheckpoint(threadId, { tenantBindKey, why, rounds = 0, windows = 0, request = "", changes = [], steps = [], summary = "", doneNote = "", job = null, touchedPlan = false, now = new Date() } = {}) {
+  // `file` is the resolved absolute path the tool really wrote; `path` is what the model typed (shown back to it).
+  const turnFiles = (changes || []).filter((c) => c && c.path).map((c) => ({ path: c.path, file: c.file || c.path, kind: c.kind, added: c.added || 0, removed: c.removed || 0 }));
+  // The plan this checkpoint belongs to: one whose folder holds a file this turn changed, else (only when this message
+  // used plan()) the newest open plan. An old plan from another chat is never attached to unrelated work (review, 12-27).
   let plan = null;
-  try { plan = listPlans(tenantBindKey, { openOnly: true })[0] || null; } catch { plan = null; }
-  const files = (changes || []).filter((c) => c && c.path).map((c) => ({ path: c.path, kind: c.kind, added: c.added || 0, removed: c.removed || 0 }));
-  const folder = job?.repoPath || plan?.folder || (files[0] ? path.dirname(files[0].path) : "");
+  try {
+    const open = listPlans(tenantBindKey, { openOnly: true });
+    const inFolder = (p, f) => p.folder && (f === p.folder || String(f).startsWith(`${String(p.folder).replace(/\/+$/, "")}/`));
+    plan = open.find((p) => turnFiles.some((f) => inFolder(p, f.file))) || (touchedPlan ? open[0] : null) || null;
+  } catch { plan = null; }
+  // A resumed turn that stops again keeps the original ask, every file so far and the resume count (review, 12-27).
+  const prev = openCheckpoint(threadId);
+  const files = prev?.files?.length ? [...prev.files.filter((f) => !turnFiles.some((t) => t.path === f.path)), ...turnFiles] : turnFiles;
+  const keepPrev = Boolean(prev) && (isKeepGoing(request) || !clean(request, 600));
+  const folder = job?.repoPath || plan?.folder || (turnFiles[0] ? path.dirname(turnFiles[0].file) : "") || prev?.folder || "";
   const cp = {
     status: "open",
     threadId,
@@ -62,12 +73,14 @@ export function saveCheckpoint(threadId, { tenantBindKey, why, rounds = 0, windo
     why: String(why || "limit"),
     rounds,
     windows,
-    request: clean(request, 600),
+    request: keepPrev ? prev.request : clean(request, 600),
+    lastRequest: clean(request, 600),
     folder,
     planId: plan?.id || null,
     jobId: job?.jobId || null,
     jobName: job?.name || "",
     files: files.slice(-40),
+    turnFiles: turnFiles.length,
     lastSteps: (steps || []).slice(-12).map((s) => {
       const a = s?.args && typeof s.args === "object" ? s.args : {};
       const what = a.command ?? a.path ?? a.folder ?? a.url ?? a.action ?? "";
@@ -75,7 +88,7 @@ export function saveCheckpoint(threadId, { tenantBindKey, why, rounds = 0, windo
     }),
     summary: String(summary || "").trim().slice(0, SUMMARY_MAX),
     doneNote: clean(doneNote, 600),
-    resumed: 0,
+    resumed: prev?.resumed || 0,
   };
   writeJson(fileFor(threadId), cp);
   return cp;
@@ -119,7 +132,7 @@ export function resumeBlock(cp, { keepGoing = false, extended = null } = {}) {
   if (cp.jobName) lines.push(`Job: ${cp.jobName}${cp.jobId ? ` (${cp.jobId})` : ""}.`);
   if (cp.folder) lines.push(`Folder: ${cp.folder}. The work there is real and still there.`);
   if (cp.planId) lines.push(`Plan: ${cp.planId} (its steps are in OPEN PLANS above; continue from the first step not done and mark steps with plan(update)).`);
-  if (cp.files?.length) lines.push(`Files you changed in that turn: ${cp.files.map((f) => `${f.path} (${f.kind}, +${f.added} −${f.removed})`).join("; ")}.`);
+  if (cp.files?.length) lines.push(`Files you changed so far: ${cp.files.map((f) => `${f.path} (${f.kind}, +${f.added} −${f.removed})`).join("; ")}.`);
   if (cp.lastSteps?.length) lines.push(`Your last steps: ${cp.lastSteps.join(" | ")}.`);
   if (cp.summary) lines.push(`Your own closing words then (what was done, what was left):\n${cp.summary}`);
   if (cp.doneNote) lines.push(`The DONE CHECK under that reply said: ${cp.doneNote}`);

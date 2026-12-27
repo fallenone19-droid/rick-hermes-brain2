@@ -36,11 +36,12 @@ class El {
 }
 function bubble(role, hrefs) { const b = new El("div", "chat-bubble " + (role === "user" ? "user" : "rick")); b.attrs["data-role"] = role; const body = b.appendChild(new El("div", "chat-bubble-body")); for (const h of hrefs) { const a = body.appendChild(new El("a")); a.attrs.href = h; } return b; }
 
-function page({ hostname = "localhost", bubbles = [] } = {}) {
+const settle = () => new Promise((r) => setTimeout(r, 0));
+function page({ hostname = "localhost", bubbles = [], ports = [5173] } = {}) {
   const flagship = new El("div", "chat-flagship");
   const thread = flagship.appendChild(new El("div", "chat-thread")); thread.id = "chat-thread";
   for (const b of bubbles) thread.appendChild(b);
-  const pane = flagship.appendChild(new El("aside", "chat-preview")); pane.hidden = true;
+  const pane = flagship.appendChild(new El("aside", "chat-preview")); pane.hidden = true; pane.attrs["data-self-hosts"] = "100.107.13.126";
   const ids = { "chat-thread": thread, "chat-preview": pane };
   for (const id of ["chat-preview-frame", "chat-preview-title", "chat-preview-open", "chat-preview-close", "chat-preview-reload", "chat-preview-phone"]) ids[id] = pane.appendChild(new El(id.includes("frame") ? "iframe" : "button"));
   ids["chat-preview-frame"].attrs.src = "about:blank";
@@ -48,7 +49,8 @@ function page({ hostname = "localhost", bubbles = [] } = {}) {
   const ctx = {
     document: { getElementById: (id) => ids[id] || null, createElement: (t) => new El(t) },
     window: { location: { hostname, origin: `http://${hostname}:8788` } },
-    URL, setTimeout: (f) => { f(); return 1; },
+    URL, Date, setTimeout: (f) => { f(); return 0; }, // runs at once; 0 so the script's own "a scan is pending" flag clears
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, ports }) }),
     MutationObserver: class { constructor(f) { observer = f; } observe() {} },
   };
   ctx.window.window = ctx.window;
@@ -73,6 +75,9 @@ describe("previewableUrl: which links are a build to show", () => {
   });
   it("anything else is left alone", () => {
     for (const h of ["https://example.com/", "http://10.0.0.5:3000/", "http://localhost/", "mailto:x@y.z", "javascript:alert(1)", "", null, "http://100.200.1.1:3000/"]) assert.equal(api.previewableUrl(h, loc("localhost")), "", String(h));
+    assert.equal(api.previewableUrl("http://100.66.64.8:8080/", loc("localhost")), "", "another tailnet machine (the 3090) is not this PC: not re-pointed, not previewed");
+    assert.equal(api.previewableUrl("http://100.66.64.8:8080/", loc("100.66.64.8")), "http://100.66.64.8:8080/", "unless the page itself was opened on that host");
+    assert.equal(api.previewableUrl("http://100.66.64.8:8080/", loc("localhost"), ["100.66.64.8"]), "http://localhost:8080/", "or the server named it as this PC");
   });
   it("labels", () => { assert.equal(api.labelFor("http://localhost:8788/deliveries/dl_abc123/"), "delivery dl_abc123"); assert.equal(api.labelFor("http://localhost:4173/"), "localhost:4173"); });
 });
@@ -85,10 +90,10 @@ describe("the pane on the page", () => {
     assert.equal(rows[0].children[0].textContent, "▶ Preview delivery dl_old1");
     assert.equal(p.pane.hidden, true); assert.equal(p["chat-preview-frame"].attrs.src, "about:blank");
   });
-  it("a new reply with a dev-server link opens the pane by itself, once; Close empties the frame", () => {
+  it("a new reply with a dev-server link opens the pane by itself, once; Close empties the frame", async () => {
     const p = page({ hostname: "localhost", bubbles: [bubble("assistant", ["/deliveries/dl_old1/"])] });
     p.thread.appendChild(bubble("assistant", ["http://100.107.13.126:5173/"]));
-    p.mutate();
+    p.mutate(); await settle();
     assert.equal(p.pane.hidden, false);
     assert.equal(p["chat-preview-frame"].attrs.src, "http://localhost:5173/");
     assert.equal(p["chat-preview-title"].textContent, "localhost:5173");
@@ -98,6 +103,16 @@ describe("the pane on the page", () => {
     assert.equal(p.pane.hidden, true); assert.equal(p["chat-preview-frame"].attrs.src, "about:blank"); assert.ok(!p.flagship.classList.contains("chat-preview-open"));
     p.mutate();
     assert.equal(p.pane.hidden, true, "the same link does not reopen the pane after Close");
+  });
+  it("a local link to a port this PC did not register gets a button but does not open by itself (review, 12-27)", async () => {
+    const p = page({ hostname: "localhost", bubbles: [], ports: [5173] });
+    p.thread.appendChild(bubble("assistant", ["http://127.0.0.1:9000/admin/reset"]));
+    p.mutate(); await settle();
+    assert.equal(p.pane.hidden, true, "no GET fired into an unknown local service");
+    assert.equal(p.thread.all().filter((e) => e.classList.contains("chat-preview-btn")).length, 1, "the click is still there");
+    p.thread.appendChild(bubble("assistant", ["/deliveries/dl_new1/"]));
+    p.mutate(); await settle();
+    assert.equal(p["chat-preview-frame"].attrs.src, "http://localhost:8788/deliveries/dl_new1/", "a delivery always opens");
   });
   it("a reply still streaming does not open the pane; the button opens it on click; Phone toggles", () => {
     const p = page({ bubbles: [] });
@@ -118,7 +133,8 @@ describe("the pane on the page", () => {
 describe("wiring and headers", () => {
   it("the chat page has the pane, the layout loads the script, the CSS styles it", () => {
     const pageSrc = read("lib/stage-a-pages.js");
-    assert.match(pageSrc, /<aside class="chat-preview" id="chat-preview" hidden/);
+    assert.match(pageSrc, /<aside class="chat-preview" id="chat-preview" hidden[^>]*data-self-hosts=/);
+    assert.match(read("server.js"), /p === "\/api\/chat\/dev-servers" && method === "GET"/);
     for (const id of ["chat-preview-frame", "chat-preview-title", "chat-preview-open", "chat-preview-close", "chat-preview-reload", "chat-preview-phone"]) assert.ok(pageSrc.includes(`id="${id}"`), id);
     assert.match(pageSrc, /<iframe class="chat-preview-frame"[^>]*sandbox="[^"]*allow-scripts/);
     assert.match(read("lib/layout.js"), /<script src="\/chat-preview\.js" defer><\/script>/);

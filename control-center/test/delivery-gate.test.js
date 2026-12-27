@@ -126,6 +126,34 @@ test("the Inspector: a C refuses with the grade and the fix list; the same versi
   assert.match(seen.at(-1).evidence.at(-1), /delivery asked for; evidence this message: tests passed/);
 });
 
+test("review fix (12-27): a folder of notes or data (no code, page or app) needs no tests or look; the Inspector still reads it", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dgate-docs-"));
+  fs.writeFileSync(path.join(d, "plan.md"), "# Plan\n"); fs.writeFileSync(path.join(d, "numbers.csv"), "a,b\n1,2\n");
+  assert.equal(kindsOnDisk(d).size, 0);
+  const g = createDoneGate({ env: noInspector });
+  g.note("write_file", { path: path.join(d, "plan.md") }, "ok");
+  assert.deepEqual(await g.deliveryCheck(d, "write the plan"), { ok: true, verified: "notes or data, nothing to run" });
+  const seen = [];
+  const graded = createDoneGate({ env: {}, inspector: async (x) => { seen.push(x); return { grade: "B", pass: true, summary: "fine", wrong: [], fix: [] }; } });
+  assert.deepEqual(await graded.deliveryCheck(d, "write the plan"), { ok: true, verified: "notes or data, nothing to run · Inspector B" });
+  assert.ok(seen[0].files.some((f) => f.endsWith("plan.md")));
+});
+
+test("review fix (12-27): run_tests with a bare command that counts no tests is not evidence; the gate and the done check both say so", async () => {
+  const { runTests, describeTests } = await import("../lib/run-harness.js");
+  const d = codeProj();
+  const out = describeTests(await runTests({ folder: d, command: "echo ok" }));
+  assert.match(out, /^TESTS PASSED \(bash -lc echo ok; exit 0/); assert.match(out, /no tests were counted/);
+  const g = createDoneGate({ env: noInspector });
+  g.note("write_file", { path: path.join(d, "sum.js") }, "ok");
+  g.note("run_tests", { folder: d, command: "echo ok" }, out);
+  const v = await g.deliveryCheck(d, "make sum");
+  assert.equal(v.ok, false); assert.match(v.text, /exited 0 but counted no tests \(a bare command is not a test run\)/);
+  assert.match(g.closingNote(), /NOT VERIFIED:[\s\S]*counted no tests/);
+  g.note("run_tests", { folder: d }, PASSED);
+  assert.deepEqual(await g.deliveryCheck(d, "make sum"), { ok: true, verified: "tests passed" });
+});
+
 test("switches: CHAT_DELIVERY_GATE=0 or CHAT_DONE_GATE=0 lets everything through; the Sandbox refuses", async () => {
   const d = codeProj();
   assert.deepEqual(await createDoneGate({ env: { CHAT_DELIVERY_GATE: "0" } }).deliveryCheck(d), { ok: true, verified: "the delivery gate is off" });

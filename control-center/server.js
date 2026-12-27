@@ -10,6 +10,7 @@ import { askMorty } from "./lib/morty-client.js";
 import { mortyChatPageHtml } from "./lib/morty-chat-page.js";
 import { assistantId, assistantName, claimJob, bindClaim, listReceipts, getReceipt, deleteReceipt, STATUS_LABELS } from "./lib/job-receipts.js";
 import { saveJobExample } from "./lib/job-examples.js";
+import { serversByUrl } from "./lib/run-harness.js";
 import { auditedSandboxDecision, sandboxSummary } from "./lib/chat-sandbox.js";
 import { executeRickSecurityTool } from "./lib/rick-security-tools.js";
 import { startInspection, jobInspectionInFlight, plainReason, MAX_ROUNDS, JOB_INSPECT_NOT_BUILT, JOB_INSPECT_BUSY, JOB_INSPECT_BUILDING } from "./lib/job-inspector.js";
@@ -1743,6 +1744,15 @@ const server = http.createServer(async (req, res) => {
   // is in flight; an audit row per tick would flood the log for no reason — the build start/result themselves
   // are already audited via CHAT_SEND).
   // Job receipts board (job-receipts.js): every job Rick or Morty holds, and which of this assistant's jobs can be sent to the Inspector.
+  // The preview pane (public/chat-preview.js) opens a dev-server link by itself only when this PC registered that server
+  // (lib/run-harness.js dev_server); any other local link needs Michael's click (review, 12-27).
+  if (p === "/api/chat/dev-servers" && method === "GET") {
+    if (!attachC5Api(req, res)) return;
+    const ports = [];
+    try { for (const key of serversByUrl().keys()) { const port = Number(key.split(":").pop()); if (port && !ports.includes(port)) ports.push(port); } } catch { /* no registry yet */ }
+    send(res, 200, { ok: true, ports });
+    return;
+  }
   if (p === "/api/jobs/board" && method === "GET") {
     if (!attachC5Api(req, res)) return;
     const me = assistantId();

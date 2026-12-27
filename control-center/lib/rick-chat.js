@@ -2337,6 +2337,8 @@ async function executeRickChatRoutes(ctx) {
       let stoppedWhy = "";
       let stoppedRounds = 0;
       let windows = 0;
+      let justContinued = false; // the last user turn was the automatic checkpoint prompt: an answer with no tool is not final
+      let continueNudged = false;
       const wrapUp = async (why, rounds) => {
         compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
         toolMessages.push({ role: "user", content: wrapUpInstruction(why, rounds) });
@@ -2364,7 +2366,7 @@ async function executeRickChatRoutes(ctx) {
           thisTurn = await runRound(res);
         } catch (e) {
           if (!usedTools) throw e;
-          finalRawContent = fallbackStopText("error", round, ranSteps, failureDetail(e));
+          stoppedWhy = "error"; stoppedRounds = round + windows * maxRounds; finalRawContent = fallbackStopText("error", round, ranSteps, failureDetail(e));
           break;
         }
         const { content: roundContent, calls } = thisTurn;
@@ -2380,16 +2382,40 @@ async function executeRickChatRoutes(ctx) {
                
               res = await call();
             } catch (e) {
-              finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
+              stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
               break;
             }
-            if (!res.ok) { finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
+            if (!res.ok) { stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
             continue;
+          }
+          if (justContinued) {
+            // The model answered the checkpoint prompt with its four lines and no tool: once, tell it to go on; a second
+            // time the window ends as a stop, so a checkpoint is saved instead of a half-done reply going out as finished.
+            justContinued = false;
+            if (!continueNudged) {
+              continueNudged = true; justContinued = true;
+              toolMessages.push({ role: "assistant", content: roundContent || "" });
+              toolMessages.push({ role: "user", content: "Checkpoint noted (from the chat system, not from Michael). Now continue the work with your tools from that next step. Do not stop here and do not answer in words only." });
+              pushChatStream(lifecycleCtx.clientRequestId, "\n[checkpoint noted; continuing with the tools]\n");
+              compactOldSteps(toolMessages, TOOL_RESULTS_ROOM);
+              try {
+                res = await call();
+              } catch (e) {
+                stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
+                break;
+              }
+              if (!res.ok) { stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
+              continue;
+            }
+            stoppedWhy = "limit"; stoppedRounds = windows * maxRounds;
+            finalRawContent = roundContent;
+            break;
           }
           finalRawContent = roundContent;
           break;
         }
         usedTools = true;
+        justContinued = false;
         toolMessages.push({ role: "assistant", content: roundContent || "", tool_calls: calls });
         const thisRound = [];
         for (const c of calls) {
@@ -2425,6 +2451,7 @@ async function executeRickChatRoutes(ctx) {
           const stepsSoFar = (windows) * maxRounds;
           pushChatStream(lifecycleCtx.clientRequestId, `\n${continueLine(windows, autoContinueWindows(), stepsSoFar)}\n`);
           toolMessages.push({ role: "user", content: checkpointPrompt(windows, autoContinueWindows(), stepsSoFar) });
+          justContinued = true; continueNudged = false;
           round = -1; // a fresh window; the for loop's increment makes it 0
         } else if (stopWhy) {
           stoppedWhy = stopWhy;
@@ -2437,10 +2464,10 @@ async function executeRickChatRoutes(ctx) {
            
           res = await call();
         } catch (e) {
-          finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
+          stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, failureDetail(e));
           break;
         }
-        if (!res.ok) { finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
+        if (!res.ok) { stoppedWhy = "error"; stoppedRounds = round + 1 + windows * maxRounds; finalRawContent = fallbackStopText("error", round + 1, ranSteps, `error ${res.status}`); break; }
       }
       // Pictures from the web in the answer are downloaded into the chat files so they show in the chat itself
       // (the note below still judges the answer as the model wrote it).
@@ -2456,8 +2483,8 @@ async function executeRickChatRoutes(ctx) {
       } catch { /* the answer goes out as written */ }
       const content = appendScreenshots(`${String(finalRawContent || "").trim() || "(empty model response)"}${doneGate.closingNote(answerAsWritten)}`, lookTokens);
       try {
-        if (stoppedWhy) saveCheckpoint(threadId, { tenantBindKey, why: stoppedWhy, rounds: stoppedRounds, windows, request: text, changes: fileChanges, steps: ranSteps, summary: answerAsWritten, doneNote: String(doneGate.closingNote(answerAsWritten) || "").replace(/^\s*—\s*/, ""), job: null }); // Rick builds jobs in the job lane, not in this loop
-        else closeCheckpoint(threadId, "finished");
+        if (stoppedWhy) saveCheckpoint(threadId, { tenantBindKey, why: stoppedWhy, rounds: stoppedRounds, windows, request: text, changes: fileChanges, steps: ranSteps, touchedPlan, summary: answerAsWritten, doneNote: String(doneGate.closingNote(answerAsWritten) || "").replace(/^\s*—\s*/, ""), job: null }); // Rick builds jobs in the job lane, not in this loop
+        else if (usedTools) closeCheckpoint(threadId, "finished"); // a plain answer (no tool ran) leaves an open checkpoint as it is
       } catch (e) { console.warn("[chat] checkpoint not written:", e?.message || e); }
       const provenance = enforceLlmDiagnosticProvenance(content, {
         routeKind: "llm",

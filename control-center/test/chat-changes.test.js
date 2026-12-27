@@ -146,7 +146,7 @@ describe("the What changed fold on the page", () => {
     const chat = read("lib/rick-chat.js");
     assert.match(chat, /onFileChange, deliveryCheck: \(folder\) => doneGate\.deliveryCheck\(folder, ctx\.text\), post:/); assert.match(chat, /\.\.\.changesMeta\(fileChanges\)/); assert.match(chat, /changeStepLine\(rec\)/);
     const tools = read("lib/rick-security-tools.js");
-    assert.equal((tools.match(/ctx\.onFileChange\(\{ path: a\.path, before, after/g) || []).length, 2);
+    assert.equal((tools.match(/ctx\.onFileChange\(\{ path: a\.path, file: target, before, after/g) || []).length, 2);
     const css = read("public/inner.css");
     for (const sel of [".chat-changes", ".chat-change > summary", ".chat-diff .diff-add", ".chat-diff .diff-del", ".diff-hunk"]) assert.ok(css.includes(sel), sel);
     assert.doesNotMatch(SRC, /\.innerHTML\s*=/);

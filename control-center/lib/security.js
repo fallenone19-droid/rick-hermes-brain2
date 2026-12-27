@@ -111,7 +111,7 @@ export function frameSources(req, env = process.env) {
 }
 
 let tailscaleCache = { at: 0, ip: "" };
-function tailscaleIp(env) {
+export function tailscaleIp(env = process.env) {
   if ("CC_TAILSCALE_IP" in env) return String(env.CC_TAILSCALE_IP || "");
   const now = Date.now();
   if (now - tailscaleCache.at < 60_000) return tailscaleCache.ip;

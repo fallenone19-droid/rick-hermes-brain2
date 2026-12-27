@@ -172,7 +172,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         }
         if (notRun(text)) return; // refused (Sandbox on, or not allowed): says nothing about the work
         if (name === "run_tests" && typeof a.folder === "string") {
-          const status = /^TESTS PASSED/.test(text) ? "passed" : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
+          // "passed" only when a test runner counted passes: `run_tests(command: "true")` exits 0 and counts nothing (review, 12-27)
+          const status = /^TESTS PASSED/.test(text) ? (/no tests were counted/.test(text) ? "uncounted" : "passed") : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
           tests.set(projectOf(abs(a.folder)), { at: ++seq, status });
         }
         if (name === "look_at_page" && typeof a.target === "string") {
@@ -247,6 +248,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           if (!t || t.at < w.at) out.push({ project: proj, kind: "tests", text: `run_tests ${proj} (files changed after the last test run${t ? "" : "; if there are no tests yet, write tests for the main behaviours first"})` });
           else if (t.status === "failed") out.push({ project: proj, kind: "tests", text: `the last run_tests of ${proj} FAILED: fix the code (or a wrong test) and run them again` });
           else if (t.status === "could_not_run") out.push({ project: proj, kind: "tests", text: `run_tests of ${proj} could not run: give it the right command, or fix what stopped it` });
+          else if (t.status === "uncounted") out.push({ project: proj, kind: "tests", text: `run_tests of ${proj} exited 0 but counted no tests: run the project's real test runner (write tests first if there are none)` });
           else if (t.status === "none" && !isPage) out.push({ project: proj, kind: "tests", text: `${proj} has no tests: write tests for the main behaviours and run_tests` });
         }
         if (isPage || (isCode && [...servers.values()].includes(proj))) {
@@ -358,7 +360,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
         const reasons = [];
         const ok = [];
-        if (kinds.has("android")) {
+        if (!kinds.size) {
+          ok.push("notes or data, nothing to run"); // a docs folder, a data set: no tests or look can apply; the Inspector still reads it
+        } else if (kinds.has("android")) {
           if (!b || b.at < since) reasons.push(`build_android ${proj}${b ? " again (the app changed after the last build)" : ""}`);
           else if (!b.ok) reasons.push(`the last build_android of ${proj} FAILED: fix it and build again`);
           else if (!r || r.at < b.at) reasons.push(`run_android ${proj}: the new APK has to start on the virtual phone`);
@@ -369,6 +373,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           if (!t || t.at < since) reasons.push(`run_tests ${proj}${t ? " again (files changed after the last run)" : isPage ? " (a page with no test runner comes back as NO TESTS TO RUN, which is fine)" : " (write tests for the main behaviours first if there are none)"}`);
           else if (t.status === "failed") reasons.push(`the last run_tests of ${proj} FAILED: fix the code (or a wrong test) and run them again`);
           else if (t.status === "could_not_run") reasons.push(`run_tests of ${proj} could not run: give it the right command, or fix what stopped it`);
+          else if (t.status === "uncounted") reasons.push(`run_tests of ${proj} exited 0 but counted no tests (a bare command is not a test run): run the project's real test runner, writing tests first if there are none`);
           else if (t.status === "none" && !isPage) reasons.push(`${proj} has no tests: write tests for the main behaviours and run_tests`);
           else ok.push(t.status === "none" ? "no test runner (a page)" : "tests passed");
           const served = [...servers.values()].includes(proj);

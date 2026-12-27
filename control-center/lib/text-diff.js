@@ -83,10 +83,10 @@ export function unifiedDiff(before, after, { context = 3, maxLines = DIFF_MAX_LI
 }
 
 /** One saved record for a file a tool changed: { path, kind, added, removed, diff, note }. `before` null = the file did not exist. */
-export function fileChangeRecord({ path, before, after }) {
+export function fileChangeRecord({ path, file, before, after }) {
   const d = unifiedDiff(before ?? "", after ?? "");
   const kind = before == null ? "created" : after == null ? "deleted" : d.added || d.removed ? "edited" : "unchanged";
-  return { path: String(path || ""), kind, added: d.added, removed: d.removed, diff: kind === "created" && d.text.length > 6000 ? "" : d.text, note: kind === "created" && d.text.length > 6000 ? `new file, ${d.added} lines` : d.truncated };
+  return { path: String(path || ""), file: String(file || path || ""), kind, added: d.added, removed: d.removed, diff: kind === "created" && d.text.length > 6000 ? "" : d.text, note: kind === "created" && d.text.length > 6000 ? `new file, ${d.added} lines` : d.truncated };
 }
 
 /** The message's meta field: { changes: [...] } capped at CHANGES_META_MAX, biggest diffs dropped first; {} when nothing changed. */

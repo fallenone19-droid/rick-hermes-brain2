@@ -165,7 +165,7 @@ export function describeTests(r) {
   const lines = [`TESTS ${r.status.toUpperCase()} (${r.command}${counts ? `; ${counts}` : ""}; exit ${r.exitCode}; ${r.seconds}s).`];
   if (r.failures?.length) lines.push(`FAILING:${r.failures.map((f) => `\n- ${f}`).join("")}`);
   if (r.status === "failed") lines.push(`--- output tail ---\n${r.tail}`, "Fix the code (or a wrong test), then run the tests again. Do not say it is done while tests fail.");
-  else if (r.passed === 0 || (r.passed == null && !/\b(ok|pass)/i.test(r.tail))) lines.push(`--- output tail ---\n${r.tail.slice(-800)}`, "Exit 0 but no tests were counted: check that tests actually ran.");
+  else if (r.passed === 0 || (r.passed == null && (r.kind === "command" || !/\b(ok|pass)/i.test(r.tail)))) lines.push(`--- output tail ---\n${r.tail.slice(-800)}`, "Exit 0 but no tests were counted: check that tests actually ran. A pass counts only when a test runner reports how many tests passed.");
   return lines.join("\n");
 }
 

@@ -7,6 +7,7 @@ import { readChatStatusStrip, renderChatStatusStrip } from "./chat-status-strip.
 import { plainCardHtml } from "./plain-card-view.js";
 import { plainCode, plainText } from "./approval-words.js";
 import { escapeHtml } from "./html.js";
+import { tailscaleIp } from "./security.js";
 import { FILE_TOKEN_RE } from "./chat-files.js";
 import { emptyState, kvTable } from "./layout.js";
 import {
@@ -545,7 +546,7 @@ export function chatWithRickPageHtml(opts = {}) {
         <p class="card-actions"><a href="/approvals">Inbox</a></p>
       </section>
     </aside>
-    <aside class="chat-preview" id="chat-preview" hidden aria-label="Preview of a build">
+    <aside class="chat-preview" id="chat-preview" hidden aria-label="Preview of a build" data-self-hosts="${escapeHtml((() => { try { return tailscaleIp(); } catch { return ""; } })())}">
       <div class="chat-preview-head">
         <strong class="chat-preview-title" id="chat-preview-title">Preview</strong>
         <span class="chat-preview-tools">

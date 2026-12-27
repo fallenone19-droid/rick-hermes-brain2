@@ -12,7 +12,7 @@ import { closeDb, runMigrations } from "../lib/db.js";
 import { LEGACY_TENANT_BIND_KEY, resolveActiveUserThread } from "../lib/chat-threads.js";
 import { sendRickChat } from "../lib/rick-chat.js";
 import { wrapUpInstruction } from "../lib/chat-tool-rounds.js";
-import { AUTO_CONTINUE_WINDOWS, EXTENSION, autoContinueWindows, checkpointPrompt, closeCheckpoint, extendPlanBudget, isKeepGoing, openCheckpoint, resumeBlock, saveCheckpoint } from "../lib/job-checkpoint.js";
+import { AUTO_CONTINUE_WINDOWS, EXTENSION, autoContinueWindows, checkpointPrompt, closeCheckpoint, extendPlanBudget, isKeepGoing, noteResume, openCheckpoint, resumeBlock, saveCheckpoint } from "../lib/job-checkpoint.js";
 import { DEFAULT_BUDGET, runPlanTool, getPlan } from "../lib/build-plan.js";
 
 const reply = (message, ok = true) => ({ ok, status: ok ? 200 : 500, headers: { get: () => "application/json" }, text: async () => "provider down", json: async () => ({ choices: [{ message }] }) });
@@ -56,6 +56,35 @@ describe("checkpoint file, words and budget (unit)", () => {
     assert.equal(extendPlanBudget("pl_nothere"), null); assert.equal(extendPlanBudget(null), null);
     assert.equal(autoContinueWindows({}), AUTO_CONTINUE_WINDOWS); assert.equal(autoContinueWindows({ CHAT_AUTO_CONTINUE: "0" }), 0); assert.equal(autoContinueWindows({ CHAT_AUTO_CONTINUE: "7" }), 7); assert.equal(autoContinueWindows({ CHAT_AUTO_CONTINUE: "99" }), 10);
     assert.match(checkpointPrompt(2, 3, 300), /automatic continuation 2 of 3/);
+  });
+});
+
+describe("review fixes 12-27 (unit): which plan a checkpoint attaches, and what a second stop keeps", () => {
+  let dir;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-ckpt2-")); process.env.CONTROL_CENTER_DATA_DIR = dir; });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); delete process.env.CONTROL_CENTER_DATA_DIR; });
+
+  it("an old open plan from other work is not attached; a plan whose folder holds a changed file is; plan() in this message attaches the newest", () => {
+    runPlanTool({ action: "create", title: "Old plumber site", folder: "/work/plumber", steps: ["hero", "services"] }, "t");
+    const cp1 = saveCheckpoint("thr_a", { tenantBindKey: "t", why: "repeat", request: "quick fix in the lawn site", changes: [{ path: "index.html", file: "/work/lawn/index.html", kind: "edited", added: 1, removed: 1 }] });
+    assert.equal(cp1.planId, null, "the plumber plan has nothing to do with the lawn file"); assert.equal(cp1.folder, "/work/lawn");
+    const cp2 = saveCheckpoint("thr_b", { tenantBindKey: "t", why: "limit", request: "finish the plumber site", changes: [{ path: "C:\\work\\plumber\\index.html", file: "/work/plumber/index.html", kind: "created", added: 9, removed: 0 }] });
+    assert.match(cp2.planId, /^pl_/); assert.equal(cp2.folder, "/work/plumber");
+    const cp3 = saveCheckpoint("thr_c", { tenantBindKey: "t", why: "limit", request: "something", changes: [], touchedPlan: true });
+    assert.match(cp3.planId, /^pl_/, "plan() was used this message: the newest open plan is the one");
+    assert.equal(saveCheckpoint("thr_d", { tenantBindKey: "t", why: "stopped", request: "x", changes: [] }).planId, null);
+  });
+  it("a resumed turn that stops again keeps the original ask, every file so far and the resume count", () => {
+    saveCheckpoint("thr_1", { tenantBindKey: "t", why: "limit", rounds: 150, request: "build me a lawn-care site with booking", changes: [{ path: "/l/a.html", kind: "created", added: 5, removed: 0 }, { path: "/l/b.css", kind: "created", added: 3, removed: 0 }] });
+    noteResume("thr_1");
+    const cp = saveCheckpoint("thr_1", { tenantBindKey: "t", why: "limit", rounds: 150, request: "keep going", changes: [{ path: "/l/a.html", kind: "edited", added: 2, removed: 1 }, { path: "/l/c.js", kind: "created", added: 40, removed: 0 }] });
+    assert.equal(cp.request, "build me a lawn-care site with booking"); assert.equal(cp.lastRequest, "keep going"); assert.equal(cp.resumed, 1);
+    assert.deepEqual(cp.files.map((f) => `${f.path}:${f.kind}`), ["/l/b.css:created", "/l/a.html:edited", "/l/c.js:created"]);
+    assert.match(resumeBlock(cp), /What Michael asked for then: "build me a lawn-care site with booking"/);
+    assert.match(resumeBlock(cp), /Files you changed so far: .*\/l\/c\.js/);
+    closeCheckpoint("thr_1");
+    const fresh = saveCheckpoint("thr_1", { tenantBindKey: "t", why: "limit", request: "a new job", changes: [] });
+    assert.equal(fresh.request, "a new job"); assert.equal(fresh.resumed, 0); assert.deepEqual(fresh.files, [], "a closed checkpoint is not carried forward");
   });
 });
 
@@ -104,6 +133,26 @@ describe("the chat loop: automatic windows, the checkpoint on a stop, the resume
     assert.equal(cp.folder, files);
   });
 
+  it("a checkpoint prompt answered in words only gets one nudge; words again end the window as a stop with a checkpoint, not as a finished reply", async () => {
+    let step = 0; let wordsOnly = 0;
+    globalThis.fetch = async (_u, init) => {
+      const body = JSON.parse(init.body); sent.push(body);
+      if (!body.tools) return reply({ content: "Stopped: five files; the rest is left." });
+      const lastUser = [...body.messages].reverse().find((m) => m.role === "user");
+      if (/^Checkpoint from the chat system|^Checkpoint noted/.test(lastUser.content)) { wordsOnly += 1; return reply({ content: "Done: f1-f5. Left: the rest. Next: f6." }); }
+      step += 1;
+      return reply({ content: "", tool_calls: [call(`c${step}`, "write_file", { path: path.join(files, `f${step}.txt`), content: `file ${step}\n` })] });
+    };
+    const result = await send("write the files");
+    assert.equal(wordsOnly, 2, "the checkpoint prompt, then one nudge");
+    assert.match(sent.at(-1).messages.at(-1).content, /^Checkpoint noted .*continue the work with your tools/);
+    assert.equal(sent.at(-1).tools !== undefined, true, "the nudge turn still had tools; no wrap-up turn ran");
+    assert.match(result.reply.content, /^Done: f1-f5\. Left: the rest\./, "the model's own four lines are the reply");
+    const cp = openCheckpoint(threadId());
+    assert.ok(cp, "a checkpoint is saved, not closed as finished");
+    assert.deepEqual({ why: cp.why, rounds: cp.rounds, windows: cp.windows, files: cp.files.length }, { why: "limit", rounds: 5, windows: 1, files: 5 });
+  });
+
   it("no real work (only reading) does not continue by itself; with the windows turned off neither does writing", async () => {
     let step = 0;
     globalThis.fetch = async (_u, init) => {
@@ -121,21 +170,47 @@ describe("the chat loop: automatic windows, the checkpoint on a stop, the resume
     assert.equal(sent.length, 6, "five steps and the last turn, no automatic window");
   });
 
+  it("review fixes (12-27): a plain answer with no tool leaves the checkpoint open; a model server failure after tools saves one with why=error", async () => {
+    writerThatNeverStops(() => reply({ content: "Stopped at twenty." }));
+    await send("build the thing");
+    assert.ok(openCheckpoint(threadId()));
+    globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return reply({ content: "About 14 files are left, mostly the index page." }); };
+    await send("what is left?");
+    assert.ok(openCheckpoint(threadId()), "a question answered without tools does not close the unfinished build");
+    // the provider dies after two tool steps: the stop text goes out and the checkpoint says error
+    let step = 0;
+    globalThis.fetch = async (_u, init) => {
+      const body = JSON.parse(init.body);
+      step += 1;
+      if (step > 2) throw Object.assign(new Error("socket hang up"), { name: "FetchError" });
+      return reply({ content: "", tool_calls: [call(`e${step}`, "write_file", { path: path.join(files, `e${step}.txt`), content: "x\n" })] });
+    };
+    const r = await send("keep going");
+    assert.match(r.reply.content, /I stopped before finishing: the model server stopped answering/);
+    const cp = openCheckpoint(threadId());
+    assert.equal(cp.why, "error"); assert.equal(cp.rounds, 2); assert.equal(cp.turnFiles, 2); assert.equal(cp.files.length, 22, "the 20 files of the first stop are kept with the 2 new ones");
+  });
+
   it("the next message carries the RESUME block from the file; keep going marks it; a finished turn closes it", async () => {
     writerThatNeverStops(() => reply({ content: "Done: f1 to f20. Left: the index page." }));
     await send("build the thing");
     assert.ok(openCheckpoint(threadId()));
     sent = [];
-    globalThis.fetch = async (_u, init) => { const body = JSON.parse(init.body); sent.push(body); return reply({ content: "The index page is there now. All done." }); };
+    let wrote = false;
+    globalThis.fetch = async (_u, init) => {
+      const body = JSON.parse(init.body); sent.push(body);
+      if (!wrote && body.tools) { wrote = true; return reply({ content: "", tool_calls: [call("idx", "write_file", { path: path.join(files, "index.html"), content: "<h1>hi</h1>\n" })] }); }
+      return reply({ content: "The index page is there now. All done." });
+    };
     const r = await send("keep going");
     const resume = sent[0].messages.find((m) => m.role === "system" && /^RESUME/.test(m.content));
     assert.ok(resume, "the RESUME block is in front of the model");
     assert.match(resume.content, /What Michael asked for then: "build the thing"/);
     assert.match(resume.content, /Left: the index page\./);
     assert.match(resume.content, /Michael has now said to keep going/);
-    assert.match(resume.content, new RegExp(`Files you changed in that turn: .*f20\\.txt \\(created, \\+1 −0\\)`));
+    assert.match(resume.content, new RegExp(`Files you changed so far: .*f20\\.txt \\(created, \\+1 −0\\)`));
     assert.match(r.reply.content, /All done/);
-    assert.equal(openCheckpoint(threadId()), null, "a turn that finished on its own closes the checkpoint");
+    assert.equal(openCheckpoint(threadId()), null, "a turn that did work and finished on its own closes the checkpoint");
     sent = [];
     await send("what time is it");
     assert.ok(!sent[0].messages.some((m) => /^RESUME/.test(m.content)), "no checkpoint, no block");

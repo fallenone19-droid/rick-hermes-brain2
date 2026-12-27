@@ -8,7 +8,11 @@
  * - the pane: title, Phone (390 px) toggle, Reload, Open in a tab, Close; it takes the status rail's column while open
  *   and stacks under the chat on narrow screens (inner.css);
  * - a dev-server link is re-pointed at the host this page was opened on: on the main PC the browser reaches
- *   localhost but not the WSL Tailscale address, on the phone the opposite;
+ *   localhost but not the WSL Tailscale address, on the phone the opposite. Only THIS PC's names count: loopback,
+ *   the page's own host and the Tailscale address the server put in data-self-hosts (another tailnet machine's
+ *   address is left alone, never re-pointed);
+ * - the pane opens by itself for a delivery, and for a dev server only when this PC registered it
+ *   (/api/chat/dev-servers); any other local link waits for the click;
  * - no HTML strings anywhere: every node is built and filled with textContent.
  */
 (function () {
@@ -21,17 +25,18 @@
    * The address to show in the pane for a link, or "" when the link is not a build Michael can open here.
    * `loc` is window.location (hostname, origin). Pure, so it is tested on its own.
    */
-  function previewableUrl(href, loc) {
+  function previewableUrl(href, loc, selfHosts) {
     if (!href) return "";
+    var self = selfHosts || SELF_HOSTS;
     var u;
     try { u = new URL(String(href), loc && loc.origin ? loc.origin : "http://localhost/"); } catch (e) { return ""; }
     if (u.protocol !== "http:" && u.protocol !== "https:") return "";
     if (DELIVERY.test(u.pathname) && (!loc || !loc.origin || u.origin === loc.origin)) return u.href;
     if (loc && loc.origin && u.origin === loc.origin) return ""; // another page of the Command Center, not a build
     var host = u.hostname;
-    var local = LOCAL.test(host) || TAILNET.test(host);
-    if (!local || !u.port) return "";
     var pageHost = loc && loc.hostname ? String(loc.hostname) : "";
+    var mine = LOCAL.test(host) || (TAILNET.test(host) && (host === pageHost || self.indexOf(host) !== -1));
+    if (!mine || !u.port) return "";
     // Same box, two names for it: use the name this page already reaches.
     if (pageHost && (LOCAL.test(pageHost) || TAILNET.test(pageHost)) && pageHost !== host) u.hostname = pageHost;
     return u.href;
@@ -54,6 +59,7 @@
 
   var pane = document.getElementById("chat-preview");
   var thread = document.getElementById("chat-thread");
+  var SELF_HOSTS = pane && pane.getAttribute ? String(pane.getAttribute("data-self-hosts") || "").split(/[\s,]+/).filter(Boolean) : [];
   if (!pane || !thread) return;
   var frame = document.getElementById("chat-preview-frame");
   var title = document.getElementById("chat-preview-title");
@@ -106,6 +112,22 @@
 
   var ready = false;        // true after the first scan: only replies after that open the pane by themselves
   var autoOpened = {};
+  /** Dev servers this PC registered (ports), from the server; cached briefly. cb(ports) — [] when unknown. */
+  var known = { at: 0, ports: [] };
+  function knownPorts(cb) {
+    if (Date.now() - known.at < 10000) return cb(known.ports);
+    if (typeof fetch !== "function") return cb([]);
+    fetch("/api/chat/dev-servers", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { known = { at: Date.now(), ports: d && d.ok && d.ports ? d.ports.map(Number) : [] }; cb(known.ports); })
+      .catch(function () { cb([]); });
+  }
+  /** Open by itself: a delivery always; a dev server only when this PC registered that port. */
+  function autoOpen(url) {
+    var u; try { u = new URL(url); } catch (e) { return; }
+    if (DELIVERY.test(u.pathname)) { open(url); return; }
+    knownPorts(function (ports) { if (ports.indexOf(Number(u.port)) !== -1 && !pane.classList.contains("open")) open(url); });
+  }
   function scan() {
     var bubbles = thread.querySelectorAll('.chat-bubble[data-role="assistant"]');
     for (var i = 0; i < bubbles.length; i++) {
@@ -123,7 +145,7 @@
         btn.type = "button";
         btn.setAttribute("data-url", url);
         row.appendChild(btn);
-        if (ready && !autoOpened[url] && !b.classList.contains("chat-streaming")) { autoOpened[url] = true; open(url); }
+        if (ready && !autoOpened[url] && !b.classList.contains("chat-streaming")) { autoOpened[url] = true; autoOpen(url); }
       }
       row.setAttribute("data-urls", have);
     }
