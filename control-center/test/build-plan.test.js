@@ -25,9 +25,15 @@ test("plan: create, update with notes and an added step, open block for the next
   assert.equal(openPlansBlock("other-tenant"), "", "plans are per tenant");
   assert.match(runPlanTool({ action: "show" }, "t"), /Tip app/, "show defaults to the newest open plan");
   assert.match(runPlanTool({ action: "list" }, "t"), /Tip app — 1\/5 done — open/);
-  assert.match(runPlanTool({ action: "finish", id }, "t"), /FINISHED/);
+  // the guard (2026-12-27): finishing a plan whose folder holds none of the files this message changed is refused
+  const other = /PLAN (pl_[a-z0-9]+)/.exec(runPlanTool({ action: "create", title: "Lawn site", folder: "/tmp/lawn", steps: ["hero", "contact"] }, "t"))[1];
+  const refused = runPlanTool({ action: "finish", id }, "t", ["/tmp/lawn/index.html", "/tmp/lawn/style.css"]);
+  assert.match(refused, /^error: not finishing pl_[a-z0-9]+ \(Tip app\): its folder is \/tmp\/tip, but this message changed files only in \/tmp\/lawn\. The plan for this work is pl_[a-z0-9]+ \(Lawn site\): finish that one\./);
+  assert.doesNotMatch(runPlanTool({ action: "show", id }, "t"), /FINISHED/, "still open");
+  assert.match(runPlanTool({ action: "finish", id: other }, "t", ["/tmp/lawn/index.html"]), /FINISHED/, "the plan of the folder worked in finishes");
+  assert.match(runPlanTool({ action: "finish", id }, "t", []), /FINISHED/, "a message that changed no file may finish any plan (talk-only wrap-up)");
   assert.equal(openPlansBlock("t"), "");
-  assert.equal(listPlans("t").length, 1);
+  assert.equal(listPlans("t").length, 2);
   assert.equal(PLAN_TOOL.function.name, "plan");
 });
 

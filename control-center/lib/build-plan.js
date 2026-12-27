@@ -140,7 +140,9 @@ export function openPlansBlock(tenantBindKey) {
 }
 
 /** The plan tool. Never throws. */
-export function runPlanTool(a, tenantBindKey) {
+// touched: the files this message changed (resolved paths), when the chat knows them. finish() on a plan whose folder
+// holds none of them is refused (2026-12-27: Morty finished an old plumber plan by id while building a lawn site).
+export function runPlanTool(a, tenantBindKey, touched = null) {
   const action = String(a?.action || "show");
   if (action === "create") {
     const steps = Array.isArray(a.steps) ? a.steps.map((s) => String(s).trim()).filter(Boolean).slice(0, 40) : [];
@@ -156,6 +158,11 @@ export function runPlanTool(a, tenantBindKey) {
   if (!p || p.tenant !== tenantBindKey) return a.id ? `error: no plan ${a.id} (plan(list) shows yours).` : "error: no open plan (create one, or give an id).";
   if (action === "show") return renderPlan(p);
   if (action === "finish") {
+    const inFolder = (f) => p.folder && (f === p.folder || String(f).startsWith(`${String(p.folder).replace(/\/+$/, "")}/`));
+    if (Array.isArray(touched) && touched.length && p.folder && !touched.some(inFolder)) {
+      const mine = listPlans(tenantBindKey, { openOnly: true }).filter((q) => q.id !== p.id && touched.some((f) => q.folder && (f === q.folder || String(f).startsWith(`${String(q.folder).replace(/\/+$/, "")}/`))));
+      return `error: not finishing ${p.id} (${p.title}): its folder is ${p.folder}, but this message changed files only in ${[...new Set(touched.map((f) => String(f).replace(/\/[^/]*$/, "")))].slice(0, 3).join(", ")}. ${mine.length ? `The plan for this work is ${mine.map((q) => `${q.id} (${q.title})`).join(", ")}: finish that one.` : "Finish the plan for the folder you worked in, or plan(list) to see yours."} If that other plan really is done, say so to Michael instead of finishing it from here.`;
+    }
     const open = p.steps.filter((x) => x.status === "todo" || x.status === "doing" || x.status === "blocked");
     p.status = "finished"; savePlan(p);
     return `${renderPlan(p)}\nFinished.${open.length ? ` WARNING: ${open.length} step${open.length === 1 ? " is" : "s are"} not marked done (${open.map((x) => x.n).join(", ")}). If the work was really done, plan(update) them done; if not, tell Michael what was left out.` : ""}`;

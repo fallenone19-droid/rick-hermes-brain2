@@ -528,7 +528,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "project_memory") return runProjectMemoryTool({ ...a, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : a.folder }, ctx.tenantBindKey);
     if (name === "ask_stronger_model") return await runAskStrongerModel(a, { tenantBindKey: ctx.tenantBindKey, caller: "rick", resolvePath: (f) => resolveToolPath(f), secretReason: (f) => secretPathReason(f) });
     if (name === "secrets") return runSecretsTool(a, { resolvePath: (f) => resolveToolPath(f) });
-    if (name === "plan") return runPlanTool(a, ctx.tenantBindKey);
+    if (name === "plan") return runPlanTool(a, ctx.tenantBindKey, typeof ctx.changedFiles === "function" ? ctx.changedFiles() : null);
     if (name === "spawn_worker") {
       if (typeof a.folder === "string" && a.folder && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL;
       return spawnWorker({ task: a.task, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : "", context: a.context, tenantBindKey: ctx.tenantBindKey, userText: ctx.userText });

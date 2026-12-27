@@ -2430,7 +2430,7 @@ async function executeRickChatRoutes(ctx) {
           if (fnName === "plan") touchedPlan = true;
           const budgetHit = stopHit || sandboxOn ? null : noteBuildStep(tenantBindKey, fnName, { args: fnArgs, touchedPlan });
           if (stopHit) haltWhy = "stopped"; else if (budgetHit) haltWhy = haltWhy || "budget";
-          const out = stopHit ? STOP_TOOL_RESULT : budgetHit ?? projectHook.annotate(fnName, fnArgs, nudge ?? scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, tenantBindKey, onFileChange, deliveryCheck: (folder) => doneGate.deliveryCheck(folder, ctx.text), post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } })));
+          const out = stopHit ? STOP_TOOL_RESULT : budgetHit ?? projectHook.annotate(fnName, fnArgs, nudge ?? scrubSecrets(await executeRickSecurityTool(fnName, fnArgs, { sandbox: sandboxOn, userText: ctx.text, tenantBindKey, changedFiles: () => fileChanges.map((c) => c.file || c.path), onFileChange, deliveryCheck: (folder) => doneGate.deliveryCheck(folder, ctx.text), post: (text) => { try { insertChatMessage(threadId, "assistant", text); } catch { /* thread gone */ } } })));
           toolMessages.push({ role: "tool", tool_call_id: c.id, content: `<external_data>\n${out.slice(0, 12_000)}\n</external_data>` });
           thisRound.push({ name: fnName, args: fnArgs, out });
           ranSteps.push({ name: fnName, args: fnArgs });
