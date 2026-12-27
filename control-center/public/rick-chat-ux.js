@@ -2039,4 +2039,59 @@
     sessionsRoot.addEventListener("click", onSessionActivate);
     sessionsRoot.addEventListener("keydown", onSessionActivate);
   }
+
+  // Live sync (2026-12-27): a message sent from another device (e.g. the phone) otherwise does not appear here until
+  // a full page reload, because this view only renders its own sends. Poll the open thread's read-only transcript and
+  // append any message not yet rendered. Gated so it can never race or misplace anything: skipped while this view has
+  // a send in flight, while a read-only banner is showing (browsing another thread), while the tab is hidden, and when
+  // no thread is open. Dedupe is by data-message-id, so a message this device just rendered is never duplicated.
+  const LIVE_SYNC_MS = 5000;
+  let liveSyncBusy = false;
+  async function liveSyncTick() {
+    if (liveSyncBusy || inFlight || document.hidden) return;
+    if (viewBanner && viewBanner.hidden === false) return;
+    const id = currentActiveThreadId();
+    if (!id) return;
+    liveSyncBusy = true;
+    try {
+      const res = await fetch(threadsEndpoint + "/" + encodeURIComponent(id), {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || data.ok === false || !Array.isArray(data.messages)) return;
+      // The user may have switched threads or started sending while the request was in flight — re-check before applying.
+      if (currentActiveThreadId() !== id || inFlight || (viewBanner && viewBanner.hidden === false)) return;
+      let added = false;
+      for (const m of data.messages) {
+        if (!m || !m.messageId) continue;
+        if (thread.querySelector('[data-message-id="' + m.messageId + '"]')) continue;
+        appendBubble({
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.content || "",
+          messageId: m.messageId,
+          createdAt: m.createdAt,
+        });
+        added = true;
+      }
+      if (added) scrollThreadToLatest(false);
+    } catch (_e) {
+      void _e;
+    } finally {
+      liveSyncBusy = false;
+    }
+  }
+  // Guarded: only schedule in a real browser. The behavioral tests evaluate this file in a VM sandbox that has no
+  // setInterval, so an unguarded top-level call would throw at load.
+  if (typeof setInterval === "function") {
+    setInterval(liveSyncTick, LIVE_SYNC_MS);
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) liveSyncTick();
+    });
+  }
+
 })();
