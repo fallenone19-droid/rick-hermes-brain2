@@ -471,6 +471,30 @@ export function chatHistoryHasImage(history) {
   return (history || []).some((m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url"));
 }
 
+/**
+ * Pick the model for this turn and make the history safe for it (2026-12-27). The vision model is used ONLY when the
+ * latest user message carries an image; an image from an earlier turn was already described in that turn's reply, so
+ * later text questions go to the main model. When the main (text) model is chosen, any leftover image part becomes a
+ * short text note so a text-only model never receives an image part and 500s. Mutates `history`. Returns the model id.
+ */
+export function visionRouteModel(history, visionModel, mainModel) {
+  let latestHasImage = false;
+  for (let i = (history || []).length - 1; i >= 0; i--) {
+    if (history[i].role !== "user") continue;
+    latestHasImage = Array.isArray(history[i].content) && history[i].content.some((p) => p && p.type === "image_url");
+    break;
+  }
+  if (!latestHasImage) {
+    for (const m of history || []) {
+      if (Array.isArray(m.content)) {
+        const stripped = m.content.map((p) => (p && p.type === "image_url" ? { type: "text", text: "[an image you looked at earlier in this chat]" } : p));
+        m.content = stripped.every((p) => p.type === "text") ? stripped.map((p) => p.text).join(" ") : stripped;
+      }
+    }
+  }
+  return latestHasImage ? visionModel : mainModel;
+}
+
 /** Decoded byte length of a data: URL's payload, without the overhead of actually keeping the decoded buffer around. */
 function dataUrlByteLength(url) {
   const comma = String(url ?? "").indexOf(",");
@@ -2207,7 +2231,7 @@ async function executeRickChatRoutes(ctx) {
       text,
       RICK_PROVIDER_HISTORY_LIMIT,
     );
-    const effectiveModel = chatHistoryHasImage(history) ? RICK_CHAT_VISION_MODEL : RICK_CHAT_MODEL;
+    const effectiveModel = visionRouteModel(history, RICK_CHAT_VISION_MODEL, RICK_CHAT_MODEL);
     // The Sandbox button: on, the model only gets the tools that run in the sandbox (lib/chat-sandbox.js).
     const sandboxOn = ctx.sandbox === true;
     const reviewSkills = reviewSkillsBlock(text);
