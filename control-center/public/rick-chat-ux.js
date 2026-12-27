@@ -2047,11 +2047,20 @@
   // no thread is open. Dedupe is by data-message-id, so a message this device just rendered is never duplicated.
   const LIVE_SYNC_MS = 5000;
   let liveSyncBusy = false;
+  // Whether THIS poller is the one showing the working indicator, so it only ever clears what it set (never a
+  // local send's own working state). Lets the desktop show "Morty is working…" for a reply to a message sent from
+  // another device, which this view never started and so has no in-flight state for.
+  let pollerWorking = false;
+  function setPollerWorking(on) {
+    if (on === pollerWorking) return;
+    pollerWorking = on;
+    setWorking(on, on ? "Morty is working…" : undefined);
+  }
   async function liveSyncTick() {
     if (liveSyncBusy || inFlight || document.hidden) return;
-    if (viewBanner && viewBanner.hidden === false) return;
+    if (viewBanner && viewBanner.hidden === false) { setPollerWorking(false); return; }
     const id = currentActiveThreadId();
-    if (!id) return;
+    if (!id) { setPollerWorking(false); return; }
     liveSyncBusy = true;
     try {
       const res = await fetch(threadsEndpoint + "/" + encodeURIComponent(id), {
@@ -2077,6 +2086,10 @@
         added = true;
       }
       if (added) scrollThreadToLatest(false);
+      // A pending reply = the newest message is still a user message. Clears the moment the assistant message (or an
+      // error message) lands on the next poll.
+      const lastMsg = data.messages.length ? data.messages[data.messages.length - 1] : null;
+      setPollerWorking(!!lastMsg && lastMsg.role === "user");
     } catch (_e) {
       void _e;
     } finally {
