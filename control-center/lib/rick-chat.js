@@ -206,7 +206,12 @@ export const CHAT_CAN_BYPASS_AUTHORITY = false;
 export const CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = false;
 
 /** Bounded Ollama Cloud chat/completions wait (server). Client wait must be higher. */
-export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
+// Env-configurable (2026-12-27). Default 120s. On Morty a main-model step is often preceded by a vision review
+// (run_android / look_at_page call MORTY_VISION_MODEL, which evicts Muse), so the next step must cold-reload Muse
+// (~15 GB) before it can answer — start-morty.sh sets MORTY_PROVIDER_TIMEOUT_MS=300000 so that reload does not trip
+// the timeout and checkpoint the task mid-build. Rick (cloud model, no swap) keeps the 120s default.
+export const RICK_PROVIDER_TIMEOUT_MS =
+  Number(process.env.MORTY_PROVIDER_TIMEOUT_MS || process.env.RICK_PROVIDER_TIMEOUT_MS || 0) || 120_000;
 
 /**
  * Max persisted chat rows sent to the provider (newest window).
