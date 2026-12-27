@@ -369,3 +369,22 @@ describe("actionRunControlCenterTests via broker — matrix A–J", () => {
     assert.doesNotMatch(reply, /VERDICT = PASS/);
   });
 });
+
+// 2026-12-27: Inspector verdict extraction must survive prose/fences/extra braces around the JSON,
+// so a good grade never becomes "unreadable". Empty/garbage/non-A-F still yields null (not graded, never a pass).
+import { parseVerdict as parseInspectorVerdict } from "../lib/job-inspector.js";
+describe("inspector parseVerdict extraction is robust", () => {
+  const V = (g) => `{"grade":"${g}","summary":"two sentences here. it is fine.","wrong":["x.js has a bug"],"fix":["fix x.js"]}`;
+  it("parses clean JSON", () => assert.equal(parseInspectorVerdict(V("B")).grade, "B"));
+  it("parses JSON wrapped in prose with a stray brace before it", () =>
+    assert.equal(parseInspectorVerdict("I read the files. Note: use ${x} here.\nVerdict:\n" + V("C") + "\nThanks!").grade, "C"));
+  it("parses JSON inside a ```json fence", () =>
+    assert.equal(parseInspectorVerdict("```json\n" + V("A") + "\n```").grade, "A"));
+  it("parses the verdict even when a second object trails it", () =>
+    assert.equal(parseInspectorVerdict(V("D") + "\n\n{\"note\":\"ignore\"}").grade, "D"));
+  it("returns null for empty / no-JSON / non-A-F so it is never a silent pass", () => {
+    assert.equal(parseInspectorVerdict(""), null);
+    assert.equal(parseInspectorVerdict("no json here"), null);
+    assert.equal(parseInspectorVerdict(V("N/A")), null);
+  });
+});

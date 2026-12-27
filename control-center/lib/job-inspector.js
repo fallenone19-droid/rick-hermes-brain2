@@ -60,17 +60,30 @@ export function inspectionPrompt({ name, requests, lastResult, earlier }) {
 }
 
 /** Pull the verdict out of what the grader printed. Anything unreadable is "not graded", never a pass. */
+/** Pull the verdict object out of the grader's text even when it's wrapped in prose or ```json fences, or sits
+ *  beside other braces: try the widest {...} span first, then every balanced top-level {...} block, taking the
+ *  first that parses and carries a "grade". Falls back to the widest parse so the grade check can still reject it.
+ *  (2026-12-27: the old first-"{"-to-last-"}" extractor turned a perfectly good grade into "unreadable" whenever
+ *  Claude put any prose or a second brace group around the JSON.) */
+function extractVerdictObject(raw) {
+  const tryParse = (sub) => { try { const o = JSON.parse(sub); return o && typeof o === "object" ? o : null; } catch { return null; } };
+  const a = raw.indexOf("{");
+  const b = raw.lastIndexOf("}");
+  const wide = a >= 0 && b > a ? tryParse(raw.slice(a, b + 1)) : null;
+  if (wide && "grade" in wide) return wide;
+  let depth = 0, s0 = -1;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === "{") { if (depth === 0) s0 = i; depth += 1; }
+    else if (c === "}") { depth -= 1; if (depth === 0 && s0 >= 0) { const o = tryParse(raw.slice(s0, i + 1)); if (o && "grade" in o) return o; } }
+  }
+  return wide;
+}
+
 export function parseVerdict(text) {
   const raw = String(text || "");
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  let v;
-  try {
-    v = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
+  const v = extractVerdictObject(raw);
+  if (!v) return null;
   const grade = String(v.grade || "").trim().toUpperCase().slice(0, 1);
   if (!"ABCDF".includes(grade) || !grade) return null;
   const list = (x) => (Array.isArray(x) ? x.map((s) => String(s).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 12) : []);
@@ -199,12 +212,23 @@ async function runInspection(job, bind, hooks) {
   const requests = notes.filter((n) => n.role === "build-request").map((n) => n.content.slice(0, 2000));
   const lastResult = [...notes].reverse().find((n) => n.role === "build-result")?.content.slice(0, 3000) || "";
   const earlier = notes.filter((n) => n.role === "note" && n.content.startsWith(INSPECTION_NOTE_PREFIX) && n.content.includes("did NOT pass")).map((n) => n.content.slice(0, 1500));
-  const res = await grader({ prompt: inspectionPrompt({ name: job.name, requests, lastResult, earlier }), cwd: job.repoPath });
-  const verdict = res.ok ? parseVerdict(res.text) : null;
+  const prompt = inspectionPrompt({ name: job.name, requests, lastResult, earlier });
+  let res = await grader({ prompt, cwd: job.repoPath });
+  let verdict = res.ok ? parseVerdict(res.text) : null;
+  if (!verdict) {
+    // Retry the grade once (2026-12-27). The grade is a single Claude call; a one-off answer that wasn't clean
+    // JSON, or a transient hiccup, shouldn't throw away the whole inspection. Both tries' detail is logged so an
+    // "unreadable" is diagnosable — before, an ok-but-unparseable answer (Claude graded fine, the parser balked)
+    // was never logged at all, so Michael saw "gave no answer that could be read" with no way to know why.
+    const diag = (r) => (r.ok ? `ok,unparseable:${JSON.stringify(String(r.text || "").slice(0, 300))}` : `${r.reason || "no reason"}:${String(r.detail || "").slice(0, 300)}`);
+    const first = res;
+    res = await grader({ prompt, cwd: job.repoPath });
+    verdict = res.ok ? parseVerdict(res.text) : null;
+    console.error(`[job-inspector] ${job.jobId} grade retry — try1 ${diag(first)}${verdict ? " | try2 recovered" : ` | try2 ${diag(res)}`}`);
+  }
   if (!verdict) {
     // What Michael reads is one of these sentences. The grader's own detail (error text, command output) goes to the server log only.
     const why = res.ok ? NOT_GRADED_SENTENCES.unreadable : NOT_GRADED_SENTENCES[res.reason] || NOT_GRADED_SENTENCES.unreadable;
-    if (!res.ok && res.detail) console.error(`[job-inspector] ${job.jobId} not graded (${res.reason || "no reason"}): ${String(res.detail).slice(0, 600)}`);
     const line = `Not graded: ${why}. Press the button to try again.`;
     upsertReceipt(job, { status: "completed", round: round - 1, line });
     safe(() => hooks.post?.(`Inspector: "${job.name}" was not graded: ${why}. Nothing changed.`));
