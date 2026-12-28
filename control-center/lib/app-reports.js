@@ -14,6 +14,7 @@ import { appAlertInboxPath } from "./app-alerts.js";
 const REPORT_MAX_CHARS = 20000;
 const KEEP_REPORTS = 40;
 const KEEP_TEST_ALERTS = 3;
+const KEEP_JOB_DONE_ALERTS = 10;
 
 function hermesHome(env) {
   return env.HERMES_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "hermes") : "");
@@ -233,5 +234,41 @@ export function queueTestAlert(env = process.env, now = new Date()) {
       /* the alert itself is queued */
     }
   }
+  return { ok: true, id };
+}
+
+/**
+ * A finished build was delivered: add a row to the same inbox the phone polls, so the Command Center app
+ * can buzz Michael ("Rick finished a job"). Merged in like every other alert (the doctor's rows are kept),
+ * and the push policy (phone-push.js: the "job-done" class) decides the buzz. Keeps only the last few.
+ */
+export function queueJobDoneAlert(info = {}, env = process.env, now = new Date()) {
+  const file = appAlertInboxPath(env);
+  if (!file) return { ok: false, reason: "no home folder" };
+  mkdirSync(path.dirname(file), { recursive: true });
+  let alerts = [];
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    alerts = Array.isArray(parsed?.alerts) ? parsed.alerts : [];
+  } catch {
+    alerts = [];
+  }
+  const stamp = now.toISOString();
+  const deliveryId = String(info.id || stamp.replace(/[-:.]/g, "").slice(0, 15)).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 100) || "job";
+  const id = `job-done:${deliveryId}`;
+  const jobTitle = String(info.title || "a job").replace(/\s+/g, " ").trim().slice(0, 100) || "a job";
+  const version = info.version ? ` (${String(info.version).replace(/\s+/g, " ").trim().slice(0, 24)})` : "";
+  const dones = alerts.filter((a) => String(a?.id || "").startsWith("job-done:") && String(a?.id || "") !== id);
+  const others = alerts.filter((a) => !String(a?.id || "").startsWith("job-done:"));
+  const kept = [...dones.slice(-(KEEP_JOB_DONE_ALERTS - 1)), {
+    id,
+    kind: "job-done",
+    title: "Rick finished a job",
+    body: `${jobTitle}${version} is built and delivered. Open Chat to see it and try it.`,
+    screen: "Chat",
+    at: stamp,
+    revision: id,
+  }];
+  atomicWrite(file, `${JSON.stringify({ alerts: [...others, ...kept] }, null, 2)}\n`);
   return { ok: true, id };
 }

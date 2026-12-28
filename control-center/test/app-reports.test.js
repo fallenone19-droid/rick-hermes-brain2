@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { withTestServer, httpRequest } from "./helpers.js";
 import { appAlerts } from "../lib/app-api.js";
-import { listAppReports, queueTestAlert, readPhoneStatus, recordPhoneSeen, saveAppReport, scrubReportText, shapeAppReport } from "../lib/app-reports.js";
+import { listAppReports, queueJobDoneAlert, queueTestAlert, readPhoneStatus, recordPhoneSeen, saveAppReport, scrubReportText, shapeAppReport } from "../lib/app-reports.js";
 import { renderHealthOpsHtml } from "../lib/health-ops-status.js";
+import { appAlertInboxPath } from "../lib/app-alerts.js";
 
 function homeEnv() {
   const home = mkdtempSync(path.join(os.tmpdir(), "rick-app-reports-"));
@@ -113,3 +114,24 @@ async function routes() {
     assert.equal(alerts.status, 200);
   });
 }
+
+test("queueJobDoneAlert adds a job-done row the phone can buzz, merged with other alerts, kept to the last few", () => {
+  const { env } = homeEnv();
+  // A pre-existing doctor row must survive the merge.
+  const file = appAlertInboxPath(env);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ alerts: [{ id: "stopped:x", kind: "stopped", title: "Rick has stopped", body: "b", screen: "Home", at: "2026-12-27T00:00:00Z", revision: "stopped:x" }] }));
+  const res = queueJobDoneAlert({ id: "dl_abc123", title: "SpoofCaller", version: "3.0" }, env, new Date("2026-12-27T20:00:00Z"));
+  assert.ok(res.ok);
+  const parsed = JSON.parse(readFileSync(file, "utf8"));
+  const done = parsed.alerts.find((a) => a.id === "job-done:dl_abc123");
+  assert.ok(done, "job-done row written");
+  assert.equal(done.kind, "job-done");
+  assert.equal(done.screen, "Chat");
+  assert.match(done.body, /SpoofCaller \(3\.0\)/);
+  assert.ok(parsed.alerts.some((a) => a.id === "stopped:x"), "the doctor's row is not clobbered");
+  // Only the last KEEP are kept.
+  for (let i = 0; i < 15; i++) queueJobDoneAlert({ id: `dl_${i}`, title: `job ${i}` }, env, new Date());
+  const after = JSON.parse(readFileSync(file, "utf8")).alerts.filter((a) => String(a.id).startsWith("job-done:"));
+  assert.ok(after.length <= 10, `kept ${after.length} job-done rows (<=10)`);
+});

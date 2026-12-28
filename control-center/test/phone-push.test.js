@@ -10,7 +10,8 @@ const pend = (...pairs) => ({ pendingGates: new Map(pairs) });
 // A state that has already run once, so rows are news and not first-run history.
 const live = () => ({ ...emptyPushState(), decided: { seen: false } });
 
-test("only the four kinds of row are push candidates; everything else is silent", () => {
+test("the push kinds are classified; everything else is silent", () => {
+  assert.equal(classifyAlert({ id: "job-done:dl_1", kind: "job-done" }), "job-done");
   assert.equal(classifyAlert({ id: "alert:cc-down", kind: "alert" }), "silent");
   assert.equal(classifyAlert({ id: "alert:doctor-code-behind", kind: "alert" }), "silent");
   assert.equal(classifyAlert({ id: "morning:guard-alive", kind: "morning" }), "silent");
@@ -171,4 +172,20 @@ test("a stop that is still standing is told even if the phone was off for hours;
   assert.equal(applyPushPolicy([stop], pend(), live(), NOON).rows[0].push, true);
   const old = row("approval:dhg_0ad", "approval", "Rick needs you to approve: [GREEN] y", at(NOON, 6 * 60));
   assert.equal(applyPushPolicy([old], pend(["dhg_0ad", 1]), live(), NOON).rows[0].push, false);
+});
+
+test("job done buzzes once (fresh, Chat screen) and obeys the 30-minute cap", () => {
+  // A delivered build -> one push that opens Chat.
+  const r = row("job-done:dl_abc", "job-done", "SpoofCaller (3.0) is built and delivered.", at(NOON), { title: "Rick finished a job", screen: "Chat" });
+  const once = applyPushPolicy([r], pend(), live(), NOON);
+  const done = once.rows.find((x) => x.id === "job-done:dl_abc");
+  assert.ok(done && done.push, "a fresh job-done row pushes");
+  assert.equal(done.screen, "Chat");
+  assert.equal(done.title, "Rick finished a job");
+  // Not exempt: a second finish within 30 min of a prior push is held (delayed), not pushed now.
+  const state = { ...emptyPushState(), decided: { seen: false }, lastPushAt: at(NOON, 5) };
+  const r2 = row("job-done:dl_def", "job-done", "Another app delivered.", at(NOON), { title: "Rick finished a job", screen: "Chat" });
+  const held = applyPushPolicy([r2], pend(), state, NOON);
+  const d2 = held.rows.find((x) => x.id === "job-done:dl_def");
+  assert.ok(!d2 || !d2.push, "a second finish inside the 30-minute window does not buzz immediately");
 });

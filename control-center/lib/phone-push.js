@@ -2,7 +2,8 @@
  * Which alert rows may buzz Michael's phone. Everything else stays in the Alerts list, silent.
  *
  * Push only for: RICK STOPPED (once, then one "working again"), NEEDS MICHAEL (one per PR, never repeated),
- * GAVE UP (a task failed three times), and the 8 AM MORNING SUMMARY. QUIET HOURS: a needs-you row that first shows up between 22:00
+ * GAVE UP (a task failed three times), the 8 AM MORNING SUMMARY, and JOB DONE (a finished build was delivered;
+ * added 2026-12-27 at Michael's request, obeys the 30-minute cap). QUIET HOURS: a needs-you row that first shows up between 22:00
  * and 07:00 ET does not buzz (Rick stopped still does, at any hour); it stays in Approvals and the 8 AM summary counts it, and it is never
  * pushed later. One decision per row, kept in a small state file,
  * so a row that was decided silent never turns into a push later. At most one push per 30 minutes, except
@@ -50,6 +51,9 @@ export function classifyAlert(row) {
   if (kind === "morning") return "morning";
   if (kind === "approval") return "needs-michael";
   if (kind === "test" || id === "alert:test") return "test";
+  // JOB DONE (2026-12-27, Michael): a finished build was delivered -> buzz once. Subject to the 30-minute cap
+  // (not in EXEMPT), so a burst of finishes does not spam; a held one is only delayed, pushed at the next window.
+  if (kind === "job-done") return "job-done";
   return "silent";
 }
 

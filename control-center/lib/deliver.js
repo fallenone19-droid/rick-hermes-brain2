@@ -18,6 +18,7 @@ import path from "node:path";
 import { dataDir } from "./env.js";
 import { createZip } from "./zip-writer.js";
 import { appIdOf, isAndroidProject } from "./android-harness.js";
+import { queueJobDoneAlert } from "./app-reports.js";
 
 export const DELIVERY_SKIP_DIRS = new Set(["node_modules", ".git", ".gradle", ".idea", "build", ".next", ".cache", ".rick-out", "__pycache__", ".venv", "venv", "target"]);
 const SITE_MAX_BYTES = 200 * 1024 * 1024;
@@ -185,6 +186,11 @@ export async function deliverProject({ folder, title, tested, apk, version, veri
       `All deliveries: ${publicBase(env)}/deliveries`,
       zipNote,
     ].filter(Boolean).join("\n");
+    // Buzz Michael's Command Center phone app that the job is done (2026-12-27). On by default; set
+    // RICK_PUSH_JOB_DONE=0 to turn it off. A missed phone alert must never fail or undo a real delivery.
+    if (String(env.RICK_PUSH_JOB_DONE ?? "1") !== "0") {
+      try { queueJobDoneAlert({ id, title: name, version }, env, now()); } catch { /* best effort */ }
+    }
     return { ok: true, id, kind, card, tryUrl, files, attached, home, siteBytes };
   } catch (e) {
     try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ }
