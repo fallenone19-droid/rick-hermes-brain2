@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { designKbBlock } from "./design-kb.js";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "build");
-const MAX_CHARS = 24000; // 6000 → 12000 (six layers) → 24000 (four design examples, 2026-12-28); still small in Muse's 128k window
+const MAX_CHARS = 32000; // 6000 → 12000 (six layers) → 24000 (design examples, 12-28) → 32000 (skills 10+11, 12-29); still small in Muse's 128k window
 // `{{SKILLS_DIR}}` in a skill file becomes the absolute skills folder (readBuildSkills), so a skill can point at
 // skills/design-gallery/*.html for look_at_page / read_file in whichever runtime it lives.
 

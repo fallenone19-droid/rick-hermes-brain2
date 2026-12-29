@@ -18,6 +18,7 @@ import { PLAN_TOOL, SPAWN_WORKER_TOOL, WORKERS_TOOL, runPlanTool, runWorkersTool
 import { CODE_TOOLS, EDIT_FILE_TOOL, addDependency, gitTool, lint, listFiles, replaceOnce, searchCode } from "./code-tools.js";
 import { READ_DOCS_TOOL, WEB_SEARCH_TOOL, readDocs } from "./web-tools.js";
 import { DESIGN_LOOKUP_TOOL, designLookup } from "./design-kb.js";
+import { MAKE_DESIGN_SYSTEM_TOOL, makeDesignSystem } from "./design-system.js";
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES, PROJECT_MEMORY_TOOL, runMemoryTool, runProjectMemoryTool } from "./memory-tools.js";
 import { ASK_STRONGER_MODEL_TOOL, runAskStrongerModel } from "./stronger-model.js";
 import { SECRETS_TOOL, runSecretsTool } from "./guardrails.js";
@@ -129,6 +130,7 @@ export const RICK_SECURITY_TOOLS = [
   WEB_SEARCH_TOOL,
   READ_DOCS_TOOL,
   DESIGN_LOOKUP_TOOL,
+  MAKE_DESIGN_SYSTEM_TOOL,
   ...MEMORY_TOOLS,
   PROJECT_MEMORY_TOOL,
   ASK_STRONGER_MODEL_TOOL,
@@ -529,6 +531,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "web_search") return (await webSearch({ query: a.query, focus: a.focus, deep: a.deep === true, maxResults: a.maxResults })).text;
     if (name === "read_docs") return await readDocs(a);
     if (name === "design_lookup") return designLookup(a);
+    if (name === "make_design_system") { if (typeof a.folder === "string" && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL; return makeDesignSystem(a, { resolve: resolveToolPath, onFileChange: ctx.onFileChange }); }
     if (MEMORY_TOOL_NAMES.has(name)) return runMemoryTool(name, a, ctx.tenantBindKey);
     if (name === "project_memory") return runProjectMemoryTool({ ...a, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : a.folder }, ctx.tenantBindKey);
     if (name === "ask_stronger_model") return await runAskStrongerModel(a, { tenantBindKey: ctx.tenantBindKey, caller: "rick", resolvePath: (f) => resolveToolPath(f), secretReason: (f) => secretPathReason(f) });
