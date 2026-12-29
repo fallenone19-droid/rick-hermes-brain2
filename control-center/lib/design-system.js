@@ -212,7 +212,7 @@ export function componentsCss() {
 .tbl-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:auto;box-shadow:var(--shadow)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .tbl th{text-align:left;font-size:var(--fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:var(--s3) var(--s3);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);white-space:nowrap}
-.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}.tbl td.wrap{white-space:normal}
+.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}.tbl td.wrap{white-space:normal;min-width:12em}
 .tbl tbody tr:last-child td{border-bottom:0}.tbl tbody tr:hover td{background:var(--raised)}
 .tbl .num,.tbl th.num{text-align:right}.tbl .actions{text-align:right;white-space:nowrap}
 .tbl .primary-cell{font-weight:600}
