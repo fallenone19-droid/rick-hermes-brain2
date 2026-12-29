@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDoneGate, urlsIn } from "../lib/done-gate.js";
 
-const env = { CHAT_DONE_INSPECTOR: "0" };
+const env = { CHAT_DONE_INSPECTOR: "0", CHAT_CONCEPTS: "0" }; // the concepts rule has its own test file
 const FAKE = "https://images.unsplash.com/photo-1514888286974-6c03e54b2874?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80";
 
 test("a picture from a link no tool touched: one nudge, then the note says it was never checked", async () => {

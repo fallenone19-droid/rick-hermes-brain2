@@ -123,6 +123,13 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const tests = new Map(); // project -> { at, status }
   const looks = new Map(); // project -> { at, clean, what }
   const designs = new Map(); // project -> { at, grade, ref, gaps } the DESIGN CHECK of the last look / phone run (design-compare.js)
+  // The concepts stage (Michael, 2026-12-29): a NEW app (its folder had no page or code before this message wrote to
+  // it) needs three design concepts of its main screen in <project>/concepts/<name>/ first, each looked at (and so
+  // graded), and the real build made from the best. Files under concepts/ belong to the parent project and are not
+  // builds of their own. CHAT_CONCEPTS=0 turns the rule off.
+  let lastUserText = ""; // the request, for the rules that read it (concepts) when closingNote has no text of its own
+  const newProjects = new Set(); // projects whose folder was empty of page/code when this message first wrote to them
+  const concepts = new Map(); // project -> Map(name -> { written, lookedAt, grade })
   const builds = new Map(); // project -> { at, ok }
   const runs = new Map(); // project -> { at, status }
   const servers = new Map(); // "http://127.0.0.1:1234" -> project (this message's dev_server starts)
@@ -138,9 +145,37 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
 
   const abs = (p) => { try { return path.resolve(toLinux(String(p))); } catch { return path.resolve(String(p)); } };
   const list = (x) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean) : []);
+  const conceptsOn = () => gateEnabled(env) && env.CHAT_CONCEPTS !== "0";
+  // Concepts are for a real app or site, not a quick page; Michael can also say "skip the concepts".
+  const CONCEPT_THING_RE = /\b(app|apps|application|site|website|dashboard|crm|portal|tool|saas|admin|command cent(?:er|re)|tracker|store|shop|landing page|web ?page|ui)\b/i;
+  const CONCEPT_SKIP_RE = /\b(quick|quickly|just the one|just one|tiny|throwaway|prototype|no concepts|skip (?:the )?concepts|one concept|single concept)\b/i;
+  const conceptsWanted = (userText) => { const t = String(userText || ""); return CONCEPT_THING_RE.test(t) && !CONCEPT_SKIP_RE.test(t); };
+  /** <project>/concepts/<name>/... or <project>/concepts/<name>.html -> { project, name }, else null. */
+  const conceptOf = (file) => {
+    const m = /^(.*)\/concepts\/([^/]+?)(?:\.html?)?(?:\/.*)?$/.exec(file);
+    return m ? { project: m[1], name: m[2] } : null;
+  };
+  const conceptEntry = (proj, name) => {
+    const m = concepts.get(proj) || new Map();
+    if (!m.has(name)) m.set(name, { written: false, lookedAt: false, grade: "" });
+    concepts.set(proj, m);
+    return m.get(name);
+  };
+  /** Before the first write of this message, did the folder already hold a page or code? If not, this is a new app. */
+  const noteNewness = (proj, file) => {
+    if (writes.has(proj)) return;
+    try {
+      const others = fs.readdirSync(proj).filter((n) => path.join(proj, n) !== file && n !== "concepts");
+      const had = others.some((n) => PAGE_EXT.test(n) || CODE_EXT.test(n) || ANDROID_EXT.test(n) || /^(package\.json|build\.gradle)/.test(n)) || ["src", "lib", "app", "public"].some((d) => { try { return fs.readdirSync(path.join(proj, d)).length > 0; } catch { return false; } });
+      if (!had) newProjects.add(proj);
+    } catch { newProjects.add(proj); }
+  };
   const noteWrite = (p) => {
     const file = abs(p);
+    const c = conceptOf(file);
+    if (c) { conceptEntry(c.project, c.name).written = true; return; }
     const proj = projectOf(file);
+    noteNewness(proj, file);
     const w = writes.get(proj) || { at: 0, files: new Set(), kinds: new Set() };
     w.at = ++seq; w.files.add(file);
     if (ANDROID_EXT.test(file) || /build\.gradle/.test(file)) w.kinds.add("android");
@@ -161,6 +196,17 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const d = designs.get(proj);
     if (!d || d.at < since || !/^[DF]$/.test(d.grade)) return "";
     return `the design check graded the last look of ${proj} ${d.grade} against the "${d.ref}" reference${d.gaps.length ? ` (${d.gaps.slice(0, 3).join("; ")})` : ""}: fix those gaps for real, then look again (a D or F cannot be delivered)`;
+  };
+  /** The concepts still owed for a new page app: the text of what to do, else "". */
+  const conceptsBlock = (proj, userText = "") => {
+    if (!conceptsOn() || !newProjects.has(proj) || !conceptsWanted(userText)) return "";
+    const w = writes.get(proj);
+    if (!w || !w.kinds.has("page") || w.kinds.has("android")) return "";
+    const m = concepts.get(proj) || new Map();
+    const looked = [...m.values()].filter((e) => e.lookedAt).length;
+    if (looked >= 3) return "";
+    const have = m.size ? ` (so far: ${[...m.entries()].map(([n, e]) => `${n}${e.lookedAt ? ` ${e.grade || "looked"}` : " not looked at"}`).join(", ")})` : "";
+    return `this is a new app, so the concepts stage is owed${have}: make three DIFFERENT concepts of its main screen — ${proj}/concepts/a/index.html, concepts/b/index.html, concepts/c/index.html, each a static mockup with real-looking sample data and a different layout template, density or palette — look_at_page each one (its DESIGN CHECK grades it), then say which won and why in one line and make the real app match the winner (rebuild what you already built if the winner is better). The concepts stay in concepts/ for Michael.`;
   };
   /** Only code, pages and apps need evidence; a message that wrote notes or data is not a build. */
   const builtCode = () => [...writes.values()].some((w) => w.kinds.size > 0);
@@ -186,6 +232,10 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         }
         if (name === "look_at_page" && typeof a.target === "string") {
           const url = /^https?:\/\//i.test(a.target);
+          if (!url) {
+            const c = conceptOf(abs(a.target));
+            if (c) { if (!/^LOOK COULD NOT RUN/.test(text)) { const e = conceptEntry(c.project, c.name); e.lookedAt = true; e.grade = parseDesignCheck(text)?.grade || e.grade; } return; }
+          }
           const proj = url ? projectForUrl(a.target) : projectOf(abs(a.target));
           if (!proj || /^LOOK COULD NOT RUN/.test(text)) return;
           const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text);
@@ -239,7 +289,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     },
 
     /** Everything still missing, per project: [{ project, kind, text }]. Empty when the work is verified. */
-    missing() {
+    missing(userText = "") {
       const out = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj);
@@ -264,6 +314,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           else if (t.status === "uncounted") out.push({ project: proj, kind: "tests", text: `run_tests of ${proj} exited 0 but counted no tests: run the project's real test runner (write tests first if there are none)` });
           else if (t.status === "none" && !isPage) out.push({ project: proj, kind: "tests", text: `${proj} has no tests: write tests for the main behaviours and run_tests` });
         }
+        const cz = conceptsBlock(proj, userText);
+        if (cz) out.push({ project: proj, kind: "concepts", text: cz });
         if (isPage || (isCode && [...servers.values()].includes(proj))) {
           if (!l || l.at < w.at) out.push({ project: proj, kind: "look", text: `look_at_page ${proj} (the page changed after the last look${l ? "" : ", and was never looked at"}); for anything meant for a phone, look as phone too` });
           else if (!l.clean) out.push({ project: proj, kind: "look", text: `${l.what} for ${proj}: fix it and look again` });
@@ -280,6 +332,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
      * Order: missing evidence first (each kind per project asked once), then the Inspector once.
      */
     async nextStep(userText, answerText = "") {
+      lastUserText = String(userText || "");
       try {
         if (!gateEnabled(env)) return null;
         // "Done" with no work behind it is never final when Michael asked for a change.
@@ -300,7 +353,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           };
         }
         if (!builtCode() || sandboxOn() || endsWithQuestion(answerText)) return null;
-        const miss = gate.missing();
+        const miss = gate.missing(userText);
         if (miss.length) {
           const fresh = miss.filter((m) => !asked.has(`${m.kind}:${m.project}`));
           if (!fresh.length || nudges >= limit) return null;
@@ -353,7 +406,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const lines = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
-        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
+        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
       }
       return lines;
     },
@@ -366,6 +419,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
      */
     async deliveryCheck(folder, userText = "") {
       try {
+        if (userText) lastUserText = String(userText);
         if (!gateEnabled(env) || env.CHAT_DELIVERY_GATE === "0") return { ok: true, verified: "the delivery gate is off" };
         const proj = projectOf(abs(folder));
         if (sandboxOn()) return gate.refuseDelivery(proj, ["the Sandbox button is on: nothing can be tested or looked at, so nothing can be delivered. Ask Michael to turn it off."]);
@@ -402,6 +456,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           const dz = designBlock(proj, since);
           if (dz) reasons.push(dz);
           else { const d = designs.get(proj); if (d && d.at >= since) ok.push(`design ${d.grade} vs ${d.ref}`); }
+          const cz = conceptsBlock(proj, userText);
+          if (cz) reasons.push(cz);
+          else { const m = concepts.get(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
         }
         if (reasons.length) return gate.refuseDelivery(proj, reasons);
         if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
@@ -462,7 +519,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           return designLine + (pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "") + refused;
         }
         if (sandboxOn()) return "\n\n— DONE CHECK: not verified: the Sandbox button is on, so tests, looks and phone runs could not happen. Turn it off and ask again to verify.";
-        const miss = gate.missing();
+        const miss = gate.missing(lastUserText);
         const parts = [];
         const anyTests = [...tests.values()].filter((t) => t.status === "passed").length;
         const anyLooks = [...looks.values()].filter((l) => l.clean).length;
@@ -471,6 +528,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (anyLooks) parts.push("page looked at, no problems");
         if (anyRuns) parts.push("ran on the virtual phone");
         for (const [proj, d] of designs) { const w = writes.get(proj); if (w && d.at >= w.at) parts.push(`design ${d.grade} vs ${d.ref}`); }
+        for (const [proj, m] of concepts) { if (!writes.has(proj)) continue; const looked = [...m.entries()].filter(([, e]) => e.lookedAt); if (looked.length) parts.push(`${looked.length} concepts tried (${looked.map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
         if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${list(inspection.wrong)[0] || inspection.summary || "see above"}${inspectorNudged && !regraded ? "; not graded again after the fix" : ""})`}`);
         else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
         const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));

@@ -1,0 +1,88 @@
+/**
+ * The concepts stage (lib/done-gate.js, 2026-12-29): a NEW page app owes three looked-at concepts under
+ * <project>/concepts/ before it counts as done or can be delivered; concept files are not builds of their own; the
+ * grades show in the evidence, the delivery line and the closing note; an existing app, an Android app and
+ * CHAT_CONCEPTS=0 owe nothing.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createDoneGate } from "../lib/done-gate.js";
+import { REFERENCES, formatDesignCheck } from "../lib/design-compare.js";
+
+const env = { CHAT_DONE_INSPECTOR: "0" };
+const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), "concepts-"));
+const cleanLook = "LOOK OK (desktop 1100x800).\nPAGE ERRORS (0): none\nLAYOUT PROBLEMS (0): none found";
+const graded = (g) => `${cleanLook}\n${formatDesignCheck({ id: "business-app", ...REFERENCES["business-app"] }, { grade: g, matches: [], gaps: [] })}`;
+const write = (g, p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, "<html></html>"); g.note("write_file", { path: p }, "ok"); };
+
+test("a new page app owes three concepts: nudge names the folder, delivery is refused, then two looked-at concepts are still short, three clear it", async () => {
+  const d = fresh();
+  const g = createDoneGate({ env });
+  write(g, path.join(d, "index.html"));
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: d }, graded("B"));
+  const n = await g.nextStep("build me a crm");
+  assert.match(n.message, /this is a new app, so the concepts stage is owed/);
+  assert.match(n.message, new RegExp(`${d}/concepts/a/index.html`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  const r0 = await g.deliveryCheck(d, "build me a crm");
+  assert.equal(r0.ok, false);
+  assert.match(r0.text, /concepts stage is owed/);
+  // two concepts written and looked at: still owed, and the concept files are not builds of their own
+  write(g, path.join(d, "concepts", "a", "index.html"));
+  write(g, path.join(d, "concepts", "b", "index.html"));
+  g.note("look_at_page", { target: path.join(d, "concepts", "a") }, graded("C"));
+  g.note("look_at_page", { target: path.join(d, "concepts", "b", "index.html") }, graded("B"));
+  assert.equal(g.evidenceLines().length, 1, "concept folders are not separate projects");
+  assert.match(g.evidenceLines()[0], /new app, concepts: a C, b B/);
+  const r1 = await g.deliveryCheck(d, "build me a crm");
+  assert.equal(r1.ok, false);
+  assert.match(r1.text, /so far: a C, b B/);
+  // the third
+  write(g, path.join(d, "concepts", "c", "index.html"));
+  g.note("look_at_page", { target: path.join(d, "concepts", "c") }, graded("A"));
+  const r2 = await g.deliveryCheck(d, "build me a crm");
+  assert.equal(r2.ok, true, r2.text);
+  assert.match(r2.verified, /3 concepts tried \(a C, b B, c A\)/);
+  assert.match(g.closingNote(), /3 concepts tried \(a C, b B, c A\)/);
+  assert.equal(await g.nextStep("build me a crm"), null);
+});
+
+test("a concept written but not looked at does not count; the nudge says which", async () => {
+  const d = fresh();
+  const g = createDoneGate({ env });
+  write(g, path.join(d, "index.html"));
+  write(g, path.join(d, "concepts", "a", "index.html"));
+  g.note("look_at_page", { target: d }, graded("B"));
+  const n = await g.nextStep("make a dashboard");
+  assert.match(n.message, /so far: a not looked at/);
+});
+
+test("an existing app owes no concepts; neither does an Android app; CHAT_CONCEPTS=0 turns the rule off", async () => {
+  const d = fresh();
+  fs.writeFileSync(path.join(d, "index.html"), "<html>old</html>");
+  fs.writeFileSync(path.join(d, "app.js"), "// old");
+  const g = createDoneGate({ env });
+  write(g, path.join(d, "index.html"));
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: d }, graded("B"));
+  assert.equal(await g.nextStep("change the title"), null);
+  assert.equal((await g.deliveryCheck(d, "change the title")).ok, true);
+  assert.doesNotMatch(g.evidenceLines()[0], /new app/);
+
+  const a = fresh();
+  const ga = createDoneGate({ env });
+  fs.writeFileSync(path.join(a, "settings.gradle"), "");
+  ga.note("write_file", { path: path.join(a, "app/src/main/java/A.kt") }, "ok");
+  ga.note("build_android", { folder: a }, "ANDROID BUILD OK");
+  ga.note("run_android", { folder: a }, "PHONE RUN OK");
+  assert.equal(await ga.nextStep("make the app"), null);
+
+  const o = fresh();
+  const go = createDoneGate({ env: { ...env, CHAT_CONCEPTS: "0" } });
+  write(go, path.join(o, "index.html"));
+  go.note("look_at_page", { target: o }, graded("B"));
+  assert.equal(await go.nextStep("build me a crm"), null);
+});

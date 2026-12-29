@@ -15,7 +15,7 @@ import { describeLook } from "../lib/page-eyes.js";
 import { devServer } from "../lib/run-harness.js";
 
 const proj = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "gate-")); fs.writeFileSync(path.join(d, "package.json"), "{}"); return d; };
-const env = { CHAT_DONE_INSPECTOR: "0" };
+const env = { CHAT_DONE_INSPECTOR: "0", CHAT_CONCEPTS: "0" }; // the concepts rule has its own test file
 
 test("no writes: no nudge, no note; a question answered with read_file only is untouched", async () => {
   const g = createDoneGate({ env });
