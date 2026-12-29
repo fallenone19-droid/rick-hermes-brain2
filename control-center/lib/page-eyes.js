@@ -154,6 +154,7 @@ const PAGE_SCRIPT = String.raw`
     for(var i=0;i<all.length&&seen<4000;i++){ var el=all[i]; seen++;
       if(el.id==='__eyes'||/^(SCRIPT|STYLE|LINK|META|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) continue;
       var cs=getComputedStyle(el); if(cs.display==='none'||cs.visibility==='hidden') continue;
+      if(el.getClientRects().length===0) continue; // not rendered at all (an ancestor is display:none / hidden): nothing to judge, and not a zero-size button (12-29: four buttons in a hidden detail view blocked a delivery)
       var r=el.getBoundingClientRect(); var label='<'+el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+(el.className&&typeof el.className==='string'?'.'+el.className.trim().split(/\s+/).slice(0,2).join('.'):'')+'>';
       if(r.width>0&&r.right>vw+2&&cs.position!=='fixed') add(out.issues,'wider than the screen: '+label+' reaches '+Math.round(r.right)+'px, screen is '+vw+'px');
       if(r.width>0&&r.height>0&&(r.right<0||r.bottom<0)) add(out.issues,'pushed off the top or left of the screen: '+label);

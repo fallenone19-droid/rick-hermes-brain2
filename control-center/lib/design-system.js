@@ -122,6 +122,7 @@ ${themeBlock}
   --content-max:1360px;--sidebar:240px;--topbar:56px;--ease:cubic-bezier(.2,.7,.2,1);--t:160ms;
 }
 *,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;font:var(--fs-body)/var(--lh) var(--font);color:var(--text);background:var(--bg);font-variant-numeric:tabular-nums}
 h1,h2,h3{margin:0;line-height:var(--lh-tight);font-weight:var(--w-title);letter-spacing:var(--letter-title)}
@@ -154,7 +155,7 @@ export function componentsCss() {
 .row{display:flex;align-items:center;gap:var(--s2)}.row.between{justify-content:space-between}.row.end{justify-content:flex-end}.wrap{flex-wrap:wrap}
 .stack{display:grid;gap:var(--s3)}
 .shell>.top .input{flex:1;min-width:0;width:auto}
-@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}.shell>.top{height:auto;min-height:var(--topbar);flex-wrap:wrap;padding:var(--s2) var(--s3)}.shell>.top .input{flex:1 1 160px}.shell>.side{grid-row:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:var(--s2)}.shell>.side .nav{display:flex;gap:var(--s1)}.brand{padding:var(--s1) var(--s2);white-space:nowrap}.split{grid-template-columns:1fr}}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}.shell>.top{height:auto;min-height:var(--topbar);flex-wrap:wrap;padding:var(--s2) var(--s3)}.shell>.top .input{flex:1 1 160px}.shell>.side{grid-row:auto;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:var(--s2);overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:var(--s2)}.shell>.side .nav{display:flex;flex-direction:row;flex-wrap:nowrap;gap:var(--s1);flex:1}.shell>.side .nav a{white-space:nowrap}.brand{padding:var(--s1) var(--s2);white-space:nowrap}.split{grid-template-columns:1fr}}
 @media (max-width:640px){.shell>.top,.topbar{padding:0 var(--s3)}.shell>.content,.page{padding:var(--s4) var(--s3)}.page-head{flex-direction:column;align-items:flex-start}h1{font-size:var(--fs-xl)}.kpis{grid-template-columns:1fr 1fr;gap:var(--s2)}.kpi{min-height:0;padding:var(--s3)}.kpi .value{font-size:var(--fs-xl)}.kpi .delta span{display:none}}
 /* surfaces */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow)}
@@ -210,12 +211,12 @@ export function componentsCss() {
 .tbl-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:auto;box-shadow:var(--shadow)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .tbl th{text-align:left;font-size:var(--fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:var(--s3) var(--s3);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);white-space:nowrap}
-.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle}
+.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}.tbl td.wrap{white-space:normal}
 .tbl tbody tr:last-child td{border-bottom:0}.tbl tbody tr:hover td{background:var(--raised)}
 .tbl .num,.tbl th.num{text-align:right}.tbl .actions{text-align:right;white-space:nowrap}
 .tbl .primary-cell{font-weight:600}
 @media (max-width:640px){.tbl thead{display:none}.tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1) var(--s3);padding:var(--s3);border-bottom:1px solid var(--border)}
-  .tbl td{display:block;padding:0;border:0}.tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .tbl td{display:block;padding:0;border:0;white-space:normal}.tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .tbl td.num{text-align:left}.tbl td.primary-cell{grid-column:1/-1;font-size:var(--fs-lg)}.tbl td.actions{grid-column:1/-1;text-align:left}}
 .pager{display:flex;align-items:center;justify-content:space-between;padding:var(--s2) var(--s3);font-size:var(--fs-sm);color:var(--muted)}.pager .row{gap:6px}
 /* list rows (phone-friendly) */
@@ -406,7 +407,7 @@ export function makeDesignSystem(args = {}, { resolve = (p) => p, onFileChange }
       `DESIGN SYSTEM WRITTEN to ${r.dir}: ${r.files.join(", ")}.`,
       `Choices: ${c.category} · mood ${c.mood} · theme ${c.theme} · density ${c.density} · hue ${c.hue} · font ${c.font}.`,
       `Contrast: ${r.contrast.length - fails.length}/${r.contrast.length} text pairs pass 4.5:1${fails.length ? ` (below: ${fails.map((x) => `${x.theme} ${x.what} ${x.ratio}`).join("; ")})` : ""}.`,
-      `Next: look_at_page ${path.join(r.dir, "preview.html")} (desktop, and phone if it matters) to see the system; then in every page add <link rel="stylesheet" href="design/tokens.css"><link rel="stylesheet" href="design/components.css"> (adjust the relative path) and build with the classes: .shell/.side/.top/.content or .topbar+.page, .kpis>.kpi, .card, .btn.primary, .pill.ok|warn|bad|info, .field, .toolbar, .tbl (data-l on each td for phones), .seg, .list>.item, .empty, .alert, .toast, dialog.dlg, .tabs. No raw colours, font sizes or radii in pages — only var(--…). Read ${path.join(r.dir, "README.md")} for the full list.`,
+      `Next: look_at_page ${path.join(r.dir, "preview.html")} (desktop, and phone if it matters) to see the system; then in every page add <link rel="stylesheet" href="design/tokens.css"><link rel="stylesheet" href="design/components.css"> (adjust the relative path) and build with the classes: .shell/.side/.top/.content or .topbar+.page, .kpis>.kpi, .card, .btn.primary, .pill.ok|warn|bad|info (the pill draws its own dot: put only the word inside), .field, .toolbar, .tbl (data-l on each td for phones; td.wrap for long text), .seg, .list>.item, .empty, .alert, .toast, dialog.dlg, .tabs. Do NOT redefine these classes in your own css (no .shell/.nav/.kpis/.btn rules of your own — add a new class instead) and no raw colours, font sizes or radii anywhere — only var(--…). Read ${path.join(r.dir, "README.md")} for the full list.`,
     ].join("\n");
   } catch (e) {
     return `error: could not write the design system: ${String(e?.message || e).slice(0, 160)}`;

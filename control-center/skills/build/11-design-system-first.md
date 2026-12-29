@@ -13,13 +13,15 @@ Professional products look consistent because every screen draws from one set of
    numbers: .kpis > .kpi (.label .value .delta.up|down)
    containers: .card (> header > h3 + .meta)
    actions: .btn.primary (ONE per view), .btn, .btn.ghost, .btn.danger, .btn.sm
-   status: .pill.ok|warn|bad|info|accent|plain (dot + word built in)
+   status: .pill.ok|warn|bad|info|accent|plain (the pill draws the dot itself: put ONLY the word inside, never "• Active")
    forms: .form > .field (label + input/select/textarea + .help), .field.err, .form .actions
    tables: .tbl-wrap > table.tbl, th.num / td.num for numbers, data-l="Column" on every td (phones turn rows into cards), .pager
    filtering: .toolbar (.input, select.input, .count), .chips > .chip
    lists for phones: .list > a.item (.ic .txt .amt);   tabs: .seg;   phone nav: .tabs (+ body.has-tabs)
    states: .empty, .alert.info|warn|bad|ok, .sk (skeleton), .toast, dialog.dlg
    Never put a raw colour, font-size, radius or shadow in a page or app.css: use var(--accent), var(--fs-lg), var(--r), var(--s4). A new component goes into design/components.css.
+   Never redefine a system class (.shell, .side, .nav, .kpis, .kpi, .card, .btn, .pill, .tbl, .field …) in your own css: that breaks the phone rules built into them. Your own css holds only NEW classes for this app's specific layout (.detail, .route-map …), written with the tokens.
+   Table cells do not wrap by default (phones and dates stay on one line); add class="wrap" to a long-text cell such as an address or a note.
 
 3. Look at design/preview.html once (desktop) when you generate a system: it shows every component in the real palette, and the DESIGN CHECK grades the system itself. If the preview grades below B, change the choices (mood/hue/density), do not hand-edit tokens.
 
