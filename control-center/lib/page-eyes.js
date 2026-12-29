@@ -23,6 +23,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { designCheck } from "./design-compare.js";
 
 export const DEVICES = Object.freeze({
   desktop: { width: 1100, height: 800 },
@@ -566,10 +567,12 @@ export async function visionReview(png, { model, base, apiKey = "", timeoutMs = 
  * `tenantBindKey` is the chat's tenant. With `vision` ({ model, base, apiKey }) a vision model's review of the
  * screenshot is added. Returns the text for the model.
  */
-export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env = process.env, counter, vision } = {}) {
+export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env = process.env, counter, vision, design } = {}) {
   const r = await lookAtPage(args, env);
   if (r.status !== "ok") return describeLook(r);
   const review = vision?.model ? await visionReview(r.png, vision, { device: r.device, viewport: r.viewport }) : "";
+  // the design check (2026-12-28): the screenshot graded against the matching reference app; `design` = { vision, userText }
+  const designText = design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", pageText: r.text, title: r.title, device: r.device, ask: visionAsk, env }) : "";
   let token = "";
   let note = "";
   if (typeof saveChatFile === "function" && tenantBindKey) {
@@ -584,5 +587,6 @@ export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env =
     note = "no chat to save the screenshot into";
   }
   const text = describeLook(r, { screenshotToken: token, screenshotNote: note });
-  return review ? `${text}\nWHAT A VISION MODEL SEES IN THE SCREENSHOT (${vision.model}):\n${review}\nTreat what it names as real until you have looked at the page code and fixed or ruled it out.` : text;
+  const withReview = review ? `${text}\nWHAT A VISION MODEL SEES IN THE SCREENSHOT (${vision.model}):\n${review}\nTreat what it names as real until you have looked at the page code and fixed or ruled it out.` : text;
+  return designText ? `${withReview}\n${designText}` : withReview;
 }

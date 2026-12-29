@@ -18,6 +18,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { designCheck } from "./design-compare.js";
+import { visionAsk } from "./page-eyes.js";
 
 export const ANDROID_BUILD_TIMEOUT_MS = 15 * 60_000;
 export const PHONE_TIMEOUT_MS = 6 * 60_000;
@@ -264,11 +266,14 @@ export async function buildAndDescribe(args, { tenantBindKey, saveChatFile } = {
 }
 
 /** run_android handler: runs, saves the phone screenshot as a chat file (token look-phone-N.png so the vision review picks it up). */
-export async function runAndDescribe(args, { tenantBindKey, saveChatFile, counter } = {}) {
+export async function runAndDescribe(args, { tenantBindKey, saveChatFile, counter, design } = {}) {
   const r = await runAndroid(args);
   let token = "";
   if (r.png && typeof saveChatFile === "function" && tenantBindKey) {
     try { const n = counter ? counter() : 0; const saved = saveChatFile({ tenantBindKey, name: `look-android${n ? `-${n}` : ""}.png`, buffer: r.png }); token = `[[file:${saved.id || saved.file_id}|${saved.name}]]`; } catch { token = ""; }
   }
-  return describeRun(r, { screenshotToken: token });
+  const text = describeRun(r, { screenshotToken: token });
+  // the design check (2026-12-28): the phone screenshot graded against the mobile reference app; `design` = { vision, userText }
+  const designText = r.png && design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", android: true, device: "phone", ask: visionAsk }) : "";
+  return designText ? `${text}\n${designText}` : text;
 }

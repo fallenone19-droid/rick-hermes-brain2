@@ -43,6 +43,8 @@ try {
   /* best effort */
 }
 const SSH_HOST = process.env.RICK_SECURITY_SSH_HOST || "rick-3090";
+/** Rick's eyes: a cloud vision model (look_at_image, and the design check on look_at_page / run_android). */
+const rickVision = () => ({ model: process.env.RICK_VISION_MODEL || "glm-5.3-flash", base: process.env.RICK_VISION_BASE || "https://ollama.com/v1", apiKey: String(process.env.OLLAMA_API_KEY || "").trim() });
 const MAX_OUT = 20_000;
 
 /**
@@ -550,11 +552,11 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "run_android") {
       for (const k of ["folder", "apk"]) if (typeof a[k] === "string" && a[k] && isNetworkPath(a[k])) return NETWORK_PATH_REFUSAL;
       lookCounter += 1;
-      return await runAndDescribe({ folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined, appId: typeof a.appId === "string" ? a.appId : "", stop: a.stop === true }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter });
+      return await runAndDescribe({ folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : undefined, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined, appId: typeof a.appId === "string" ? a.appId : "", stop: a.stop === true }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter, design: { vision: rickVision(), userText: ctx.userText } });
     }
     if (name === "look_at_image") {
       if (typeof a.path !== "string" || !a.path) return "error: path is required";
-      const vision = { model: process.env.RICK_VISION_MODEL || "glm-5.3-flash", base: process.env.RICK_VISION_BASE || "https://ollama.com/v1", apiKey: String(process.env.OLLAMA_API_KEY || "").trim() };
+      const vision = rickVision();
       const readBytes = async (pth, host) => {
         if (host === "3090") {
           const r = await run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", SSH_HOST, `base64 -w0 -- ${shq(pth)}`]);
@@ -571,7 +573,8 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       if (!isUrl && isNetworkPath(a.target)) return NETWORK_PATH_REFUSAL;
       const target = isUrl ? a.target : resolveToolPath(a.target);
       lookCounter += 1;
-      return await lookAndDescribe({ target, steps: a.steps, device: a.device }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter });
+      // design: the screenshot graded against the matching reference app (design-compare.js, 2026-12-28); the general vision review stays off for Rick
+      return await lookAndDescribe({ target, steps: a.steps, device: a.device }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter, design: { vision: rickVision(), userText: ctx.userText } });
     }
     if (name === "scan_code") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";

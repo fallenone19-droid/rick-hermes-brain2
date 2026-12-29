@@ -34,6 +34,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parseDesignCheck } from "./design-compare.js";
 import { serversByUrl } from "./run-harness.js";
 
 export const MAX_NUDGES = 3;
@@ -121,6 +122,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const writes = new Map(); // project -> { at, files: Set, kinds: Set("code"|"page"|"android") }
   const tests = new Map(); // project -> { at, status }
   const looks = new Map(); // project -> { at, clean, what }
+  const designs = new Map(); // project -> { at, grade, ref, gaps } the DESIGN CHECK of the last look / phone run (design-compare.js)
   const builds = new Map(); // project -> { at, ok }
   const runs = new Map(); // project -> { at, status }
   const servers = new Map(); // "http://127.0.0.1:1234" -> project (this message's dev_server starts)
@@ -154,6 +156,12 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       return known.get(key) || null;
     } catch { return null; }
   };
+  /** A design grade of D or F from the last look/phone run after the last change blocks: the text of what to do, else "". */
+  const designBlock = (proj, since) => {
+    const d = designs.get(proj);
+    if (!d || d.at < since || !/^[DF]$/.test(d.grade)) return "";
+    return `the design check graded the last look of ${proj} ${d.grade} against the "${d.ref}" reference${d.gaps.length ? ` (${d.gaps.slice(0, 3).join("; ")})` : ""}: fix those gaps for real, then look again (a D or F cannot be delivered)`;
+  };
   /** Only code, pages and apps need evidence; a message that wrote notes or data is not a build. */
   const builtCode = () => [...writes.values()].some((w) => w.kinds.size > 0);
 
@@ -182,6 +190,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           if (!proj || /^LOOK COULD NOT RUN/.test(text)) return;
           const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text);
           looks.set(proj, { at: ++seq, clean: !bad, what: bad ? "the last look still reported page errors, failed loads or layout problems" : "" });
+          const dc = parseDesignCheck(text);
+          if (dc) designs.set(proj, { at: seq, ...dc });
         }
         if (name === "try_page" && typeof a.folder === "string") {
           const proj = projectOf(abs(a.folder));
@@ -196,6 +206,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (name === "run_android" && typeof a.folder === "string") {
           const status = /^PHONE RUN OK/.test(text) ? "ok" : /^PHONE RUN CRASHED/.test(text) ? "crashed" : "could_not_run";
           if (status !== "could_not_run") runs.set(projectOf(abs(a.folder)), { at: ++seq, status });
+          const dc = parseDesignCheck(text);
+          if (dc && status !== "could_not_run") designs.set(projectOf(abs(a.folder)), { at: seq, ...dc });
         }
       } catch { /* a note that cannot be read is dropped, never thrown into the chat */ }
     },
@@ -242,6 +254,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           else if (!b.ok) out.push({ project: proj, kind: "build", text: `the last build_android of ${proj} FAILED: fix it and build again` });
           else if (!r || r.at < b.at) out.push({ project: proj, kind: "run", text: `run_android ${proj}: install the new APK on the virtual phone and see it start` });
           else if (r.status === "crashed") out.push({ project: proj, kind: "run", text: `the app CRASHED on the virtual phone the last time: fix it, build_android, run_android again` });
+          else { const dz = designBlock(proj, w.at); if (dz) out.push({ project: proj, kind: "design", text: dz }); }
           continue;
         }
         if (isCode || (isPage && t)) {
@@ -255,6 +268,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           if (!l || l.at < w.at) out.push({ project: proj, kind: "look", text: `look_at_page ${proj} (the page changed after the last look${l ? "" : ", and was never looked at"}); for anything meant for a phone, look as phone too` });
           else if (!l.clean) out.push({ project: proj, kind: "look", text: `${l.what} for ${proj}: fix it and look again` });
         }
+        const dz = designBlock(proj, w.at);
+        if (dz) out.push({ project: proj, kind: "design", text: dz });
       }
       return out;
     },
@@ -338,7 +353,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const lines = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
-        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
+        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
       }
       return lines;
     },
@@ -382,6 +397,11 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
             else if (!l.clean) reasons.push(`${l.what} for ${proj}: fix it and look again`);
             else ok.push("page looked at, no problems");
           }
+        }
+        {
+          const dz = designBlock(proj, since);
+          if (dz) reasons.push(dz);
+          else { const d = designs.get(proj); if (d && d.at >= since) ok.push(`design ${d.grade} vs ${d.ref}`); }
         }
         if (reasons.length) return gate.refuseDelivery(proj, reasons);
         if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
@@ -447,6 +467,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (anyTests) parts.push("tests passed");
         if (anyLooks) parts.push("page looked at, no problems");
         if (anyRuns) parts.push("ran on the virtual phone");
+        for (const [proj, d] of designs) { const w = writes.get(proj); if (w && d.at >= w.at) parts.push(`design ${d.grade} vs ${d.ref}`); }
         if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${list(inspection.wrong)[0] || inspection.summary || "see above"}${inspectorNudged && !regraded ? "; not graded again after the fix" : ""})`}`);
         else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
         const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));
