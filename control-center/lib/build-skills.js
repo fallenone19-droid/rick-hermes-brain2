@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { designKbBlock } from "./design-kb.js";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "build");
 const MAX_CHARS = 24000; // 6000 → 12000 (six layers) → 24000 (four design examples, 2026-12-28); still small in Muse's 128k window
@@ -42,5 +43,9 @@ export function buildSkillsBlock(text, { dir = DIR, env = process.env, force = f
   const skills = readBuildSkills(dir);
   if (!skills.length) return "";
   const body = skills.join("\n\n");
-  return `BUILD SKILLS (how to get a build right the first time; follow them while you write the code):\n\n${body.length > MAX_CHARS ? body.slice(0, MAX_CHARS) : body}`;
+  const block = `BUILD SKILLS (how to get a build right the first time; follow them while you write the code):\n\n${body.length > MAX_CHARS ? body.slice(0, MAX_CHARS) : body}`;
+  // the design knowledge base (2026-12-29): the entries that fit this request, retrieved, not the whole base
+  let kb = "";
+  try { kb = designKbBlock(text, { env }); } catch { kb = ""; }
+  return kb ? `${block}\n\n${kb}` : block;
 }

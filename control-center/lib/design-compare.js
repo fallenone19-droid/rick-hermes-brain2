@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { patternHints } from "./design-kb.js";
 
 export const GALLERY_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "design-gallery");
 
@@ -155,7 +156,11 @@ export function formatDesignCheck(ref, v, { model = "", reason = "" } = {}) {
   const head = `DESIGN CHECK vs reference "${ref.name}"${model ? ` (${model})` : ""}`;
   if (!v) return `${head}: not graded${reason ? ` (${reason})` : ""}.`;
   const lines = [`${head}: grade ${v.grade} — ${MEANING[v.grade]}.`];
-  if (v.gaps.length) { lines.push("Gaps to fix (most important first):"); for (const g of v.gaps) lines.push(`- ${g}`); }
+  if (v.gaps.length) {
+    lines.push("Gaps to fix (most important first):"); for (const g of v.gaps) lines.push(`- ${g}`);
+    let hints = []; try { hints = patternHints(v.gaps); } catch { hints = []; }
+    if (hints.length) lines.push(`Patterns that address them (design knowledge base): ${hints.join("; ")}.`);
+  }
   if (v.matches.length) lines.push(`Already right: ${v.matches.join("; ")}.`);
   lines.push(
     /^[DF]$/.test(v.grade)
