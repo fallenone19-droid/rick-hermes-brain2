@@ -63,7 +63,7 @@ export function paletteFor({ hue, dark, mood }) {
   const raised = dark ? hsl(hue, tintS + 0.05, 0.145) : hsl(hue, tintS + 0.02, 0.95);
   const border = dark ? "rgba(255,255,255,.09)" : "rgba(15,23,42,.10)";
   const text = dark ? hsl(hue, 0.08, 0.92) : hsl(hue, 0.25, 0.11);
-  const muted = ensureContrast(hue, 0.08, dark ? 0.66 : 0.42, surface, 4.6, !dark);
+  const muted = ensureContrast(hue, 0.08, dark ? 0.66 : 0.42, raised, 4.6, !dark); // raised is the harder background (pills, segmented control, hover rows)
   const faint = dark ? hsl(hue, 0.06, 0.5) : hsl(hue, 0.06, 0.6);
   // accent: saturated, mid lightness; its text is white or near-black, whichever reads
   let accentL = dark ? 0.62 : 0.46;
@@ -131,6 +131,7 @@ p{margin:0 0 var(--s3)}a{color:var(--accent-ink);text-decoration:none}a:hover{te
 small{font-size:var(--fs-sm)}small,.muted{color:var(--muted)}.faint{color:var(--faint)}.mono{font-family:var(--mono)}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:640px){:root{--control:44px}}
 `;
 }
 
@@ -205,7 +206,7 @@ export function componentsCss() {
 .chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:var(--s2) 0 var(--s3);font-size:var(--fs-xs)}.chips a,.chips .link{display:inline-flex;align-items:center;min-height:24px;padding:0 6px;border-radius:var(--r)}
 /* segmented */
 .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:calc(var(--r) + 2px);background:var(--raised)}
-.seg button{height:calc(var(--control) - 10px);padding:0 var(--s3);border:0;border-radius:var(--r);background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+.seg button{height:calc(var(--control) - 6px);padding:0 var(--s3);border:0;border-radius:var(--r);background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.10)}
 /* tables */
 .tbl-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:auto;box-shadow:var(--shadow)}
@@ -330,7 +331,7 @@ export function contrastReport(choices) {
   const out = [];
   for (const dark of c.theme === "dark" ? [true] : c.theme === "light" ? [false] : [false, true]) {
     const p = paletteFor({ hue: c.hue, dark, mood: c.mood });
-    const pairs = [["text on surface", p.text, p.surface], ["text on bg", p.text, p.bg], ["muted on surface", p.muted, p.surface], ["accent text on accent", p.accentText, p.accent], ["accent ink on accent-soft", p.accentInk, p.accentSoft], ["accent ink on surface (links)", p.accentInk, p.surface], ["ok ink on ok-soft", p.ok.inkOnSoft, p.ok.soft], ["warn ink on warn-soft", p.warn.inkOnSoft, p.warn.soft], ["bad ink on bad-soft", p.bad.inkOnSoft, p.bad.soft], ["info ink on info-soft", p.info.inkOnSoft, p.info.soft], ["ok on surface", p.ok.ink, p.surface], ["bad on surface", p.bad.ink, p.surface], ["surface on bad (danger button)", p.surface, p.bad.ink]];
+    const pairs = [["text on surface", p.text, p.surface], ["text on bg", p.text, p.bg], ["muted on surface", p.muted, p.surface], ["muted on raised (pills, seg)", p.muted, p.raised], ["accent text on accent", p.accentText, p.accent], ["accent ink on accent-soft", p.accentInk, p.accentSoft], ["accent ink on surface (links)", p.accentInk, p.surface], ["ok ink on ok-soft", p.ok.inkOnSoft, p.ok.soft], ["warn ink on warn-soft", p.warn.inkOnSoft, p.warn.soft], ["bad ink on bad-soft", p.bad.inkOnSoft, p.bad.soft], ["info ink on info-soft", p.info.inkOnSoft, p.info.soft], ["ok on surface", p.ok.ink, p.surface], ["bad on surface", p.bad.ink, p.surface], ["surface on bad (danger button)", p.surface, p.bad.ink]];
     for (const [what, fg, bg] of pairs) { const r = contrast(fg, bg); out.push({ theme: dark ? "dark" : "light", what, fg, bg, ratio: Math.round(r * 100) / 100, pass: r >= 4.5 }); }
   }
   return out;

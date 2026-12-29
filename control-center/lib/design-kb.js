@@ -12,8 +12,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { designMemoryDir } from "./design-memory.js";
 
 export const KB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "design-kb");
+/** Where the entries live: the shipped knowledge base plus the learned designs (lib/design-memory.js, under the data dir). */
+export const kbDirs = (env = process.env) => [KB_DIR, designMemoryDir(env)];
 export const BLOCK_MAX_CHARS = 7000;
 export const kbEnabled = (env = process.env) => env.DESIGN_KB !== "0";
 
@@ -39,7 +42,7 @@ export function parseEntries(md, file = "") {
     let tags = [];
     const tm = /^tags:\s*(.+)$/m.exec(body.split("\n").slice(0, 2).join("\n"));
     if (tm) { tags = tm[1].split(/[,;]/).map((s) => s.trim().toLowerCase()).filter(Boolean); body = body.replace(tm[0], "").trim(); }
-    const kind = /^patterns?[-_/]/.test(path.basename(file)) || tags.includes("pattern") ? "pattern" : "principle";
+    const kind = /^learned/.test(title.toLowerCase()) || tags.includes("learned") ? "learned" : /^patterns?[-_/]/.test(path.basename(file)) || tags.includes("pattern") ? "pattern" : "principle";
     out.push({ id: `${path.basename(file, ".md")}#${slug(title)}`, file: path.basename(file), title, tags, kind, body });
   }
   return out;
@@ -48,12 +51,14 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
 
 let cache = { key: "", entries: [], index: null };
 /** All entries, re-read when any file changes (so a new note counts on the next message, no restart). */
-export function loadEntries(dir = KB_DIR) {
-  let files = [];
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort(); } catch { return []; }
-  const key = files.map((f) => { try { return `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`; } catch { return f; } }).join("|") + `|${dir}`;
+export function loadEntries(dir = kbDirs()) {
+  const dirs = Array.isArray(dir) ? dir : [dir];
+  const files = [];
+  for (const d of dirs) { try { for (const f of fs.readdirSync(d).filter((n) => n.endsWith(".md")).sort()) files.push(path.join(d, f)); } catch { /* a dir that is not there yet (no learned designs) */ } }
+  if (!files.length) return [];
+  const key = files.map((f) => { try { return `${f}:${fs.statSync(f).mtimeMs}`; } catch { return f; } }).join("|");
   if (cache.key === key) return cache.entries;
-  const entries = files.flatMap((f) => { try { return parseEntries(fs.readFileSync(path.join(dir, f), "utf8"), f); } catch { return []; } });
+  const entries = files.flatMap((f) => { try { return parseEntries(fs.readFileSync(f, "utf8"), path.basename(f)); } catch { return []; } });
   cache = { key, entries, index: buildIndex(entries) };
   return entries;
 }
@@ -72,7 +77,7 @@ function buildIndex(entries) {
 }
 
 /** BM25 over the entries: [{ entry, score }] best first; only entries that share a term with the query. */
-export function searchDesignKb(query, { limit = 5, dir = KB_DIR, kind = "" } = {}) {
+export function searchDesignKb(query, { limit = 5, dir = kbDirs(), kind = "" } = {}) {
   const entries = loadEntries(dir);
   const idx = cache.index;
   if (!entries.length || !idx) return [];
@@ -104,7 +109,7 @@ export function renderEntry(e, { maxChars = 1800 } = {}) {
 }
 
 /** The block pasted after the build skills on a build message: the top entries for the request, within the budget. */
-export function designKbBlock(text, { maxChars = BLOCK_MAX_CHARS, limit = 6, env = process.env, dir = KB_DIR } = {}) {
+export function designKbBlock(text, { maxChars = BLOCK_MAX_CHARS, limit = 6, env = process.env, dir = kbDirs() } = {}) {
   if (!kbEnabled(env)) return "";
   const hits = searchDesignKb(text, { limit, dir });
   if (!hits.length) return "";
@@ -119,7 +124,7 @@ export function designKbBlock(text, { maxChars = BLOCK_MAX_CHARS, limit = 6, env
 }
 
 /** Under a DESIGN CHECK: for each gap, the one pattern or principle that addresses it. */
-export function patternHints(gaps, { env = process.env, dir = KB_DIR } = {}) {
+export function patternHints(gaps, { env = process.env, dir = kbDirs() } = {}) {
   if (!kbEnabled(env) || !Array.isArray(gaps) || !gaps.length) return [];
   const seen = new Set();
   const out = [];
@@ -142,7 +147,7 @@ export const DESIGN_LOOKUP_TOOL = {
       type: "object",
       properties: {
         query: { type: "string", description: "What you are designing or the problem you see, in a few words." },
-        kind: { type: "string", enum: ["pattern", "principle"], description: "Optional: only patterns (with code) or only principles." },
+        kind: { type: "string", enum: ["pattern", "principle", "learned"], description: "Optional: only patterns (with code), only principles, or only learned designs (what worked in earlier deliveries: the system choices and the screen shape)." },
       },
       required: ["query"],
     },
@@ -150,10 +155,10 @@ export const DESIGN_LOOKUP_TOOL = {
 };
 
 /** The tool handler: text for the model, never throws. */
-export function designLookup({ query, kind } = {}, { dir = KB_DIR } = {}) {
+export function designLookup({ query, kind } = {}, { dir = kbDirs() } = {}) {
   try {
     if (typeof query !== "string" || !query.trim()) return "error: query is required";
-    const hits = searchDesignKb(query, { limit: 4, dir, kind: kind === "pattern" || kind === "principle" ? kind : "" });
+    const hits = searchDesignKb(query, { limit: 4, dir, kind: kind === "pattern" || kind === "principle" || kind === "learned" ? kind : "" });
     if (!hits.length) return `DESIGN LOOKUP: nothing in the knowledge base matches "${query.slice(0, 80)}". Try other words (layout, table, form, color, spacing, navigation, mobile, state, chart), or design the piece from the six layers and the reference apps.`;
     const n = loadEntries(dir).length;
     return `DESIGN LOOKUP for "${query.slice(0, 80)}" (${hits.length} of ${n} entries):\n\n${hits.map((h) => renderEntry(h.entry, { maxChars: 2600 })).join("\n\n")}`;

@@ -19,6 +19,7 @@ import { CODE_TOOLS, EDIT_FILE_TOOL, addDependency, gitTool, lint, listFiles, re
 import { READ_DOCS_TOOL, WEB_SEARCH_TOOL, readDocs } from "./web-tools.js";
 import { DESIGN_LOOKUP_TOOL, designLookup } from "./design-kb.js";
 import { MAKE_DESIGN_SYSTEM_TOOL, makeDesignSystem } from "./design-system.js";
+import { recordDesignMemory } from "./design-memory.js";
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES, PROJECT_MEMORY_TOOL, runMemoryTool, runProjectMemoryTool } from "./memory-tools.js";
 import { ASK_STRONGER_MODEL_TOOL, runAskStrongerModel } from "./stronger-model.js";
 import { SECRETS_TOOL, runSecretsTool } from "./guardrails.js";
@@ -548,7 +549,10 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       // The delivery gate (lib/done-gate.js deliveryCheck): tests, look, phone run and the Inspector's grade, in code.
       let verified = "";
       if (typeof ctx.deliveryCheck === "function") { const v = await ctx.deliveryCheck(resolveToolPath(a.folder)); if (!v.ok) return v.text; verified = v.verified || ""; }
-      return describeDelivery(await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, verified, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile }));
+      const delivered = await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, verified, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile });
+      // design memory (12-29): an A/B delivery becomes a learned entry the knowledge base retrieves next time
+      const mem = delivered.ok ? recordDesignMemory({ folder: resolveToolPath(a.folder), title: a.title, userText: ctx.userText, verified, kind: delivered.kind }) : null;
+      return describeDelivery(delivered) + (mem?.saved ? `\n(Design memory: this delivery was saved as a learned design${mem.won ? `, built from concept ${mem.won}` : ""}; it will be retrieved for similar requests.)` : "");
     }
     if (name === "build_android") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";

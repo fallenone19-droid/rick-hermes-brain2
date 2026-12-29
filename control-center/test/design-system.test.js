@@ -74,7 +74,7 @@ test("writeDesignSystem + the tool: files under <folder>/design, README with the
   const out = makeDesignSystem({ folder: d, name: "Lawn & Co", category: "site", mood: "bold", hue: "green" }, { onFileChange: (c) => changed.push(c.file) });
   assert.match(out, /^DESIGN SYSTEM WRITTEN to .*\/design: tokens\.css, components\.css, preview\.html, README\.md\./);
   assert.match(out, /Choices: site · mood bold · theme light · density airy · hue 145/);
-  assert.match(out, /Contrast: 13\/13 text pairs pass/);
+  assert.match(out, /Contrast: 14\/14 text pairs pass/);
   assert.match(out, /look_at_page .*preview\.html/);
   assert.equal(changed.length, 4);
   assert.match(makeDesignSystem({}), /folder is required/);

@@ -74,7 +74,14 @@ export const LINT_SCRIPT = String.raw`
 `;
 
 export const SYSTEM_CLASSES = ["shell", "side", "top", "content", "brand", "nav", "topbar", "page", "page-head", "kpis", "kpi", "card", "btn", "icon-btn", "pill", "badge", "chip", "chips", "field", "form", "input", "toolbar", "seg", "tbl", "tbl-wrap", "pager", "list", "prog", "track", "bars", "bar", "empty", "sk", "alert", "toast", "dlg", "tabs", "avatar", "divider", "props", "feed", "grid", "split", "row", "stack"];
-const CLASS_RE = new RegExp(`(^|[\\s,}>+~])\\.(${SYSTEM_CLASSES.join("|")})(?![\\w-])`, "g");
+const CLASS_START_RE = new RegExp(`^\\.(${SYSTEM_CLASSES.join("|")})(?![\\w-])`);
+/** The system classes a stylesheet redefines: selectors that START with one (".shell{…}", ".nav a{…}"); a scoped tweak ("#detail .btn{…}") is fine. */
+export function redefinedClasses(css) {
+  const found = new Set();
+  const clean = stripComments(css).replace(/@media[^{]*\{/g, "").replace(/\}\s*\}/g, "}");
+  for (const m of clean.matchAll(/([^{}]+)\{[^{}]*\}/g)) for (const sel of m[1].split(",")) { const t = sel.trim(); const r = CLASS_START_RE.exec(t); if (r) found.add(`.${r[1]}`); }
+  return [...found];
+}
 const RAW_COLOUR_RE = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/gi;
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -111,9 +118,8 @@ export function lintSources(folder, page = "index.html") {
         const clean = stripComments(css).replace(/var\([^)]*\)/g, "");
         const raw = (clean.match(RAW_COLOUR_RE) || []).length;
         if (raw) out.rawColours.push({ file: rel, n: raw });
-        const found = new Set();
-        for (const m of clean.matchAll(CLASS_RE)) found.add(`.${m[2]}`);
-        if (found.size) out.redefined.push({ file: rel, classes: [...found].slice(0, 8) });
+        const found = redefinedClasses(css);
+        if (found.length) out.redefined.push({ file: rel, classes: found.slice(0, 8) });
         if (isHtml && path.basename(f) === page) { if (!/design\/tokens\.css/.test(text) || !/design\/components\.css/.test(text)) out.notLinked.push(rel); }
       }
     }
