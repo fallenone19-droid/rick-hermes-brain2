@@ -75,13 +75,11 @@ export function paletteFor({ hue, dark, mood }) {
   const accentHover = hsl(hue, accentS, dark ? accentL + 0.06 : accentL - 0.07);
   const accentSoft = dark ? hsl(hue, 0.45, 0.2) : hsl(hue, 0.85, 0.94);
   const accentInk = ensureContrast(hue, 0.7, dark ? 0.75 : 0.36, accentSoft, 4.5, !dark); // accent-coloured text on the soft tint
-  const sem = (h) => ({
-    ink: ensureContrast(h, 0.65, dark ? 0.7 : 0.32, surface, 4.5, !dark),
-    soft: dark ? hsl(h, 0.4, 0.17) : hsl(h, 0.8, 0.93),
-    dot: hsl(h, 0.7, dark ? 0.6 : 0.42),
-  });
+  const sem = (h) => {
+    const soft = dark ? hsl(h, 0.4, 0.17) : hsl(h, 0.8, 0.93);
+    return { ink: ensureContrast(h, 0.65, dark ? 0.7 : 0.32, surface, 4.5, !dark), soft, dot: hsl(h, 0.7, dark ? 0.6 : 0.42), inkOnSoft: ensureContrast(h, 0.7, dark ? 0.78 : 0.3, soft, 4.5, !dark) };
+  };
   const ok = sem(145), warn = sem(38), bad = sem(2), info = sem(215);
-  for (const x of [ok, warn, bad, info]) x.inkOnSoft = ensureContrast(parseHue(x.dot, 0), 0.7, dark ? 0.78 : 0.3, x.soft, 4.5, !dark);
   return { bg, surface, raised, border, text, muted, faint, accent, accentText, accentHover, accentSoft, accentInk, ok, warn, bad, info, focus: accent };
 }
 
@@ -91,7 +89,7 @@ export function resolveChoices(input = {}) {
   const theme = ["light", "dark", "auto"].includes(input.theme) ? input.theme : category === "ai-command-center" || category === "saas-dashboard" ? "dark" : "light";
   const density = input.density === "dense" ? "dense" : input.density === "airy" ? "airy" : category === "mobile-app" || category === "site" ? "airy" : "comfortable";
   const hue = parseHue(input.hue, CATEGORY_HUES[category]);
-  const name = String(input.name || "App").replace(/[<>&"]/g, "").slice(0, 40) || "App";
+  const name = String(input.name || "App").replace(/[<>"]/g, "").replace(/\*\//g, "").slice(0, 40).trim() || "App";
   const font = input.font === "serif-display" ? "serif-display" : input.font === "mono" ? "mono" : "system";
   return { name, category, mood, theme, density, hue, font };
 }
@@ -112,7 +110,7 @@ export function tokensCss(choices) {
   --bad:${p.bad.ink};--bad-soft:${p.bad.soft};--bad-dot:${p.bad.dot};--bad-ink:${p.bad.inkOnSoft};--info:${p.info.ink};--info-soft:${p.info.soft};--info-dot:${p.info.dot};--info-ink:${p.info.inkOnSoft};`;
   const base = (p) => `${vars(p)}\n  color-scheme:${p === dark ? "dark" : "light"};`;
   const themeBlock = c.theme === "dark" ? `:root{\n${base(dark)}\n}` : c.theme === "light" ? `:root{\n${base(light)}\n}` : `:root{\n${base(light)}\n}\n@media (prefers-color-scheme:dark){:root{\n${base(dark)}\n}}\n:root[data-theme="dark"]{\n${base(dark)}\n}\n:root[data-theme="light"]{\n${base(light)}\n}`;
-  return `/* ${c.name} design tokens — generated ${new Date().toISOString().slice(0, 10)}: category ${c.category}, mood ${c.mood}, theme ${c.theme}, density ${c.density}, hue ${c.hue}.
+  return `/* ${c.name} design tokens — generated: category ${c.category}, mood ${c.mood}, theme ${c.theme}, density ${c.density}, hue ${c.hue}.
    Components only use these variables. Change a value here and the whole app follows. */
 ${themeBlock}
 :root{
@@ -172,7 +170,7 @@ export function componentsCss() {
 .btn:hover{background:var(--raised);text-decoration:none}.btn:active{transform:translateY(1px)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
 .btn.ghost{border-color:transparent;background:transparent}.btn.ghost:hover{background:var(--raised)}
-.btn.danger{color:var(--bad);border-color:var(--bad)}.btn.danger.primary{background:var(--bad);color:#fff}
+.btn.danger{color:var(--bad);border-color:var(--bad)}.btn.danger.primary{background:var(--bad);border-color:var(--bad);color:var(--surface)}
 .btn.sm{height:calc(var(--control) - 8px);padding:0 var(--s3);font-size:var(--fs-sm)}.btn.block{width:100%}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .icon-btn{width:var(--control);padding:0}
@@ -331,7 +329,7 @@ export function contrastReport(choices) {
   const out = [];
   for (const dark of c.theme === "dark" ? [true] : c.theme === "light" ? [false] : [false, true]) {
     const p = paletteFor({ hue: c.hue, dark, mood: c.mood });
-    const pairs = [["text on surface", p.text, p.surface], ["text on bg", p.text, p.bg], ["muted on surface", p.muted, p.surface], ["accent text on accent", p.accentText, p.accent], ["accent ink on accent-soft", p.accentInk, p.accentSoft], ["accent ink on surface (links)", p.accentInk, p.surface], ["ok ink on ok-soft", p.ok.inkOnSoft, p.ok.soft], ["warn ink on warn-soft", p.warn.inkOnSoft, p.warn.soft], ["bad ink on bad-soft", p.bad.inkOnSoft, p.bad.soft], ["info ink on info-soft", p.info.inkOnSoft, p.info.soft], ["ok on surface", p.ok.ink, p.surface], ["bad on surface", p.bad.ink, p.surface]];
+    const pairs = [["text on surface", p.text, p.surface], ["text on bg", p.text, p.bg], ["muted on surface", p.muted, p.surface], ["accent text on accent", p.accentText, p.accent], ["accent ink on accent-soft", p.accentInk, p.accentSoft], ["accent ink on surface (links)", p.accentInk, p.surface], ["ok ink on ok-soft", p.ok.inkOnSoft, p.ok.soft], ["warn ink on warn-soft", p.warn.inkOnSoft, p.warn.soft], ["bad ink on bad-soft", p.bad.inkOnSoft, p.bad.soft], ["info ink on info-soft", p.info.inkOnSoft, p.info.soft], ["ok on surface", p.ok.ink, p.surface], ["bad on surface", p.bad.ink, p.surface], ["surface on bad (danger button)", p.surface, p.bad.ink]];
     for (const [what, fg, bg] of pairs) { const r = contrast(fg, bg); out.push({ theme: dark ? "dark" : "light", what, fg, bg, ratio: Math.round(r * 100) / 100, pass: r >= 4.5 }); }
   }
   return out;

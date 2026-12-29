@@ -86,3 +86,34 @@ test("an existing app owes no concepts; neither does an Android app; CHAT_CONCEP
   go.note("look_at_page", { target: o }, graded("B"));
   assert.equal(await go.nextStep("build me a crm"), null);
 });
+
+test("the design system: make_design_system counts as a write of the project (a regenerated system needs a new look); the preview look grades but is not the app's look; a concept's preview does not mark the concept as looked at", async () => {
+  const { makeDesignSystem } = await import("../lib/design-system.js");
+  const d = fresh();
+  const g = createDoneGate({ env: { ...env, CHAT_CONCEPTS: "0" } });
+  const out = makeDesignSystem({ folder: d, name: "Z" });
+  g.note("make_design_system", { folder: d, name: "Z" }, out);
+  assert.equal(g.evidenceLines().length, 1, "the system's folder is the project, not a project of its own");
+  g.note("look_at_page", { target: path.join(d, "design", "preview.html") }, graded("B"));
+  write(g, path.join(d, "index.html"));
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  const n0 = await g.nextStep("build me a crm");
+  assert.match(n0.message, /look/i, "the preview look does not stand in for looking at the app");
+  g.note("look_at_page", { target: d }, graded("B"));
+  assert.equal((await g.deliveryCheck(d, "build me a crm")).ok, true);
+  // regenerate the system after the look: the app must be looked at again
+  g.note("make_design_system", { folder: d, name: "Z", mood: "bold" }, makeDesignSystem({ folder: d, name: "Z", mood: "bold" }));
+  assert.equal((await g.deliveryCheck(d, "build me a crm")).ok, false);
+  // a D on the preview blocks like a D on the app
+  g.note("look_at_page", { target: d }, graded("B"));
+  g.note("look_at_page", { target: path.join(d, "design", "preview.html") }, graded("D"));
+  assert.match((await g.deliveryCheck(d, "build me a crm")).text, /graded the last look .* D/);
+  // concepts: the concept's own preview does not count as looking at the concept
+  const g2 = createDoneGate({ env });
+  write(g2, path.join(d, "app", "index.html"));
+  const p = path.join(d, "app");
+  write(g2, path.join(p, "concepts", "a", "index.html"));
+  g2.note("make_design_system", { folder: path.join(p, "concepts", "a"), name: "Z" }, makeDesignSystem({ folder: path.join(p, "concepts", "a"), name: "Z" }));
+  g2.note("look_at_page", { target: path.join(p, "concepts", "a", "design", "preview.html") }, graded("A"));
+  assert.match(g2.evidenceLines()[0], /concepts: a not looked at/);
+});

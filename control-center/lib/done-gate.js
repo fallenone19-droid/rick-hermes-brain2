@@ -155,6 +155,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const m = /^(.*)\/concepts\/([^/]+?)(?:\.html?)?(?:\/.*)?$/.exec(file);
     return m ? { project: m[1], name: m[2] } : null;
   };
+  /** <folder>/design/{tokens.css,components.css,preview.html,README.md} (make_design_system's files) -> { project: folder }, else null. */
+  const systemOf = (file) => { const m = /^(.*)\/design\/(tokens\.css|components\.css|preview\.html|README\.md)$/.exec(file); return m ? { project: m[1] } : null; };
   const conceptEntry = (proj, name) => {
     const m = concepts.get(proj) || new Map();
     if (!m.has(name)) m.set(name, { written: false, lookedAt: false, grade: "" });
@@ -174,7 +176,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const file = abs(p);
     const c = conceptOf(file);
     if (c) { conceptEntry(c.project, c.name).written = true; return; }
-    const proj = projectOf(file);
+    const sys = systemOf(file);
+    const proj = sys ? sys.project : projectOf(file); // the design system belongs to the folder it was generated into, package.json or not
     noteNewness(proj, file);
     const w = writes.get(proj) || { at: 0, files: new Set(), kinds: new Set() };
     w.at = ++seq; w.files.add(file);
@@ -221,6 +224,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         for (const u of urlsIn(JSON.stringify(a))) seenUrls.add(u);
         for (const u of urlsIn(text)) seenUrls.add(u);
         if ((name === "write_file" || name === "edit_file") && a.host !== "3090" && typeof a.path === "string" && !failedOut(text)) noteWrite(a.path);
+        // a (re)generated design system changes every screen: it counts as a write, so the app must be looked at again after it
+        if (name === "make_design_system") { const m = /^DESIGN SYSTEM WRITTEN to (.+?): /.exec(text); if (m) { noteWrite(path.join(m[1], "tokens.css")); noteWrite(path.join(m[1], "components.css")); } }
         if (name === "apply_sandbox_changes" && /^Copied \d+ changes? onto the real files/.test(text)) {
           for (const m of text.matchAll(/^(?:changed|added|new|replaced): (\S.*)$/gm)) noteWrite(m[1].trim());
         }
@@ -233,7 +238,16 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (name === "look_at_page" && typeof a.target === "string") {
           const url = /^https?:\/\//i.test(a.target);
           if (!url) {
-            const c = conceptOf(abs(a.target));
+            const file = abs(a.target);
+            const sys = systemOf(file);
+            if (sys) {
+              // the system preview is not the app (and not the concept): its grade counts, the look does not
+              if (conceptOf(file) || /^LOOK COULD NOT RUN/.test(text)) return;
+              const dc = parseDesignCheck(text);
+              if (dc) designs.set(sys.project, { at: ++seq, ...dc });
+              return;
+            }
+            const c = conceptOf(file);
             if (c) { if (!/^LOOK COULD NOT RUN/.test(text)) { const e = conceptEntry(c.project, c.name); e.lookedAt = true; e.grade = parseDesignCheck(text)?.grade || e.grade; } return; }
           }
           const proj = url ? projectForUrl(a.target) : projectOf(abs(a.target));
