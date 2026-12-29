@@ -1,0 +1,594 @@
+/**
+ * Application scaffolds (Design Intelligence Engine item 4, Michael, 2026-12-29: "application architecture
+ * templates"). One tool call turns a field list into a WORKING app on the generated design system: list screen with
+ * search, filters, KPI tiles, sortable table that becomes cards on phones, add/edit dialog with validation, detail
+ * view, empty state, localStorage persistence, sample data, node tests — in one of three layouts (sidebar shell,
+ * top bar, phone with a tab bar), optionally with a Node API (node:http + node:sqlite, JSON REST, API tests).
+ *
+ * Why: the first two screens Muse writes from scratch are where the raw colours, the redefined classes and the
+ * wrapped phone numbers come from. Starting from a scaffold that already passes the lint, the model only adapts
+ * copy, fields and behaviour — which is what it is good at. Deterministic, no dependencies.
+ *
+ * Fields: "name" | "status:open|scheduled|done" (enum) | "when:date" | "price:money" | "phone:phone" | "email:email"
+ * | "notes:text". The first field is the row's title. The first enum is the filter and the status pill; a money
+ * field makes a sum KPI; a date field makes a "this week" KPI.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { writeDesignSystem } from "./design-system.js";
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "app";
+const camel = (s) => slug(s).replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+const title = (s) => String(s).replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const plural = (s) => (/s$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
+
+/** "status:open|scheduled|done" -> { key, label, type, options } */
+export function parseField(spec) {
+  const s = String(spec || "").trim();
+  if (!s) return null;
+  const [rawName, rawType = ""] = s.split(":");
+  const key = camel(rawName);
+  if (!key) return null;
+  const label = title(rawName.trim());
+  let type = "text", options = [];
+  if (rawType.includes("|")) { type = "enum"; options = rawType.split("|").map((o) => o.trim()).filter(Boolean); }
+  else if (/^(date|money|phone|email|text|number|textarea)$/.test(rawType.trim())) type = rawType.trim() === "textarea" ? "text" : rawType.trim();
+  else if (/date|when|due|scheduled/i.test(key) && !rawType) type = "date";
+  else if (/price|amount|total|revenue|cost|fee/i.test(key) && !rawType) type = "money";
+  else if (/phone/i.test(key) && !rawType) type = "phone";
+  else if (/email/i.test(key) && !rawType) type = "email";
+  return { key, label, type, options };
+}
+
+export function resolveScaffold(input = {}) {
+  const name = String(input.name || "App").replace(/[<>&"]/g, "").trim().slice(0, 40) || "App";
+  const entity = String(input.entity || "item").replace(/[^a-zA-Z ]/g, "").trim().toLowerCase().slice(0, 30) || "item";
+  let fields = (Array.isArray(input.fields) ? input.fields : String(input.fields || "").split(",")).map(parseField).filter(Boolean).slice(0, 8);
+  if (!fields.length) fields = [parseField("name"), parseField("status:active|paused|done"), parseField("when:date"), parseField("amount:money")];
+  if (fields[0].type !== "text") fields.unshift(parseField("name"));
+  const layout = ["sidebar", "topbar", "phone"].includes(input.layout) ? input.layout : "sidebar";
+  const api = input.api === true || input.api === "true";
+  return { name, entity, entities: plural(entity), fields, layout, api, slug: slug(name) };
+}
+
+const SAMPLE = {
+  names: ["Sarah Mitchell", "James Carter", "Priya Nair", "Tom Alvarez", "Emily Chen", "Marcus Lee", "Hannah Brooks", "Diego Ramos", "Aisha Khan", "Noah Williams", "Olivia Park", "Liam Foster"],
+  streets: ["14 Maple Drive", "88 Oak Avenue", "5 Riverbend Lane", "231 Cedar Street", "47 Birchwood Court", "9 Hilltop Road", "120 Lakeview Terrace", "66 Orchard Way", "3 Willow Close", "18 Harbor Street", "402 Pine Ridge", "77 Sunset Boulevard"],
+  words: ["Annual service", "No heat upstairs", "Filter replacement", "Thermostat fault", "Noisy unit", "Leak under unit", "New install quote", "Duct cleaning", "Refrigerant check", "Blower motor", "Smart thermostat", "Seasonal tune-up"],
+  people: ["Alex", "Jordan", "Sam", "Taylor", "Morgan", "Casey"],
+};
+/** Deterministic sample rows for the fields. */
+export function sampleRows(fields, n = 10) {
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const row = { id: i + 1 };
+    fields.forEach((f, j) => {
+      if (f.type === "enum") row[f.key] = f.options[(i + j) % f.options.length];
+      else if (f.type === "date") { const d = new Date(Date.UTC(2026, 11, 28 + ((i * 3 + j) % 14))); row[f.key] = d.toISOString().slice(0, 10); }
+      else if (f.type === "money") row[f.key] = [120, 240, 95, 310, 180, 450, 75, 220, 160, 390, 130, 275][(i + j) % 12];
+      else if (f.type === "number") row[f.key] = ((i * 7 + j * 3) % 40) + 1;
+      else if (f.type === "phone") row[f.key] = `(555) 01${i}-${String(2200 + i * 37 + j).slice(-4)}`;
+      else if (f.type === "email") row[f.key] = `${SAMPLE.names[i % 12].split(" ")[0].toLowerCase()}@example.com`;
+      else if (j === 0) row[f.key] = /address|street/i.test(f.key) ? SAMPLE.streets[i % 12] : SAMPLE.names[i % 12];
+      else if (/address|street|location/i.test(f.key)) row[f.key] = SAMPLE.streets[(i + 1) % 12];
+      else if (/tech|assignee|owner|agent|rep|person|staff/i.test(f.key)) row[f.key] = SAMPLE.people[(i + j) % 6];
+      else row[f.key] = SAMPLE.words[(i + j) % 12];
+    });
+    rows.push(row);
+  }
+  return rows;
+}
+
+/* ------------------------------------------------------------------ files */
+function indexHtml(c) {
+  const enumF = c.fields.find((f) => f.type === "enum");
+  const moneyF = c.fields.find((f) => f.type === "money");
+  const dateF = c.fields.find((f) => f.type === "date");
+  const kpis = [
+    `<div class="kpi"><div class="label">${esc(title(c.entities))}</div><div class="value" id="kpiCount">0</div></div>`,
+    enumF ? `<div class="kpi"><div class="label">${esc(title(enumF.options[0]))}</div><div class="value" id="kpiFirst">0</div></div>` : "",
+    dateF ? `<div class="kpi"><div class="label">This week</div><div class="value" id="kpiWeek">0</div></div>` : "",
+    moneyF ? `<div class="kpi"><div class="label">${esc(moneyF.label)} total</div><div class="value" id="kpiSum">$0</div></div>` : "",
+  ].filter(Boolean).slice(0, 4).join("\n        ");
+  const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/">Schedule</a><a href="#/">Reports</a><a href="#/">Settings</a></div>`;
+  const brand = `<div class="brand"><i></i>${esc(c.name)}</div>`;
+  const search = `<input class="input" id="q" type="search" placeholder="Search ${esc(c.entities)}…" aria-label="Search ${esc(c.entities)}">`;
+  const filter = enumF ? `<div class="seg" id="filter" role="tablist" aria-label="${esc(enumF.label)}"><button class="on" data-v="">All</button>${enumF.options.map((o) => `<button data-v="${esc(o)}">${esc(title(o))}</button>`).join("")}</div>` : "";
+  const addBtn = `<button class="btn primary" id="addBtn">+ New ${esc(c.entity)}</button>`;
+  const head = c.layout === "sidebar"
+    ? `<div class="shell">
+  <nav class="side">${brand}${nav}</nav>
+  <header class="top">${search}<span class="row" style="margin-left:auto">${addBtn}</span></header>
+  <main class="content" id="main">`
+    : `<header class="topbar">${brand}<span class="row">${addBtn}</span></header>
+  <main class="page${c.layout === "phone" ? " has-tabs" : ""}" id="main">`;
+  const tail = c.layout === "sidebar" ? `  </main>\n</div>` : `  </main>${c.layout === "phone" ? `\n<nav class="tabs"><a class="on" href="#/"><i>☰</i>${esc(title(c.entities))}</a><a href="#/"><i>▦</i>Schedule</a><a href="#/"><i>◔</i>Reports</a><a href="#/"><i>⚙</i>More</a></nav>` : ""}`;
+  const formFields = c.fields.map((f) => {
+    const id = `f_${f.key}`;
+    const req = f === c.fields[0] ? " required" : "";
+    const input = f.type === "enum" ? `<select id="${id}" name="${f.key}">${f.options.map((o) => `<option value="${esc(o)}">${esc(title(o))}</option>`).join("")}</select>`
+      : f.type === "date" ? `<input id="${id}" name="${f.key}" type="date"${req}>`
+      : f.type === "money" || f.type === "number" ? `<input id="${id}" name="${f.key}" type="number" min="0" step="${f.type === "money" ? "0.01" : "1"}" inputmode="decimal"${req}>`
+      : f.type === "phone" ? `<input id="${id}" name="${f.key}" type="tel" autocomplete="tel"${req}>`
+      : f.type === "email" ? `<input id="${id}" name="${f.key}" type="email" autocomplete="email"${req}>`
+      : /notes|description|issue|comment/i.test(f.key) ? `<textarea id="${id}" name="${f.key}"></textarea>`
+      : `<input id="${id}" name="${f.key}" type="text"${req}>`;
+    return `<div class="field"><label for="${id}">${esc(f.label)}</label>${input}<p class="help" data-help></p></div>`;
+  }).join("\n        ");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(c.name)} — ${esc(title(c.entities))}</title>
+<link rel="stylesheet" href="design/tokens.css">
+<link rel="stylesheet" href="design/components.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+${head}
+    <section id="listView">
+      <div class="page-head"><div><h1>${esc(title(c.entities))}</h1><div class="sub" id="subline">Loading…</div></div>${c.layout === "sidebar" ? "" : `<div class="row">${search}</div>`}</div>
+      <div class="kpis">
+        ${kpis}
+      </div>
+      <div class="toolbar">${filter}<span class="count" id="count"></span></div>
+      <div class="tbl-wrap" id="tableWrap">
+        <table class="tbl" id="table"><thead><tr>${c.fields.map((f) => `<th${f.type === "money" || f.type === "number" ? ' class="num"' : ""} data-sort="${f.key}">${esc(f.label)}</th>`).join("")}<th class="actions"></th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+      <div class="card" id="emptyState" hidden><div class="empty"><div class="ico">📂</div><h3 id="emptyTitle">No ${esc(c.entities)} yet</h3><p id="emptyText">Add your first ${esc(c.entity)} and it will show up here.</p><button class="btn primary" id="emptyAdd">+ New ${esc(c.entity)}</button></div></div>
+    </section>
+    <section id="detailView" hidden>
+      <div class="page-head"><div><a class="btn ghost" href="#/" id="backBtn">← Back</a><h1 id="detailTitle" style="margin-top:var(--s2)"></h1><div class="sub" id="detailSub"></div></div><div class="row"><button class="btn" id="editBtn">Edit</button><button class="btn danger" id="deleteBtn">Delete</button></div></div>
+      <div class="card"><dl class="props" id="detailProps"></dl></div>
+    </section>
+${tail}
+<dialog class="dlg" id="dlg">
+  <form class="form" id="form" method="dialog" novalidate>
+    <h2 id="dlgTitle">New ${esc(c.entity)}</h2>
+    <p>Fields marked required must be filled.</p>
+    ${formFields}
+    <div class="actions"><button class="btn" type="button" id="cancelBtn">Cancel</button><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" hidden><span id="toastText"></span><button class="btn" id="toastUndo" type="button">Undo</button></div>
+<script src="app.js"></script>
+</body>
+</html>
+`;
+}
+
+function stylesCss(c) {
+  return `/* ${c.name} — app-specific layout only. Every colour, size and radius comes from design/tokens.css; the components from design/components.css. Do NOT redefine .shell .nav .kpis .btn .pill .tbl here: add new classes. */
+.${c.slug}-detail-meta{color:var(--muted);font-size:var(--fs-sm)}
+.row-link{color:inherit}
+.row-link:hover{color:var(--accent-ink)}
+#detailView .page-head{align-items:flex-start}
+@media (max-width:640px){#detailView .page-head .row{width:100%}#detailView .page-head .row .btn{flex:1}}
+`;
+}
+
+function appJs(c) {
+  const enumF = c.fields.find((f) => f.type === "enum");
+  const moneyF = c.fields.find((f) => f.type === "money");
+  const dateF = c.fields.find((f) => f.type === "date");
+  const pillClass = enumF ? `function pillClass(v){ var i=${JSON.stringify(enumF.options)}.indexOf(v); return ["ok","warn","info","bad","accent","plain"][i<0?5:i%6]; }` : "function pillClass(){ return 'plain'; }";
+  return `/* ${c.name} — generated scaffold. Pure functions at the top are tested (app.test.js); the DOM code below uses them. */
+(function (root) {
+  "use strict";
+  var FIELDS = ${JSON.stringify(c.fields)};
+  var SAMPLE = ${JSON.stringify(sampleRows(c.fields, 10))};
+  var STORE_KEY = ${JSON.stringify(`${c.slug}:items:v1`)};
+  var API = ${c.api ? '"/api/items"' : "null"};
+
+  // ---------- pure ----------
+  function normalize(s) { return String(s == null ? "" : s).toLowerCase().trim(); }
+  function matches(item, q, filterKey, filterValue) {
+    if (filterKey && filterValue && String(item[filterKey]) !== filterValue) return false;
+    if (!q) return true;
+    var n = normalize(q);
+    return FIELDS.some(function (f) { return normalize(item[f.key]).indexOf(n) >= 0; });
+  }
+  function sortBy(items, key, dir) {
+    var copy = items.slice();
+    copy.sort(function (a, b) { var x = a[key], y = b[key]; if (typeof x === "number" && typeof y === "number") return (x - y) * dir; return String(x == null ? "" : x).localeCompare(String(y == null ? "" : y)) * dir; });
+    return copy;
+  }
+  function validate(values) {
+    var errors = {};
+    FIELDS.forEach(function (f, i) {
+      var v = values[f.key];
+      if (i === 0 && !String(v || "").trim()) errors[f.key] = f.label + " is required";
+      if (f.type === "email" && v && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)) errors[f.key] = "Enter an address like name@example.com";
+      if ((f.type === "money" || f.type === "number") && v !== "" && v != null && (isNaN(Number(v)) || Number(v) < 0)) errors[f.key] = "Enter a number of 0 or more";
+      if (f.type === "date" && v && isNaN(new Date(v).getTime())) errors[f.key] = "Enter a date";
+      if (f.type === "enum" && v && f.options.indexOf(v) < 0) errors[f.key] = "Pick one of the options";
+    });
+    return errors;
+  }
+  function coerce(values) {
+    var out = {};
+    FIELDS.forEach(function (f) { var v = values[f.key]; out[f.key] = (f.type === "money" || f.type === "number") ? (v === "" || v == null ? null : Number(v)) : (v == null ? "" : String(v).trim()); });
+    return out;
+  }
+  function nextId(items) { return items.reduce(function (m, it) { return Math.max(m, Number(it.id) || 0); }, 0) + 1; }
+  function startOfWeek(d) { var x = new Date(d); var day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); x.setHours(0, 0, 0, 0); return x; }
+  function kpis(items, now) {
+    var today = now ? new Date(now) : new Date();
+    var ws = startOfWeek(today), we = new Date(ws); we.setDate(we.getDate() + 7);
+    var out = { count: items.length };
+    ${enumF ? `out.first = items.filter(function (it) { return it[${JSON.stringify(enumF.key)}] === ${JSON.stringify(enumF.options[0])}; }).length;` : ""}
+    ${dateF ? `out.week = items.filter(function (it) { var d = new Date(it[${JSON.stringify(dateF.key)}]); return d >= ws && d < we; }).length;` : ""}
+    ${moneyF ? `out.sum = items.reduce(function (s, it) { return s + (Number(it[${JSON.stringify(moneyF.key)}]) || 0); }, 0);` : ""}
+    return out;
+  }
+  function money(v) { return "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function fmtDate(s) { if (!s) return "—"; var d = new Date(s + (s.length === 10 ? "T00:00:00" : "")); return isNaN(d.getTime()) ? String(s) : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
+  function display(f, v) { if (v == null || v === "") return "—"; if (f.type === "money") return money(v); if (f.type === "date") return fmtDate(v); return String(v); }
+  ${pillClass}
+  var pure = { FIELDS: FIELDS, SAMPLE: SAMPLE, matches: matches, sortBy: sortBy, validate: validate, coerce: coerce, nextId: nextId, kpis: kpis, money: money, fmtDate: fmtDate, display: display, pillClass: pillClass };
+  if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
+  if (!root.document) return;
+
+  // ---------- storage ----------
+  function loadLocal() { try { var raw = localStorage.getItem(STORE_KEY); if (raw) return JSON.parse(raw); } catch (e) {} return SAMPLE.slice(); }
+  function saveLocal(items) { try { localStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch (e) {} }
+  var store = {
+    items: [],
+    load: function () { var self = this; if (!API) { self.items = loadLocal(); return Promise.resolve(self.items); } return fetch(API).then(function (r) { return r.json(); }).then(function (list) { self.items = list; return list; }).catch(function () { self.items = loadLocal(); return self.items; }); },
+    upsert: function (item) { var self = this; var i = self.items.findIndex(function (x) { return x.id === item.id; }); if (i >= 0) self.items[i] = item; else self.items.push(item); saveLocal(self.items); if (!API) return Promise.resolve(item); return fetch(API + (i >= 0 ? "/" + item.id : ""), { method: i >= 0 ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(item) }).then(function (r) { return r.json(); }).catch(function () { return item; }); },
+    remove: function (id) { var self = this; self.items = self.items.filter(function (x) { return x.id !== id; }); saveLocal(self.items); if (!API) return Promise.resolve(); return fetch(API + "/" + id, { method: "DELETE" }).catch(function () {}); }
+  };
+
+  // ---------- ui ----------
+  var $ = function (s) { return document.querySelector(s); };
+  var state = { q: "", filter: "", sortKey: FIELDS[0].key, sortDir: 1, editing: null, lastDeleted: null };
+  var filterKey = ${enumF ? JSON.stringify(enumF.key) : "null"};
+  function renderList() {
+    var items = store.items.filter(function (it) { return matches(it, state.q, filterKey, state.filter); });
+    items = sortBy(items, state.sortKey, state.sortDir);
+    var rows = $("#rows"); rows.innerHTML = "";
+    items.forEach(function (it) {
+      var tr = document.createElement("tr");
+      tr.innerHTML = FIELDS.map(function (f, i) {
+        var v = display(f, it[f.key]);
+        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue/i.test(f.key) ? " wrap" : "");
+        var inner = i === 0 ? '<a class="row-link" href="#/' + it.id + '">' + esc(v) + "</a>" : f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : esc(v);
+        return '<td class="' + cls.trim() + '" data-l="' + esc(f.label) + '">' + inner + "</td>";
+      }).join("") + '<td class="actions"><a class="btn ghost sm" href="#/' + it.id + '">Open</a></td>';
+      rows.appendChild(tr);
+    });
+    $("#count").textContent = items.length + " of " + store.items.length;
+    var empty = store.items.length === 0 || items.length === 0;
+    $("#tableWrap").hidden = empty; $("#emptyState").hidden = !empty;
+    if (empty && store.items.length) { $("#emptyTitle").textContent = "No matches"; $("#emptyText").textContent = "Try another search or clear the filter."; $("#emptyAdd").textContent = "Clear search"; }
+    else { $("#emptyTitle").textContent = "No ${esc(c.entities)} yet"; $("#emptyText").textContent = "Add your first ${esc(c.entity)} and it will show up here."; $("#emptyAdd").textContent = "+ New ${esc(c.entity)}"; }
+    var k = kpis(store.items);
+    $("#kpiCount").textContent = k.count;
+    if ($("#kpiFirst")) $("#kpiFirst").textContent = k.first;
+    if ($("#kpiWeek")) $("#kpiWeek").textContent = k.week;
+    if ($("#kpiSum")) $("#kpiSum").textContent = money(k.sum);
+    $("#subline").textContent = store.items.length + " ${esc(c.entities)}" + (state.filter ? " · " + titleCase(state.filter) : "");
+    document.querySelectorAll("#table th[data-sort]").forEach(function (th) { th.setAttribute("aria-sort", th.dataset.sort === state.sortKey ? (state.sortDir > 0 ? "ascending" : "descending") : "none"); });
+  }
+  function renderDetail(id) {
+    var it = store.items.find(function (x) { return String(x.id) === String(id); });
+    if (!it) { location.hash = "#/"; return; }
+    $("#detailTitle").textContent = it[FIELDS[0].key];
+    $("#detailSub").textContent = FIELDS.slice(1, 3).map(function (f) { return display(f, it[f.key]); }).join(" · ");
+    $("#detailProps").innerHTML = FIELDS.map(function (f) { var v = display(f, it[f.key]); return "<dt>" + esc(f.label) + "</dt><dd>" + (f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : esc(v)) + "</dd>"; }).join("");
+    $("#editBtn").onclick = function () { openForm(it); };
+    $("#deleteBtn").onclick = function () { state.lastDeleted = it; store.remove(it.id).then(function () { location.hash = "#/"; toast("Deleted " + it[FIELDS[0].key]); }); };
+  }
+  function route() {
+    var m = /^#\\/(\\d+)/.exec(location.hash);
+    $("#listView").hidden = !!m; $("#detailView").hidden = !m;
+    if (m) renderDetail(m[1]); else renderList();
+    window.scrollTo(0, 0);
+  }
+  function openForm(item) {
+    state.editing = item || null;
+    $("#dlgTitle").textContent = item ? "Edit " + item[FIELDS[0].key] : "New ${esc(c.entity)}";
+    FIELDS.forEach(function (f) { var el = document.getElementById("f_" + f.key); el.value = item ? (item[f.key] == null ? "" : item[f.key]) : (f.type === "enum" ? f.options[0] : ""); el.closest(".field").classList.remove("err"); el.closest(".field").querySelector("[data-help]").textContent = ""; });
+    $("#dlg").showModal();
+    document.getElementById("f_" + FIELDS[0].key).focus();
+  }
+  function readForm() { var v = {}; FIELDS.forEach(function (f) { v[f.key] = document.getElementById("f_" + f.key).value; }); return v; }
+  function showErrors(errors) {
+    var first = null;
+    FIELDS.forEach(function (f) { var el = document.getElementById("f_" + f.key); var field = el.closest(".field"); var msg = errors[f.key] || ""; field.classList.toggle("err", !!msg); field.querySelector("[data-help]").textContent = msg; if (msg && !first) first = el; });
+    if (first) first.focus();
+  }
+  var toastTimer;
+  function toast(text) { $("#toastText").textContent = text; $("#toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { $("#toast").hidden = true; }, 5000); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
+  function titleCase(s) { return String(s).replace(/\\b\\w/g, function (ch) { return ch.toUpperCase(); }); }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    $("#q").addEventListener("input", function (e) { state.q = e.target.value; renderList(); });
+    var seg = $("#filter");
+    if (seg) seg.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.filter = b.dataset.v || ""; seg.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); }); renderList(); });
+    $("#table").addEventListener("click", function (e) { var th = e.target.closest("th[data-sort]"); if (!th) return; if (state.sortKey === th.dataset.sort) state.sortDir = -state.sortDir; else { state.sortKey = th.dataset.sort; state.sortDir = 1; } renderList(); });
+    $("#addBtn").addEventListener("click", function () { openForm(null); });
+    $("#emptyAdd").addEventListener("click", function () { if (store.items.length) { state.q = ""; state.filter = ""; $("#q").value = ""; if (seg) seg.querySelectorAll("button").forEach(function (x, i) { x.classList.toggle("on", i === 0); }); renderList(); } else openForm(null); });
+    $("#cancelBtn").addEventListener("click", function () { $("#dlg").close(); });
+    $("#form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var values = readForm(); var errors = validate(values);
+      if (Object.keys(errors).length) { showErrors(errors); return; }
+      var item = Object.assign({ id: state.editing ? state.editing.id : nextId(store.items) }, coerce(values));
+      store.upsert(item).then(function () { $("#dlg").close(); route(); toast((state.editing ? "Saved " : "Added ") + item[FIELDS[0].key]); });
+    });
+    $("#toastUndo").addEventListener("click", function () { if (state.lastDeleted) { store.upsert(state.lastDeleted).then(function () { state.lastDeleted = null; $("#toast").hidden = true; route(); }); } });
+    window.addEventListener("hashchange", route);
+    store.load().then(route);
+  });
+})(typeof window !== "undefined" ? window : globalThis);
+`;
+}
+
+function appTestJs(c) {
+  const enumF = c.fields.find((f) => f.type === "enum");
+  const moneyF = c.fields.find((f) => f.type === "money");
+  const first = c.fields[0];
+  return `"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const app = require("./app.js");
+
+test("sample data has 10 ${c.entities} with every field", () => {
+  assert.strictEqual(app.SAMPLE.length, 10);
+  for (const row of app.SAMPLE) for (const f of app.FIELDS) assert.ok(f.key in row, f.key);
+});
+
+test("search matches any field, case-insensitive${enumF ? ", and the filter narrows by " + enumF.label.toLowerCase() : ""}", () => {
+  const first = app.SAMPLE[0];
+  assert.ok(app.matches(first, String(first[${JSON.stringify(first.key)}]).slice(0, 4).toUpperCase(), null, ""));
+  assert.ok(!app.matches(first, "zzzz-no-such-thing", null, ""));
+  ${enumF ? `const v = ${JSON.stringify(enumF.options[0])};
+  const hits = app.SAMPLE.filter((it) => app.matches(it, "", ${JSON.stringify(enumF.key)}, v));
+  assert.ok(hits.length > 0 && hits.every((it) => it[${JSON.stringify(enumF.key)}] === v));` : ""}
+});
+
+test("sortBy sorts strings and numbers both ways without changing the input", () => {
+  const sorted = app.sortBy(app.SAMPLE, ${JSON.stringify(first.key)}, 1);
+  assert.notStrictEqual(sorted, app.SAMPLE);
+  for (let i = 1; i < sorted.length; i++) assert.ok(String(sorted[i - 1][${JSON.stringify(first.key)}]).localeCompare(String(sorted[i][${JSON.stringify(first.key)}])) <= 0);
+  ${moneyF ? `const desc = app.sortBy(app.SAMPLE, ${JSON.stringify(moneyF.key)}, -1);
+  for (let i = 1; i < desc.length; i++) assert.ok(desc[i - 1].${moneyF.key} >= desc[i].${moneyF.key});` : ""}
+});
+
+test("validate: the first field is required; bad numbers, emails and options are rejected; good values pass", () => {
+  const empty = app.validate({});
+  assert.ok(empty[${JSON.stringify(first.key)}], "required");
+  const good = app.coerce(Object.assign({}, app.SAMPLE[1]));
+  assert.deepStrictEqual(app.validate(good), {});
+  ${moneyF ? `assert.ok(app.validate(Object.assign({}, good, { ${moneyF.key}: "-5" })).${moneyF.key});` : ""}
+  ${enumF ? `assert.ok(app.validate(Object.assign({}, good, { ${enumF.key}: "nope" })).${enumF.key});` : ""}
+});
+
+test("kpis count ${c.entities}${enumF ? ", the first " + enumF.label.toLowerCase() : ""}${moneyF ? ", and sum " + moneyF.label.toLowerCase() : ""}; nextId follows the highest id", () => {
+  const k = app.kpis(app.SAMPLE, "2026-12-30T12:00:00Z");
+  assert.strictEqual(k.count, 10);
+  ${enumF ? `assert.strictEqual(k.first, app.SAMPLE.filter((it) => it.${enumF.key} === ${JSON.stringify(enumF.options[0])}).length);` : ""}
+  ${moneyF ? `assert.strictEqual(k.sum, app.SAMPLE.reduce((s, it) => s + it.${moneyF.key}, 0));
+  assert.strictEqual(app.money(1240), "$1,240");` : ""}
+  assert.strictEqual(app.nextId(app.SAMPLE), 11);
+  assert.strictEqual(app.nextId([]), 1);
+});
+
+test("display formats dates and money and shows a dash for nothing", () => {
+  assert.strictEqual(app.display({ type: "text" }, ""), "—");
+  assert.match(app.fmtDate("2026-12-30"), /Dec 30/);
+  ${moneyF ? `assert.strictEqual(app.display({ type: "money" }, 95), "$95");` : ""}
+});
+`;
+}
+
+function serverJs(c) {
+  return `/* ${c.name} API — node:http + node:sqlite, no dependencies. Serves the app from ./public and JSON at /api/items. */
+"use strict";
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
+
+const FIELDS = ${JSON.stringify(c.fields.map((f) => f.key))};
+const PORT = Number(process.env.PORT || 3000);
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, "data.db");
+const PUBLIC = path.join(__dirname, "public");
+
+function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, updated_at TEXT NOT NULL)");
+  if (db.prepare("SELECT count(*) c FROM items").get().c === 0) {
+    const sample = JSON.parse(fs.readFileSync(path.join(PUBLIC, "sample.json"), "utf8"));
+    const ins = db.prepare("INSERT INTO items (id, data, updated_at) VALUES (?, ?, ?)");
+    for (const row of sample) ins.run(row.id, JSON.stringify(row), new Date().toISOString());
+  }
+  return db;
+}
+const pick = (body) => { const out = {}; for (const k of FIELDS) if (k in body) out[k] = body[k]; return out; };
+const rowToItem = (r) => Object.assign({ id: r.id }, JSON.parse(r.data));
+
+function createApp(db) {
+  const list = db.prepare("SELECT id, data FROM items ORDER BY id");
+  const one = db.prepare("SELECT id, data FROM items WHERE id = ?");
+  const insert = db.prepare("INSERT INTO items (data, updated_at) VALUES (?, ?)");
+  const update = db.prepare("UPDATE items SET data = ?, updated_at = ? WHERE id = ?");
+  const del = db.prepare("DELETE FROM items WHERE id = ?");
+  const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(body)); };
+  const readBody = (req) => new Promise((resolve, reject) => { let s = ""; req.on("data", (d) => { s += d; if (s.length > 1e6) req.destroy(); }); req.on("end", () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } }); req.on("error", reject); });
+  const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+  return async (req, res) => {
+    try {
+      const url = new URL(req.url, "http://localhost");
+      const m = /^\\/api\\/items(?:\\/(\\d+))?$/.exec(url.pathname);
+      if (m) {
+        const id = m[1] ? Number(m[1]) : null;
+        if (req.method === "GET" && id == null) return json(res, 200, list.all().map(rowToItem));
+        if (req.method === "GET") { const r = one.get(id); return r ? json(res, 200, rowToItem(r)) : json(res, 404, { error: "not found" }); }
+        if (req.method === "POST") { const body = pick(await readBody(req)); if (!String(body[FIELDS[0]] || "").trim()) return json(res, 400, { error: FIELDS[0] + " is required" }); const r = insert.run(JSON.stringify(body), new Date().toISOString()); return json(res, 201, Object.assign({ id: Number(r.lastInsertRowid) }, body)); }
+        if (req.method === "PUT" && id != null) { if (!one.get(id)) return json(res, 404, { error: "not found" }); const body = pick(await readBody(req)); update.run(JSON.stringify(body), new Date().toISOString(), id); return json(res, 200, Object.assign({ id }, body)); }
+        if (req.method === "DELETE" && id != null) { del.run(id); return json(res, 204, {}); }
+        return json(res, 405, { error: "method not allowed" });
+      }
+      // static files from ./public (no path escapes)
+      let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname)));
+      if (!file.startsWith(PUBLIC)) return json(res, 403, { error: "forbidden" });
+      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return json(res, 404, { error: "not found" });
+      res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
+      fs.createReadStream(file).pipe(res);
+    } catch (e) {
+      json(res, 500, { error: String(e && e.message || e) });
+    }
+  };
+}
+
+if (require.main === module) {
+  const server = http.createServer(createApp(openDb(DB_PATH)));
+  server.listen(PORT, "127.0.0.1", () => console.log("${c.name} running at http://127.0.0.1:" + PORT));
+}
+module.exports = { createApp, openDb, FIELDS };
+`;
+}
+
+function apiTestJs(c) {
+  const first = c.fields[0].key;
+  return `"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const http = require("node:http");
+const { createApp, openDb } = require("../server.js");
+
+function start() {
+  const server = http.createServer(createApp(openDb(":memory:")));
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, base: "http://127.0.0.1:" + server.address().port })));
+}
+
+test("the API lists the sample data, creates, reads, updates and deletes an item, and rejects a blank ${c.fields[0].label.toLowerCase()}", async () => {
+  const { server, base } = await start();
+  try {
+    const list = await (await fetch(base + "/api/items")).json();
+    assert.strictEqual(list.length, 10);
+    const bad = await fetch(base + "/api/items", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ${first}: "" }) });
+    assert.strictEqual(bad.status, 400);
+    const created = await (await fetch(base + "/api/items", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({}, list[0], { ${first}: "Created one", id: undefined })) })).json();
+    assert.strictEqual(created.${first}, "Created one");
+    assert.ok(created.id > 10);
+    const got = await (await fetch(base + "/api/items/" + created.id)).json();
+    assert.strictEqual(got.${first}, "Created one");
+    const upd = await (await fetch(base + "/api/items/" + created.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({}, got, { ${first}: "Renamed" })) })).json();
+    assert.strictEqual(upd.${first}, "Renamed");
+    assert.strictEqual((await fetch(base + "/api/items/" + created.id, { method: "DELETE" })).status, 204);
+    assert.strictEqual((await fetch(base + "/api/items/" + created.id)).status, 404);
+    const page = await fetch(base + "/");
+    assert.strictEqual(page.status, 200);
+    assert.match(await page.text(), /design\\/tokens\\.css/);
+    assert.strictEqual((await fetch(base + "/../server.js")).status, 404);
+  } finally {
+    server.close();
+  }
+});
+`;
+}
+
+function readme(c) {
+  return `# ${c.name}
+
+Generated scaffold (${c.layout} layout${c.api ? ", with a Node API" : ", static"}): ${c.entities} with ${c.fields.map((f) => f.label).join(", ")}.
+
+## Run
+${c.api ? "- `node server.js` then open http://127.0.0.1:3000 (data in data.db; `PORT=` and `DB_PATH=` to change)\n- tests: `node --test`" : "- open index.html in a browser (data is kept in localStorage; sample data loads the first time)\n- tests: `node --test app.test.js`"}
+
+## Where things are
+- \`design/\` — tokens + components (generated by make_design_system; do not hand-edit tokens, regenerate with other choices)
+- \`index.html\` — the list screen, the detail view, the add/edit dialog, the empty state
+- \`app.js\` — pure functions on top (tested), DOM code below; \`FIELDS\` drives columns, form, validation and sample data
+- \`styles.css\` — app-specific classes only (never redefine design-system classes)
+${c.api ? "- `server.js` — node:http + node:sqlite JSON API at /api/items, static files from public/\n- `test/api.test.js` — CRUD through a real server on a random port" : ""}
+
+## Change it
+- Add a field: add it to \`FIELDS\` in app.js, a \`<th data-sort>\` and a form \`.field\` in index.html; sample data and validation follow the type.
+- New screen: a new \`<section hidden>\` + a hash route in \`route()\`.
+- Keep every look_at_page at 0 layout problems and 0 must-fix lint before you deliver.
+`;
+}
+
+/** Generate all files in memory: { files: { relPath: text }, choices }. */
+export function generateScaffold(input = {}) {
+  const c = resolveScaffold(input);
+  const files = {};
+  const appDir = c.api ? "public/" : "";
+  files[`${appDir}index.html`] = indexHtml(c);
+  files[`${appDir}styles.css`] = stylesCss(c);
+  files[`${appDir}app.js`] = appJs(c);
+  files[`${appDir}app.test.js`] = appTestJs(c);
+  if (c.api) {
+    files["public/sample.json"] = JSON.stringify(sampleRows(c.fields, 10), null, 2);
+    files["server.js"] = serverJs(c);
+    files["test/api.test.js"] = apiTestJs(c);
+    files["package.json"] = JSON.stringify({ name: c.slug, version: "0.1.0", private: true, scripts: { start: "node server.js", test: "node --test test/api.test.js public/app.test.js" } }, null, 2);
+  } else {
+    files["package.json"] = JSON.stringify({ name: c.slug, version: "0.1.0", private: true, scripts: { test: "node --test app.test.js" } }, null, 2);
+  }
+  files["README.md"] = readme(c);
+  return { files, config: c, appDir };
+}
+
+/** Write the scaffold + its design system into `folder`. Refuses a folder that already has an index.html or app.js. */
+export function writeScaffold(folder, input = {}) {
+  const g = generateScaffold(input);
+  const appFolder = g.appDir ? path.join(folder, g.appDir.replace(/\/$/, "")) : folder;
+  for (const probe of ["index.html", "app.js", "server.js"]) if (fs.existsSync(path.join(folder, probe)) || fs.existsSync(path.join(appFolder, probe))) return { ok: false, reason: `${folder} already has ${probe}; a scaffold only starts an empty folder (pick a new folder, or edit what is there)` };
+  fs.mkdirSync(appFolder, { recursive: true });
+  for (const [rel, text] of Object.entries(g.files)) { const full = path.join(folder, rel); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, text); }
+  const ds = writeDesignSystem(appFolder, { name: input.name, category: input.category || (g.config.layout === "phone" ? "mobile-app" : "business-app"), mood: input.mood, theme: input.theme, density: input.density, hue: input.hue, font: input.font });
+  return { ok: true, folder, appFolder, files: Object.keys(g.files), design: ds, config: g.config, contents: g.files, designContents: null };
+}
+
+export const SCAFFOLD_TOOL = {
+  type: "function",
+  function: {
+    name: "scaffold_app",
+    description:
+      "Start a new app from a WORKING, tested, lint-clean scaffold on a generated design system, in one call: list screen with search, filter, KPI tiles, sortable table that becomes cards on phones, add/edit dialog with validation, detail view, empty state, undo toast, localStorage persistence, 10 sample rows, node tests — from a field list. layout: sidebar (desktop tools), topbar (sites, simple apps) or phone (tab bar). api:true adds server.js (node:http + node:sqlite JSON REST at /api/items, static files from public/) with API tests. Then adapt copy, fields and behaviour; run_tests; look_at_page; deliver. Use it for every new CRUD-shaped app instead of writing index.html from scratch. For concepts: scaffold each concept folder with a different layout/mood/hue.",
+    parameters: {
+      type: "object",
+      properties: {
+        folder: { type: "string", description: "An empty (or new) project folder." },
+        name: { type: "string", description: "The app's name." },
+        entity: { type: "string", description: "What one row is: 'customer', 'work order', 'invoice'…" },
+        fields: { type: "array", items: { type: "string" }, description: "Up to 8, first is the row's title. 'name' | 'status:open|scheduled|done' (enum → filter + pill) | 'when:date' | 'price:money' | 'phone:phone' | 'email:email' | 'notes:text'. Type is guessed from the name when omitted." },
+        layout: { type: "string", enum: ["sidebar", "topbar", "phone"] },
+        api: { type: "boolean", description: "true = Node API + SQLite + API tests; false = static app with localStorage." },
+        category: { type: "string", enum: ["saas-dashboard", "business-app", "mobile-app", "ai-command-center", "site", "other"] },
+        mood: { type: "string", enum: ["calm", "bold", "warm", "technical"] },
+        theme: { type: "string", enum: ["light", "dark", "auto"] },
+        density: { type: "string", enum: ["dense", "comfortable", "airy"] },
+        hue: { type: "string", description: "Brand hue: colour name, 0–360 or hex." },
+      },
+      required: ["folder", "name", "entity", "fields"],
+    },
+  },
+};
+
+/** The tool handler. Never throws. */
+export function scaffoldApp(args = {}, { resolve = (p) => p, onFileChange } = {}) {
+  try {
+    if (typeof args.folder !== "string" || !args.folder.trim()) return "error: folder is required";
+    const folder = resolve(args.folder);
+    const r = writeScaffold(folder, args);
+    if (!r.ok) return `error: ${r.reason}`;
+    if (typeof onFileChange === "function") for (const rel of r.files) { const full = path.join(folder, rel); try { onFileChange({ path: full, file: full, before: "", after: r.contents[rel] }); } catch { /* the panel is a bonus */ } }
+    const c = r.config;
+    return [
+      `SCAFFOLD WRITTEN to ${folder} (${c.layout} layout${c.api ? ", with API" : ", static"}): ${r.files.join(", ")} + design/ (${r.design.choices.mood} · ${r.design.choices.theme} · ${r.design.choices.density} · hue ${r.design.choices.hue}).`,
+      `Entity: ${c.entity} with fields ${c.fields.map((f) => `${f.key}:${f.type}${f.options.length ? `(${f.options.join("|")})` : ""}`).join(", ")}. 10 sample rows, search, ${c.fields.some((f) => f.type === "enum") ? "filter, " : ""}sorting, add/edit dialog with validation, detail view (#/id), delete with undo, empty state.`,
+      `Next: run_tests ${folder} (should pass as written) → adapt the copy, sample data and any extra behaviour in ${r.appDir}app.js / index.html (FIELDS drives columns, form, validation) → look_at_page ${c.api ? "the dev server URL" : folder} desktop and phone → deliver. Keep styles.css to NEW classes only; colours and sizes come from design/tokens.css.${c.api ? ` Start the API with dev_server (node server.js, PORT=…).` : ""}`,
+    ].join("\n");
+  } catch (e) {
+    return `error: could not write the scaffold: ${String(e?.message || e).slice(0, 160)}`;
+  }
+}

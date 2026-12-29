@@ -20,6 +20,8 @@ import { READ_DOCS_TOOL, WEB_SEARCH_TOOL, readDocs } from "./web-tools.js";
 import { DESIGN_LOOKUP_TOOL, designLookup } from "./design-kb.js";
 import { MAKE_DESIGN_SYSTEM_TOOL, makeDesignSystem } from "./design-system.js";
 import { recordDesignMemory } from "./design-memory.js";
+import { recordTrainingExample } from "./design-training.js";
+import { SCAFFOLD_TOOL, scaffoldApp } from "./scaffold.js";
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES, PROJECT_MEMORY_TOOL, runMemoryTool, runProjectMemoryTool } from "./memory-tools.js";
 import { ASK_STRONGER_MODEL_TOOL, runAskStrongerModel } from "./stronger-model.js";
 import { SECRETS_TOOL, runSecretsTool } from "./guardrails.js";
@@ -132,6 +134,7 @@ export const RICK_SECURITY_TOOLS = [
   READ_DOCS_TOOL,
   DESIGN_LOOKUP_TOOL,
   MAKE_DESIGN_SYSTEM_TOOL,
+  SCAFFOLD_TOOL,
   ...MEMORY_TOOLS,
   PROJECT_MEMORY_TOOL,
   ASK_STRONGER_MODEL_TOOL,
@@ -533,6 +536,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "read_docs") return await readDocs(a);
     if (name === "design_lookup") return designLookup(a);
     if (name === "make_design_system") { if (typeof a.folder === "string" && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL; return makeDesignSystem(a, { resolve: resolveToolPath, onFileChange: ctx.onFileChange }); }
+    if (name === "scaffold_app") { if (typeof a.folder === "string" && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL; return scaffoldApp(a, { resolve: resolveToolPath, onFileChange: ctx.onFileChange }); }
     if (MEMORY_TOOL_NAMES.has(name)) return runMemoryTool(name, a, ctx.tenantBindKey);
     if (name === "project_memory") return runProjectMemoryTool({ ...a, folder: typeof a.folder === "string" && a.folder ? resolveToolPath(a.folder) : a.folder }, ctx.tenantBindKey);
     if (name === "ask_stronger_model") return await runAskStrongerModel(a, { tenantBindKey: ctx.tenantBindKey, caller: "rick", resolvePath: (f) => resolveToolPath(f), secretReason: (f) => secretPathReason(f) });
@@ -552,6 +556,8 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       const delivered = await deliverProject({ folder: resolveToolPath(a.folder), title: a.title, tested: a.tested, version: a.version, verified, apk: typeof a.apk === "string" && a.apk ? resolveToolPath(a.apk) : undefined }, { tenantBindKey: ctx.tenantBindKey, saveChatFile });
       // design memory (12-29): an A/B delivery becomes a learned entry the knowledge base retrieves next time
       const mem = delivered.ok ? recordDesignMemory({ folder: resolveToolPath(a.folder), title: a.title, userText: ctx.userText, verified, kind: delivered.kind }) : null;
+      // fine-tuning data (12-29): every delivery, good or bad, is one labelled line under <data>/training
+      if (delivered.ok) recordTrainingExample({ folder: resolveToolPath(a.folder), title: a.title, userText: ctx.userText, verified, kind: delivered.kind, who: "rick" });
       return describeDelivery(delivered) + (mem?.saved ? `\n(Design memory: this delivery was saved as a learned design${mem.won ? `, built from concept ${mem.won}` : ""}; it will be retrieved for similar requests.)` : "");
     }
     if (name === "build_android") {

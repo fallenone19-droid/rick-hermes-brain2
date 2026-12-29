@@ -71,8 +71,34 @@ export function pageShape(folder) {
   } catch { return ""; }
 }
 
+/** The build request behind a folder: the newest plan (lib/build-plan.js, <data>/plans) made for it. "" when none. */
+export function planRequestFor(folder, env = process.env) {
+  try {
+    const dir = path.join(env.CONTROL_CENTER_DATA_DIR ? path.resolve(env.CONTROL_CENTER_DATA_DIR) : dataDir(), "plans");
+    const want = path.resolve(String(folder || ""));
+    let best = null;
+    for (const n of fs.readdirSync(dir)) {
+      if (!n.endsWith(".json")) continue;
+      try {
+        const p = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
+        if (!p || !p.request) continue;
+        const pf = p.folder ? path.resolve(String(p.folder)) : "";
+        if (pf !== want && !String(p.request).includes(want)) continue;
+        if (!best || String(p.created || "") > String(best.created || "")) best = p;
+      } catch { /* a bad plan file */ }
+    }
+    return best ? `${best.title ? `${best.title}: ` : ""}${best.request}` : "";
+  } catch { return ""; }
+}
+/** A follow-up ("keep going", "fix the bug then deliver") is not the request that describes the app. */
+export const isFollowUp = (t) => { const s = String(t || "").trim(); return s.length < 60 || /^(keep going|continue|go on|carry on|resume|yes|ok|do it|fix)\b/i.test(s); };
+/** Concepts from the folder when this message's gate saw none (delivered in a follow-up): [{ name, grade: "?" }]. */
+export function conceptsOnDisk(folder) {
+  try { return fs.readdirSync(path.join(folder, "concepts"), { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(folder, "concepts", e.name, "index.html"))).map((e) => ({ name: e.name, grade: "?" })).slice(0, 6); } catch { return []; }
+}
+
 const words = (s) => [...new Set(String(s || "").toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])];
-const STOP = new Set(["build", "make", "create", "need", "needs", "with", "that", "this", "when", "done", "checked", "deliver", "look", "like", "professional", "software", "company", "made", "work", "phone", "folder", "must", "have", "from", "into", "your", "their", "there", "sample", "three", "numbers", "form", "view", "list", "page", "pages", "also", "then", "them", "they", "will", "would", "should", "could", "each", "which", "what", "where", "some", "more", "most", "very", "just", "only"]);
+const STOP = new Set(["keep", "going", "continue", "then", "once", "found", "inspector", "bug", "build", "make", "create", "need", "needs", "with", "that", "this", "when", "done", "checked", "deliver", "look", "like", "professional", "software", "company", "made", "work", "phone", "folder", "must", "have", "from", "into", "your", "their", "there", "sample", "three", "numbers", "form", "view", "list", "page", "pages", "also", "then", "them", "they", "will", "would", "should", "could", "each", "which", "what", "where", "some", "more", "most", "very", "just", "only"]);
 /** Tags for retrieval: the request's domain words + the choices. */
 export function memoryTags(userText, title, choices) {
   const t = words(`${title} ${userText}`).filter((w) => !STOP.has(w) && !/^\/|tmp|home|scratch/.test(w)).slice(0, 12);
@@ -80,9 +106,13 @@ export function memoryTags(userText, title, choices) {
 }
 
 /** Build the entry text. Exported for tests. */
-export function buildEntry({ folder, title, userText, verified, kind = "web", now = new Date() } = {}) {
+export function buildEntry({ folder, title, userText, verified, kind = "web", now = new Date(), env = process.env } = {}) {
   const v = parseVerified(verified);
   const choices = readSystemChoices(folder);
+  // the request that describes the app: this message's text unless it is a follow-up, then the plan's
+  const planReq = folder ? planRequestFor(folder, env) : "";
+  if (planReq && (isFollowUp(userText) || !userText)) userText = planReq;
+  if (!v.concepts.length) v.concepts = conceptsOnDisk(folder);
   const won = v.concepts.length ? winningConcept(folder, v.concepts, choices) : "";
   const shape = pageShape(folder);
   const name = String(title || path.basename(folder || "app")).replace(/[#\n]/g, " ").trim().slice(0, 60) || "App";
@@ -93,7 +123,7 @@ export function buildEntry({ folder, title, userText, verified, kind = "web", no
     `A real ${kind} delivery that passed the gate. Reuse what worked; do not copy the data.`,
     req ? `- Request: "${req}${String(userText || "").length > 240 ? "…" : ""}"` : "",
     choices ? `- Design system that worked: ${choicesLine(choices)} (make_design_system with these choices gives the same look).` : "",
-    v.concepts.length ? `- Concepts tried: ${v.concepts.map((c) => `${c.name} ${c.grade}`).join(", ")}${won ? ` → built from ${won}` : ""}.` : "",
+    v.concepts.length ? `- Concepts tried: ${v.concepts.map((c) => (c.grade === "?" ? c.name : `${c.name} ${c.grade}`)).join(", ")}${won ? ` → built from ${won}` : ""}.` : "",
     shape ? `- Screen shape: ${shape}.` : "",
     `- Grades: ${[v.grade ? `design ${v.grade}` : "", v.inspector ? `Inspector ${v.inspector}` : "", v.tests ? "tests passed" : ""].filter(Boolean).join(", ") || "delivered"}.`,
     folder ? `- Folder: ${folder}` : "",
@@ -111,7 +141,7 @@ export function recordDesignMemory({ folder, title, userText, verified, kind = "
     if (kind !== "web") return { saved: false, why: `kind ${kind}` };
     const v = parseVerified(verified);
     if (!/^[AB]$/.test(v.grade)) return { saved: false, why: v.grade ? `design ${v.grade}` : "no design grade" };
-    const e = buildEntry({ folder, title, userText, verified, kind, now: now() });
+    const e = buildEntry({ folder, title, userText, verified, kind, now: now(), env });
     const file = learnedFile(env);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "# Learned designs (written by the delivery step; one section per A/B delivery)\n";

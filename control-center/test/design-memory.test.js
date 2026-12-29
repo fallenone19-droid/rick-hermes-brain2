@@ -72,6 +72,19 @@ test("recordDesignMemory: A/B web deliveries are remembered under the data dir, 
   assert.deepEqual(recordDesignMemory({ folder: d, title: "x", userText: req, verified: VERIFIED, kind: "android" }, { env }), { saved: false, why: "kind android" });
   assert.deepEqual(recordDesignMemory({ folder: d, title: "x", userText: req, verified: VERIFIED }, { env: { ...env, DESIGN_MEMORY: "0" } }), { saved: false, why: "off" });
   assert.equal(learnedCount(env), 1);
+  // delivered from a follow-up message: the plan's request is used, the concepts come from disk
+  fs.mkdirSync(path.join(data, "plans"), { recursive: true });
+  fs.writeFileSync(path.join(data, "plans", "pl_test1.json"), JSON.stringify({ id: "pl_test1", title: "Clean CRM", request: "Web app to manage customers for a cleaning business", folder: d, created: "2026-12-29T10:00:00.000Z" }));
+  fs.writeFileSync(path.join(data, "plans", "pl_test0.json"), JSON.stringify({ id: "pl_test0", title: "Older", request: "an older plan for the same folder", folder: d, created: "2026-12-28T10:00:00.000Z" }));
+  fs.mkdirSync(path.join(d, "concepts", "a"), { recursive: true }); fs.writeFileSync(path.join(d, "concepts", "a", "index.html"), "<html></html>");
+  fs.writeFileSync(path.join(d, "concepts", "c", "index.html"), "<html></html>");
+  const fu = recordDesignMemory({ folder: d, title: "Clean CRM v3", userText: "keep going: fix the bug then deliver", verified: "tests passed · design B vs Business application (CRM) · Inspector B" }, { env });
+  assert.equal(fu.saved, true);
+  const t2 = fs.readFileSync(learnedFile(env), "utf8");
+  assert.match(t2, /Request: "Clean CRM: Web app to manage customers for a cleaning business"/, "the newest plan's request, not the follow-up");
+  assert.doesNotMatch(t2, /keep going/);
+  assert.match(t2, /Concepts tried: a, c → built from c\./, "concepts from disk; the winner by its matching design system");
+  assert.equal(learnedCount(env), 1);
   // a folder that cannot be read still gives an entry (nothing to say about its system), never a throw
   const e = buildEntry({ folder: path.join(d, "missing"), title: "Ghost", userText: "x", verified: VERIFIED });
   assert.match(e.text, /^## Learned: Ghost — design B/);
