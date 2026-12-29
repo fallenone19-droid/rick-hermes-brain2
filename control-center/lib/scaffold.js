@@ -12,6 +12,11 @@
  * Fields: "name" | "status:open|scheduled|done" (enum) | "when:date" | "price:money" | "phone:phone" | "email:email"
  * | "notes:text". The first field is the row's title. The first enum is the filter and the status pill; a money
  * field makes a sum KPI; a date field makes a "this week" KPI.
+ *
+ * KPIs (Michael, 2026-12-29, "make him adapt the scaffold"): `kpis: [{label, rule}]` (up to 4) names the numbers at
+ * the top for the domain instead of the generic defaults. Rules the generator knows: "count", "count where
+ * <field>=<value>", "sum <field>" (money or number), "average <field>", "count this week <field>", "count today
+ * <field>". Dates are read as local days. A rule that is not understood is skipped and said so in the tool output.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -27,10 +32,11 @@ const plural = (s) => (/s$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` 
 export function parseField(spec) {
   const s = String(spec || "").trim();
   if (!s) return null;
-  const [rawName, rawType = ""] = s.split(":");
+  const [rawName0, rawType = ""] = s.split(":");
+  const rawName = rawName0.trim().replace(/([a-z0-9])([A-Z])/g, "$1 $2"); // "lastContact" -> "last Contact": key lastContact, label "Last Contact"
   const key = camel(rawName);
   if (!key) return null;
-  const label = title(rawName.trim());
+  const label = title(rawName);
   let type = "text", options = [];
   if (rawType.includes("|")) { type = "enum"; options = rawType.split("|").map((o) => o.trim()).filter(Boolean); }
   else if (/^(date|money|phone|email|text|number|textarea)$/.test(rawType.trim())) type = rawType.trim() === "textarea" ? "text" : rawType.trim();
@@ -41,6 +47,97 @@ export function parseField(spec) {
   return { key, label, type, options };
 }
 
+export const KPI_RULES = "count | count where <field>=<value> | sum <field> | average <field> | count this week <field> | count today <field>";
+
+/** The field a rule names, by key, label or raw name; null when there is none. */
+function fieldNamed(fields, raw) {
+  const n = String(raw || "").trim().toLowerCase().replace(/^the /, "");
+  if (!n) return null;
+  return fields.find((f) => f.key.toLowerCase() === n || f.label.toLowerCase() === n || f.key === camel(n) || slug(f.label) === slug(n)) || null;
+}
+
+/**
+ * One KPI spec {label, rule} -> { key, label, kind, field, value, fmt } or { error } (never throws).
+ * kind: count | where | sum | average | week | today. fmt: number | money | number1 (one decimal).
+ */
+export function parseKpi(spec, fields) {
+  const label = String(spec?.label ?? "").replace(/[<>&"]/g, "").trim().slice(0, 32);
+  const ruleRaw = String(spec?.rule ?? "").trim().replace(/\s+/g, " ");
+  const rule = ruleRaw.toLowerCase();
+  if (!label) return { error: `a KPI needs a label (rule "${rule}")` };
+  const key = camel(label) || "kpi";
+  const bad = (why) => ({ error: `KPI "${label}" skipped: ${why} (rules: ${KPI_RULES})` });
+  let m;
+  if (/^count( all| rows| items)?$/.test(rule) || rule === "") return { key, label, kind: "count", field: null, value: null, fmt: "number" };
+  if ((m = /^(?:count |number of )?(?:where |with )?(.+?)\s*(?:=|==| is | equals )\s*(.+)$/.exec(rule))) {
+    const f = fieldNamed(fields, m[1]);
+    if (!f) return bad(`no field called "${m[1].trim()}"`);
+    let value = ruleRaw.slice(ruleRaw.length - m[2].length).trim().replace(/^["']|["']$/g, ""); // the value keeps its case (text fields compare as written)
+    if (f.type === "enum") { const opt = f.options.find((o) => o.toLowerCase() === value.toLowerCase()); if (!opt) return bad(`"${value}" is not one of ${f.key}'s options (${f.options.join("|")})`); value = opt; }
+    return { key, label, kind: "where", field: f.key, value, fmt: "number" };
+  }
+  if ((m = /^(?:average|avg|mean)(?: of)? (.+)$/.exec(rule)) || (m = /^(?!(?:average|avg|mean|sum|total|count|median|max|min)\b)(.+?) (?:average|avg|mean)$/.exec(rule))) {
+    const f = fieldNamed(fields, m[1]);
+    if (!f) return bad(`no field called "${m[1].trim()}"`);
+    if (f.type !== "money" && f.type !== "number") return bad(`${f.key} is ${f.type}, not money or a number`);
+    return { key, label, kind: "average", field: f.key, value: null, fmt: f.type === "money" ? "money" : "number1" };
+  }
+  if ((m = /^(?:sum|total)(?: of)? (.+)$/.exec(rule)) || (m = /^(?!(?:average|avg|mean|sum|total|count|median|max|min)\b)(.+?) (?:sum|total)$/.exec(rule))) {
+    const f = fieldNamed(fields, m[1]);
+    if (!f) return bad(`no field called "${m[1].trim()}"`);
+    if (f.type !== "money" && f.type !== "number") return bad(`${f.key} is ${f.type}, not money or a number`);
+    return { key, label, kind: "sum", field: f.key, value: null, fmt: f.type === "money" ? "money" : "number" };
+  }
+  if ((m = /^(?:count |number of )?(?:this week|week) (?:of |in |for )?(.+)$/.exec(rule)) || (m = /^(?:count |number of )?(.+?) (?:this week|in this week)$/.exec(rule))) {
+    const f = fieldNamed(fields, m[1]);
+    if (!f) return bad(`no field called "${m[1].trim()}"`);
+    if (f.type !== "date") return bad(`${f.key} is ${f.type}, not a date`);
+    return { key, label, kind: "week", field: f.key, value: null, fmt: "number" };
+  }
+  if ((m = /^(?:count |number of )?today (?:of |in |for )?(.+)$/.exec(rule)) || (m = /^(?:count |number of )?(.+?) today$/.exec(rule))) {
+    const f = fieldNamed(fields, m[1]);
+    if (!f) return bad(`no field called "${m[1].trim()}"`);
+    if (f.type !== "date") return bad(`${f.key} is ${f.type}, not a date`);
+    return { key, label, kind: "today", field: f.key, value: null, fmt: "number" };
+  }
+  if (/^(count |number of )?(this week|today)$/.test(rule)) {
+    const f = fields.find((x) => x.type === "date");
+    if (!f) return bad("there is no date field");
+    return { key, label, kind: /today/.test(rule) ? "today" : "week", field: f.key, value: null, fmt: "number" };
+  }
+  return bad(`rule "${rule}" not understood`);
+}
+
+/** The generic defaults (what the scaffold showed before kpis existed): count, first enum option, this week, money total. */
+export function defaultKpis(fields, entities) {
+  const enumF = fields.find((f) => f.type === "enum");
+  const moneyF = fields.find((f) => f.type === "money");
+  const dateF = fields.find((f) => f.type === "date");
+  return [
+    { key: "count", label: title(entities), kind: "count", field: null, value: null, fmt: "number" },
+    enumF ? { key: "first", label: title(enumF.options[0]), kind: "where", field: enumF.key, value: enumF.options[0], fmt: "number" } : null,
+    dateF ? { key: "week", label: "This week", kind: "week", field: dateF.key, value: null, fmt: "number" } : null,
+    moneyF ? { key: "sum", label: `${moneyF.label} total`, kind: "sum", field: moneyF.key, value: null, fmt: "money" } : null,
+  ].filter(Boolean).slice(0, 4);
+}
+
+/** The KPIs for the input: the given ones that parse (keys made unique), else the defaults. { kpis, skipped, custom } */
+export function resolveKpis(input, fields, entities) {
+  const raw = Array.isArray(input) ? input : [];
+  const kpis = [], skipped = [], used = new Set();
+  for (const spec of raw.slice(0, 4)) {
+    const k = parseKpi(spec, fields);
+    if (k.error) { skipped.push(k.error); continue; }
+    let key = k.key, n = 2;
+    while (used.has(key) || key === "constructor") key = `${k.key}${n++}`;
+    used.add(key);
+    kpis.push({ ...k, key });
+  }
+  if (raw.length > 4) skipped.push(`only the first 4 KPIs were read (${raw.length} given)`);
+  if (!kpis.length) return { kpis: defaultKpis(fields, entities), skipped, custom: false };
+  return { kpis, skipped, custom: true };
+}
+
 export function resolveScaffold(input = {}) {
   const name = String(input.name || "App").replace(/[<>&"]/g, "").trim().slice(0, 40) || "App";
   const entity = String(input.entity || "item").replace(/[^a-zA-Z ]/g, "").trim().toLowerCase().slice(0, 30) || "item";
@@ -49,7 +146,29 @@ export function resolveScaffold(input = {}) {
   if (fields[0].type !== "text") fields.unshift(parseField("name"));
   const layout = ["sidebar", "topbar", "phone"].includes(input.layout) ? input.layout : "sidebar";
   const api = input.api === true || input.api === "true";
-  return { name, entity, entities: plural(entity), fields, layout, api, slug: slug(name) };
+  const entities = plural(entity);
+  const k = resolveKpis(input.kpis, fields, entities);
+  return { name, entity, entities, fields, layout, api, slug: slug(name), kpis: k.kpis, kpisSkipped: k.skipped, kpisCustom: k.custom };
+}
+
+/** One KPI in words, for the tool output and the README: `Open orders (count where status=open)`. */
+export function describeKpi(k) {
+  const rule = k.kind === "count" ? "count" : k.kind === "where" ? `count where ${k.field}=${k.value}` : k.kind === "sum" ? `sum ${k.field}` : k.kind === "average" ? `average ${k.field}` : k.kind === "week" ? `count this week ${k.field}` : `count today ${k.field}`;
+  return `${k.label} (${rule})`;
+}
+
+/** The JS expression (inside kpis(items, now)) that computes one KPI; ws/we/ds/de are the week and day bounds. */
+function kpiExpr(k) {
+  const F = JSON.stringify(k.field);
+  switch (k.kind) {
+    case "count": return "items.length";
+    case "where": return `items.filter(function (it) { return String(it[${F}]) === ${JSON.stringify(String(k.value))}; }).length`;
+    case "sum": return `items.reduce(function (s, it) { return s + (Number(it[${F}]) || 0); }, 0)`;
+    case "average": return `(items.length ? items.reduce(function (s, it) { return s + (Number(it[${F}]) || 0); }, 0) / items.length : 0)`;
+    case "week": return `items.filter(function (it) { var d = parseDay(it[${F}]); return d && d >= ws && d < we; }).length`;
+    case "today": return `items.filter(function (it) { var d = parseDay(it[${F}]); return d && d >= ds && d < de; }).length`;
+    default: return "0";
+  }
 }
 
 const SAMPLE = {
@@ -83,14 +202,7 @@ export function sampleRows(fields, n = 10) {
 /* ------------------------------------------------------------------ files */
 function indexHtml(c) {
   const enumF = c.fields.find((f) => f.type === "enum");
-  const moneyF = c.fields.find((f) => f.type === "money");
-  const dateF = c.fields.find((f) => f.type === "date");
-  const kpis = [
-    `<div class="kpi"><div class="label">${esc(title(c.entities))}</div><div class="value" id="kpiCount">0</div></div>`,
-    enumF ? `<div class="kpi"><div class="label">${esc(title(enumF.options[0]))}</div><div class="value" id="kpiFirst">0</div></div>` : "",
-    dateF ? `<div class="kpi"><div class="label">This week</div><div class="value" id="kpiWeek">0</div></div>` : "",
-    moneyF ? `<div class="kpi"><div class="label">${esc(moneyF.label)} total</div><div class="value" id="kpiSum">$0</div></div>` : "",
-  ].filter(Boolean).slice(0, 4).join("\n        ");
+  const kpis = c.kpis.map((k) => `<div class="kpi"><div class="label">${esc(k.label)}</div><div class="value" id="kpi_${k.key}">${k.fmt === "money" ? "$0" : "0"}</div></div>`).join("\n        ");
   const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/">Schedule</a><a href="#/">Reports</a><a href="#/">Settings</a></div>`;
   const brand = `<div class="brand"><i></i>${esc(c.name)}</div>`;
   const search = `<input class="input" id="q" type="search" placeholder="Search ${esc(c.entities)}…" aria-label="Search ${esc(c.entities)}">`;
@@ -171,13 +283,13 @@ function stylesCss(c) {
 
 function appJs(c) {
   const enumF = c.fields.find((f) => f.type === "enum");
-  const moneyF = c.fields.find((f) => f.type === "money");
-  const dateF = c.fields.find((f) => f.type === "date");
   const pillClass = enumF ? `function pillClass(v){ var i=${JSON.stringify(enumF.options)}.indexOf(v); return ["ok","warn","info","bad","accent","plain"][i<0?5:i%6]; }` : "function pillClass(){ return 'plain'; }";
   return `/* ${c.name} — generated scaffold. Pure functions at the top are tested (app.test.js); the DOM code below uses them. */
 (function (root) {
   "use strict";
   var FIELDS = ${JSON.stringify(c.fields)};
+  // The numbers at the top: one entry per tile (kpis() computes them, renderList shows them). Rename, add or replace them for the domain.
+  var KPIS = ${JSON.stringify(c.kpis.map((k) => ({ key: k.key, label: k.label, rule: describeKpi(k).replace(/^.*\((.*)\)$/, "$1"), fmt: k.fmt })))};
   var SAMPLE = ${JSON.stringify(sampleRows(c.fields, 10))};
   var STORE_KEY = ${JSON.stringify(`${c.slug}:items:v1`)};
   var API = ${c.api ? '"/api/items"' : "null"};
@@ -213,21 +325,24 @@ function appJs(c) {
     return out;
   }
   function nextId(items) { return items.reduce(function (m, it) { return Math.max(m, Number(it.id) || 0); }, 0) + 1; }
-  function startOfWeek(d) { var x = new Date(d); var day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); x.setHours(0, 0, 0, 0); return x; }
+  function parseDay(s) { if (!s) return null; var d = new Date(String(s) + (String(s).length === 10 ? "T00:00:00" : "")); return isNaN(d.getTime()) ? null : d; }
+  function startOfDay(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+  function startOfWeek(d) { var x = startOfDay(d); var day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x; }
+  // ---------- the numbers at the top (one line per KPI; the business rules of the app go here too) ----------
   function kpis(items, now) {
     var today = now ? new Date(now) : new Date();
     var ws = startOfWeek(today), we = new Date(ws); we.setDate(we.getDate() + 7);
-    var out = { count: items.length };
-    ${enumF ? `out.first = items.filter(function (it) { return it[${JSON.stringify(enumF.key)}] === ${JSON.stringify(enumF.options[0])}; }).length;` : ""}
-    ${dateF ? `out.week = items.filter(function (it) { var d = new Date(it[${JSON.stringify(dateF.key)}]); return d >= ws && d < we; }).length;` : ""}
-    ${moneyF ? `out.sum = items.reduce(function (s, it) { return s + (Number(it[${JSON.stringify(moneyF.key)}]) || 0); }, 0);` : ""}
+    var ds = startOfDay(today), de = new Date(ds); de.setDate(de.getDate() + 1);
+    var out = {};
+${c.kpis.map((k) => `    out[${JSON.stringify(k.key)}] = ${kpiExpr(k)}; // ${describeKpi(k)}`).join("\n")}
     return out;
   }
   function money(v) { return "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
-  function fmtDate(s) { if (!s) return "—"; var d = new Date(s + (s.length === 10 ? "T00:00:00" : "")); return isNaN(d.getTime()) ? String(s) : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
+  function fmtKpi(k, v) { if (k.fmt === "money") return money(v); if (k.fmt === "number1") return (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("en-US"); return String(Number(v) || 0); }
+  function fmtDate(s) { if (!s) return "—"; var d = parseDay(s); return d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : String(s); }
   function display(f, v) { if (v == null || v === "") return "—"; if (f.type === "money") return money(v); if (f.type === "date") return fmtDate(v); return String(v); }
   ${pillClass}
-  var pure = { FIELDS: FIELDS, SAMPLE: SAMPLE, matches: matches, sortBy: sortBy, validate: validate, coerce: coerce, nextId: nextId, kpis: kpis, money: money, fmtDate: fmtDate, display: display, pillClass: pillClass };
+  var pure = { FIELDS: FIELDS, KPIS: KPIS, SAMPLE: SAMPLE, matches: matches, sortBy: sortBy, validate: validate, coerce: coerce, nextId: nextId, kpis: kpis, fmtKpi: fmtKpi, parseDay: parseDay, startOfWeek: startOfWeek, money: money, fmtDate: fmtDate, display: display, pillClass: pillClass };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
   if (!root.document) return;
 
@@ -265,10 +380,7 @@ function appJs(c) {
     if (empty && store.items.length) { $("#emptyTitle").textContent = "No matches"; $("#emptyText").textContent = "Try another search or clear the filter."; $("#emptyAdd").textContent = "Clear search"; }
     else { $("#emptyTitle").textContent = "No ${esc(c.entities)} yet"; $("#emptyText").textContent = "Add your first ${esc(c.entity)} and it will show up here."; $("#emptyAdd").textContent = "+ New ${esc(c.entity)}"; }
     var k = kpis(store.items);
-    $("#kpiCount").textContent = k.count;
-    if ($("#kpiFirst")) $("#kpiFirst").textContent = k.first;
-    if ($("#kpiWeek")) $("#kpiWeek").textContent = k.week;
-    if ($("#kpiSum")) $("#kpiSum").textContent = money(k.sum);
+    KPIS.forEach(function (kp) { var el = document.getElementById("kpi_" + kp.key); if (el) el.textContent = fmtKpi(kp, k[kp.key]); });
     $("#subline").textContent = store.items.length + " ${esc(c.entities)}" + (state.filter ? " · " + titleCase(state.filter) : "");
     document.querySelectorAll("#table th[data-sort]").forEach(function (th) { th.setAttribute("aria-sort", th.dataset.sort === state.sortKey ? (state.sortDir > 0 ? "ascending" : "descending") : "none"); });
   }
@@ -332,6 +444,7 @@ function appTestJs(c) {
   const enumF = c.fields.find((f) => f.type === "enum");
   const moneyF = c.fields.find((f) => f.type === "money");
   const first = c.fields[0];
+  void moneyF;
   return `"use strict";
 const test = require("node:test");
 const assert = require("node:assert");
@@ -368,12 +481,23 @@ test("validate: the first field is required; bad numbers, emails and options are
   ${enumF ? `assert.ok(app.validate(Object.assign({}, good, { ${enumF.key}: "nope" })).${enumF.key});` : ""}
 });
 
-test("kpis count ${c.entities}${enumF ? ", the first " + enumF.label.toLowerCase() : ""}${moneyF ? ", and sum " + moneyF.label.toLowerCase() : ""}; nextId follows the highest id", () => {
-  const k = app.kpis(app.SAMPLE, "2026-12-30T12:00:00Z");
-  assert.strictEqual(k.count, 10);
-  ${enumF ? `assert.strictEqual(k.first, app.SAMPLE.filter((it) => it.${enumF.key} === ${JSON.stringify(enumF.options[0])}).length);` : ""}
-  ${moneyF ? `assert.strictEqual(k.sum, app.SAMPLE.reduce((s, it) => s + it.${moneyF.key}, 0));
-  assert.strictEqual(app.money(1240), "$1,240");` : ""}
+test("kpis: ${c.kpis.map((k) => k.label.toLowerCase()).join(", ")}; nextId follows the highest id", () => {
+  // a fixed "now" (a Wednesday, local time): this week = Mon 2026-12-28 … Sun 2027-01-03, today = 2026-12-30
+  const k = app.kpis(app.SAMPLE, "2026-12-30T12:00:00");
+  const day = (s) => new Date(s + "T00:00:00");
+${c.kpis.map((k) => {
+  const F = k.field;
+  if (k.kind === "count") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.length);`;
+  if (k.kind === "where") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => String(it.${F}) === ${JSON.stringify(String(k.value))}).length);\n  assert.strictEqual(app.kpis([{ ${F}: ${JSON.stringify(String(k.value))} }, { ${F}: "something-else" }], "2026-12-30T12:00:00").${k.key}, 1, "only matching rows count");`;
+  if (k.kind === "sum") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.reduce((s, it) => s + (Number(it.${F}) || 0), 0));`;
+  if (k.kind === "average") return `  assert.ok(Math.abs(k.${k.key} - app.SAMPLE.reduce((s, it) => s + (Number(it.${F}) || 0), 0) / app.SAMPLE.length) < 1e-9);\n  assert.strictEqual(app.kpis([], "2026-12-30T12:00:00").${k.key}, 0, "no rows: average 0, not NaN");`;
+  if (k.kind === "week") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => day(it.${F}) >= day("2026-12-28") && day(it.${F}) < day("2027-01-04")).length);\n  assert.strictEqual(app.kpis([{ ${F}: "2027-01-05" }], "2026-12-30T12:00:00").${k.key}, 0, "next week does not count");`;
+  if (k.kind === "today") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => it.${F} === "2026-12-30").length);\n  assert.strictEqual(app.kpis([{ ${F}: "2026-12-30" }, { ${F}: "2026-12-31" }], "2026-12-30T12:00:00").${k.key}, 1, "only today counts");`;
+  return "";
+}).filter(Boolean).join("\n")}
+  assert.strictEqual(app.KPIS.length, ${c.kpis.length});
+  for (const kp of app.KPIS) assert.strictEqual(typeof app.fmtKpi(kp, k[kp.key]), "string");
+  ${c.kpis.some((k) => k.fmt === "money") ? `assert.strictEqual(app.money(1240), "$1,240");` : ""}
   assert.strictEqual(app.nextId(app.SAMPLE), 11);
   assert.strictEqual(app.nextId([]), 1);
 });
@@ -498,6 +622,7 @@ function readme(c) {
   return `# ${c.name}
 
 Generated scaffold (${c.layout} layout${c.api ? ", with a Node API" : ", static"}): ${c.entities} with ${c.fields.map((f) => f.label).join(", ")}.
+KPIs: ${c.kpis.map(describeKpi).join(" · ")}.
 
 ## Run
 ${c.api ? "- `node server.js` then open http://127.0.0.1:3000 (data in data.db; `PORT=` and `DB_PATH=` to change)\n- tests: `node --test`" : "- open index.html in a browser (data is kept in localStorage; sample data loads the first time)\n- tests: `node --test app.test.js`"}
@@ -505,13 +630,15 @@ ${c.api ? "- `node server.js` then open http://127.0.0.1:3000 (data in data.db; 
 ## Where things are
 - \`design/\` — tokens + components (generated by make_design_system; do not hand-edit tokens, regenerate with other choices)
 - \`index.html\` — the list screen, the detail view, the add/edit dialog, the empty state
-- \`app.js\` — pure functions on top (tested), DOM code below; \`FIELDS\` drives columns, form, validation and sample data
+- \`app.js\` — pure functions on top (tested), DOM code below; \`FIELDS\` drives columns, form, validation and sample data; \`KPIS\` + \`kpis()\` are the numbers at the top
 - \`styles.css\` — app-specific classes only (never redefine design-system classes)
 ${c.api ? "- `server.js` — node:http + node:sqlite JSON API at /api/items, static files from public/\n- `test/api.test.js` — CRUD through a real server on a random port" : ""}
 
 ## Change it
 - Add a field: add it to \`FIELDS\` in app.js, a \`<th data-sort>\` and a form \`.field\` in index.html; sample data and validation follow the type.
 - New screen: a new \`<section hidden>\` + a hash route in \`route()\`.
+- A business rule (overdue, needs follow-up, over budget…): a pure function next to \`kpis()\` in app.js, a test in app.test.js, then use it in \`renderList\`/\`renderDetail\` (a pill, a row class, a button).
+- Another KPI: add a line in \`kpis()\`, an entry in \`KPIS\`, a tile in index.html with id \`kpi_<key>\`.
 - Keep every look_at_page at 0 layout problems and 0 must-fix lint before you deliver.
 `;
 }
@@ -545,7 +672,7 @@ export function writeScaffold(folder, input = {}) {
   fs.mkdirSync(appFolder, { recursive: true });
   for (const [rel, text] of Object.entries(g.files)) { const full = path.join(folder, rel); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, text); }
   const ds = writeDesignSystem(appFolder, { name: input.name, category: input.category || (g.config.layout === "phone" ? "mobile-app" : "business-app"), mood: input.mood, theme: input.theme, density: input.density, hue: input.hue, font: input.font });
-  return { ok: true, folder, appFolder, files: Object.keys(g.files), design: ds, config: g.config, contents: g.files, designContents: null };
+  return { ok: true, folder, appFolder, appDir: g.appDir, files: Object.keys(g.files), design: ds, config: g.config, contents: g.files, designContents: null };
 }
 
 export const SCAFFOLD_TOOL = {
@@ -553,7 +680,7 @@ export const SCAFFOLD_TOOL = {
   function: {
     name: "scaffold_app",
     description:
-      "Start a new app from a WORKING, tested, lint-clean scaffold on a generated design system, in one call: list screen with search, filter, KPI tiles, sortable table that becomes cards on phones, add/edit dialog with validation, detail view, empty state, undo toast, localStorage persistence, 10 sample rows, node tests — from a field list. layout: sidebar (desktop tools), topbar (sites, simple apps) or phone (tab bar). api:true adds server.js (node:http + node:sqlite JSON REST at /api/items, static files from public/) with API tests. Then adapt copy, fields and behaviour; run_tests; look_at_page; deliver. Use it for every new CRUD-shaped app instead of writing index.html from scratch. For concepts: scaffold each concept folder with a different layout/mood/hue.",
+      "Start a new app from a WORKING, tested, lint-clean scaffold on a generated design system, in one call: list screen with search, filter, KPI tiles, sortable table that becomes cards on phones, add/edit dialog with validation, detail view, empty state, undo toast, localStorage persistence, 10 sample rows, node tests — from a field list. layout: sidebar (desktop tools), topbar (sites, simple apps) or phone (tab bar). api:true adds server.js (node:http + node:sqlite JSON REST at /api/items, static files from public/) with API tests. ALWAYS pass kpis: the domain's own numbers (e.g. 'Open orders', 'Revenue this month', 'Follow-ups due'), not the generic defaults. The scaffold is a START: a project folder cannot be delivered until app.js and app.test.js were adapted to the request after it (a business rule with a test, a real detail action). Then run_tests; look_at_page; deliver. Use it for every new CRUD-shaped app instead of writing index.html from scratch. For concepts: scaffold each concept folder with a different layout/mood/hue.",
     parameters: {
       type: "object",
       properties: {
@@ -561,6 +688,12 @@ export const SCAFFOLD_TOOL = {
         name: { type: "string", description: "The app's name." },
         entity: { type: "string", description: "What one row is: 'customer', 'work order', 'invoice'…" },
         fields: { type: "array", items: { type: "string" }, description: "Up to 8, first is the row's title. 'name' | 'status:open|scheduled|done' (enum → filter + pill) | 'when:date' | 'price:money' | 'phone:phone' | 'email:email' | 'notes:text'. Type is guessed from the name when omitted." },
+        kpis: {
+          type: "array",
+          maxItems: 4,
+          items: { type: "object", properties: { label: { type: "string", description: "The tile's label in the domain's words: 'Open orders', 'Won this week'." }, rule: { type: "string", description: `One of: ${KPI_RULES}. Field = a field name from fields; value = one of its options.` } }, required: ["label", "rule"] },
+          description: "Up to 4 numbers for the top of the list screen, named for the domain. Example for customers with status:lead|active|churned, lastContact:date, value:money: [{label:'Customers',rule:'count'},{label:'Active',rule:'count where status=active'},{label:'Contacted this week',rule:'count this week lastContact'},{label:'Pipeline value',rule:'sum value'}]. Without it the tiles get generic labels, which a delivery should not keep.",
+        },
         layout: { type: "string", enum: ["sidebar", "topbar", "phone"] },
         api: { type: "boolean", description: "true = Node API + SQLite + API tests; false = static app with localStorage." },
         category: { type: "string", enum: ["saas-dashboard", "business-app", "mobile-app", "ai-command-center", "site", "other"] },
@@ -586,7 +719,8 @@ export function scaffoldApp(args = {}, { resolve = (p) => p, onFileChange } = {}
     return [
       `SCAFFOLD WRITTEN to ${folder} (${c.layout} layout${c.api ? ", with API" : ", static"}): ${r.files.join(", ")} + design/ (${r.design.choices.mood} · ${r.design.choices.theme} · ${r.design.choices.density} · hue ${r.design.choices.hue}).`,
       `Entity: ${c.entity} with fields ${c.fields.map((f) => `${f.key}:${f.type}${f.options.length ? `(${f.options.join("|")})` : ""}`).join(", ")}. 10 sample rows, search, ${c.fields.some((f) => f.type === "enum") ? "filter, " : ""}sorting, add/edit dialog with validation, detail view (#/id), delete with undo, empty state.`,
-      `Next: run_tests ${folder} (should pass as written) → adapt the copy, sample data and any extra behaviour in ${r.appDir}app.js / index.html (FIELDS drives columns, form, validation) → look_at_page ${c.api ? "the dev server URL" : folder} desktop and phone → deliver. Keep styles.css to NEW classes only; colours and sizes come from design/tokens.css.${c.api ? ` Start the API with dev_server (node server.js, PORT=…).` : ""}`,
+      `KPIs${c.kpisCustom ? "" : ` (GENERIC DEFAULTS, no kpis were given: rename them for the domain in ${r.appDir}app.js KPIS/kpis() + index.html before delivering)`}: ${c.kpis.map(describeKpi).join(" · ")}.${c.kpisSkipped.length ? `\n${c.kpisSkipped.map((s) => `- ${s}`).join("\n")}` : ""}`,
+      `Next: run_tests ${folder} (should pass as written) → ADAPT it to the request in ${r.appDir}app.js + ${r.appDir}app.test.js: at least one business rule from the request as a pure function with a test, a real action on the detail view, sample data and copy in the domain's words (FIELDS drives columns, form, validation; KPIS + kpis() the numbers) → run_tests again → look_at_page ${c.api ? "the dev server URL" : folder} desktop and phone → deliver. A scaffold that was not adapted (app.js and app.test.js unchanged) is refused at delivery. Keep styles.css to NEW classes only; colours and sizes come from design/tokens.css.${c.api ? ` Start the API with dev_server (node server.js, PORT=…).` : ""}`,
     ].join("\n");
   } catch (e) {
     return `error: could not write the scaffold: ${String(e?.message || e).slice(0, 160)}`;

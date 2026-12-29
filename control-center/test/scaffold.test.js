@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SCAFFOLD_TOOL, generateScaffold, parseField, resolveScaffold, sampleRows, scaffoldApp, writeScaffold } from "../lib/scaffold.js";
+import { KPI_RULES, SCAFFOLD_TOOL, defaultKpis, describeKpi, generateScaffold, parseField, parseKpi, resolveKpis, resolveScaffold, sampleRows, scaffoldApp, writeScaffold } from "../lib/scaffold.js";
 import { candidateBrowsers, lookAndDescribe } from "../lib/page-eyes.js";
 import { lintSources } from "../lib/design-lint.js";
 
@@ -21,6 +21,7 @@ const nodeTest = (cwd, files) => { const env = { ...process.env }; delete env.NO
 test("parseField: enums, typed fields, guessed types, bad input", () => {
   assert.deepEqual(parseField("status:open|scheduled|done"), { key: "status", label: "Status", type: "enum", options: ["open", "scheduled", "done"] });
   assert.deepEqual(parseField("follow up:date"), { key: "followUp", label: "Follow Up", type: "date", options: [] });
+  assert.deepEqual(parseField("lastContact"), { key: "lastContact", label: "Last Contact", type: "text", options: [] }, "camelCase names split into words");
   assert.equal(parseField("price").type, "money");
   assert.equal(parseField("scheduled").type, "date");
   assert.equal(parseField("phone").type, "phone");
@@ -84,6 +85,49 @@ test("writeScaffold: files + design system on disk; the generated tests pass as 
   assert.match(out, /Next: run_tests .*look_at_page .*deliver/);
   assert.match(scaffoldApp({}), /folder is required/);
   assert.equal(SCAFFOLD_TOOL.function.name, "scaffold_app");
+});
+
+test("kpis: rules parse by field key or label, bad ones are skipped with a reason, defaults stay generic, custom ones name the tiles and are tested", () => {
+  const f = resolveScaffold(HVAC).fields;
+  assert.deepEqual(parseKpi({ label: "Open orders", rule: "count where status=open" }, f), { key: "openOrders", label: "Open orders", kind: "where", field: "status", value: "open", fmt: "number" });
+  assert.equal(parseKpi({ label: "x", rule: "Priority is Urgent" }, f).error, undefined, "a label name and ' is ' work too");
+  assert.equal(parseKpi({ label: "x", rule: "priority = URGENT" }, f).value, "urgent", "option matched case-insensitively");
+  assert.equal(parseKpi({ label: "Revenue", rule: "sum price" }, f).fmt, "money");
+  assert.equal(parseKpi({ label: "Avg ticket", rule: "average price" }, f).kind, "average");
+  assert.equal(parseKpi({ label: "This week", rule: "count this week scheduled" }, f).kind, "week");
+  assert.equal(parseKpi({ label: "Today", rule: "scheduled today" }, f).kind, "today");
+  assert.equal(parseKpi({ label: "Today", rule: "today" }, f).field, "scheduled", "a bare today/this week takes the date field");
+  assert.match(parseKpi({ label: "Bad", rule: "median price" }, f).error, /not understood \(rules: count \| count where/);
+  assert.match(parseKpi({ label: "Bad", rule: "count where status=lost" }, f).error, /"lost" is not one of status's options/);
+  assert.match(parseKpi({ label: "Bad", rule: "sum customer" }, f).error, /customer is text, not money or a number/);
+  assert.match(parseKpi({ label: "Bad", rule: "count this week price" }, f).error, /price is money, not a date/);
+  assert.match(parseKpi({ label: "", rule: "count" }, f).error, /needs a label/);
+  assert.equal(KPI_RULES.split("|").length, 6);
+  assert.deepEqual(defaultKpis(f, "work orders").map(describeKpi), ["Work Orders (count)", "Low (count where priority=low)", "This week (count this week scheduled)", "Price total (sum price)"]);
+  const r = resolveKpis([{ label: "Open", rule: "count where status=open" }, { label: "Open", rule: "count where priority=urgent" }, { label: "Bad", rule: "median price" }], f, "work orders");
+  assert.equal(r.custom, true);
+  assert.deepEqual(r.kpis.map((k) => k.key), ["open", "open2"], "duplicate labels get unique keys");
+  assert.equal(r.skipped.length, 1);
+  assert.equal(resolveKpis(undefined, f, "work orders").custom, false);
+  const kpis = [{ label: "Open orders", rule: "count where status=open" }, { label: "Urgent", rule: "count where priority=urgent" }, { label: "Scheduled this week", rule: "count this week scheduled" }, { label: "Booked revenue", rule: "sum price" }];
+  const g = generateScaffold({ ...HVAC, kpis });
+  assert.match(g.files["index.html"], /<div class="label">Open orders<\/div><div class="value" id="kpi_openOrders">0<\/div>/);
+  assert.match(g.files["index.html"], /<div class="label">Booked revenue<\/div><div class="value" id="kpi_bookedRevenue">\$0<\/div>/);
+  assert.doesNotMatch(g.files["index.html"], /Price total|class="label">Low</, "no generic tile labels (the Low filter button is fine)");
+  assert.match(g.files["app.js"], /out\["openOrders"\] = items\.filter\(function \(it\) \{ return String\(it\["status"\]\) === "open"; \}\)\.length; \/\/ Open orders \(count where status=open\)/);
+  assert.match(g.files["app.test.js"], /test\("kpis: open orders, urgent, scheduled this week, booked revenue; nextId/);
+  assert.match(g.files["README.md"], /KPIs: Open orders \(count where status=open\)/);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scaf-k-"));
+  const out = scaffoldApp({ ...HVAC, kpis: [...kpis, { label: "Avg ticket", rule: "average price" }], folder: path.join(d, "k") });
+  assert.match(out, /KPIs: Open orders \(count where status=open\) · Urgent \(count where priority=urgent\) · Scheduled this week \(count this week scheduled\) · Booked revenue \(sum price\)\.\n- only the first 4 KPIs were read \(5 given\)/);
+  assert.match(out, /ADAPT it to the request in app\.js \+ app\.test\.js/);
+  assert.match(nodeTest(path.join(d, "k"), ["app.test.js"]), /^# pass 6$/m, "the generated KPI test passes for custom rules");
+  const avg = scaffoldApp({ ...HVAC, kpis: [{ label: "Avg ticket", rule: "average price" }, { label: "Today", rule: "count today scheduled" }], folder: path.join(d, "avg") });
+  assert.match(avg, /KPIs: Avg ticket \(average price\) · Today \(count today scheduled\)\./);
+  assert.match(nodeTest(path.join(d, "avg"), ["app.test.js"]), /^# pass 6$/m, "average and today are tested too");
+  const def = scaffoldApp({ ...HVAC, folder: path.join(d, "def") });
+  assert.match(def, /KPIs \(GENERIC DEFAULTS, no kpis were given: rename them for the domain in app\.js KPIS\/kpis\(\) \+ index\.html before delivering\): Work Orders \(count\)/);
+  assert.ok(SCAFFOLD_TOOL.function.parameters.properties.kpis, "the tool advertises kpis");
 });
 
 test("with a browser: every layout renders with 0 errors, 0 layout problems and 0 must-fix lint, desktop and phone", { skip: !haveBrowser }, async () => {

@@ -31,7 +31,15 @@
  * graded C, and still said "delivered": under this gate the deliver call comes back with the C and the fix list instead.
  * When the Inspector cannot answer at all (no Claude command, timeout) the delivery goes through and SAYS so on the card,
  * because a broken grader must not hide finished work. CHAT_DELIVERY_GATE=0 turns this gate off; the model cannot.
+ *
+ * THE ADAPT RULE (Michael, 2026-12-29, "make Morty adapt the scaffold, not just copy it"). The live build of "a customer
+ * management application" delivered the scaffold_app output almost untouched (one label renamed, KPI tiles called
+ * "Lead 2"). So: after a `SCAFFOLD WRITTEN to <folder>` for a project folder (not a concepts/ folder), that folder is
+ * refused at delivery until app.js AND app.test.js differ from what the scaffold wrote (hashes, so any editing tool
+ * counts) and the tests ran after the newer of the two changed. The refusal says in plain words what adapting means.
+ * CHAT_SCAFFOLD_ADAPT=0 turns the rule off.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseDesignCheck } from "./design-compare.js";
@@ -142,8 +150,12 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   let regraded = false;
   const deliveryGrades = new Map(); // project -> { at, verdict } the Inspector's grade for a deliver() attempt
   const deliveryRefusals = []; // every refused deliver() of this message: { project, reasons }
+  const scaffolds = new Map(); // project -> { at, appJs, appTestJs, hashes: { appJs, appTestJs } } the scaffold_app write of this message (the adapt rule)
 
   const abs = (p) => { try { return path.resolve(toLinux(String(p))); } catch { return path.resolve(String(p)); } };
+  const adaptOn = () => gateEnabled(env) && env.CHAT_SCAFFOLD_ADAPT !== "0";
+  const fileHash = (f) => { try { return crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex"); } catch { return null; } };
+  const fileMtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   const list = (x) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean) : []);
   const conceptsOn = () => gateEnabled(env) && env.CHAT_CONCEPTS !== "0";
   // Concepts are for a real app or site, not a quick page; Michael can also say "skip the concepts".
@@ -211,6 +223,25 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const have = m.size ? ` (so far: ${[...m.entries()].map(([n, e]) => `${n}${e.lookedAt ? ` ${e.grade || "looked"}` : " not looked at"}`).join(", ")})` : "";
     return `this is a new app, so the concepts stage is owed${have}: make three DIFFERENT concepts of its main screen — ${proj}/concepts/a/index.html, concepts/b/index.html, concepts/c/index.html, each a static mockup with real-looking sample data and a different layout template, density or palette — look_at_page each one (its DESIGN CHECK grades it), then say which won and why in one line and make the real app match the winner (rebuild what you already built if the winner is better). The concepts stay in concepts/ for Michael.`;
   };
+  /**
+   * The adapt rule: a scaffolded project folder whose app.js / app.test.js are still what scaffold_app wrote, or whose
+   * tests did not run after they changed: the text of what to do, else "".
+   */
+  const adaptBlock = (proj) => {
+    const s = scaffolds.get(proj);
+    if (!s || !adaptOn()) return "";
+    const appSame = fileHash(s.appJs) === s.hashes.appJs;
+    const testSame = fileHash(s.appTestJs) === s.hashes.appTestJs;
+    const rel = (f) => path.relative(proj, f) || path.basename(f);
+    if (appSame || testSame) {
+      const what = appSame && testSame ? `${rel(s.appJs)} and ${rel(s.appTestJs)} are still exactly what scaffold_app wrote` : appSame ? `${rel(s.appJs)} is still exactly what scaffold_app wrote (only the tests changed)` : `${rel(s.appTestJs)} is still exactly what scaffold_app wrote (the code changed, but no test covers the change)`;
+      return `the scaffold in ${proj} was not adapted: ${what}. A scaffold is the starting point, not the product Michael asked for. Adapt it first: (1) at least one business rule from his request as a pure function in ${rel(s.appJs)} (next to kpis()) with a test for it in ${rel(s.appTestJs)}; (2) a real action on the detail view (a button that changes the row, not just Edit/Delete); (3) KPI labels in the domain's words, no generic ones left (${rel(s.appJs)} KPIS + kpis(), the tiles in index.html); (4) sample data and copy that read like the real business. Then run_tests, look_at_page desktop and phone, and deliver again.`;
+    }
+    const t = tests.get(proj);
+    const changedAt = Math.max(fileMtime(s.appJs), fileMtime(s.appTestJs));
+    if (!t || !(t.when >= changedAt) || t.status !== "passed") return `run_tests ${proj} again: ${rel(s.appJs)} / ${rel(s.appTestJs)} changed after the last test run${t && t.status !== "passed" ? ` (and the last run was ${t.status})` : ""}`;
+    return "";
+  };
   /** Only code, pages and apps need evidence; a message that wrote notes or data is not a build. */
   const builtCode = () => [...writes.values()].some((w) => w.kinds.size > 0);
 
@@ -226,6 +257,28 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if ((name === "write_file" || name === "edit_file") && a.host !== "3090" && typeof a.path === "string" && !failedOut(text)) noteWrite(a.path);
         // a (re)generated design system changes every screen: it counts as a write, so the app must be looked at again after it
         if (name === "make_design_system") { const m = /^DESIGN SYSTEM WRITTEN to (.+?): /.exec(text); if (m) { noteWrite(path.join(m[1], "tokens.css")); noteWrite(path.join(m[1], "components.css")); } }
+        // a scaffold writes a whole app: every file counts as a write of this message, and a project folder (not a
+        // concept) must be adapted before delivery (the adapt rule, 2026-12-29)
+        if (name === "scaffold_app") {
+          const m = /^SCAFFOLD WRITTEN to (.+?) \((?:sidebar|topbar|phone) layout[^)]*\): (.+?) \+ design\//.exec(text);
+          if (m) {
+            const folder = abs(m[1]);
+            const rels = m[2].split(",").map((x) => x.trim()).filter(Boolean);
+            const c = conceptOf(folder) || conceptOf(path.join(folder, "index.html"));
+            if (c) conceptEntry(c.project, c.name).written = true;
+            else {
+              // the scaffold's own files are already on disk when this runs: the folder was new if nothing else is there
+              try { if (!fs.readdirSync(folder).some((n) => n !== "design" && n !== "concepts" && !rels.some((r) => r.split("/")[0] === n))) newProjects.add(projectOf(folder)); } catch { /* unreadable: not new */ }
+              for (const rel of rels) noteWrite(path.join(folder, rel));
+              const appJs = rels.find((x) => /(^|\/)app\.js$/.test(x));
+              const appTestJs = rels.find((x) => /(^|\/)app\.test\.js$/.test(x));
+              if (appJs && appTestJs) {
+                const a = path.join(folder, appJs), b = path.join(folder, appTestJs);
+                scaffolds.set(projectOf(folder), { at: seq, appJs: a, appTestJs: b, hashes: { appJs: fileHash(a), appTestJs: fileHash(b) } });
+              }
+            }
+          }
+        }
         if (name === "apply_sandbox_changes" && /^Copied \d+ changes? onto the real files/.test(text)) {
           for (const m of text.matchAll(/^(?:changed|added|new|replaced): (\S.*)$/gm)) noteWrite(m[1].trim());
         }
@@ -233,7 +286,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (name === "run_tests" && typeof a.folder === "string") {
           // "passed" only when a test runner counted passes: `run_tests(command: "true")` exits 0 and counts nothing (review, 12-27)
           const status = /^TESTS PASSED/.test(text) ? (/no tests were counted/.test(text) ? "uncounted" : "passed") : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
-          tests.set(projectOf(abs(a.folder)), { at: ++seq, status });
+          tests.set(projectOf(abs(a.folder)), { at: ++seq, status, when: Date.now() });
         }
         if (name === "look_at_page" && typeof a.target === "string") {
           const url = /^https?:\/\//i.test(a.target);
@@ -331,6 +384,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         }
         const cz = conceptsBlock(proj, userText);
         if (cz) out.push({ project: proj, kind: "concepts", text: cz });
+        const az = adaptBlock(proj);
+        if (az) out.push({ project: proj, kind: "adapt", text: az });
         if (isPage || (isCode && [...servers.values()].includes(proj))) {
           if (!l || l.at < w.at) out.push({ project: proj, kind: "look", text: `look_at_page ${proj} (the page changed after the last look${l ? "" : ", and was never looked at"}); for anything meant for a phone, look as phone too` });
           else if (!l.clean) out.push({ project: proj, kind: "look", text: `${l.what} for ${proj}: fix it and look again` });
@@ -421,7 +476,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const lines = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
-        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
+        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${scaffolds.has(proj) ? `; scaffold: ${adaptBlock(proj) ? "NOT adapted (app.js / app.test.js as generated)" : "adapted"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
       }
       return lines;
     },
@@ -474,6 +529,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           const cz = conceptsBlock(proj, userText);
           if (cz) reasons.push(cz);
           else { const m = concepts.get(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
+          const az = adaptBlock(proj);
+          if (az) reasons.push(az);
+          else if (scaffolds.has(proj)) ok.push("scaffold adapted (app.js + tests changed)");
         }
         if (reasons.length) return gate.refuseDelivery(proj, reasons);
         if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {
