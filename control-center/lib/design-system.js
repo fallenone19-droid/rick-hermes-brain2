@@ -128,7 +128,7 @@ body{margin:0;font:var(--fs-body)/var(--lh) var(--font);color:var(--text);backgr
 h1,h2,h3{margin:0;line-height:var(--lh-tight);font-weight:var(--w-title);letter-spacing:var(--letter-title)}
 h1{font-size:var(--fs-2xl)}h2{font-size:var(--fs-xl)}h3{font-size:var(--fs-lg)}
 p{margin:0 0 var(--s3)}a{color:var(--accent-ink);text-decoration:none}a:hover{text-decoration:underline}
-small,.muted{color:var(--muted)}.faint{color:var(--faint)}.mono{font-family:var(--mono)}
+small{font-size:var(--fs-sm)}small,.muted{color:var(--muted)}.faint{color:var(--faint)}.mono{font-family:var(--mono)}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
@@ -186,7 +186,7 @@ export function componentsCss() {
 .pill.plain::before{display:none}
 .badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--r-pill);background:var(--accent);color:var(--accent-text);font-size:var(--fs-xs);font-weight:700}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 10px;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent-ink);font-size:var(--fs-xs);font-weight:600}
-.chip button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;line-height:1;padding:0 2px}
+.chip button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;line-height:1;min-width:24px;min-height:24px;margin:-4px -6px -4px 0;border-radius:50%}.chip button:hover{background:rgba(0,0,0,.08)}
 /* forms */
 .field{display:grid;gap:6px}
 .field label{font-size:var(--fs-sm);font-weight:600}
@@ -202,7 +202,7 @@ export function componentsCss() {
 .toolbar{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-bottom:var(--s3)}
 .toolbar .input{flex:1;min-width:140px;width:auto}.toolbar select.input{width:auto;flex:none}
 .toolbar .count{margin-left:auto;font-size:var(--fs-sm);color:var(--muted)}
-.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:var(--s2) 0 var(--s3);font-size:var(--fs-xs)}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:var(--s2) 0 var(--s3);font-size:var(--fs-xs)}.chips a,.chips .link{display:inline-flex;align-items:center;min-height:24px;padding:0 6px;border-radius:var(--r)}
 /* segmented */
 .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:calc(var(--r) + 2px);background:var(--raised)}
 .seg button{height:calc(var(--control) - 10px);padding:0 var(--s3);border:0;border-radius:var(--r);background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
@@ -268,7 +268,7 @@ export function previewHtml(choices) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${n} — design system preview</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css">
-<style>.demo-section{margin-bottom:var(--s6)}.demo-section>h2{margin-bottom:var(--s3)}.swatches{display:grid;gap:var(--s2);grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.sw{border-radius:var(--r);border:1px solid var(--border);overflow:hidden;font-size:var(--fs-xs)}.sw i{display:block;height:40px}.sw span{display:block;padding:6px 8px;background:var(--surface)}.type-row{display:grid;gap:var(--s1)}</style>
+<style>.demo-section{margin-bottom:var(--s6)}.demo-section>h2{margin-bottom:var(--s3)}.swatches{display:grid;gap:var(--s2);grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.sw{border-radius:var(--r);border:1px solid var(--border);overflow:hidden;font-size:var(--fs-xs)}.sw i{display:block;height:40px}.sw span{display:block;padding:6px 8px;background:var(--surface)}.type-row{display:grid;gap:var(--s1)}.t-h1{font-size:var(--fs-2xl);font-weight:var(--w-title);line-height:var(--lh-tight)}</style>
 </head><body>
 <div class="shell">
   <nav class="side"><div class="brand"><i></i>${n}</div><div class="nav"><a class="on" href="#">Overview</a><a href="#">Customers</a><a href="#">Reports</a><a href="#">Settings</a></div></nav>
@@ -314,9 +314,9 @@ export function previewHtml(choices) {
     </section>
 
     <section class="demo-section"><h2>Tokens</h2>
-      <div class="swatches">${["bg", "surface", "raised", "text", "muted", "accent", "accent-soft", "ok-soft", "warn-soft", "bad-soft", "info-soft"].map((k) => `<div class="sw"><i style="background:var(--${k})"></i><span>--${k}</span></div>`).join("")}</div>
+      <div class="swatches">${["bg", "surface", "raised", "text", "muted", "accent", "accent-soft", "ok-soft", "warn-soft", "bad-soft", "info-soft"].map((k) => `<div class="sw"><i class="swatch" style="background:var(--${k})"></i><span>--${k}</span></div>`).join("")}</div>
       <div class="divider"></div>
-      <div class="type-row"><h1>Heading one · ${n}</h1><h2>Heading two</h2><h3>Heading three</h3><p>Body text at the base size, line height 1.5, comfortable to read. <a href="#">A link</a>.</p><small>Small muted text for meta information.</small></div>
+      <div class="type-row"><div class="t-h1">Heading one · ${n}</div><h2>Heading two</h2><h3>Heading three</h3><p>Body text at the base size, line height 1.5, comfortable to read. <a href="#">A link</a>.</p><small>Small muted text for meta information.</small></div>
     </section>
   </main>
 </div>

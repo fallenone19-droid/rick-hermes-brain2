@@ -252,8 +252,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           }
           const proj = url ? projectForUrl(a.target) : projectOf(abs(a.target));
           if (!proj || /^LOOK COULD NOT RUN/.test(text)) return;
-          const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text);
-          looks.set(proj, { at: ++seq, clean: !bad, what: bad ? "the last look still reported page errors, failed loads or layout problems" : "" });
+          const lint = /DESIGN LINT \((?!0 must)/.test(text); // measured must-fix items (12-29): contrast, tap targets, raw colours beside a design system…
+          const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text) || lint;
+          looks.set(proj, { at: ++seq, clean: !bad, what: bad ? (lint ? "the last look still has must-fix design lint items (measured: fix them for real, then look again)" : "the last look still reported page errors, failed loads or layout problems") : "" });
           const dc = parseDesignCheck(text);
           if (dc) designs.set(proj, { at: seq, ...dc });
         }

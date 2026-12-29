@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reference: AI command center</title>
 <style>
-  :root{ --page:#f4f5f7; --card:#fff; --line:#e4e7ec; --text:#161a22; --muted:#667085; --ok:#12a150; --bad:#d92d20; --accent:#2f54eb; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  :root{ --page:#f4f5f7; --card:#fff; --line:#e4e7ec; --text:#161a22; --muted:#667085; --ok:#15803d; --bad:#d92d20; --accent:#2f54eb; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   *{box-sizing:border-box} body{margin:0;background:var(--page);color:var(--text);font-size:13px;line-height:1.45}
   header{height:48px;background:#0f1320;color:#e6e9f2;display:flex;align-items:center;gap:14px;padding:0 20px}
@@ -22,7 +22,7 @@
   .card h2{font-size:13px;margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;align-items:center} .card h2 small{color:var(--muted);font-weight:400}
   .feed{font-family:var(--mono);font-size:12px;height:360px;overflow:auto;background:#0f1320;color:#cfd6e4;border-radius:6px;padding:10px;line-height:1.5}
   .feed .t{color:#7c8699} .feed .ok{color:#4ade80} .feed .err{color:#fb7185}
-  .copy{font-size:11px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted);cursor:pointer}
+  .copy{font-size:11px;min-height:24px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--muted);cursor:pointer}
   svg{width:100%;height:auto;display:block}
   .job{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
   .job:first-of-type{border-top:0}

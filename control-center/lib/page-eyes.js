@@ -19,6 +19,7 @@
  *
  * It reports what it saw. It never says the page is right beyond what it checked.
  */
+import { LINT_SCRIPT, formatDesignLint, lintFindings, lintMode, lintSources } from "./design-lint.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -148,6 +149,8 @@ const PAGE_SCRIPT = String.raw`
       await wait(60);
     }
   }
+  // inside a box that scrolls sideways on purpose (overflow-x auto/scroll) and itself fits the screen: a wide table in a .tbl-wrap is fine (12-29: twelve false "wider than the screen" lines on a phone)
+  function inScroller(el,vw){ var p=el.parentElement; for(var d=0;p&&p!==document.body&&d<12;d++){ var o=getComputedStyle(p).overflowX; if(o==='auto'||o==='scroll'||o==='hidden'){ var pr=p.getBoundingClientRect(); if(pr.right<=vw+2) return true; } p=p.parentElement; } return false; }
   function layout(){
     var vw=window.innerWidth, vh=window.innerHeight, seen=0;
     var all=[].slice.call(document.querySelectorAll('body *'));
@@ -156,7 +159,7 @@ const PAGE_SCRIPT = String.raw`
       var cs=getComputedStyle(el); if(cs.display==='none'||cs.visibility==='hidden') continue;
       if(el.getClientRects().length===0) continue; // not rendered at all (an ancestor is display:none / hidden): nothing to judge, and not a zero-size button (12-29: four buttons in a hidden detail view blocked a delivery)
       var r=el.getBoundingClientRect(); var label='<'+el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+(el.className&&typeof el.className==='string'?'.'+el.className.trim().split(/\s+/).slice(0,2).join('.'):'')+'>';
-      if(r.width>0&&r.right>vw+2&&cs.position!=='fixed') add(out.issues,'wider than the screen: '+label+' reaches '+Math.round(r.right)+'px, screen is '+vw+'px');
+      if(r.width>0&&r.right>vw+2&&cs.position!=='fixed'&&!inScroller(el,vw)) add(out.issues,'wider than the screen: '+label+' reaches '+Math.round(r.right)+'px, screen is '+vw+'px');
       if(r.width>0&&r.height>0&&(r.right<0||r.bottom<0)) add(out.issues,'pushed off the top or left of the screen: '+label);
       var own=''; for(var c=0;c<el.childNodes.length;c++){ if(el.childNodes[c].nodeType===3) own+=el.childNodes[c].nodeValue; } own=norm(own);
       if(own){ var fs=parseFloat(cs.fontSize); if(fs&&fs<9) add(out.issues,'text too small to read ('+fs+'px): "'+own.slice(0,40)+'"');
@@ -167,7 +170,9 @@ const PAGE_SCRIPT = String.raw`
     }
     if(document.documentElement.scrollWidth>vw+2) add(out.issues,'the page scrolls sideways (content '+document.documentElement.scrollWidth+'px wide on a '+vw+'px screen)');
   }
+  __LINT__
   function finish(){ try{ layout(); }catch(x){ add(out.errors,'layout check threw '+String(x&&x.message)); }
+    try{ out.design=designLint(); }catch(x){ out.lintError=String(x&&x.message); }
     out.title=norm(document.title); out.text=norm(document.body?document.body.innerText:'').slice(0,__TEXT_MAX__); out.done=true;
     var p=document.createElement('pre'); p.id='__eyes'; p.style.display='none'; p.textContent=JSON.stringify(out); (document.body||document.documentElement).appendChild(p); }
   window.addEventListener('load',function(){ setTimeout(function(){ steps().then(function(){ return wait(250); }).then(finish,function(x){ add(out.errors,'steps crashed: '+String(x&&x.message)); finish(); }); },350); });
@@ -242,18 +247,18 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
     const isUrl = /^https?:\/\//i.test(String(target || ""));
     let url;
     let injected = false;
+    let folder = "", page = "index.html";
     if (isUrl) {
       url = String(target);
       if (spec.steps.length) return { status: "could_not_run", reason: "steps only work on a folder or .html file (nothing can be injected into a live URL); look at the URL without steps, or point at the page's folder" };
     } else {
-      let folder = path.resolve(String(target || ""));
-      let page = "index.html";
+      folder = path.resolve(String(target || ""));
       if (/\.html?$/i.test(folder)) { page = path.basename(folder); folder = path.dirname(folder); }
       if (!fs.existsSync(path.join(folder, page))) return { status: "could_not_run", reason: `there is no ${page} in ${folder}` };
       const dir = path.join(work, "page");
       const bad = copyProject(folder, dir);
       if (bad) return { status: "could_not_run", reason: bad };
-      const script = PAGE_SCRIPT.replace("__STEPS__", () => JSON.stringify(spec.steps).replace(/</g, "\\u003c")).replace("__TEXT_MAX__", String(TEXT_MAX));
+      const script = PAGE_SCRIPT.replace("__STEPS__", () => JSON.stringify(spec.steps).replace(/</g, "\\u003c")).replace("__TEXT_MAX__", String(TEXT_MAX)).replace("__LINT__", () => LINT_SCRIPT);
       fs.writeFileSync(path.join(dir, page), injectFirst(inlineLocalScripts(fs.readFileSync(path.join(folder, page), "utf8"), dir), script));
       url = `file:///${(await toBrowserPath(path.join(dir, page), browser.windows)).replace(/\\/g, "/").replace(/^\/+/, "")}`;
       injected = true;
@@ -275,6 +280,8 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
     if (!png || png.length < 100) return { status: "could_not_run", reason: `the browser produced no screenshot${r.stderr ? `: ${r.stderr.trim().slice(0, 200)}` : ""}` };
     const rep = injected ? parseReport(r.stdout) : null;
     const plain = textFromDom(r.stdout);
+    // the design lint (12-29): measured facts from the page + the folder's own css/html; null for live URLs
+    const lint = injected && rep ? lintFindings(rep.design, lintSources(folder, page), { device: dev }) : null;
     return {
       status: "ok",
       url: isUrl ? url : String(target),
@@ -288,6 +295,7 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
       failedLoads: rep?.failedLoads ?? [],
       issues: rep?.issues ?? [],
       stepFailures: rep?.stepFailures ?? [],
+      lint,
       injected,
       reportMissing: injected && !rep,
       ms: Date.now() - t0,
@@ -302,23 +310,25 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
 }
 
 /** The result as text for the model. `screenshotToken` is the chat-file token of the saved screenshot, if any. */
-export function describeLook(r, { screenshotToken = "", screenshotNote = "" } = {}) {
+export function describeLook(r, { screenshotToken = "", screenshotNote = "", env = process.env } = {}) {
   if (r.status === "could_not_run") return `LOOK COULD NOT RUN: ${r.reason}`;
   const lines = [`LOOKED AT ${r.url} as ${r.device} (${r.viewport.width}x${r.viewport.height})${r.title ? `, title "${r.title}"` : ""}.`];
   if (screenshotToken) lines.push(`Screenshot: ${screenshotToken} (Michael sees this picture in the chat${screenshotNote ? `; ${screenshotNote}` : ""}).`);
-  const bad = r.errors.length + r.failedLoads.length + r.issues.length + r.stepFailures.length;
+  const lintMust = r.lint && lintMode(env) === "on" ? r.lint.must.length : 0;
+  const bad = r.errors.length + r.failedLoads.length + r.issues.length + r.stepFailures.length + lintMust;
   if (r.injected) {
     if (r.reportMissing) lines.push("The page never finished loading its own scripts, so errors and layout could not be checked (it may have crashed or hung before load).");
     lines.push(`PAGE ERRORS (${r.errors.length}): ${r.errors.length ? r.errors.map((e) => `\n- ${e}`).join("") : "none"}`);
     if (r.failedLoads.length) lines.push(`FAILED TO LOAD (${r.failedLoads.length}):${r.failedLoads.map((e) => `\n- ${e}`).join("")}`);
     lines.push(`LAYOUT PROBLEMS (${r.issues.length}): ${r.issues.length ? r.issues.map((e) => `\n- ${e}`).join("") : "none found by the automatic checks (the screenshot is still the real test)"}`);
     if (r.stepFailures.length) lines.push(`STEPS THAT FAILED:${r.stepFailures.map((e) => `\n- ${e}`).join("")}`);
+    if (r.lint) { const t = formatDesignLint(r.lint, { env }); if (t) lines.push(t); }
     if (r.warnings?.length) lines.push(`console warnings: ${r.warnings.slice(0, 5).join(" | ")}`);
   } else {
     lines.push("This was a live URL: only the screenshot, title and text could be read (errors and layout checks need the page's folder or .html file).");
   }
   lines.push(`TEXT ON THE PAGE: ${r.text ? r.text.slice(0, 1500) : "(no visible text)"}`);
-  if (bad) lines.push("Fix what is listed, then look again. A page with errors, broken loads or layout problems is not finished.");
+  if (bad) lines.push("Fix what is listed, then look again. A page with errors, broken loads, layout problems or must-fix design lint is not finished.");
   return lines.join("\n");
 }
 
@@ -587,7 +597,7 @@ export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env =
   } else {
     note = "no chat to save the screenshot into";
   }
-  const text = describeLook(r, { screenshotToken: token, screenshotNote: note });
+  const text = describeLook(r, { screenshotToken: token, screenshotNote: note, env });
   const withReview = review ? `${text}\nWHAT A VISION MODEL SEES IN THE SCREENSHOT (${vision.model}):\n${review}\nTreat what it names as real until you have looked at the page code and fixed or ruled it out.` : text;
   return designText ? `${withReview}\n${designText}` : withReview;
 }

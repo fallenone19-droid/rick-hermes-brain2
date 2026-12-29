@@ -25,6 +25,7 @@ Professional products look consistent because every screen draws from one set of
 
 3. Look at design/preview.html once (desktop) when you generate a system: it shows every component in the real palette, and the DESIGN CHECK grades the system itself. If the preview grades below B, change the choices (mood/hue/density), do not hand-edit tokens.
 
-4. In your answer, name the system in one line: "Design system: calm · light · comfortable · blue (contrast 12/12 pass)."
+4. Every look_at_page ends with a DESIGN LINT block. Unlike the eyes' gaps, these are MEASURED (contrast ratios, pixel sizes, raw colours in your css, redefined system classes): MUST FIX items are facts and block delivery — fix them in the code, do not argue with them. SHOULD FIX items are what separates B from A; do them when cheap.
+5. In your answer, name the system in one line: "Design system: calm · light · comfortable · blue (contrast 12/12 pass)."
 
 Why: a small model loses consistency first — the third screen drifts from the first. Tokens computed once and components that only use tokens make the app coherent by construction, and dark mode or a rebrand is a one-file change.
