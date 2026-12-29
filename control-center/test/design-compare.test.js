@@ -134,3 +134,19 @@ test("done gate: a phone run's design grade counts for an Android project", asyn
   const r = await g.deliveryCheck(d, "make the app");
   assert.equal(r.ok, false);
 });
+
+test("a look with no build still shows the design grade under the answer; every graded check is logged as one JSON line", async () => {
+  const g = createDoneGate({ env });
+  g.note("look_at_page", { target: path.join(GALLERY_DIR, "saas-dashboard.html") }, look("B"));
+  assert.match(g.closingNote("looks fine"), /— DESIGN CHECK: design B vs SaaS dashboard\./);
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "design-log-"));
+  const ask = async () => '{"grade":"B","default_styling":false,"matches":["m"],"gaps":["g"]}';
+  await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a dashboard", target: "/x/index.html", ask, env: { CONTROL_CENTER_DATA_DIR: data } });
+  const lines = fs.readFileSync(path.join(data, "design-checks.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].grade, "B");
+  assert.equal(lines[0].reference, "saas-dashboard");
+  assert.equal(lines[0].target, "/x/index.html");
+  assert.deepEqual(lines[0].gaps, ["g"]);
+  assert.match(formatDesignCheck({ id: "generic", name: "x", file: "" }, { grade: "B", matches: [], gaps: ["a"] }), /state the grade and the reference by name/);
+});

@@ -34,6 +34,12 @@ export const GENERIC_NOTES = Object.freeze([
   "Looks finished, not default: no unstyled browser defaults, no default serif font, no raw underlined blue links unless intended, nothing overlapping or misaligned.",
 ]);
 
+/** Every graded check, one JSON line, in the data folder (Michael asked for the grades to be auditable, 2026-12-29). */
+export function designLogPath(env = process.env) { return path.join(env.CONTROL_CENTER_DATA_DIR || path.resolve(process.cwd(), "data"), "design-checks.jsonl"); }
+export function logDesignCheck(entry, env = process.env) {
+  try { const f = designLogPath(env); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${JSON.stringify(entry)}\n`); } catch { /* a log that cannot be written never breaks a look */ }
+}
+
 export const DESIGN_CHECK_RE = /^DESIGN CHECK vs reference "([^"]+)"(?: \([^)]*\))?: grade ([A-F])\b/m;
 export const designEnabled = (env = process.env) => env.CHAT_DESIGN_CHECK !== "0";
 
@@ -76,7 +82,7 @@ export function designPrompt(ref, notes, { device = "desktop" } = {}) {
     `You are a strict but fair UI design reviewer. Grade the DESIGN of this screenshot (a ${device} view of an app someone just built) against this reference standard: "${ref.name}".`,
     "The reference works because:",
     ...notes.map((n, i) => `${i + 1}. ${n}`),
-    "Judge only what is visible in the screenshot. Do not judge features, data or code. Compare against the reasons above, not personal taste. A page in browser-default styling (default serif font, bare table borders, plain blue links, unstyled inputs, text where there should be tiles or cards) is a D even when its reading order is right.",
+    "Judge only what is visible in the screenshot. Do not judge features, data or code. Compare against the reasons above, not personal taste. Only list a gap you can point to: name the element and say what you see next to what it should be (e.g. 'the Referral bar fill is as long as the Organic fill although it says 8%'); if you are not sure something is wrong, leave it out — a short true list beats a long guessed one. A page in browser-default styling (default serif font, bare table borders, plain blue links, unstyled inputs, text where there should be tiles or cards) is a D even when its reading order is right.",
     'Answer with ONE JSON object and nothing else: {"grade":"A|B|C|D|F","default_styling":true|false,"matches":["reasons this screenshot already does well, a few words each"],"gaps":["one specific visible problem — then the concrete fix, e.g. KPI tiles are different heights — give them one fixed inner layout"]}',
     "default_styling is true when the page shows browser-default styling: a default serif font (Times), bare black table borders, plain underlined blue links, unstyled grey inputs or buttons, or plain paragraphs where tiles or cards should be.",
     "Keep any thinking under 120 words, then answer.",
@@ -100,14 +106,14 @@ export async function ollamaAskJson(bytes, mime, question, { model, base, apiKey
   try {
     // 1. The answer prefilled: no thinking phase, about 2s (qwen3-vl ignores think:false and otherwise thinks for 5-10k
     //    characters, running out of room on busy pages — seen 2026-12-28).
-    let res = await post({ think: false, options: { num_predict: 1500, temperature: 0.2 }, messages: [user, { role: "assistant", content: '{"grade":"' }] });
+    let res = await post({ think: false, options: { num_predict: 1500, temperature: 0 }, messages: [user, { role: "assistant", content: '{"grade":"' }] });
     if (res.ok) {
       const k = await res.json();
       const tail = String(k?.message?.content || "").trim();
       if (tail) { const full = tail.startsWith('{"grade":"') ? tail : `{"grade":"${tail}`; if (parseDesignVerdict(full)) return full; }
     }
     // 2. The schema route, with room to think.
-    res = await post({ format: VERDICT_SCHEMA, options: { num_predict: 8000, temperature: 0.2 }, messages: [user] });
+    res = await post({ format: VERDICT_SCHEMA, options: { num_predict: 8000, temperature: 0 }, messages: [user] });
     if (res.ok) {
       const j = await res.json();
       const text = String(j?.message?.content || "").trim();
@@ -155,6 +161,7 @@ export function formatDesignCheck(ref, v, { model = "", reason = "" } = {}) {
     /^[DF]$/.test(v.grade)
       ? `A ${v.grade} blocks delivery: fix the gaps for real, then look again.${ref.file ? ` To compare, look_at_page ${path.join(GALLERY_DIR, ref.file)} and press "Why this works".` : ""}`
       : `Fix the gaps that are real before you deliver; the Inspector sees this check.${ref.file && v.grade === "C" ? ` To compare, look_at_page ${path.join(GALLERY_DIR, ref.file)}.` : ""}`,
+    "The gaps come from a small vision model: check each one against the page code (and the screenshot) before changing anything; a gap that turns out wrong is dropped, not fixed. When you answer, state the grade and the reference by name.",
   );
   return lines.join("\n");
 }
@@ -176,13 +183,15 @@ export function parseDesignCheck(text) {
  * question, vision)` (page-eyes' visionAsk) is the fallback. Returns the DESIGN CHECK text, or "" when the check is
  * off or there is no vision model. Never throws.
  */
-export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, ask, env = process.env, dir = GALLERY_DIR } = {}) {
+export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, target = "", ask, env = process.env, dir = GALLERY_DIR } = {}) {
   try {
     if (!designEnabled(env) || !vision?.model || !png) return "";
     const ref = pickReference({ userText, pageText, title, android });
     const notes = referenceNotes(ref.id, dir);
+    const t0 = Date.now();
     const answer = await ollamaAskJson(png, "image/png", designPrompt(ref, notes, { device }), vision, typeof ask === "function" ? ask : null);
     const v = parseDesignVerdict(answer);
+    logDesignCheck({ at: new Date().toISOString(), target: String(target || ""), device, android, reference: ref.id, model: vision.model, ms: Date.now() - t0, grade: v ? v.grade : null, defaultStyling: v ? v.defaultStyling : null, gaps: v ? v.gaps : [], matches: v ? v.matches : [], raw: v ? undefined : String(answer || "").slice(0, 300), request: String(userText || "").slice(0, 200) }, env);
     return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120) });
   } catch (e) {
     return `DESIGN CHECK: not graded (${String(e?.message || e).slice(0, 100)}).`;

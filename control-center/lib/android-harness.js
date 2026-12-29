@@ -274,6 +274,6 @@ export async function runAndDescribe(args, { tenantBindKey, saveChatFile, counte
   }
   const text = describeRun(r, { screenshotToken: token });
   // the design check (2026-12-28): the phone screenshot graded against the mobile reference app; `design` = { vision, userText }
-  const designText = r.png && design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", android: true, device: "phone", ask: visionAsk }) : "";
+  const designText = r.png && design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", android: true, device: "phone", target: String(args?.folder || args?.apk || ""), ask: visionAsk }) : "";
   return designText ? `${text}\n${designText}` : text;
 }

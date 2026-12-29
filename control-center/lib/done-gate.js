@@ -456,7 +456,10 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (unbacked) return unbacked;
         const refused = deliveryRefusals.length ? `\n\n— DELIVERY: refused ${deliveryRefusals.length === 1 ? "once" : `${deliveryRefusals.length} times`} this message; the last time because: ${deliveryRefusals.at(-1).reasons.map((x) => x.split("\n")[0]).join("; ").slice(0, 400)}` : "";
         if (!builtCode()) {
-          return (pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "") + refused;
+          // a look with no build (Michael asks "look at X"): the design grade still shows, so it is never lost in a paraphrase (2026-12-29)
+          const seen = [...designs.values()].map((d) => `design ${d.grade} vs ${d.ref}`);
+          const designLine = seen.length ? `\n\n— DESIGN CHECK: ${seen.join(" · ")}.` : "";
+          return designLine + (pics.length ? `\n\n— DONE CHECK: NOT VERIFIED: the picture link${pics.length === 1 ? "" : "s"} in this answer ${pics.length === 1 ? "was" : "were"} never checked by a tool in this message and may not load.` : "") + refused;
         }
         if (sandboxOn()) return "\n\n— DONE CHECK: not verified: the Sandbox button is on, so tests, looks and phone runs could not happen. Turn it off and ask again to verify.";
         const miss = gate.missing();
