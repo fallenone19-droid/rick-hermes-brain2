@@ -132,6 +132,32 @@ test("a concept folder is not held to the rule (it is marked as a written concep
   assert.match(v.verified, /3 concepts tried \(a B, b B, c B\) · scaffold adapted/);
 });
 
+test("a later chat message (\"deliver it\"): the gate has no record of its own and reads the .scaffold.json marker the scaffold left", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "adapt-"));
+  const folder = path.join(d, "crm");
+  scaffoldApp({ ...CRM, folder }); // message 1 (another gate instance saw it)
+  assert.ok(fs.existsSync(path.join(folder, ".scaffold.json")), "the marker is on disk");
+  const g = createDoneGate({ env: noInspector }); // message 2
+  g.note("run_tests", { folder }, PASSED);
+  g.note("look_at_page", { target: folder }, CLEAN);
+  let v = await g.deliveryCheck(folder, "deliver it");
+  assert.equal(v.ok, false);
+  assert.match(v.text, /was not adapted: app\.js and app\.test\.js are still exactly what scaffold_app wrote/);
+  touch(path.join(folder, "app.js"), "\n// rule\n");
+  touch(path.join(folder, "app.test.js"), "\n// rule test\n");
+  await sleep(20);
+  g.note("run_tests", { folder }, PASSED);
+  v = await g.deliveryCheck(folder, "deliver it");
+  assert.equal(v.ok, true, v.text);
+  assert.match(v.verified, /scaffold adapted/);
+  // a hand-built folder with no marker is not held to the rule
+  const h = path.join(d, "hand"); fs.mkdirSync(h); fs.writeFileSync(path.join(h, "index.html"), "<h1>x</h1>"); fs.writeFileSync(path.join(h, "package.json"), "{}");
+  const g2 = createDoneGate({ env: noInspector });
+  g2.note("run_tests", { folder: h }, "NO TESTS TO RUN (no runner found).");
+  g2.note("look_at_page", { target: h }, CLEAN);
+  assert.equal((await g2.deliveryCheck(h, "deliver it")).ok, true);
+});
+
 test("CHAT_SCAFFOLD_ADAPT=0 turns the rule off; a scaffold whose output was an error records nothing", async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "adapt-"));
   const folder = path.join(d, "crm");

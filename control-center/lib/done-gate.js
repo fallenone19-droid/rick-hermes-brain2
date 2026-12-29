@@ -227,9 +227,21 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
    * The adapt rule: a scaffolded project folder whose app.js / app.test.js are still what scaffold_app wrote, or whose
    * tests did not run after they changed: the text of what to do, else "".
    */
+  /** The scaffold record for a project: this message's, else the .scaffold.json marker scaffold_app left on disk (an earlier message). */
+  const scaffoldOf = (proj) => {
+    if (scaffolds.has(proj)) return scaffolds.get(proj);
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(proj, ".scaffold.json"), "utf8"));
+      const rels = Object.keys(m.files || {});
+      const appRel = rels.find((x) => /(^|\/)app\.js$/.test(x)), testRel = rels.find((x) => /(^|\/)app\.test\.js$/.test(x));
+      if (!appRel || !testRel) return null;
+      return { at: 0, appJs: path.join(proj, appRel), appTestJs: path.join(proj, testRel), hashes: { appJs: m.files[appRel], appTestJs: m.files[testRel] } };
+    } catch { return null; }
+  };
   const adaptBlock = (proj) => {
-    const s = scaffolds.get(proj);
-    if (!s || !adaptOn()) return "";
+    if (!adaptOn()) return "";
+    const s = scaffoldOf(proj);
+    if (!s) return "";
     const appSame = fileHash(s.appJs) === s.hashes.appJs;
     const testSame = fileHash(s.appTestJs) === s.hashes.appTestJs;
     const rel = (f) => path.relative(proj, f) || path.basename(f);
@@ -268,7 +280,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
             if (c) conceptEntry(c.project, c.name).written = true;
             else {
               // the scaffold's own files are already on disk when this runs: the folder was new if nothing else is there
-              try { if (!fs.readdirSync(folder).some((n) => n !== "design" && n !== "concepts" && !rels.some((r) => r.split("/")[0] === n))) newProjects.add(projectOf(folder)); } catch { /* unreadable: not new */ }
+              try { if (!fs.readdirSync(folder).some((n) => n !== "design" && n !== "concepts" && !n.startsWith(".") && !rels.some((r) => r.split("/")[0] === n))) newProjects.add(projectOf(folder)); } catch { /* unreadable: not new */ }
               for (const rel of rels) noteWrite(path.join(folder, rel));
               const appJs = rels.find((x) => /(^|\/)app\.js$/.test(x));
               const appTestJs = rels.find((x) => /(^|\/)app\.test\.js$/.test(x));
@@ -531,7 +543,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           else { const m = concepts.get(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
           const az = adaptBlock(proj);
           if (az) reasons.push(az);
-          else if (scaffolds.has(proj)) ok.push("scaffold adapted (app.js + tests changed)");
+          else if (scaffoldOf(proj)) ok.push("scaffold adapted (app.js + tests changed)");
         }
         if (reasons.length) return gate.refuseDelivery(proj, reasons);
         if (inspector && env.CHAT_DONE_INSPECTOR !== "0") {

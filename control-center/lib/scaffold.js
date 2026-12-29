@@ -18,6 +18,7 @@
  * <field>=<value>", "sum <field>" (money or number), "average <field>", "count this week <field>", "count today
  * <field>". Dates are read as local days. A rule that is not understood is skipped and said so in the tool output.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeDesignSystem } from "./design-system.js";
@@ -664,6 +665,9 @@ export function generateScaffold(input = {}) {
   return { files, config: c, appDir };
 }
 
+/** The file writeScaffold leaves in the folder so the delivery gate can tell, in any later message, whether app.js / app.test.js were adapted. */
+export const SCAFFOLD_MARKER = ".scaffold.json";
+
 /** Write the scaffold + its design system into `folder`. Refuses a folder that already has an index.html or app.js. */
 export function writeScaffold(folder, input = {}) {
   const g = generateScaffold(input);
@@ -672,6 +676,10 @@ export function writeScaffold(folder, input = {}) {
   fs.mkdirSync(appFolder, { recursive: true });
   for (const [rel, text] of Object.entries(g.files)) { const full = path.join(folder, rel); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, text); }
   const ds = writeDesignSystem(appFolder, { name: input.name, category: input.category || (g.config.layout === "phone" ? "mobile-app" : "business-app"), mood: input.mood, theme: input.theme, density: input.density, hue: input.hue, font: input.font });
+  // the marker the delivery gate reads in a LATER chat message (the adapt rule): what the scaffold wrote, by hash
+  const sha = (t) => crypto.createHash("sha1").update(t).digest("hex");
+  const marker = { at: new Date().toISOString(), appDir: g.appDir, files: { [`${g.appDir}app.js`]: sha(g.files[`${g.appDir}app.js`]), [`${g.appDir}app.test.js`]: sha(g.files[`${g.appDir}app.test.js`]) } };
+  try { fs.writeFileSync(path.join(folder, SCAFFOLD_MARKER), JSON.stringify(marker, null, 2)); } catch { /* the gate then only knows this message */ }
   return { ok: true, folder, appFolder, appDir: g.appDir, files: Object.keys(g.files), design: ds, config: g.config, contents: g.files, designContents: null };
 }
 
