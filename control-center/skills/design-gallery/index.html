@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design gallery — reference apps with "why it works"</title>
+<style>
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f6f7f9;color:#1b1f27;padding:32px 24px;line-height:1.5}
+  h1{font-size:22px;margin:0 0 6px} p{color:#6b7280;margin:0 0 24px;max-width:70ch}
+  .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;max-width:1100px}
+  a{display:block;background:#fff;border:1px solid #e6e8ec;border-radius:10px;padding:16px;color:inherit;text-decoration:none}
+  a b{display:block;font-size:15px;margin-bottom:4px} a span{color:#6b7280;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Design gallery</h1>
+<p>Four reference applications, each with a <b>Why this works</b> panel. Open one with look_at_page (desktop and phone), press the yellow button to read the reasons, then read the file for the exact CSS. Reproduce the reasons, not the pixels.</p>
+<div class="g">
+  <a href="saas-dashboard.html"><b>SaaS dashboard</b><span>Dark, KPI tiles, trend chart, activity table. Hierarchy = reading order; one accent.</span></a>
+  <a href="business-app.html"><b>Business application (CRM)</b><span>Light, dense data made scannable by alignment; status as dot + word; filters as chips.</span></a>
+  <a href="mobile-app.html"><b>Mobile application (finance)</b><span>Phone-first, thumb zone, 44px targets, one hero number, bottom tabs.</span></a>
+  <a href="ai-command-center.html"><b>AI command center</b><span>State next to control, visible "live", red means one thing, contained logs.</span></a>
+</div>
+</body>
+</html>

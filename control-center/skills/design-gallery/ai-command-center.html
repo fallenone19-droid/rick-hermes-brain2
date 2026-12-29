@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference: AI command center</title>
+<style>
+  :root{ --page:#f4f5f7; --card:#fff; --line:#e4e7ec; --text:#161a22; --muted:#667085; --ok:#12a150; --bad:#d92d20; --accent:#2f54eb; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  *{box-sizing:border-box} body{margin:0;background:var(--page);color:var(--text);font-size:13px;line-height:1.45}
+  header{height:48px;background:#0f1320;color:#e6e9f2;display:flex;align-items:center;gap:14px;padding:0 20px}
+  header b{font-weight:600} header nav{display:flex;gap:14px;color:#9aa3b5;margin-left:12px} header nav span.on{color:#fff}
+  .live{display:inline-flex;align-items:center;gap:6px;color:#9aa3b5;margin-left:auto;font-size:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(18,161,80,.6);animation:pulse 1.6s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(18,161,80,0)}100%{box-shadow:0 0 0 0 rgba(18,161,80,0)}}
+  .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:16px 20px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .stat small{display:block;color:var(--muted);font-size:12px} .stat b{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+  .stat b.bad{color:var(--bad)}
+  .grid{display:grid;grid-template-columns:280px 1fr 300px;gap:12px;padding:12px 20px 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+  .card h2{font-size:13px;margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;align-items:center} .card h2 small{color:var(--muted);font-weight:400}
+  .feed{font-family:var(--mono);font-size:12px;height:360px;overflow:auto;background:#0f1320;color:#cfd6e4;border-radius:6px;padding:10px;line-height:1.5}
+  .feed .t{color:#7c8699} .feed .ok{color:#4ade80} .feed .err{color:#fb7185}
+  .copy{font-size:11px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted);cursor:pointer}
+  svg{width:100%;height:auto;display:block}
+  .job{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .job:first-of-type{border-top:0}
+  .job .n{font-weight:600} .job .m{color:var(--muted);font-size:12px;font-family:var(--mono)}
+  .bar{grid-column:1 / -1;display:flex;align-items:center;gap:10px}
+  .bar div{flex:1;height:6px;background:#eef0f4;border-radius:3px;overflow:hidden} .bar i{display:block;height:100%;background:var(--accent)}
+  .bar span{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;min-width:34px;text-align:right}
+  .acts{display:flex;gap:6px} .b{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+  .b.stop{color:var(--bad);border-color:#f3b4ae} .b.stop:hover{background:var(--bad);color:#fff}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px} .kv span:nth-child(odd){color:var(--muted)} .kv b{font-variant-numeric:tabular-nums;font-weight:500}
+  .meter{height:6px;background:#eef0f4;border-radius:3px;margin:6px 0 12px;overflow:hidden} .meter i{display:block;height:100%;background:var(--ok)}
+  .idle{color:var(--muted);font-size:12px;margin-top:8px}
+  @media (max-width:1000px){ .grid{grid-template-columns:1fr} .rail{order:-1} .feed{height:220px} }
+  .why{position:fixed;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));background:#fffbe6;color:#3b2f00;border:1px solid #f0d77a;border-radius:10px;padding:14px 16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.15);z-index:9}
+  .why h3{margin:0 0 8px;font-size:13px} .why ol{margin:0;padding-left:18px;display:grid;gap:6px} .why[hidden]{display:none}
+  .whybtn{position:fixed;right:16px;bottom:16px;z-index:10;background:#ffd84d;color:#3b2f00;border:0;border-radius:999px;padding:8px 12px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<header><b>Bohrix</b><nav><span class="on">Dashboard</span><span>Agents</span><span>Jobs</span><span>Servers</span><span>Activity</span></nav><span class="live"><i class="dot"></i>live · 12s ago</span></header>
+
+<section class="strip">
+  <div class="stat"><small>Agents running</small><b>12</b></div>
+  <div class="stat"><small>Jobs today</small><b>08</b></div>
+  <div class="stat"><small>Errors</small><b class="bad">02</b></div>
+  <div class="stat"><small>Success rate</small><b>98%</b></div>
+</section>
+
+<section class="grid">
+  <div class="card">
+    <h2>Live activity <button class="copy">Copy</button></h2>
+    <div class="feed" id="feed">
+<span class="t">09:14:02</span> agent-3 picked job <b>peekaboo-apk</b><br>
+<span class="t">09:14:05</span> build_android … gradle assembleDebug<br>
+<span class="t">09:14:41</span> <span class="ok">OK</span> APK 0.13 MB attached<br>
+<span class="t">09:14:44</span> run_android emulator-5554 … screenshot<br>
+<span class="t">09:15:02</span> <span class="err">ERR</span> agent-7 model timeout after 300s, retrying<br>
+<span class="t">09:15:09</span> agent-1 look_at_page phone 390x844<br>
+<span class="t">09:15:12</span> inspector grade B · deliver() allowed<br>
+<span class="t">09:15:14</span> <span class="ok">OK</span> delivered dl_my8… · phone alert queued<br>
+    </div>
+    <div class="idle">Nothing new for 12s — still watching.</div>
+  </div>
+
+  <div class="card">
+    <h2>Throughput <small>jobs / hour, today</small></h2>
+    <svg viewBox="0 0 600 150" aria-label="throughput">
+      <g stroke="#eef0f4"><line x1="0" y1="30" x2="600" y2="30"/><line x1="0" y1="70" x2="600" y2="70"/><line x1="0" y1="110" x2="600" y2="110"/></g>
+      <path d="M0 120 C80 118,120 105,180 100 S280 80,340 70 S440 40,520 36 S580 30,600 28" fill="none" stroke="#2f54eb" stroke-width="2"/>
+      <circle cx="340" cy="70" r="4" fill="#2f54eb"/><text x="350" y="48" font-size="12" fill="#2f54eb">+24.1%</text>
+    </svg>
+    <h2 style="margin-top:14px">Running jobs <small>3</small></h2>
+    <div class="job"><div><div class="n">peekaboo-apk</div><div class="m">agent-3 · 02:41 elapsed</div></div><div class="acts"><button class="b">Inspect</button><button class="b stop">Stop</button></div><div class="bar"><div><i style="width:72%"></i></div><span>72%</span></div></div>
+    <div class="job"><div><div class="n">lawn-care-site</div><div class="m">agent-1 · 00:58 elapsed</div></div><div class="acts"><button class="b">Inspect</button><button class="b stop">Stop</button></div><div class="bar"><div><i style="width:31%"></i></div><span>31%</span></div></div>
+    <div class="job"><div><div class="n">tts-voice-test</div><div class="m">agent-7 · 04:12 elapsed · retry 1</div></div><div class="acts"><button class="b">Inspect</button><button class="b stop">Stop</button></div><div class="bar"><div><i style="width:12%"></i></div><span>12%</span></div></div>
+  </div>
+
+  <div class="card rail">
+    <h2>Server status</h2>
+    <div class="kv"><span>GPU</span><b>RTX 3090</b></div>
+    <div class="meter"><i style="width:81%"></i></div>
+    <div class="kv"><span>VRAM</span><b>19.5 / 24 GB</b><span>Model</span><b>muse-1.5 · 128k</b><span>Gen speed</span><b>43.9 tok/s</b><span>Queue</span><b>0</b><span>Health</span><b style="color:var(--ok)">● ok</b></div>
+    <h2 style="margin-top:16px">Connected tools</h2>
+    <div class="kv"><span>Whisper STT</span><b style="color:var(--ok)">● up</b><span>TTS</span><b style="color:var(--muted)">○ disabled</b><span>Emulator</span><b style="color:var(--ok)">● booted</b></div>
+  </div>
+</section>
+
+<button class="whybtn" onclick="document.querySelector('.why').hidden=!document.querySelector('.why').hidden;this.hidden=true">Why this works</button>
+<aside class="why" hidden>
+  <h3>Why this works (teaching notes)</h3>
+  <ol>
+    <li><b>State and control together.</b> Each running job has its name, elapsed time, progress and its own Inspect / Stop on the same row. No separate "manage" page.</li>
+    <li><b>"Live" is visible:</b> a pulsing dot, a relative time, newest log lines at the bottom. When nothing moves, the UI says so instead of looking frozen.</li>
+    <li><b>Red means one thing.</b> Errors and Stop are the only red; healthy is green; the rest is grey. A glance finds the problem.</li>
+    <li><b>Logs are contained:</b> monospace, 12px, fixed-height scroll with a Copy button — a long log never pushes controls off screen.</li>
+    <li><b>Numbers are a strip, not a wall:</b> four big tabular figures answer "is everything okay?" before any detail.</li>
+    <li><b>No modals.</b> Details open in the right rail or inline, so the feed is never hidden.</li>
+    <li><b>Responsive by priority:</b> under 1000px the rail (health) comes first, then jobs, then the feed.</li>
+  </ol>
+</aside>
+</body>
+</html>

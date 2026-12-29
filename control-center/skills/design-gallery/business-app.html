@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference: Business application (CRM)</title>
+<style>
+  :root{
+    --page:#f6f7f9; --card:#ffffff; --line:#e6e8ec; --text:#1b1f27; --muted:#6b7280; --accent:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+    --r:8px; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box} body{margin:0;background:var(--page);color:var(--text);font-size:13px;line-height:1.45}
+  .app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+  aside.side{background:var(--card);border-right:1px solid var(--line);padding:16px 12px}
+  .brand{font-weight:700;font-size:15px;padding:6px 10px 16px}
+  .group{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:14px 10px 6px}
+  .side a{display:block;padding:8px 10px;border-radius:var(--r);color:var(--text)} .side a.on{background:#eef2ff;color:var(--accent);font-weight:600}
+  main{padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+  .crumb{color:var(--muted);font-size:12px} .crumb b{color:var(--text);font-weight:500}
+  h1{margin:2px 0 0;font-size:20px;font-weight:600}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .in{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;color:var(--muted);min-width:140px}
+  .chip{background:#eef2ff;color:var(--accent);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:500}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:var(--r);padding:9px 14px;font-weight:600;cursor:pointer;margin-left:auto}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .label{font-size:12px;color:var(--muted)} .num{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px}
+  .delta{font-size:12px;color:var(--ok);margin-left:8px}
+  .card h2{margin:0 0 12px;font-size:14px;font-weight:600;display:flex;justify-content:space-between} .card h2 small{color:var(--muted);font-weight:400}
+  .bars{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:140px}
+  .bars i{display:block;background:#c7d2fe;border-radius:4px 4px 0 0} .bars i.now{background:var(--accent)}
+  .months{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;color:var(--muted);font-size:11px;text-align:center;margin-top:6px}
+  table{width:100%;border-collapse:collapse}
+  thead th{position:sticky;top:0;background:var(--card);text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:10px;border-bottom:1px solid var(--line)}
+  td{padding:0 10px;height:44px;border-bottom:1px solid var(--line);vertical-align:middle} .n{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 9px;border-radius:999px;background:#f3f4f6;color:#374151}
+  .pill i{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .pill.ok{background:#ecfdf5;color:var(--ok)} .pill.warn{background:#fffbeb;color:var(--warn)} .pill.bad{background:#fef2f2;color:var(--bad)}
+  .av{display:inline-block;width:24px;height:24px;border-radius:50%;background:#dbeafe;color:#1e3a8a;font-size:11px;font-weight:600;text-align:center;line-height:24px;margin-right:6px}
+  .more{color:var(--muted);cursor:pointer}
+  .pager{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;padding-top:12px}
+  .pager span b{color:var(--text)}
+  @media (max-width:1024px){ th:nth-child(4),td:nth-child(4){display:none} }
+  @media (max-width:900px){ .app{grid-template-columns:1fr} aside.side{display:none} main{padding:16px} }
+  @media (max-width:640px){ /* rows become cards */
+    thead{display:none} table,tbody,tr,td{display:block} tr{border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;padding:8px 10px;background:var(--card)}
+    td{height:auto;padding:4px 0;border:0;display:flex;justify-content:space-between;gap:8px} td::before{content:attr(data-h);color:var(--muted)} .n{text-align:left}
+  }
+  .why{position:fixed;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));background:#fffbe6;color:#3b2f00;border:1px solid #f0d77a;border-radius:10px;padding:14px 16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.15);z-index:9}
+  .why h3{margin:0 0 8px;font-size:13px} .why ol{margin:0;padding-left:18px;display:grid;gap:6px} .why[hidden]{display:none}
+  .whybtn{position:fixed;right:16px;bottom:16px;z-index:10;background:#ffd84d;color:#3b2f00;border:0;border-radius:999px;padding:8px 12px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">Octav CRM</div>
+    <div class="group">Workspace</div><a>Overview</a><a class="on">Leads</a><a>Contacts</a><a>Companies</a>
+    <div class="group">Sales</div><a>Deals &amp; pipeline</a><a>Tasks</a><a>Inbox</a>
+    <div class="group">Analytics</div><a>Revenue reports</a><a>Sales forecast</a><a>Team performance</a>
+  </aside>
+  <main>
+    <div><div class="crumb">Workspace / <b>Leads</b></div><h1>Leads</h1></div>
+    <div class="filters">
+      <div class="in">01 Apr – 30 Jun 2026</div><div class="in">All pipelines</div><div class="in" style="flex:1;min-width:180px">Search leads…</div>
+      <span class="chip">Owner: Jessica ✕</span>
+      <button class="btn">+ New lead</button>
+    </div>
+
+    <section class="stats">
+      <div class="card"><div class="label">Pipeline value</div><div class="num">$845,300<span class="delta">▲ 1.5%</span></div></div>
+      <div class="card"><div class="label">Open leads</div><div class="num">142</div></div>
+      <div class="card"><div class="label">Won this quarter</div><div class="num">$1,951,326<span class="delta">▲ 4.2%</span></div></div>
+    </section>
+
+    <section class="card">
+      <h2>Monthly revenue <small>2026</small></h2>
+      <div class="bars"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:62%"></i><i style="height:70%"></i><i style="height:66%"></i><i style="height:80%"></i><i style="height:74%"></i><i style="height:88%"></i><i style="height:92%"></i><i style="height:84%"></i><i class="now" style="height:96%"></i></div>
+      <div class="months"><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Leads <small>12 of 142</small></h2>
+      <table>
+        <thead><tr><th>Name</th><th>Company</th><th>Status</th><th>Source</th><th class="n">Value</th><th>Owner</th><th></th></tr></thead>
+        <tbody>
+          <tr><td data-h="Name">Priya Nair</td><td data-h="Company">Helios Labs</td><td data-h="Status"><span class="pill ok"><i></i>Qualified</span></td><td data-h="Source">Website</td><td data-h="Value" class="n">$24,000</td><td data-h="Owner"><span class="av">JS</span>Jessica</td><td class="more">⋯</td></tr>
+          <tr><td data-h="Name">Tomás Reyes</td><td data-h="Company">Brightline</td><td data-h="Status"><span class="pill warn"><i></i>Negotiating</span></td><td data-h="Source">Referral</td><td data-h="Value" class="n">$58,500</td><td data-h="Owner"><span class="av">JS</span>Jessica</td><td class="more">⋯</td></tr>
+          <tr><td data-h="Name">Mei Lin</td><td data-h="Company">Castor &amp; Co</td><td data-h="Status"><span class="pill"><i></i>New</span></td><td data-h="Source">Ads</td><td data-h="Value" class="n">$6,200</td><td data-h="Owner"><span class="av">AK</span>Arun</td><td class="more">⋯</td></tr>
+          <tr><td data-h="Name">Daniel Okafor</td><td data-h="Company">Fenwick</td><td data-h="Status"><span class="pill bad"><i></i>Lost</span></td><td data-h="Source">Event</td><td data-h="Value" class="n">$12,000</td><td data-h="Owner"><span class="av">AK</span>Arun</td><td class="more">⋯</td></tr>
+        </tbody>
+      </table>
+      <div class="pager"><span>Showing <b>1–4</b> of 142</span><span>‹ 1 <b>2</b> 3 … 36 ›</span></div>
+    </section>
+  </main>
+</div>
+
+<button class="whybtn" onclick="document.querySelector('.why').hidden=!document.querySelector('.why').hidden;this.hidden=true">Why this works</button>
+<aside class="why" hidden>
+  <h3>Why this works (teaching notes)</h3>
+  <ol>
+    <li><b>Dense but scannable through alignment:</b> text left, numbers right in tabular figures, one 1px row line, 44px rows, 13px body. No zebra stripes, no borders on every cell.</li>
+    <li><b>Status is dot + word</b>, never colour alone, so it reads for colour-blind users and in print.</li>
+    <li><b>You always know where you are:</b> grouped sidebar by job, breadcrumb, page title, "12 of 142" count.</li>
+    <li><b>Filters live above the data</b> and applied ones show as removable chips, so a short list is never a mystery.</li>
+    <li><b>One accent (blue)</b> for the primary button, links and the current bar. Grey does the rest. Red only means Lost / destructive.</li>
+    <li><b>Responsive by priority:</b> a low-value column hides first, then the sidebar, then rows become labelled cards under 640px.</li>
+    <li><b>Sticky table header</b> so long lists keep their column meaning while scrolling.</li>
+  </ol>
+</aside>
+</body>
+</html>

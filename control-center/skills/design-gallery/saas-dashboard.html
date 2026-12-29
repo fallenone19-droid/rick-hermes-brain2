@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference: SaaS dashboard</title>
+<style>
+  /* ---- tokens: three stepped surfaces, one accent, tabular numbers ---- */
+  :root{
+    --page:#0f1115; --card:#15181f; --raise:#1c2029; --line:rgba(255,255,255,.06);
+    --text:#e8eaf0; --muted:#8b91a1; --accent:#ff7a1a; --up:#2fbf71; --down:#ef5350;
+    --r:8px; --gap:16px; --pad:24px;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box} body{margin:0;background:var(--page);color:var(--text);font-size:14px;line-height:1.45}
+  a{color:inherit;text-decoration:none}
+  .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  /* ---- nav ---- */
+  nav{background:var(--card);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px;font-weight:600}
+  .brand i{width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-block}
+  nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r);color:var(--muted)}
+  nav a.on{background:var(--raise);color:var(--text)}
+  nav a span.dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.6}
+  /* ---- main ---- */
+  main{padding:var(--pad);display:flex;flex-direction:column;gap:var(--gap)}
+  .top{display:flex;align-items:center;gap:12px}
+  .search{flex:1;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px;color:var(--muted)}
+  .btn{background:var(--accent);color:#1a0d00;border:0;border-radius:var(--r);padding:9px 14px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line)}
+  h1{font-size:20px;margin:4px 0 0;font-weight:600} .sub{color:var(--muted);margin:0}
+  /* ---- KPI tiles: identical boxes so values, not boxes, get compared ---- */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--gap)} /* 180 not 200: four tiles must fit one row at 1100px beside a 220px nav */
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:6px}
+  .label{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .num{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .delta{font-size:12px;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;width:max-content}
+  .delta.up{background:rgba(47,191,113,.12);color:var(--up)} .delta.down{background:rgba(239,83,80,.12);color:var(--down)}
+  /* ---- charts row ---- */
+  .row{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .card h2{font-size:14px;margin:0 0 12px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+  .card h2 small{color:var(--muted);font-weight:400}
+  svg{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:16px;color:var(--muted);font-size:12px;margin-top:8px}
+  .legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .src{display:flex;flex-direction:column;gap:10px} .src div{display:flex;justify-content:space-between;font-size:13px}
+  .bar{height:6px;background:var(--raise);border-radius:3px;overflow:hidden} .bar i{display:block;height:100%;background:var(--accent)}
+  /* ---- table ---- */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:11px 10px;border-bottom:1px solid var(--line)} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--raise);color:var(--muted)}
+  .skeleton{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--raise),#262b36,var(--raise));background-size:200% 100%;animation:sk 1.4s infinite}
+  @keyframes sk{to{background-position:-200% 0}}
+  /* ---- responsive: nav becomes a top bar, rows stack ---- */
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr} nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
+    .brand{padding:6px 10px} .row{grid-template-columns:1fr} main{padding:16px} th:nth-child(3),td:nth-child(3){display:none}
+  }
+  /* ---- the WHY panel (teaching aid; not part of the product) ---- */
+  .why{position:fixed;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));background:#fffbe6;color:#3b2f00;border:1px solid #f0d77a;border-radius:10px;padding:14px 16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:9}
+  .why h3{margin:0 0 8px;font-size:13px} .why ol{margin:0;padding-left:18px;display:grid;gap:6px} .why[hidden]{display:none}
+  .whybtn{position:fixed;right:16px;bottom:16px;z-index:10;background:#ffd84d;color:#3b2f00;border:0;border-radius:999px;padding:8px 12px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand"><i></i>Buildly</div>
+    <a class="on"><span class="dot"></span>Dashboard</a>
+    <a><span class="dot"></span>Data sources</a>
+    <a><span class="dot"></span>Reports</a>
+    <a><span class="dot"></span>AI insights</a>
+    <a><span class="dot"></span>Team</a>
+    <a><span class="dot"></span>Settings</a>
+  </nav>
+  <main>
+    <div class="top"><div class="search">Search reports, metrics, sessions…</div><button class="btn ghost">Export</button><button class="btn">Share</button></div>
+    <div><h1>Welcome back, Rakib</h1><p class="sub">Last 30 days · updated 2 min ago</p></div>
+
+    <section class="tiles">
+      <div class="tile"><span class="label">Total revenue</span><span class="num">$248,320</span><span class="delta up">▲ 12.4%</span></div>
+      <div class="tile"><span class="label">Active users</span><span class="num">12,840</span><span class="delta up">▲ 3.1%</span></div>
+      <div class="tile"><span class="label">Conversion rate</span><span class="num">3.8%</span><span class="delta down">▼ 0.4 pt</span></div>
+      <div class="tile"><span class="label">Avg. order</span><span class="num">$72.40</span><span class="delta up">▲ 1.9%</span></div>
+    </section>
+
+    <section class="row">
+      <div class="card">
+        <h2>Revenue vs conversion <small>weekly</small></h2>
+        <svg viewBox="0 0 600 200" aria-label="line chart">
+          <g stroke="rgba(255,255,255,.06)"><line x1="0" y1="40" x2="600" y2="40"/><line x1="0" y1="90" x2="600" y2="90"/><line x1="0" y1="140" x2="600" y2="140"/><line x1="0" y1="190" x2="600" y2="190"/></g>
+          <path d="M0 150 C60 140,90 120,140 118 S230 95,280 90 S360 70,420 72 S520 50,600 38" fill="none" stroke="#ff7a1a" stroke-width="2"/>
+          <path d="M0 170 C70 168,110 150,160 152 S240 140,300 142 S380 128,440 126 S530 118,600 110" fill="none" stroke="#8b91a1" stroke-width="1.5" stroke-dasharray="4 4"/>
+        </svg>
+        <div class="legend"><span><b style="background:#ff7a1a"></b>Revenue</span><span><b style="background:#8b91a1"></b>Conversion</span></div>
+      </div>
+      <div class="card src">
+        <h2>Traffic sources</h2>
+        <div><span>Organic</span><span>52%</span></div><div class="bar"><i style="width:52%"></i></div>
+        <div><span>Paid</span><span>26%</span></div><div class="bar"><i style="width:26%;opacity:.7"></i></div>
+        <div><span>Direct</span><span>14%</span></div><div class="bar"><i style="width:14%;opacity:.5"></i></div>
+        <div><span>Referral</span><span>8%</span></div><div class="bar"><i style="width:8%;opacity:.35"></i></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent activity <small>live</small></h2>
+      <table>
+        <thead><tr><th>Customer</th><th>Plan</th><th>Source</th><th class="n">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Acme Co.</td><td>Growth</td><td>Organic</td><td class="n">$1,240.00</td><td><span class="pill">Paid</span></td></tr>
+          <tr><td>Northwind</td><td>Starter</td><td>Referral</td><td class="n">$240.00</td><td><span class="pill">Trial</span></td></tr>
+          <tr><td>Globex</td><td>Enterprise</td><td>Paid</td><td class="n">$8,900.00</td><td><span class="pill">Paid</span></td></tr>
+          <tr><td><div class="skeleton" style="width:120px"></div></td><td><div class="skeleton" style="width:60px"></div></td><td><div class="skeleton" style="width:60px"></div></td><td class="n"><div class="skeleton" style="width:70px;margin-left:auto"></div></td><td><div class="skeleton" style="width:48px"></div></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<button class="whybtn" onclick="document.querySelector('.why').hidden=!document.querySelector('.why').hidden;this.hidden=true">Why this works</button>
+<aside class="why" hidden>
+  <h3>Why this works (teaching notes)</h3>
+  <ol>
+    <li><b>Hierarchy = reading order.</b> Numbers → trend → detail, top to bottom. The question "how are we doing?" is answered without scrolling.</li>
+    <li><b>Identical KPI tiles</b> so the eye compares values, not boxes. One number per tile, label small and muted.</li>
+    <li><b>One accent.</b> Orange is used for exactly two things: the primary button and the main chart line. Green/red only mean up/down.</li>
+    <li><b>Stepped dark surfaces</b> (page → card → raised) with 1px faint borders. No pure white on pure black.</li>
+    <li><b>Rhythm.</b> 24px page padding, 16px gaps, 8px radius, 12px uppercase labels, 28px tabular numbers. Nothing touches an edge.</li>
+    <li><b>States are designed.</b> The last table row is a loading skeleton; a brand-new account never looks broken.</li>
+    <li><b>Responsive.</b> Under 900px the nav becomes a top bar, the chart row stacks, and a low-value table column hides.</li>
+  </ol>
+</aside>
+</body>
+</html>

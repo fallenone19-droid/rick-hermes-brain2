@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reference: Mobile application (finance)</title>
+<style>
+  :root{ --bg:#0b0f14; --card:#141a22; --line:rgba(255,255,255,.07); --text:#eef2f6; --muted:#8a94a3; --accent:#19c6c0; --up:#2fd27a; --r:16px;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  *{box-sizing:border-box} body{margin:0;background:#05070a;color:var(--text);font-size:16px;line-height:1.4;display:flex;justify-content:center}
+  /* phone-first: the layout is one column and stays centred on wide screens instead of stretching */
+  .screen{width:100%;max-width:430px;min-height:100vh;background:var(--bg);padding:max(16px,env(safe-area-inset-top)) 16px calc(72px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;position:relative}
+  .hdr{display:flex;justify-content:space-between;align-items:center}
+  .hdr small{display:block;color:var(--muted);font-size:13px} .hdr b{font-size:22px;font-weight:600}
+  .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#19c6c0,#3b82f6)}
+  /* the one decorated surface = the focal point */
+  .balance{border-radius:var(--r);padding:20px;background:linear-gradient(135deg,#0f766e 0%,#19c6c0 60%,#7dd3fc 100%);color:#04201f}
+  .balance small{font-size:13px;opacity:.8} .balance .amt{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:4px 0 12px}
+  .balance .row{display:flex;gap:18px;font-size:13px} .balance .row b{display:block;font-size:15px}
+  .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center;font-size:12px;color:var(--muted)}
+  .actions button{width:100%;aspect-ratio:1;max-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--accent);font-size:20px;display:block;margin:0 auto 6px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:12px;padding:4px;font-size:14px}
+  .seg span{padding:9px;text-align:center;border-radius:9px;color:var(--muted)} .seg span.on{background:#1f2937;color:var(--text);font-weight:600}
+  .chart{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:90px;padding:0 4px}
+  .chart i{display:block;background:#1f2a37;border-radius:6px} .chart i.on{background:var(--accent)}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;color:var(--muted);font-size:12px}
+  h2{font-size:15px;margin:0;display:flex;justify-content:space-between;font-weight:600} h2 a{color:var(--accent);font-size:13px;text-decoration:none;font-weight:500}
+  .list{display:flex;flex-direction:column}
+  .tx{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)}
+  .ic{width:44px;height:44px;border-radius:12px;background:var(--card);display:grid;place-items:center;font-size:18px}
+  .tx .t{font-size:15px} .tx .s{font-size:13px;color:var(--muted)} .tx .a{font-variant-numeric:tabular-nums;font-size:15px;text-align:right}
+  .tx .a.in{color:var(--up)}
+  .empty{display:none;color:var(--muted);text-align:center;padding:24px 8px;font-size:14px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:430px;background:#0e1319;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+  .tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px;justify-content:center;font-size:11px;color:var(--muted);text-decoration:none}
+  .tabs a.on{color:var(--accent)} .tabs a i{font-style:normal;font-size:18px}
+  .why{position:fixed;left:16px;right:16px;top:16px;margin:auto;max-width:430px;background:#fffbe6;color:#3b2f00;border:1px solid #f0d77a;border-radius:10px;padding:14px 16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:9}
+  .why h3{margin:0 0 8px;font-size:13px} .why ol{margin:0;padding-left:18px;display:grid;gap:6px} .why[hidden]{display:none}
+  .whybtn{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:10;background:#ffd84d;color:#3b2f00;border:0;border-radius:999px;padding:6px 12px;font-weight:600;font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="hdr"><div><small>Good morning</small><b>Alex</b></div><div class="av"></div></div>
+
+  <section class="balance">
+    <small>Total balance</small>
+    <div class="amt">$9,284.10</div>
+    <div class="row"><span>Income <b>+$3,120</b></span><span>Spent <b>$1,842</b></span></div>
+  </section>
+
+  <section class="actions">
+    <div><button aria-label="Send">↗</button>Send</div>
+    <div><button aria-label="Request">↙</button>Request</div>
+    <div><button aria-label="Top up">＋</button>Top up</div>
+    <div><button aria-label="More">⋯</button>More</div>
+  </section>
+
+  <div class="seg"><span>Week</span><span class="on">Month</span><span>Year</span></div>
+  <div><div class="chart"><i style="height:40%"></i><i style="height:65%"></i><i style="height:30%"></i><i class="on" style="height:90%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i></div>
+  <div class="days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div></div>
+
+  <h2>Recent <a>See all</a></h2>
+  <div class="list">
+    <div class="tx"><div class="ic">☕</div><div><div class="t">Blue Bottle Coffee</div><div class="s">Today · Food &amp; drink</div></div><div class="a">$6.40</div></div>
+    <div class="tx"><div class="ic">💼</div><div><div class="t">Salary — Northwind</div><div class="s">Yesterday · Income</div></div><div class="a in">+$3,120.00</div></div>
+    <div class="tx"><div class="ic">🚇</div><div><div class="t">Metro card</div><div class="s">Yesterday · Transport</div></div><div class="a">$32.00</div></div>
+    <div class="tx"><div class="ic">🛒</div><div><div class="t">Whole Foods</div><div class="s">Mon · Groceries</div></div><div class="a">$84.17</div></div>
+    <div class="empty">No transactions yet. Tap <b>Top up</b> to add money and you'll see them here.</div>
+  </div>
+</div>
+
+<nav class="tabs">
+  <a class="on"><i>⌂</i>Home</a><a><i>↔</i>Transfers</a><a><i>▦</i>Cards</a><a><i>◔</i>Insights</a><a><i>☺</i>Profile</a>
+</nav>
+
+<button class="whybtn" onclick="document.querySelector('.why').hidden=!document.querySelector('.why').hidden;this.hidden=true">Why this works</button>
+<aside class="why" hidden>
+  <h3>Why this works (teaching notes)</h3>
+  <ol>
+    <li><b>Thumb zone.</b> Things you tap (actions, tabs) sit low; things you read sit high. One hand, no stretching.</li>
+    <li><b>Arm's-length type:</b> 15–16px body, 22–34px for the hero number, nothing important under 12px.</li>
+    <li><b>Touch targets 44–48px</b> with gaps; list rows are 56px; the tab bar is 48px tall plus the safe area.</li>
+    <li><b>One hero.</b> The balance card is the only decorated surface, so it is the focal point. Everything else is quiet.</li>
+    <li><b>Readable money:</b> right-aligned tabular amounts; income shows "+" <i>and</i> green, so the sign survives without colour.</li>
+    <li><b>No hover.</b> Every control works by tap alone. The empty state says what to do first.</li>
+    <li><b>Layout:</b> <code>max-width:430px</code> centred, bottom padding = tab-bar height + safe area so content is never covered.</li>
+  </ol>
+</aside>
+</body>
+</html>

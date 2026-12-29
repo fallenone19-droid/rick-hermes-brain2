@@ -9,7 +9,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "build");
-const MAX_CHARS = 12000; // raised 2026-12-28 (was 6000) so the six-layers design skill fits; trivial in Muse's 128k window
+const MAX_CHARS = 24000; // 6000 → 12000 (six layers) → 24000 (four design examples, 2026-12-28); still small in Muse's 128k window
+// `{{SKILLS_DIR}}` in a skill file becomes the absolute skills folder (readBuildSkills), so a skill can point at
+// skills/design-gallery/*.html for look_at_page / read_file in whichever runtime it lives.
 
 const BUILD_WORDS = /\b(build|make|create|write|code|develop|implement|add|change|fix|update|improve|redo|rework|extend)\b/i;
 const THING_WORDS = /\b(app|apps|page|pages|site|website|web ?page|game|tool|program|script|calculator|form|dashboard|button|feature|html|css|javascript|js|saas|api|bot|tracker|list|table|board|ui|screen|file|index\.html)\b/i;
@@ -26,7 +28,7 @@ export function readBuildSkills(dir = DIR) {
       .readdirSync(dir)
       .filter((f) => f.endsWith(".md"))
       .sort()
-      .map((f) => fs.readFileSync(path.join(dir, f), "utf8").trim())
+      .map((f) => fs.readFileSync(path.join(dir, f), "utf8").trim().replaceAll("{{SKILLS_DIR}}", path.dirname(dir)))
       .filter(Boolean);
   } catch {
     return [];
