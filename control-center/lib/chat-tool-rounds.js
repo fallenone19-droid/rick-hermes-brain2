@@ -13,6 +13,9 @@
  *   - the nudge (2026-12-22, after Morty re-ran run_tests/git/plan/deliver for 90 steps on a finished job): the same
  *     call with the same arguments, run a third time with nothing changed on disk in between, is not run; the model
  *     is told to answer now or do a different step instead. After 5 such nudges in one message the run wraps up;
+ *   - the read rule (2026-12-29, after 45 of 86 steps of a live build were re-reads of unchanged files in varying
+ *     wording): a file (or folder listing, or search) already read twice since the last change is not read again,
+ *     whatever the command; the model is told the content is above. 10 such refusals with no change in between wrap the run up;
  *   - either way the model gets ONE last turn with no tools to say what it finished, what is left and what failed.
  *     If that turn fails or comes back empty, a plain sentence with the list of the last steps is used. A model
  *     server error in the middle of the work ends the same way. The chat never ends on a bare stop line;
@@ -46,18 +49,88 @@ export function cutText(text, n) {
  * results) repeated SAME_STEP_LIMIT times in a row.
  */
 /** Tool calls that change something on disk; after one of these, running the same check again is fair. */
-const CHANGING_TOOLS = new Set(["write_file", "edit_file", "apply_sandbox_changes", "add_dependency", "build_android", "workers"]); // workers: a finished worker may have changed files
-const READ_ONLY_SHELL = /^\s*(cd\s+[^&;|]+&&\s*)?(ls|ll|cat|less|head|tail|wc|grep|rg|find|pwd|echo|printf|tree|stat|file|which|type|du|df|date|whoami|uname|env|printenv|npm\s+(ls|list|view|info)|git\s+(status|log|diff|show|branch)|node\s+--check|python3?\s+-m\s+py_compile)\b[^&;|]*$/;
+const CHANGING_TOOLS = new Set(["write_file", "edit_file", "apply_sandbox_changes", "add_dependency", "build_android", "workers", "make_design_system", "scaffold_app", "pictures"]); // workers: a finished worker may have changed files
+const READ_ONLY_CMDS = /^(ls|ll|cat|less|more|head|tail|wc|grep|egrep|fgrep|rg|find|pwd|echo|printf|tree|stat|file|which|type|du|df|date|whoami|uname|env|printenv|nl|sort|uniq|cut|tr|awk|diff|jq|basename|dirname|realpath|readlink|true|test|\[|npm\s+(ls|list|view|info)|git\s+(status|log|diff|show|branch|ls-files)|node\s+--check|python3?\s+-m\s+py_compile)(\s|$)/;
+/**
+ * A shell command that only reads: every segment (split on && || ; |) is a read-only command, a leading `cd` is
+ * fine, `sed` without -i is fine, and nothing is redirected into a file (`2>/dev/null`, `2>&1`, `>/dev/null` are
+ * fine). 2026-12-29: Morty's build-time reads were compound lines (`cd X && sed -n '1,120p' app.js; echo ===; cat
+ * index.html`); the old single-command regex called each one a change, which cleared the repeat counter every time,
+ * so 45 of 86 steps of the live CustomerHub build were re-reads of unchanged files and the nudge never fired.
+ */
+export function isReadOnlyShell(command) {
+  const cmd = String(command || "").trim();
+  if (!cmd) return false;
+  if (/\$\(|`/.test(cmd)) return false; // substitutions can hide anything
+  if (/(^|[^2&])>(?!\s*(\/dev\/null|&[12]))/.test(cmd) || /\d?>>/.test(cmd)) return false; // writing into a file
+  const unquoted = cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "Q"); // a | or ; inside quotes (grep "a\|b") is not a separator
+  const segments = unquoted.split(/\s*(?:&&|\|\||;|\|)\s*/).map((x) => x.trim()).filter(Boolean);
+  for (const seg of segments) {
+    if (/^cd\s/.test(seg) || seg === "cd") continue;
+    if (/^sed\s/.test(seg)) { if (/\s-[a-zA-Z]*i|--in-place/.test(seg)) return false; continue; }
+    if (/^xargs\s+(cat|grep|head|wc|ls)\b/.test(seg)) continue;
+    if (!READ_ONLY_CMDS.test(seg)) return false;
+  }
+  return true;
+}
+const READ_ONLY_SHELL = { test: isReadOnlyShell };
+/**
+ * What a read-only call reads: file paths (and search terms), so re-reading the same unchanged file can be counted
+ * across differently-worded calls (`sed -n '1,100p' app.js` then `cat app.js` then `head -n 200 app.js`).
+ */
+const PATH_TOKEN = /(?:^|[\s='"])((?:\.{0,2}\/)?(?:[\w.@-]+\/)*[\w.@-]+\.(?:js|mjs|cjs|ts|tsx|jsx|json|html|htm|css|md|txt|yml|yaml|toml|py|sh|sql|xml|svg|env|lock|gradle|kts|java|kt))(?=$|[\s;'"&|)])/g;
+export function readTargets(name, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (name === "read_file") return a.path ? [String(a.path)] : [];
+  if (name === "list_files") return a.folder ? [`list:${a.folder}`] : [];
+  if (name === "search_code") return a.pattern ? [`search:${a.folder || ""}:${a.pattern}:${a.glob || ""}`] : [];
+  if (name === "run_shell" && isReadOnlyShell(a.command)) {
+    const cmd = String(a.command);
+    const dir = /^\s*cd\s+([^\s;&|]+)/.exec(cmd)?.[1] || "";
+    const out = new Set();
+    for (const m of cmd.matchAll(PATH_TOKEN)) { const f = m[1]; out.add(f.startsWith("/") || !dir ? f : `${dir.replace(/\/$/, "")}/${f}`); }
+    return [...out];
+  }
+  return [];
+}
+export const READ_REPEAT_LIMIT = 2; // a file may be read twice unchanged; the third read is refused
+export const READ_REFUSAL_LIMIT = 10;
+/**
+ * adb commands that only poke or read the emulator — tap/swipe/key input, screencap, uiautomator dump, getprop/dumpsys.
+ * They change no files on disk, so running one again is a loop to catch, not a "change" that should reset the nudge
+ * (2026-12-28: Morty tapped the same button for ~3h and the taps kept clearing the nudge counter so it never fired).
+ * install / push / uninstall / am are deliberately NOT here — those really change the device state.
+ */
+const ADB_POKE = /^\s*(cd\s+[^&;|]+&&\s*)?adb(\s+-s\s+\S+)?\s+(exec-out\s+screencap|shell\s+(input|screencap|uiautomator\s+dump|getprop|dumpsys|wm\s+size))\b/;
 export const NUDGE_LIMIT = 5;
+
+/**
+ * Blank out the parts of a tool result that change every round even when the step truly repeats, so the cycle
+ * detector can see a loop. The one that mattered (2026-12-28, Morty looping ~3h tapping the emulator): run_android
+ * returns a fresh screenshot token (`[[file:cf_<new id>|look-android-7.png]]`, the id and the counter new each call)
+ * and a run duration (`12s`), so a byte-identical SCREEN still hashed unique every round and the loop ran free. Real
+ * progress still shows through: the UI dump text, log tail and crash lines are left intact, so steps that actually
+ * change stay distinct. Over-blanking only risks stopping a genuine long run a few steps early, which "keep going" resumes.
+ */
+export function stripVolatile(out) {
+  return String(out ?? "")
+    .replace(/\[\[file:cf_[0-9a-f]{24}\|[^\]]*\]\]/g, "[[file]]") // screenshot/APK token: new id + counter each call
+    .replace(/look-(?:android|phone)-\d+\.png/g, "look.png") // incrementing screenshot name if it appears bare
+    .replace(/\b\d+(?:\.\d+)?s\b/g, "Ns") // run/wait durations
+    .replace(/\b[0-9a-f]{12,}\b/g, "<hex>") // request/session/temp ids and hashes
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}\b/g, "<ts>"); // timestamps
+}
 
 export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGEST_CYCLE) {
   const keys = [];
   const runs = new Map(); // call key -> number of times it was run since the last change
+  const reads = new Map(); // file/search key -> times read since the last change
   let changeSeq = 0;
   let nudges = 0;
+  let readRefusals = 0;
   const changes = (name, args) => {
     if (CHANGING_TOOLS.has(name)) return true;
-    if (name === "run_shell") return !READ_ONLY_SHELL.test(String(args?.command || ""));
+    if (name === "run_shell") { const cmd = String(args?.command || ""); return ADB_POKE.test(cmd) ? false : !READ_ONLY_SHELL.test(cmd); }
     if (name === "git") return /^revert/.test(String(args?.action || ""));
     if (name === "dev_server") return args?.action === "start" || args?.action === "stop";
     return false;
@@ -71,19 +144,27 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
      * Returns null when the call should simply run.
      */
     before(name, args) {
-      if (changes(name, args)) { changeSeq += 1; runs.clear(); return null; } // workers(wait) again is normal, and counts as a change
+      if (changes(name, args)) { changeSeq += 1; runs.clear(); reads.clear(); readRefusals = 0; return null; } // read refusals followed by real work were heeded: not a stuck model // workers(wait) again is normal, and counts as a change
       const key = `${changeSeq}|${name}|${JSON.stringify(args ?? {})}`;
       const n = (runs.get(key) || 0) + 1;
       runs.set(key, n);
-      if (n < 3) return null;
+      // the read rule (2026-12-29): the same unchanged files, read a third time in any wording, are not read again
+      const targets = readTargets(name, args);
+      if (targets.length && targets.every((t) => (reads.get(t) || 0) >= READ_REPEAT_LIMIT)) {
+        readRefusals += 1;
+        const names = targets.map((t) => (t.startsWith("search:") ? `the search for "${t.split(":")[2]}"` : t.startsWith("list:") ? `the listing of ${t.slice(5).split("/").filter(Boolean).pop()}` : t.split("/").pop())).slice(0, 4).join(", ");
+        return `Not run: you have already read ${names} ${targets.length === 1 ? "twice" : "two or more times each"} since you last changed anything, and nothing in ${targets.length === 1 ? "it" : "them"} is different. The content is above in this conversation; use it. Make the edit you were going to make, run a different step, or write your answer. (Reading a file is only useful again after an edit.)`;
+      }
+      if (n < 3) { for (const t of targets) reads.set(t, (reads.get(t) || 0) + 1); return null; }
       nudges += 1;
       return "Not run: you have already run this exact step more than once in this message and nothing has changed since, so it can only give the same answer again. Stop checking. If the job is done, write your answer for Michael now, in plain words, with no more tool calls. If something still needs doing, do that different step instead.";
     },
     /** True once the nudge has had to fire NUDGE_LIMIT times: the model is not taking the hint, so the run wraps up. */
-    tooManyNudges() { return nudges >= NUDGE_LIMIT; },
+    tooManyNudges() { return nudges >= NUDGE_LIMIT || readRefusals >= READ_REFUSAL_LIMIT; },
     nudgeCount() { return nudges; },
+    readRefusalCount() { return readRefusals; },
     note(calls) {
-      keys.push(JSON.stringify((calls || []).map((c) => [c.name, c.args, c.out])));
+      keys.push(JSON.stringify((calls || []).map((c) => [c.name, c.args, stripVolatile(c.out)])));
       if (keys.length > limit * longestCycle) keys.shift();
       for (let k = 1; k <= longestCycle; k += 1) {
         if (keys.length < k * limit) continue;

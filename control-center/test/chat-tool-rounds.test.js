@@ -135,7 +135,7 @@ describe("the tool step limit of one chat message", () => {
     const toolResults = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
     assert.equal(toolResults.length, 2 + SAME_STEP_LIMIT);
     assert.doesNotMatch(toolResults[1], /Not run: you have already run/);
-    assert.match(toolResults[2], /Not run: you have already run this exact step more than once in this message and nothing has changed since/);
+    assert.match(toolResults[2], /Not run: you have already read f1\.txt twice since you last changed anything/, "12-29: the read rule answers a third read of an unchanged file (the exact-step nudge still covers non-read steps)");
     assert.equal(sent.at(-1).messages.at(-1).content, wrapUpInstruction("repeat", 2 + SAME_STEP_LIMIT));
     assert.match(result.reply.content, /^The file read keeps giving the same text/);
   });
