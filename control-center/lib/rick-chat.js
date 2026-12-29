@@ -18,6 +18,7 @@ import { openChatStream, pushChatStream, endChatStream, readProviderSse, chatInF
 import { fileChangeRecord, changesMeta, changeStepLine } from "./text-diff.js";
 import { saveCheckpoint, openCheckpoint, closeCheckpoint, noteResume, isKeepGoing, resumeBlock, extendPlanBudget, autoContinueWindows, checkpointPrompt, continueLine, resumeLine } from "./job-checkpoint.js";
 import { reviewSkillsBlock } from "./review-skills.js";
+import { buildSkillsBlock } from "./build-skills.js";
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
 import {
@@ -2240,6 +2241,7 @@ async function executeRickChatRoutes(ctx) {
     // The Sandbox button: on, the model only gets the tools that run in the sandbox (lib/chat-sandbox.js).
     const sandboxOn = ctx.sandbox === true;
     const reviewSkills = reviewSkillsBlock(text);
+    const buildSkills = buildSkillsBlock(text); // six-layers-of-design + build habits, added on build messages (2026-12-28)
     const projectMem = projectMemoryBlock(tenantBindKey, [text, (() => { try { return openPlansBlock(tenantBindKey); } catch { return ""; } })()]);
     const projectHook = createProjectMemoryHook(tenantBindKey, projectMem.shown);
     // Resume (lib/job-checkpoint.js): an earlier turn in this chat stopped short; its checkpoint goes in front of the model.
@@ -2250,6 +2252,7 @@ async function executeRickChatRoutes(ctx) {
     const toolMessages = [
       { role: "system", content: `${buildContextSystem()}\n${sandboxOn ? SANDBOX_ON_PROMPT : SANDBOX_OFF_PROMPT}` },
       ...(reviewSkills ? [{ role: "system", content: reviewSkills }] : []),
+      ...(buildSkills ? [{ role: "system", content: buildSkills }] : []),
       ...(() => { try { const b = openPlansBlock(tenantBindKey); return b ? [{ role: "system", content: b }] : []; } catch { return []; } })(),
       ...(resumeCp ? [{ role: "system", content: resumeBlock(resumeCp, { keepGoing: resumeKeepGoing, extended: resumeExtended }) }] : []),
       ...(() => { try { const m = recentMemoryForPrompt(tenantBindKey); return m ? [{ role: "system", content: `Things Michael asked you to remember across conversations (save_memory):\n${m}` }] : []; } catch { return []; } })(),
