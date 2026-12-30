@@ -92,7 +92,8 @@ export function reconcile(v, facts) {
     gaps.push(g);
   }
   if (facts.clippedN > 0) gaps.unshift(clippedGap(facts));
-  return { v: { ...v, gaps: gaps.slice(0, 5) }, dropped };
+  // text the page measured as cut off is a gap whatever the eyes said: no A with it (seen 12-30: a cloud "A" over ten cut-off row actions)
+  return { v: { ...v, grade: facts.clippedN > 0 && v.grade === "A" ? "B" : v.grade, gaps: gaps.slice(0, 5) }, dropped };
 }
 
 /**

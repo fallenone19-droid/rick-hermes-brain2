@@ -282,3 +282,11 @@ test("a look with no build still shows the design grade under the answer; every 
   assert.deepEqual(lines[0].gaps, ["g"]);
   assert.match(formatDesignCheck({ id: "generic", name: "x", file: "" }, { grade: "B", matches: [], gaps: ["a"] }), /state the grade and the reference by name/);
 });
+
+test("reconcile: text the page measured as cut off keeps the grade at B even when the critic said A", () => {
+  const facts = measuredFacts({ pills: { n: 0, dots: 0 }, defaultFont: false, contrast: [], targets: [], smallTargets: [], fontSizes: { 13: 40 }, accents: {}, clipped: [{ t: "Open", how: "edge", col: "" }], clippedN: 10, align: { kpi: {}, num: 0, numLeft: 0 } });
+  const r = reconcile({ grade: "A", matches: ["even spacing"], gaps: [], defaultStyling: false }, facts);
+  assert.equal(r.v.grade, "B");
+  assert.match(r.v.gaps[0], /10 text element\(s\) cut off/);
+  assert.equal(reconcile({ grade: "A", matches: [], gaps: [], defaultStyling: false }, measuredFacts({ pills: { n: 0, dots: 0 }, contrast: [], targets: [], smallTargets: [], fontSizes: {}, accents: {}, clipped: [], clippedN: 0 })).v.grade, "A", "nothing cut off: the A stands");
+});

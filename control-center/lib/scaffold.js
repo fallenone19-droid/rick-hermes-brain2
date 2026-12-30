@@ -389,7 +389,7 @@ ${c.kpis.map((k) => `    out[${JSON.stringify(k.key)}] = ${kpiExpr(k)}; // ${des
       var tr = document.createElement("tr");
       tr.innerHTML = FIELDS.map(function (f, i) {
         var v = display(f, it[f.key]);
-        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue/i.test(f.key) ? " wrap" : "") + (f.lo ? " lo" : "");
+        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue|email|url|website|link/i.test(f.key) || f.type === "email" ? " wrap" : "") + (f.lo ? " lo" : "");
         var inner = i === 0 ? '<a class="row-link" href="#/' + it.id + '">' + esc(v) + "</a>" : f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : esc(v);
         return '<td class="' + cls.trim() + '" data-l="' + esc(f.label) + '">' + inner + "</td>";
       }).join("") + '<td class="actions"><a class="btn ghost sm" href="#/' + it.id + '">Open</a></td>';

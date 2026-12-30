@@ -182,7 +182,7 @@ export function clippedGap(R) {
   const list = Array.isArray(R?.clipped) ? R.clipped : [];
   const cols = [...new Set(list.map((c) => c.col).filter(Boolean))];
   const n = R?.clippedN || list.length;
-  const advice = cols.length ? `hide a low-value column first at this width (class "lo" in the design system), shorten it, or let it wrap; a table that needs a sideways scroll reads as unfinished` : `give it room at this width (wrap it, shorten it, or drop a low-value item from the row); nothing a reader needs should sit past the edge`;
+  const advice = cols.length ? `hide a low-value column first at this width (class "lo" in the design system), let a long text column wrap (class "wrap" on its cells: emails, notes), shorten it; a table that needs a sideways scroll reads as unfinished` : `give it room at this width (wrap it, shorten it, or drop a low-value item from the row); nothing a reader needs should sit past the edge`;
   return `${n} text element(s) cut off at the right edge of a scrolling area or by an ellipsis${cols.length ? ` (column${cols.length > 1 ? "s" : ""} ${cols.join(", ")})` : ""}: ${list.slice(0, 3).map((c) => `"${c.t}"`).join(", ")} — measured in the page: ${advice}`;
 }
 
