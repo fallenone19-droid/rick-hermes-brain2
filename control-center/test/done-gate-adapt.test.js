@@ -158,6 +158,50 @@ test("a later chat message (\"deliver it\"): the gate has no record of its own a
   assert.equal((await g2.deliveryCheck(h, "deliver it")).ok, true);
 });
 
+test("an abandoned scaffold (app.js and app.test.js deleted, page rebuilt by hand) is not held to the rule; a corrupt marker is ignored", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "adapt-"));
+  const folder = path.join(d, "rebuilt");
+  scaffoldApp({ ...CRM, folder });
+  for (const n of ["app.js", "app.test.js", "index.html", "styles.css", "package.json"]) fs.unlinkSync(path.join(folder, n));
+  fs.writeFileSync(path.join(folder, "index.html"), "<h1>hand built</h1>");
+  const g = createDoneGate({ env: noInspector });
+  g.note("run_tests", { folder }, "NO TESTS TO RUN (no runner found).");
+  g.note("look_at_page", { target: folder }, CLEAN);
+  const v = await g.deliveryCheck(folder, "deliver it");
+  assert.equal(v.ok, true, v.text);
+  assert.doesNotMatch(v.verified, /scaffold/);
+  const c = path.join(d, "corrupt");
+  scaffoldApp({ ...CRM, folder: c });
+  fs.writeFileSync(path.join(c, ".scaffold.json"), "{not json");
+  const g2 = createDoneGate({ env: noInspector });
+  g2.note("run_tests", { folder: c }, PASSED);
+  g2.note("look_at_page", { target: c }, CLEAN);
+  assert.equal((await g2.deliveryCheck(c, "deliver it")).ok, true);
+});
+
+test("the test run is tied to the file versions, not to clocks: a file whose mtime is in the future still passes once the tests ran on it; a concept folder delivered on its own is not held to the rule", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "adapt-"));
+  const folder = path.join(d, "crm");
+  const g = createDoneGate({ env: noInspector });
+  g.note("scaffold_app", { ...CRM, folder }, scaffoldApp({ ...CRM, folder }));
+  touch(path.join(folder, "app.js"), "\n// rule\n");
+  touch(path.join(folder, "app.test.js"), "\n// rule test\n");
+  const future = new Date(Date.now() + 3600_000);
+  fs.utimesSync(path.join(folder, "app.js"), future, future);
+  g.note("run_tests", { folder }, PASSED);
+  g.note("look_at_page", { target: folder }, CLEAN);
+  const v = await g.deliveryCheck(folder, "crm");
+  assert.equal(v.ok, true, v.text);
+  const c = path.join(d, "proj", "concepts", "b");
+  fs.mkdirSync(path.join(d, "proj"), { recursive: true }); fs.writeFileSync(path.join(d, "proj", "package.json"), "{}");
+  const g2 = createDoneGate({ env: noInspector });
+  g2.note("scaffold_app", { ...CRM, folder: c }, scaffoldApp({ ...CRM, folder: c }));
+  g2.note("run_tests", { folder: c }, PASSED);
+  g2.note("look_at_page", { target: c }, CLEAN);
+  const v2 = await g2.deliveryCheck(c, "concept");
+  assert.doesNotMatch(v2.ok ? "" : v2.text, /was not adapted/);
+});
+
 test("CHAT_SCAFFOLD_ADAPT=0 turns the rule off; a scaffold whose output was an error records nothing", async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "adapt-"));
   const folder = path.join(d, "crm");
@@ -167,6 +211,7 @@ test("CHAT_SCAFFOLD_ADAPT=0 turns the rule off; a scaffold whose output was an e
   g.note("look_at_page", { target: folder }, CLEAN);
   const v = await g.deliveryCheck(folder, "crm");
   assert.equal(v.ok, true, v.text);
+  assert.doesNotMatch(v.verified, /scaffold adapted/, "the rule is off: it does not claim anything");
   const g2 = createDoneGate({ env: noInspector });
   g2.note("scaffold_app", { ...CRM, folder }, scaffoldApp({ ...CRM, folder })); // "error: … already has index.html"
   assert.deepEqual(g2.missing("crm"), []);

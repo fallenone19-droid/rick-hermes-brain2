@@ -24,6 +24,8 @@ import path from "node:path";
 import { writeDesignSystem } from "./design-system.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/** Text that is written into generated JS strings, comments and HTML: no tags, quotes, backslashes, backticks, comment closers or line breaks. */
+const safeText = (s) => String(s == null ? "" : s).replace(/<[^>]*>/g, " ").replace(/[<>&"'`\\$]/g, "").replace(/\*\//g, "").replace(/\s+/g, " ").trim();
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "app";
 const camel = (s) => slug(s).replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 const title = (s) => String(s).replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -34,12 +36,14 @@ export function parseField(spec) {
   const s = String(spec || "").trim();
   if (!s) return null;
   const [rawName0, rawType = ""] = s.split(":");
-  const rawName = rawName0.trim().replace(/([a-z0-9])([A-Z])/g, "$1 $2"); // "lastContact" -> "last Contact": key lastContact, label "Last Contact"
-  const key = camel(rawName);
+  const rawName = safeText(rawName0).replace(/([a-z0-9])([A-Z])/g, "$1 $2"); // "lastContact" -> "last Contact": key lastContact, label "Last Contact"
+  let key = camel(rawName);
   if (!key) return null;
+  if (/^\d/.test(key)) key = `n${key}`; // a key is a JS property and an html id: never start with a digit
+  if (key === "id") key = "idNumber"; // every row already has its own numeric id
   const label = title(rawName);
   let type = "text", options = [];
-  if (rawType.includes("|")) { type = "enum"; options = rawType.split("|").map((o) => o.trim()).filter(Boolean); }
+  if (rawType.includes("|")) { options = [...new Set(rawType.split("|").map((o) => safeText(o)).filter(Boolean))]; if (options.length) type = "enum"; }
   else if (/^(date|money|phone|email|text|number|textarea)$/.test(rawType.trim())) type = rawType.trim() === "textarea" ? "text" : rawType.trim();
   else if (/date|when|due|scheduled/i.test(key) && !rawType) type = "date";
   else if (/price|amount|total|revenue|cost|fee/i.test(key) && !rawType) type = "money";
@@ -62,18 +66,19 @@ function fieldNamed(fields, raw) {
  * kind: count | where | sum | average | week | today. fmt: number | money | number1 (one decimal).
  */
 export function parseKpi(spec, fields) {
-  const label = String(spec?.label ?? "").replace(/[<>&"]/g, "").trim().slice(0, 32);
+  const label = safeText(spec?.label).slice(0, 32);
   const ruleRaw = String(spec?.rule ?? "").trim().replace(/\s+/g, " ");
   const rule = ruleRaw.toLowerCase();
   if (!label) return { error: `a KPI needs a label (rule "${rule}")` };
-  const key = camel(label) || "kpi";
+  let key = camel(label) || "kpi";
+  if (/^\d/.test(key)) key = `n${key}`; // a key is a JS property and an html id: never start with a digit
   const bad = (why) => ({ error: `KPI "${label}" skipped: ${why} (rules: ${KPI_RULES})` });
   let m;
   if (/^count( all| rows| items)?$/.test(rule) || rule === "") return { key, label, kind: "count", field: null, value: null, fmt: "number" };
-  if ((m = /^(?:count |number of )?(?:where |with )?(.+?)\s*(?:=|==| is | equals )\s*(.+)$/.exec(rule))) {
+  if ((m = /^(?:count |number of )?(?:where |with )?(.+?)\s*(?:=|==| is | equals )\s*(.+)$/i.exec(ruleRaw))) {
     const f = fieldNamed(fields, m[1]);
     if (!f) return bad(`no field called "${m[1].trim()}"`);
-    let value = ruleRaw.slice(ruleRaw.length - m[2].length).trim().replace(/^["']|["']$/g, ""); // the value keeps its case (text fields compare as written)
+    let value = safeText(m[2]).replace(/^["']|["']$/g, ""); // the value keeps its case (text fields compare as written)
     if (f.type === "enum") { const opt = f.options.find((o) => o.toLowerCase() === value.toLowerCase()); if (!opt) return bad(`"${value}" is not one of ${f.key}'s options (${f.options.join("|")})`); value = opt; }
     return { key, label, kind: "where", field: f.key, value, fmt: "number" };
   }
@@ -140,11 +145,13 @@ export function resolveKpis(input, fields, entities) {
 }
 
 export function resolveScaffold(input = {}) {
-  const name = String(input.name || "App").replace(/[<>&"]/g, "").trim().slice(0, 40) || "App";
+  const name = safeText(input.name || "App").slice(0, 40) || "App";
   const entity = String(input.entity || "item").replace(/[^a-zA-Z ]/g, "").trim().toLowerCase().slice(0, 30) || "item";
-  let fields = (Array.isArray(input.fields) ? input.fields : String(input.fields || "").split(",")).map(parseField).filter(Boolean).slice(0, 8);
+  let fields = (Array.isArray(input.fields) ? input.fields : String(input.fields || "").split(",")).map(parseField).filter(Boolean);
+  { const seen = new Set(); fields = fields.filter((f) => !seen.has(f.key) && seen.add(f.key)); } // "Last Contact" and "lastContact" are one field
   if (!fields.length) fields = [parseField("name"), parseField("status:active|paused|done"), parseField("when:date"), parseField("amount:money")];
-  if (fields[0].type !== "text") fields.unshift(parseField("name"));
+  if (fields[0].type !== "text") fields.unshift(fields.some((f) => f.key === "name") ? parseField("title") : parseField("name"));
+  fields = fields.slice(0, 8);
   const layout = ["sidebar", "topbar", "phone"].includes(input.layout) ? input.layout : "sidebar";
   const api = input.api === true || input.api === "true";
   const entities = plural(entity);
@@ -470,7 +477,7 @@ test("sortBy sorts strings and numbers both ways without changing the input", ()
   assert.notStrictEqual(sorted, app.SAMPLE);
   for (let i = 1; i < sorted.length; i++) assert.ok(String(sorted[i - 1][${JSON.stringify(first.key)}]).localeCompare(String(sorted[i][${JSON.stringify(first.key)}])) <= 0);
   ${moneyF ? `const desc = app.sortBy(app.SAMPLE, ${JSON.stringify(moneyF.key)}, -1);
-  for (let i = 1; i < desc.length; i++) assert.ok(desc[i - 1].${moneyF.key} >= desc[i].${moneyF.key});` : ""}
+  for (let i = 1; i < desc.length; i++) assert.ok(desc[i - 1][${JSON.stringify(moneyF.key)}] >= desc[i][${JSON.stringify(moneyF.key)}]);` : ""}
 });
 
 test("validate: the first field is required; bad numbers, emails and options are rejected; good values pass", () => {
@@ -478,8 +485,8 @@ test("validate: the first field is required; bad numbers, emails and options are
   assert.ok(empty[${JSON.stringify(first.key)}], "required");
   const good = app.coerce(Object.assign({}, app.SAMPLE[1]));
   assert.deepStrictEqual(app.validate(good), {});
-  ${moneyF ? `assert.ok(app.validate(Object.assign({}, good, { ${moneyF.key}: "-5" })).${moneyF.key});` : ""}
-  ${enumF ? `assert.ok(app.validate(Object.assign({}, good, { ${enumF.key}: "nope" })).${enumF.key});` : ""}
+  ${moneyF ? `assert.ok(app.validate(Object.assign({}, good, { [${JSON.stringify(moneyF.key)}]: "-5" }))[${JSON.stringify(moneyF.key)}]);` : ""}
+  ${enumF ? `assert.ok(app.validate(Object.assign({}, good, { [${JSON.stringify(enumF.key)}]: "nope" }))[${JSON.stringify(enumF.key)}]);` : ""}
 });
 
 test("kpis: ${c.kpis.map((k) => k.label.toLowerCase()).join(", ")}; nextId follows the highest id", () => {
@@ -487,13 +494,14 @@ test("kpis: ${c.kpis.map((k) => k.label.toLowerCase()).join(", ")}; nextId follo
   const k = app.kpis(app.SAMPLE, "2026-12-30T12:00:00");
   const day = (s) => new Date(s + "T00:00:00");
 ${c.kpis.map((k) => {
-  const F = k.field;
-  if (k.kind === "count") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.length);`;
-  if (k.kind === "where") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => String(it.${F}) === ${JSON.stringify(String(k.value))}).length);\n  assert.strictEqual(app.kpis([{ ${F}: ${JSON.stringify(String(k.value))} }, { ${F}: "something-else" }], "2026-12-30T12:00:00").${k.key}, 1, "only matching rows count");`;
-  if (k.kind === "sum") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.reduce((s, it) => s + (Number(it.${F}) || 0), 0));`;
-  if (k.kind === "average") return `  assert.ok(Math.abs(k.${k.key} - app.SAMPLE.reduce((s, it) => s + (Number(it.${F}) || 0), 0) / app.SAMPLE.length) < 1e-9);\n  assert.strictEqual(app.kpis([], "2026-12-30T12:00:00").${k.key}, 0, "no rows: average 0, not NaN");`;
-  if (k.kind === "week") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => day(it.${F}) >= day("2026-12-28") && day(it.${F}) < day("2027-01-04")).length);\n  assert.strictEqual(app.kpis([{ ${F}: "2027-01-05" }], "2026-12-30T12:00:00").${k.key}, 0, "next week does not count");`;
-  if (k.kind === "today") return `  assert.strictEqual(k.${k.key}, app.SAMPLE.filter((it) => it.${F} === "2026-12-30").length);\n  assert.strictEqual(app.kpis([{ ${F}: "2026-12-30" }, { ${F}: "2026-12-31" }], "2026-12-30T12:00:00").${k.key}, 1, "only today counts");`;
+  const F = k.field, FJ = JSON.stringify(k.field), K = JSON.stringify(k.key);
+  void F;
+  if (k.kind === "count") return `  assert.strictEqual(k[${K}], app.SAMPLE.length);`;
+  if (k.kind === "where") return `  assert.strictEqual(k[${K}], app.SAMPLE.filter((it) => String(it[${FJ}]) === ${JSON.stringify(String(k.value))}).length);\n  assert.strictEqual(app.kpis([{ [${FJ}]: ${JSON.stringify(String(k.value))} }, { [${FJ}]: "something-else" }], "2026-12-30T12:00:00")[${K}], 1, "only matching rows count");`;
+  if (k.kind === "sum") return `  assert.strictEqual(k[${K}], app.SAMPLE.reduce((s, it) => s + (Number(it[${FJ}]) || 0), 0));`;
+  if (k.kind === "average") return `  assert.ok(Math.abs(k[${K}] - app.SAMPLE.reduce((s, it) => s + (Number(it[${FJ}]) || 0), 0) / app.SAMPLE.length) < 1e-9);\n  assert.strictEqual(app.kpis([], "2026-12-30T12:00:00")[${K}], 0, "no rows: average 0, not NaN");`;
+  if (k.kind === "week") return `  assert.strictEqual(k[${K}], app.SAMPLE.filter((it) => day(it[${FJ}]) >= day("2026-12-28") && day(it[${FJ}]) < day("2027-01-04")).length);\n  assert.strictEqual(app.kpis([{ [${FJ}]: "2027-01-05" }], "2026-12-30T12:00:00")[${K}], 0, "next week does not count");`;
+  if (k.kind === "today") return `  assert.strictEqual(k[${K}], app.SAMPLE.filter((it) => it[${FJ}] === "2026-12-30").length);\n  assert.strictEqual(app.kpis([{ [${FJ}]: "2026-12-30" }, { [${FJ}]: "2026-12-31" }], "2026-12-30T12:00:00")[${K}], 1, "only today counts");`;
   return "";
 }).filter(Boolean).join("\n")}
   assert.strictEqual(app.KPIS.length, ${c.kpis.length});

@@ -88,6 +88,13 @@ test("a real look at a planted page: screenshot, errors, failed loads, layout pr
   const phone = await lookAtPage({ target: path.join(d, "index.html"), device: "phone" });
   assert.deepEqual(phone.viewport, DEVICES.phone);
   assert.match(phone.issues.join("\n"), /scrolls sideways/);
+  // Windows Chrome lays a 390 px window out at 500 px: the iframe host makes the page really 390 wide (and the report still arrives)
+  assert.equal(phone.hosted, true);
+  assert.deepEqual(phone.measured, { w: 390, h: 844 }, "the page itself measured the device size");
+  assert.equal(phone.title, "Planted");
+  assert.equal(phone.png.readUInt32BE(16), 390);
+  assert.ok(phone.errors.some((e) => /undefinedFn/.test(e)), "errors inside the frame still reach the report");
+  assert.equal(r.hosted, false, "a desktop look is not hosted");
   const bad = await lookAtPage({ target: d, steps: [{ click: "No Such Button" }] });
   assert.match(bad.stepFailures[0], /nothing with that text/);
   fs.rmSync(d, { recursive: true, force: true });

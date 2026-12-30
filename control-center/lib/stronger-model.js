@@ -207,7 +207,7 @@ export async function runAskStrongerModel(a, ctx = {}) { // ctx: { tenantBindKey
     const question = String(a?.question || "").trim();
     if (!question) return "error: question is required — say what you are stuck on, what you tried, and what you expected.";
     const attachments = readAttachments(a?.files, ctx.resolvePath, ctx.secretReason || null);
-    const args = { question, context: String(a?.context || ""), attachments, caller: ctx.caller || "self", tenantBindKey: ctx.tenantBindKey };
+    const args = { question, context: String(a?.context || ""), attachments, caller: ctx.caller || "self", tenantBindKey: ctx.tenantBindKey, ...(ctx.now ? { now: ctx.now } : {}) }; // ctx.now: tests pin the clock
     if (!runtime) return "error: the stronger model is not configured.";
     return runtime.kind === "rick" ? await askViaRick(args, runtime) : await askDirect(args, runtime);
   } catch (e) {

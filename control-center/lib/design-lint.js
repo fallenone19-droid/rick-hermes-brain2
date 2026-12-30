@@ -75,11 +75,22 @@ export const LINT_SCRIPT = String.raw`
 
 export const SYSTEM_CLASSES = ["shell", "side", "top", "content", "brand", "nav", "topbar", "page", "page-head", "kpis", "kpi", "card", "btn", "icon-btn", "pill", "badge", "chip", "chips", "field", "form", "input", "toolbar", "seg", "tbl", "tbl-wrap", "pager", "list", "prog", "track", "bars", "bar", "empty", "sk", "alert", "toast", "dlg", "tabs", "avatar", "divider", "props", "feed", "grid", "split", "row", "stack"];
 const CLASS_START_RE = new RegExp(`^\\.(${SYSTEM_CLASSES.join("|")})(?![\\w-])`);
-/** The system classes a stylesheet redefines: selectors that START with one (".shell{…}", ".nav a{…}"); a scoped tweak ("#detail .btn{…}") is fine. */
+/**
+ * The system classes a stylesheet redefines: a rule whose selector IS a system class, alone or compounded (".shell{…}",
+ * ".btn.primary{…}", ".pill:hover{…}") overrides the component everywhere, phone rules included. A rule that only reaches
+ * INTO it with a combinator (".shell>.top{…}", ".nav a{…}", ".kpi .value{…}") or is scoped from outside ("#detail .btn{…}")
+ * is a tweak and is fine (2026-12-29: a legitimate phone tweak of the shell's top bar looped a build for nine minutes).
+ */
 export function redefinedClasses(css) {
   const found = new Set();
   const clean = stripComments(css).replace(/@media[^{]*\{/g, "").replace(/\}\s*\}/g, "}");
-  for (const m of clean.matchAll(/([^{}]+)\{[^{}]*\}/g)) for (const sel of m[1].split(",")) { const t = sel.trim(); const r = CLASS_START_RE.exec(t); if (r) found.add(`.${r[1]}`); }
+  for (const m of clean.matchAll(/([^{}]+)\{[^{}]*\}/g)) for (const sel of m[1].split(",")) {
+    const t = sel.trim(); const r = CLASS_START_RE.exec(t);
+    if (!r) continue;
+    const rest = t.slice(r[0].length);
+    if (/[\s>+~]/.test(rest)) continue; // a combinator follows: the rule styles something inside the component, not the component
+    found.add(`.${r[1]}`);
+  }
   return [...found];
 }
 const RAW_COLOUR_RE = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/gi;
@@ -150,7 +161,7 @@ export function lintFindings(R, src, { device = "desktop" } = {}) {
   }
   if (src && src.system) {
     for (const r of src.rawColours) must.push(`${r.n} raw colour(s) in ${r.file} while the design system has tokens — use var(--accent), var(--ok-soft), var(--border)…`);
-    for (const r of src.redefined) must.push(`${r.file} redefines design-system classes ${r.classes.join(" ")} — that breaks their phone rules; rename to app-specific classes and keep the originals`);
+    for (const r of src.redefined) must.push(`${r.file} redefines design-system classes ${r.classes.join(" ")} — a bare rule on a system class overrides it everywhere, phone rules included; delete it and use your own class (.my-thing{…}), or reach inside the component instead (.shell>.top{…} and #detail .btn{…} are fine, .shell{…} is not)`);
     for (const p of src.notLinked) must.push(`${p} does not link design/tokens.css and design/components.css`);
   } else if (src && src.inlineColours > 3) should.push(`${src.inlineColours} inline style colours in the HTML — move them to a stylesheet with variables`);
   return { must, should };

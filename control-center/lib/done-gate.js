@@ -155,7 +155,6 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const abs = (p) => { try { return path.resolve(toLinux(String(p))); } catch { return path.resolve(String(p)); } };
   const adaptOn = () => gateEnabled(env) && env.CHAT_SCAFFOLD_ADAPT !== "0";
   const fileHash = (f) => { try { return crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex"); } catch { return null; } };
-  const fileMtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   const list = (x) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean) : []);
   const conceptsOn = () => gateEnabled(env) && env.CHAT_CONCEPTS !== "0";
   // Concepts are for a real app or site, not a quick page; Michael can also say "skip the concepts".
@@ -229,6 +228,11 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
    */
   /** The scaffold record for a project: this message's, else the .scaffold.json marker scaffold_app left on disk (an earlier message). */
   const scaffoldOf = (proj) => {
+    if (!adaptOn() || conceptOf(proj)) return null; // a concept folder is never held to the rule, nor anything when the rule is off
+    const s = scaffoldRecord(proj);
+    return s && (fs.existsSync(s.appJs) || fs.existsSync(s.appTestJs)) ? s : null; // both gone: the scaffold was thrown away and the app built another way
+  };
+  const scaffoldRecord = (proj) => {
     if (scaffolds.has(proj)) return scaffolds.get(proj);
     try {
       const m = JSON.parse(fs.readFileSync(path.join(proj, ".scaffold.json"), "utf8"));
@@ -249,9 +253,10 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const what = appSame && testSame ? `${rel(s.appJs)} and ${rel(s.appTestJs)} are still exactly what scaffold_app wrote` : appSame ? `${rel(s.appJs)} is still exactly what scaffold_app wrote (only the tests changed)` : `${rel(s.appTestJs)} is still exactly what scaffold_app wrote (the code changed, but no test covers the change)`;
       return `the scaffold in ${proj} was not adapted: ${what}. A scaffold is the starting point, not the product Michael asked for. Adapt it first: (1) at least one business rule from his request as a pure function in ${rel(s.appJs)} (next to kpis()) with a test for it in ${rel(s.appTestJs)}; (2) a real action on the detail view (a button that changes the row, not just Edit/Delete); (3) KPI labels in the domain's words, no generic ones left (${rel(s.appJs)} KPIS + kpis(), the tiles in index.html); (4) sample data and copy that read like the real business. Then run_tests, look_at_page desktop and phone, and deliver again.`;
     }
+    // the tests must have run on THESE versions of the two files: the run_tests note snapshots their hashes (no clocks: mtimes on /mnt/c follow the Windows clock)
     const t = tests.get(proj);
-    const changedAt = Math.max(fileMtime(s.appJs), fileMtime(s.appTestJs));
-    if (!t || !(t.when >= changedAt) || t.status !== "passed") return `run_tests ${proj} again: ${rel(s.appJs)} / ${rel(s.appTestJs)} changed after the last test run${t && t.status !== "passed" ? ` (and the last run was ${t.status})` : ""}`;
+    const fresh = t && t.scaffoldFiles && t.scaffoldFiles.appJs === fileHash(s.appJs) && t.scaffoldFiles.appTestJs === fileHash(s.appTestJs);
+    if (!t || !fresh || t.status !== "passed") return `run_tests ${proj} again: ${rel(s.appJs)} / ${rel(s.appTestJs)} changed after the last test run${t && t.status !== "passed" ? ` (and the last run was ${t.status})` : ""}`;
     return "";
   };
   /** Only code, pages and apps need evidence; a message that wrote notes or data is not a build. */
@@ -298,7 +303,9 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (name === "run_tests" && typeof a.folder === "string") {
           // "passed" only when a test runner counted passes: `run_tests(command: "true")` exits 0 and counts nothing (review, 12-27)
           const status = /^TESTS PASSED/.test(text) ? (/no tests were counted/.test(text) ? "uncounted" : "passed") : /^TESTS FAILED/.test(text) ? "failed" : /^NO TESTS TO RUN/.test(text) ? "none" : "could_not_run";
-          tests.set(projectOf(abs(a.folder)), { at: ++seq, status, when: Date.now() });
+          const tproj = projectOf(abs(a.folder));
+          const sc = scaffoldOf(tproj); // what app.js / app.test.js looked like when these tests ran (the adapt rule)
+          tests.set(tproj, { at: ++seq, status, when: Date.now(), scaffoldFiles: sc ? { appJs: fileHash(sc.appJs), appTestJs: fileHash(sc.appTestJs) } : null });
         }
         if (name === "look_at_page" && typeof a.target === "string") {
           const url = /^https?:\/\//i.test(a.target);

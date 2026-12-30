@@ -173,11 +173,30 @@ const PAGE_SCRIPT = String.raw`
   __LINT__
   function finish(){ try{ layout(); }catch(x){ add(out.errors,'layout check threw '+String(x&&x.message)); }
     try{ out.design=designLint(); }catch(x){ out.lintError=String(x&&x.message); }
-    out.title=norm(document.title); out.text=norm(document.body?document.body.innerText:'').slice(0,__TEXT_MAX__); out.done=true;
+    out.title=norm(document.title); out.text=norm(document.body?document.body.innerText:'').slice(0,__TEXT_MAX__); out.inner={w:window.innerWidth,h:window.innerHeight}; out.done=true;
     var p=document.createElement('pre'); p.id='__eyes'; p.style.display='none'; p.textContent=JSON.stringify(out); (document.body||document.documentElement).appendChild(p); }
   window.addEventListener('load',function(){ setTimeout(function(){ steps().then(function(){ return wait(250); }).then(finish,function(x){ add(out.errors,'steps crashed: '+String(x&&x.message)); finish(); }); },350); });
 })();
 `;
+
+/**
+ * Headless Chrome on Windows will not lay a window out narrower than 500 px: `--window-size=390,844` renders the page at
+ * 500x749 and crops the screenshot to 390 (found 2026-12-27 on the plumber site, found again 2026-12-29 when every phone
+ * look of a build was a cropped 500 px layout and the eyes "saw" a cut-off button). So a look narrower than that opens a
+ * HOST page whose only content is an iframe of exactly the device size: the page lays out at the true width, the
+ * screenshot (top-left of the window) is exactly the iframe, and the host copies the iframe's report into its own DOM
+ * for --dump-dom. Needs --allow-file-access-from-files for the host to read the frame.
+ */
+export const HOST_MIN_WIDTH = 500;
+function hostHtml(pageFile, width, height) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title></title><style>html,body{margin:0;padding:0;background:#fff;overflow:hidden}iframe{display:block;border:0;width:${width}px;height:${height}px}</style></head><body><iframe id="__f" src="${pageFile.replace(/"/g, "&quot;")}"></iframe><script>
+(function(){ var f=document.getElementById('__f'), tries=0, copied=false;
+  function copy(){ if(copied) return; try{ var d=f.contentDocument; if(!d) return; var pre=d.getElementById('__eyes'); if(pre){ copied=true; document.title=d.title; document.body.appendChild(pre.cloneNode(true)); return; }
+    if(tries>80 && d.body){ copied=true; document.title=d.title; var div=document.createElement('div'); div.id='__eyes_fallback'; div.hidden=true; div.textContent=(d.body.innerText||'').slice(0,20000); document.body.appendChild(div); } }catch(e){ if(tries>80&&!copied){ copied=true; var p=document.createElement('pre'); p.id='__eyes'; p.style.display='none'; p.textContent=JSON.stringify({errors:['the host page could not read the frame: '+String(e&&e.message||e)],failedLoads:[],issues:[],stepFailures:[],done:false}); document.body.appendChild(p); } } }
+  var t=setInterval(function(){ tries++; copy(); if(copied) clearInterval(t); },50);
+})();
+</script></body></html>`;
+}
 
 function injectFirst(html, script) {
   const tag = `<script>${script}</script>`;
@@ -246,7 +265,7 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
     work = fs.mkdtempSync(path.join(root, "eyes-"));
     const isUrl = /^https?:\/\//i.test(String(target || ""));
     let url;
-    let injected = false;
+    let injected = false, hosted = false;
     let folder = "", page = "index.html";
     if (isUrl) {
       url = String(target);
@@ -260,7 +279,9 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
       if (bad) return { status: "could_not_run", reason: bad };
       const script = PAGE_SCRIPT.replace("__STEPS__", () => JSON.stringify(spec.steps).replace(/</g, "\\u003c")).replace("__TEXT_MAX__", String(TEXT_MAX)).replace("__LINT__", () => LINT_SCRIPT);
       fs.writeFileSync(path.join(dir, page), injectFirst(inlineLocalScripts(fs.readFileSync(path.join(folder, page), "utf8"), dir), script));
-      url = `file:///${(await toBrowserPath(path.join(dir, page), browser.windows)).replace(/\\/g, "/").replace(/^\/+/, "")}`;
+      let open = page;
+      if (width < HOST_MIN_WIDTH) { open = "__eyes_host.html"; fs.writeFileSync(path.join(dir, open), hostHtml(page, width, height)); hosted = true; }
+      url = `file:///${(await toBrowserPath(path.join(dir, open), browser.windows)).replace(/\\/g, "/").replace(/^\/+/, "")}`;
       injected = true;
     }
     const shotPath = path.join(work, "shot.png");
@@ -270,7 +291,7 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
       browser.cmd,
       [
         "--headless=new", "--disable-gpu", "--disable-extensions", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
-        `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--virtual-time-budget=6000", `--screenshot=${shotArg}`, "--dump-dom", url,
+        `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--virtual-time-budget=6000", `--screenshot=${shotArg}`, "--dump-dom", ...(hosted ? ["--allow-file-access-from-files"] : []), url,
       ],
       { timeout: LOOK_TIMEOUT_MS },
     );
@@ -297,6 +318,8 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
       stepFailures: rep?.stepFailures ?? [],
       lint,
       injected,
+      hosted,
+      measured: rep?.inner || null, // the width and height the page really laid out at (the eyes' own proof of the device size)
       reportMissing: injected && !rep,
       ms: Date.now() - t0,
     };

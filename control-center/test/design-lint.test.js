@@ -37,7 +37,7 @@ test("lintFindings: must vs should from measured data", () => {
 test("lintSources: beside a design system, raw colours, redefined classes and unlinked pages are must-fix; without one only inline colours are noted", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "lint-"));
   fs.writeFileSync(path.join(d, "index.html"), '<html><head><link rel="stylesheet" href="styles.css"></head><body style="color:#333"><div style="background:#fff"></div></body></html>');
-  fs.writeFileSync(path.join(d, "styles.css"), "/* #abc in a comment is fine */ .detail{color:var(--text)} .shell{display:block} .nav a{color:#123456} .my-btn{background:rgba(0,0,0,.1)}");
+  fs.writeFileSync(path.join(d, "styles.css"), "/* #abc in a comment is fine */ .detail{color:var(--text)} .shell{display:block} .nav a{color:#123456} .my-btn{background:rgba(0,0,0,.1)} @media (max-width:640px){.shell>.top{flex-direction:column}.kpi .value{font-size:var(--fs-xl)}} .btn.primary:hover{opacity:.9} #detail .pill{margin:0}");
   const plain = lintSources(d);
   assert.equal(plain.system, null);
   assert.deepEqual(plain.rawColours, []);
@@ -47,12 +47,12 @@ test("lintSources: beside a design system, raw colours, redefined classes and un
   const sys = lintSources(d);
   assert.equal(sys.system, path.join(d, "design"));
   assert.deepEqual(sys.rawColours, [{ file: "styles.css", n: 2 }], "var(…) and comments do not count; #123456 and rgba( do");
-  assert.deepEqual(sys.redefined, [{ file: "styles.css", classes: [".shell", ".nav"] }]);
+  assert.deepEqual(sys.redefined, [{ file: "styles.css", classes: [".shell", ".btn"] }], "bare .shell and compound .btn.primary:hover are redefinitions; .nav a, .shell>.top, .kpi .value and #detail .pill reach inside or are scoped and are fine");
   assert.deepEqual(sys.notLinked, ["index.html"]);
   const f = lintFindings({}, sys);
   assert.equal(f.must.length, 3, f.must.join("\n"));
   assert.match(f.must[0], /2 raw colour\(s\) in styles\.css/);
-  assert.match(f.must[1], /styles\.css redefines design-system classes \.shell \.nav/);
+  assert.match(f.must[1], /styles\.css redefines design-system classes \.shell \.btn — a bare rule .*\(\.shell>\.top\{…\} and #detail \.btn\{…\} are fine/);
   assert.match(f.must[2], /index\.html does not link/);
   // the system's own files and the concepts folder are not scanned
   fs.mkdirSync(path.join(d, "concepts", "a"), { recursive: true });

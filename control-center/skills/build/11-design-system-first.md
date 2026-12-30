@@ -20,7 +20,7 @@ Professional products look consistent because every screen draws from one set of
    lists for phones: .list > a.item (.ic .txt .amt);   tabs: .seg;   phone nav: .tabs (+ body.has-tabs)
    states: .empty, .alert.info|warn|bad|ok, .sk (skeleton), .toast, dialog.dlg
    Never put a raw colour, font-size, radius or shadow in a page or app.css: use var(--accent), var(--fs-lg), var(--r), var(--s4). A new component goes into design/components.css.
-   Never redefine a system class (.shell, .side, .nav, .kpis, .kpi, .card, .btn, .pill, .tbl, .field …) in your own css: that breaks the phone rules built into them. Your own css holds only NEW classes for this app's specific layout (.detail, .route-map …), written with the tokens.
+   Never redefine a system class (.shell, .side, .nav, .kpis, .kpi, .card, .btn, .pill, .tbl, .field …) in your own css: a bare rule on one of them (.shell{…}, .btn.primary{…}) overrides it everywhere and breaks the phone rules built into it. Reaching INSIDE a component for one spot is fine (.shell>.top{…} in a phone media query, #detail .btn{…}), and the lint allows it. Your own css holds only NEW classes for this app's specific layout (.detail, .route-map …), written with the tokens.
    Table cells do not wrap by default (phones and dates stay on one line); add class="wrap" to a long-text cell such as an address or a note.
 
 3. Look at design/preview.html once (desktop) when you generate a system: it shows every component in the real palette, and the DESIGN CHECK grades the system itself. If the preview grades below B, change the choices (mood/hue/density), do not hand-edit tokens.

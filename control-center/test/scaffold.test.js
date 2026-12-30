@@ -33,6 +33,14 @@ test("parseField: enums, typed fields, guessed types, bad input", () => {
   assert.equal(r.layout, "sidebar");
   assert.equal(r.fields.length, 3);
   assert.equal(resolveScaffold({ fields: ["status:a|b"] }).fields[0].key, "name", "a title field is added when the first field is not text");
+  // keys that would break generated JS or clash with the row id; duplicates; a zero-option enum; nine fields
+  assert.equal(parseField("3rd value:money").key, "n3rdValue");
+  assert.equal(parseField("id").key, "idNumber");
+  assert.deepEqual(parseField('sta"tus:a|b|'), { key: "status", label: "Status", type: "enum", options: ["a", "b"] });
+  assert.equal(parseField("status:|").type, "text", "an enum with no options is plain text");
+  assert.deepEqual(resolveScaffold({ fields: ["Last Contact", "lastContact", "name", "name"] }).fields.map((f) => f.key), ["lastContact", "name"]);
+  assert.equal(resolveScaffold({ fields: ["status:a|b", "a", "b", "c", "d", "e", "f", "g"] }).fields.length, 8, "never more than 8 fields, title included");
+  assert.equal(resolveScaffold({ name: "A*/b `x` \\u00zz" }).name, "Ab x u00zz");
 });
 
 test("sampleRows: deterministic, every field filled, dates valid, money numeric", () => {
@@ -102,6 +110,10 @@ test("kpis: rules parse by field key or label, bad ones are skipped with a reaso
   assert.match(parseKpi({ label: "Bad", rule: "sum customer" }, f).error, /customer is text, not money or a number/);
   assert.match(parseKpi({ label: "Bad", rule: "count this week price" }, f).error, /price is money, not a date/);
   assert.match(parseKpi({ label: "", rule: "count" }, f).error, /needs a label/);
+  assert.equal(parseKpi({ label: "123 club", rule: "count" }, f).key, "n123Club", "a key never starts with a digit (it is a JS property and an html id)");
+  assert.equal(parseKpi({ label: "It's <b>big</b> & \"bold\"", rule: "count" }, f).label, "Its big bold", "tags and quote characters are stripped");
+  assert.equal(parseKpi({ label: "Eq", rule: "count where customer=a=b" }, f).value, "a=b");
+  assert.equal(parseKpi({ label: "Tr", rule: "count where customer=İstanbul" }, f).value, "İstanbul", "a value whose lower-case form has another length");
   assert.equal(KPI_RULES.split("|").length, 6);
   assert.deepEqual(defaultKpis(f, "work orders").map(describeKpi), ["Work Orders (count)", "Low (count where priority=low)", "This week (count this week scheduled)", "Price total (sum price)"]);
   const r = resolveKpis([{ label: "Open", rule: "count where status=open" }, { label: "Open", rule: "count where priority=urgent" }, { label: "Bad", rule: "median price" }], f, "work orders");
@@ -122,6 +134,10 @@ test("kpis: rules parse by field key or label, bad ones are skipped with a reaso
   assert.match(out, /KPIs: Open orders \(count where status=open\) · Urgent \(count where priority=urgent\) · Scheduled this week \(count this week scheduled\) · Booked revenue \(sum price\)\.\n- only the first 4 KPIs were read \(5 given\)/);
   assert.match(out, /ADAPT it to the request in app\.js \+ app\.test\.js/);
   assert.match(nodeTest(path.join(d, "k"), ["app.test.js"]), /^# pass 6$/m, "the generated KPI test passes for custom rules");
+  const odd = scaffoldApp({ ...HVAC, name: "Odd */ one", fields: ["3rd name", 'sta"tus:open|done', "id", "2nd due:date", "a`mount:money"], kpis: [{ label: "123", rule: "count" }, { label: "constructor", rule: "sum amount" }, { label: "---", rule: "count where status=Open" }, { label: "Due", rule: "2nd due this week" }], folder: path.join(d, "odd") });
+  assert.match(odd, /Entity: work order with fields n3rdName:text, status:enum\(open\|done\), idNumber:text, n2ndDue:date, amount:money\./);
+  assert.match(odd, /KPIs: 123 \(count\) · constructor \(sum amount\) · --- \(count where status=open\) · Due \(count this week n2ndDue\)\./);
+  assert.match(nodeTest(path.join(d, "odd"), ["app.test.js"]), /^# pass 6$/m, "odd labels still give valid JS and a passing test");
   const avg = scaffoldApp({ ...HVAC, kpis: [{ label: "Avg ticket", rule: "average price" }, { label: "Today", rule: "count today scheduled" }], folder: path.join(d, "avg") });
   assert.match(avg, /KPIs: Avg ticket \(average price\) · Today \(count today scheduled\)\./);
   assert.match(nodeTest(path.join(d, "avg"), ["app.test.js"]), /^# pass 6$/m, "average and today are tested too");

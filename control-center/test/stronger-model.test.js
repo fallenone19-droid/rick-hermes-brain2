@@ -41,9 +41,11 @@ test("direct ask: answer, ledger row, budget footer; secrets blanked and secret 
 
 test("budget: burst of 6 in ten minutes, daily calls, daily tokens; failures recorded but not counted as spend", async () => {
   m.setStrongerRuntime({ kind: "direct", base: "https://cloud.example/v1", key: "k".repeat(20), model: "big-model", fetch: fakeModel("ok") });
-  for (let i = 0; i < 5; i++) assert.match(await m.runAskStrongerModel({ action: "ask", question: `q${i}` }, {}), /^big-model answered/);
-  assert.match(await m.runAskStrongerModel({ action: "ask", question: "q6" }, {}), /^not asked: 6 asks in the last ten minutes already/);
-  const later = new Date(Date.now() + 11 * 60_000);
+  // a pinned clock at UTC noon: the real clock near midnight UTC put "later" on the next day and the daily budget looked unused (flaked 2026-12-29 23:54 UTC)
+  const t0 = new Date(); t0.setUTCHours(12, 0, 0, 0);
+  for (let i = 0; i < 5; i++) assert.match(await m.runAskStrongerModel({ action: "ask", question: `q${i}` }, { now: t0 }), /^big-model answered/);
+  assert.match(await m.runAskStrongerModel({ action: "ask", question: "q6" }, { now: t0 }), /^not asked: 6 asks in the last ten minutes already/);
+  const later = new Date(t0.getTime() + 11 * 60_000);
   assert.equal(m.budgetCheck(later, { STRONGER_MODEL_DAILY_CALLS: "6" }), "not asked: today's budget of 6 asks to the stronger model is used up (resets at midnight UTC). If this is important, tell Michael — STRONGER_MODEL_DAILY_CALLS raises it.");
   assert.match(m.budgetCheck(later, { STRONGER_MODEL_DAILY_TOKENS: "500" }), /^not asked: today's token budget/);
   assert.equal(m.budgetCheck(later, {}), null);
