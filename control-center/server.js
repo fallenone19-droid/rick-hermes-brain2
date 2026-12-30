@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { randomBytes } from "node:crypto";
 import { webSearch } from "./lib/web-search.js";
 import { askDirect } from "./lib/stronger-model.js";
+import { gradeDirect } from "./lib/design-grader.js";
 import path from "node:path";
 import { loadEnvFile, appRoot, dataDir } from "./lib/env.js";
 // Rick never asks himself to search the web (lib/web-search.js rickSearchBridge): he has his own key.
@@ -2584,6 +2585,21 @@ const server = http.createServer(async (req, res) => {
       if (typeof body?.question !== "string" || !body.question.trim()) return send(res, 400, { ok: false, error: "question required" });
       const answer = await askDirect({ question: body.question, context: typeof body.context === "string" ? body.context : "", attachments: typeof body.attachments === "string" ? body.attachments.slice(0, 70_000) : "", caller: "morty", tenantBindKey: "BOUND:morty-bridge" });
       return send(res, 200, { ok: true, answer });
+    } catch (e) {
+      return send(res, 500, { ok: false, error: String(e?.message || e).slice(0, 200) });
+    }
+  }
+  // Morty's polish question for the design check (lib/design-grader.js): Rick's cloud key grades the screenshot, Rick's ledger keeps the cost.
+  if (p === "/api/internal/grade-design" && method === "POST") {
+    try {
+      const remote = req.socket?.remoteAddress || "";
+      if (!(remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1")) return send(res, 403, { ok: false, error: "loopback_only" });
+      if (String(req.headers["x-internal-token"] || "") !== rickInternalToken()) return send(res, 403, { ok: false, error: "bad_token" });
+      if (Number(req.headers["content-length"] || 0) > 6_000_000) return send(res, 413, { ok: false, error: "body too large" });
+      const body = await readBody(req);
+      if (typeof body?.png !== "string" || !body.png || typeof body?.prompt !== "string" || !body.prompt.trim()) return send(res, 400, { ok: false, error: "png and prompt required" });
+      const r = await gradeDirect({ png: Buffer.from(body.png, "base64"), prompt: body.prompt.slice(0, 20_000), who: "morty", tenantBindKey: "BOUND:morty-bridge", note: typeof body.note === "string" ? body.note : "" });
+      return send(res, 200, r.error ? { ok: false, ...r } : { ok: true, ...r });
     } catch (e) {
       return send(res, 500, { ok: false, error: String(e?.message || e).slice(0, 200) });
     }

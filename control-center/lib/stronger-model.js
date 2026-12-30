@@ -48,8 +48,9 @@ function dayStart(now) { return `${now.toISOString().slice(0, 10)}T00:00:00.000Z
 export function usageToday(now = new Date()) {
   const db = getDbInternal();
   // ok=1 answered; error='pending' is an ask in flight (reserved so parallel callers cannot all pass the check at once)
-  const day = db.prepare("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM model_escalations WHERE at >= ? AND (ok = 1 OR error = 'pending')").get(dayStart(now));
-  const burst = db.prepare("SELECT COUNT(*) AS n FROM model_escalations WHERE at >= ?").get(new Date(now.getTime() - BURST_WINDOW_MS).toISOString()).n;
+  // the design grader's looks (lib/design-grader.js, caller "design-grader:…") share the ledger but have their own cap
+  const day = db.prepare("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM model_escalations WHERE at >= ? AND (ok = 1 OR error = 'pending') AND caller NOT LIKE 'design-grader%'").get(dayStart(now));
+  const burst = db.prepare("SELECT COUNT(*) AS n FROM model_escalations WHERE at >= ? AND caller NOT LIKE 'design-grader%'").get(new Date(now.getTime() - BURST_WINDOW_MS).toISOString()).n;
   return { calls: day.calls, tokens: day.tokens, burst };
 }
 
@@ -67,13 +68,16 @@ export function budgetCheck(now = new Date(), env = process.env, aboutToSpend = 
 export function budgetText(now = new Date(), env = process.env) {
   const lim = budgetLimits(env);
   const u = usageToday(now);
-  const rows = getDbInternal().prepare("SELECT at, caller, model, ok, prompt_tokens, completion_tokens, substr(question, 1, 90) AS q FROM model_escalations WHERE at >= ? ORDER BY at DESC LIMIT 10").all(dayStart(now));
+  const rows = getDbInternal().prepare("SELECT at, caller, model, ok, prompt_tokens, completion_tokens, substr(question, 1, 90) AS q FROM model_escalations WHERE at >= ? AND caller NOT LIKE 'design-grader%' ORDER BY at DESC LIMIT 10").all(dayStart(now));
   return [
     `Stronger model today (UTC): ${u.calls} of ${lim.dailyCalls} asks, ${u.tokens.toLocaleString()} of ${lim.dailyTokens.toLocaleString()} tokens; ${u.burst} in the last ten minutes (max ${BURST_MAX}).`,
     ...rows.map((r) => `- ${r.at.slice(11, 16)} ${r.caller} → ${r.model}${r.ok ? ` (${r.prompt_tokens + r.completion_tokens} tokens)` : " FAILED"}: ${r.q}`),
   ].join("\n");
 }
 
+/** One ledger row (also used by lib/design-grader.js for the cloud critic's looks). */
+export function ledgerRecord(row) { return record(row); }
+export function ledgerFinish(id, r) { return finish(id, r); }
 function record(row) {
   const id = newId("esc");
   getDbInternal().prepare("INSERT INTO model_escalations (escalation_id, tenant_bind_key, caller, at, model, question, prompt_tokens, completion_tokens, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")

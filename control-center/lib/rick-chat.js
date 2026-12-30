@@ -12,6 +12,7 @@ import { STOP_TOOL_RESULT, clearStop, isStopMessage, requestStop, stopRequested 
 import { createProjectMemoryHook, projectMemoryBlock } from "./memory-tools.js";
 import { recentMemoryForPrompt } from "./assistant-memory.js";
 import { setStrongerRuntime } from "./stronger-model.js";
+import { setDesignGraderRuntime } from "./design-grader.js";
 import { RICK_SECURITY_TOOLS } from "./rick-security-tools.js";
 import { claudeGrader, parseVerdict } from "./job-inspector.js";
 import { openChatStream, pushChatStream, endChatStream, readProviderSse, chatInFlight, thinkingTagger } from "./chat-stream.js";
@@ -231,6 +232,8 @@ setWorkerRuntime({ base: CLOUD_BASE, key: () => process.env.OLLAMA_API_KEY, mode
 /** ask_stronger_model (item 9): Rick's own key, a bigger cloud model than his chat model; RICK_STRONGER_MODEL overrides. */
 export const RICK_STRONGER_MODEL = process.env.RICK_STRONGER_MODEL || "glm-5.4";
 setStrongerRuntime({ kind: "direct", base: CLOUD_BASE, key: () => process.env.OLLAMA_API_KEY, model: RICK_STRONGER_MODEL });
+/** The design check's polish question goes to a cloud vision model (lib/design-grader.js, Michael 12-30); DESIGN_GRADER_MODEL overrides, glm-5.4 sees pictures. */
+setDesignGraderRuntime({ kind: "direct", base: CLOUD_BASE, key: () => process.env.OLLAMA_API_KEY, model: process.env.DESIGN_GRADER_MODEL || RICK_STRONGER_MODEL });
 try { markInterruptedWorkers(); } catch { /* no workers folder yet */ }
 /** @deprecated use LEGACY_PRIMARY_THREAD_ID / resolveActiveUserThread — kept for string equality in older tests */
 const DEFAULT_THREAD = LEGACY_PRIMARY_THREAD_ID;

@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternHints } from "./design-kb.js";
 import { clippedGap } from "./design-lint.js";
+import { gradeWithCloud, graderEnabled, costLine } from "./design-grader.js";
 
 export const GALLERY_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "design-gallery");
 
@@ -226,11 +227,13 @@ export function parseDesignVerdict(text) {
 const MEANING = { A: "matches the reference", B: "good, small gaps", C: "clearly rougher than the reference", D: "looks unfinished or default-styled", F: "broken or unusable layout" };
 
 /** The DESIGN CHECK block for the look text. `v` null = not graded. */
-export function formatDesignCheck(ref, v, { model = "", reason = "", pass = "first", firstGrade = "", dropped = [] } = {}) {
-  const head = `DESIGN CHECK vs reference "${ref.name}"${model || pass === "polish" ? ` (${[model, pass === "polish" ? "polish pass" : ""].filter(Boolean).join("; ")})` : ""}`;
+export function formatDesignCheck(ref, v, { model = "", reason = "", pass = "first", firstGrade = "", dropped = [], grader = null, graderError = "" } = {}) {
+  // the head stays on one line without nested parentheses: DESIGN_CHECK_RE reads it
+  const head = `DESIGN CHECK vs reference "${ref.name}"${model || pass === "polish" ? ` (${[model, pass === "polish" ? `polish pass${grader ? ` by ${costLine(grader)}` : ""}` : ""].filter(Boolean).join("; ")})` : ""}`;
   if (!v) return `${head}: not graded${reason ? ` (${reason})` : ""}.`;
   const lines = [`${head}: grade ${v.grade} — ${MEANING[v.grade]}.`];
   if (pass === "polish" && firstGrade) lines.push(v.upgraded ? `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic said B but every gap it named is contradicted by the page's measurements — nothing nameable is left, so A.` : `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic says ${v.grade}${v.gaps.length ? " and names:" : "."}`);
+  if (pass === "polish" && graderError) lines.push(`Cloud critic not used (${graderError.replace(/[()]/g, "")}); the local model answered the polish question.`);
   if (dropped.length) lines.push(`Dropped (contradicted by the page's own measurements, not to be fixed): ${dropped.join("; ")}.`);
   if (v.gaps.length) {
     lines.push("Gaps to fix (most important first):"); for (const g of v.gaps) lines.push(`- ${g}`);
@@ -266,7 +269,7 @@ export function parseDesignCheck(text) {
  * question, vision)` (page-eyes' visionAsk) is the fallback. Returns the DESIGN CHECK text, or "" when the check is
  * off or there is no vision model. Never throws.
  */
-export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, target = "", ask, env = process.env, dir = GALLERY_DIR, facts = null } = {}) {
+export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, target = "", ask, env = process.env, dir = GALLERY_DIR, facts = null, grader } = {}) { // grader: tests pass the cloud critic (or null for none); undefined = the one set up in lib/design-grader.js
   try {
     if (!designEnabled(env) || !vision?.model || !png) return "";
     const ref = pickReference({ userText, pageText, title, android });
@@ -277,11 +280,20 @@ export async function designCheck(png, vision, { userText = "", pageText = "", t
     const first = parseDesignVerdict(answer);
     let { v, dropped } = reconcile(first, facts);
     let pass = "first";
+    let g = null, graderError = ""; // the cloud critic's answer to the polish question (cost shown in the head), or why it did not answer
     const base = { at: new Date().toISOString(), target: String(target || ""), device, android, reference: ref.id, model: vision.model, request: String(userText || "").slice(0, 200), facts: facts?.confirmed || [] };
     logDesignCheck({ ...base, pass, ms: Date.now() - t0, grade: v ? v.grade : null, defaultStyling: v ? v.defaultStyling : null, gaps: v ? v.gaps : [], dropped, matches: v ? v.matches : [], raw: v ? undefined : String(answer || "").slice(0, 300), route: lastAskNote || undefined }, env);
     if (v && v.grade === "B" && !v.gaps.length && facts?.measured && polishEnabled(env)) {
       const t1 = Date.now();
-      const a2 = await ollamaAskJson(png, "image/png", polishPrompt(ref, notes, facts, { device }), vision, asker);
+      const q2 = polishPrompt(ref, notes, facts, { device });
+      // the polish question goes to the stronger cloud critic when one is set up (lib/design-grader.js); the local model answers when it is off or fails
+      const cloud = grader !== undefined ? grader : graderEnabled(env) ? gradeWithCloud : null;
+      let a2 = "";
+      if (cloud) {
+        const r = await cloud({ png, prompt: q2, note: `${device} ${String(target || "").slice(0, 120)}` });
+        if (r && !r.error && r.text) { g = r; a2 = r.text; } else if (r?.error) graderError = r.error;
+      }
+      if (!a2) a2 = await ollamaAskJson(png, "image/png", q2, vision, asker);
       const r2 = reconcile(parseDesignVerdict(a2), facts);
       // the critic's own rule: a B with no nameable gap is wrong. When every gap it named is contradicted by the page's measurements, nothing is left: A.
       const upgraded = !!(r2.v && r2.v.grade === "B" && !r2.v.gaps.length && r2.dropped.length);
@@ -290,9 +302,9 @@ export async function designCheck(png, vision, { userText = "", pageText = "", t
         v = { ...r2.v, grade: upgraded ? "A" : r2.v.grade, upgraded, matches: [...new Set([...(v.matches || []), ...(r2.v.matches || [])])].slice(0, 6) };
         dropped = [...dropped, ...r2.dropped];
       }
-      logDesignCheck({ ...base, pass: "polish", ms: Date.now() - t1, firstGrade: first?.grade || null, said: r2.v ? r2.v.grade : null, grade: v ? v.grade : null, upgraded, used: pass === "polish", gaps: r2.v ? r2.v.gaps : [], dropped: r2.dropped, matches: r2.v ? r2.v.matches : [], raw: r2.v ? undefined : String(a2 || "").slice(0, 300) }, env);
+      logDesignCheck({ ...base, pass: "polish", ms: Date.now() - t1, firstGrade: first?.grade || null, said: r2.v ? r2.v.grade : null, grade: v ? v.grade : null, upgraded, used: pass === "polish", gaps: r2.v ? r2.v.gaps : [], dropped: r2.dropped, matches: r2.v ? r2.v.matches : [], raw: r2.v ? undefined : String(a2 || "").slice(0, 300), grader: g ? { model: g.model, promptTokens: g.promptTokens, completionTokens: g.completionTokens, ms: g.ms, today: g.today } : null, graderError: graderError || undefined }, env);
     }
-    return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120), pass, firstGrade: first?.grade || "", dropped });
+    return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120), pass, firstGrade: first?.grade || "", dropped, grader: pass === "polish" ? g : null, graderError: pass === "polish" ? graderError : "" });
   } catch (e) {
     return `DESIGN CHECK: not graded (${String(e?.message || e).slice(0, 100)}).`;
   }
