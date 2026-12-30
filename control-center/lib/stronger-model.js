@@ -50,7 +50,8 @@ export function usageToday(now = new Date()) {
   // ok=1 answered; error='pending' is an ask in flight (reserved so parallel callers cannot all pass the check at once)
   // the design grader's looks (lib/design-grader.js, caller "design-grader:…") share the ledger but have their own cap
   const day = db.prepare("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM model_escalations WHERE at >= ? AND (ok = 1 OR error = 'pending') AND caller NOT LIKE 'design-grader%'").get(dayStart(now));
-  const burst = db.prepare("SELECT COUNT(*) AS n FROM model_escalations WHERE at >= ? AND caller NOT LIKE 'design-grader%'").get(new Date(now.getTime() - BURST_WINDOW_MS).toISOString()).n;
+  // bounded at `now` on both sides: "the last ten minutes" of a pinned clock must not count rows stamped later by the real one (the budget test flaked after noon UTC, 12-30)
+  const burst = db.prepare("SELECT COUNT(*) AS n FROM model_escalations WHERE at >= ? AND at <= ? AND caller NOT LIKE 'design-grader%'").get(new Date(now.getTime() - BURST_WINDOW_MS).toISOString(), now.toISOString()).n;
   return { calls: day.calls, tokens: day.tokens, burst };
 }
 
