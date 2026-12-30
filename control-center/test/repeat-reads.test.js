@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { READ_REFUSAL_LIMIT, createRepeatWatch, isReadOnlyShell, readTargets } from "../lib/chat-tool-rounds.js";
+import { READ_REFUSAL_LIMIT, compactOldSteps, createRepeatWatch, isReadOnlyShell, readTargets } from "../lib/chat-tool-rounds.js";
 
 const P = "/home/omni/morty-center/data/job-repos/customer-management-application";
 
@@ -90,4 +90,45 @@ test("ten read refusals with no change between them wrap the run up, like five n
   w.before("read_file", { path: `${P}/a.js` }); w.before("read_file", { path: `${P}/a.js` });
   for (let i = 0; i < READ_REFUSAL_LIMIT; i += 1) w.before("run_shell", { command: `cd ${P} && sed -n '${i + 1},${i + 50}p' a.js` });
   assert.equal(w.tooManyNudges(), true);
+});
+
+test("a read the compaction cut out of the window may be read again: compactOldSteps reports the cut calls, forget() starts their count over", () => {
+  const w = createRepeatWatch();
+  const read = { path: "/p/app.js" };
+  assert.equal(w.before("read_file", read), null);
+  assert.equal(w.before("read_file", read), null);
+  assert.match(w.before("read_file", read), /^Not run: you have already read app.js twice/);
+  w.forget("read_file", read);
+  assert.equal(w.before("read_file", read), null, "the content left the window: one more read is useful");
+  assert.match(w.before("read_file", read), /^Not run/, "and then the rule holds again");
+  // the compaction names what it cut: a shortened old result and a dropped whole step, never the newest two steps
+  const call = (id, name, args) => ({ role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+  const result = (id, text) => ({ role: "tool", tool_call_id: id, content: text });
+  const big = "x".repeat(5000);
+  const messages = [
+    { role: "user", content: "build" },
+    call("1", "read_file", { path: "/p/app.js" }), result("1", big),
+    call("2", "read_file", { path: "/p/index.html" }), result("2", big),
+    call("3", "run_tests", { folder: "/p" }), result("3", "TESTS PASSED"),
+    call("4", "look_at_page", { target: "/p" }), result("4", "LOOKED AT /p"),
+  ];
+  const cut = [];
+  compactOldSteps(messages, { keepWhole: 2, shortLen: 100, maxTotalChars: 6000, onCut: (c) => cut.push(`${c.name}:${c.args.path || c.args.folder || c.args.target}`) });
+  assert.ok(cut.includes("read_file:/p/app.js"), JSON.stringify(cut));
+  assert.ok(cut.includes("read_file:/p/index.html"), JSON.stringify(cut));
+  assert.ok(!cut.some((c) => /look_at_page/.test(c)), "the newest steps are never cut");
+  // wired together: the watch forgets exactly those reads
+  const w2 = createRepeatWatch();
+  for (let i = 0; i < 2; i++) { w2.before("read_file", { path: "/p/app.js" }); w2.before("read_file", { path: "/p/index.html" }); w2.before("read_file", { path: "/p/styles.css" }); }
+  const messages2 = [
+    { role: "user", content: "build" },
+    call("1", "read_file", { path: "/p/app.js" }), result("1", big),
+    call("2", "read_file", { path: "/p/styles.css" }), result("2", "tiny"),
+    call("3", "run_tests", { folder: "/p" }), result("3", "TESTS PASSED"),
+    call("4", "look_at_page", { target: "/p" }), result("4", "LOOKED AT /p"),
+  ];
+  compactOldSteps(messages2, { keepWhole: 2, shortLen: 100, onCut: (c) => w2.forget(c.name, c.args) });
+  assert.equal(w2.before("read_file", { path: "/p/app.js" }), null, "cut: readable again");
+  assert.match(w2.before("read_file", { path: "/p/index.html" }), /^Not run/, "never in these messages, so never cut: still refused");
+  assert.match(w2.before("read_file", { path: "/p/styles.css" }), /^Not run/, "a tiny result is not shortened, so nothing was lost: still refused");
 });

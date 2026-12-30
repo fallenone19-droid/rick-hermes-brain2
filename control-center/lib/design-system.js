@@ -216,8 +216,9 @@ export function componentsCss() {
 .tbl tbody tr:last-child td{border-bottom:0}.tbl tbody tr:hover td{background:var(--raised)}
 .tbl .num,.tbl th.num{text-align:right}.tbl .actions{text-align:right;white-space:nowrap}
 .tbl .primary-cell{font-weight:600}
+@media (max-width:1279px){.tbl .lo{display:none}} /* low-value columns leave first; the cards under 640px show every field again */
 @media (max-width:640px){.tbl thead{display:none}.tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1) var(--s3);padding:var(--s3);border-bottom:1px solid var(--border)}
-  .tbl td{display:block;padding:0;border:0;white-space:normal}.tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .tbl td,.tbl td.lo{display:block;padding:0;border:0;white-space:normal}.tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .tbl td.num{text-align:left}.tbl td.primary-cell{grid-column:1/-1;font-size:var(--fs-lg)}.tbl td.actions{grid-column:1/-1;text-align:left}}
 .pager{display:flex;align-items:center;justify-content:space-between;padding:var(--s2) var(--s3);font-size:var(--fs-sm);color:var(--muted)}.pager .row{gap:6px}
 /* list rows (phone-friendly) */

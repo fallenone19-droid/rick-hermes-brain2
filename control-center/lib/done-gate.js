@@ -131,6 +131,10 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   const tests = new Map(); // project -> { at, status }
   const looks = new Map(); // project -> { at, clean, what }
   const designs = new Map(); // project -> { at, grade, ref, gaps } the DESIGN CHECK of the last look / phone run (design-compare.js)
+  // THE POLISH ROUND (12-30, "push from B to A"): the first look of a project graded B WITH gaps owes one round — a change after it
+  // and a look after the change — before delivery; whatever that look says is accepted. Once per project. CHAT_POLISH_ROUND=0 off.
+  const polish = new Map(); // project -> { owedAt, gaps, rounds }
+  const polishOn = () => env.CHAT_POLISH_ROUND !== "0";
   // The concepts stage (Michael, 2026-12-29): a NEW app (its folder had no page or code before this message wrote to
   // it) needs three design concepts of its main screen in <project>/concepts/<name>/ first, each looked at (and so
   // graded), and the real build made from the best. Files under concepts/ belong to the parent project and are not
@@ -210,6 +214,23 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const d = designs.get(proj);
     if (!d || d.at < since || !/^[DF]$/.test(d.grade)) return "";
     return `the design check graded the last look of ${proj} ${d.grade} against the "${d.ref}" reference${d.gaps.length ? ` (${d.gaps.slice(0, 3).join("; ")})` : ""}: fix those gaps for real, then look again (a D or F cannot be delivered)`;
+  };
+  /** The polish round still owed (a B with gaps, nothing changed since): the text of what to do, else "". */
+  const polishBlock = (proj) => {
+    const p = polish.get(proj);
+    if (!p || !p.owedAt) return "";
+    const w = writes.get(proj);
+    if (w && w.at > p.owedAt) return ""; // changed since: the look rule asks for the look
+    return `one polish round is owed for ${proj}: its last look graded B with gaps (${p.gaps.join("; ")}) — check each against the page code, fix the real ones, look again, then deliver (the aim is A; a B after that round is accepted)`;
+  };
+  /** A look's design check, for the polish round: clears the owed round when a change came between, opens one after the first B with gaps. */
+  const notePolish = (proj, dc) => {
+    if (!polishOn() || !dc) return;
+    const p = polish.get(proj) || { owedAt: 0, gaps: [], rounds: 0 };
+    const w = writes.get(proj);
+    if (p.owedAt && w && w.at > p.owedAt) { p.owedAt = 0; p.rounds++; }
+    if (!p.owedAt && p.rounds < 1 && dc.grade === "B" && dc.gaps.length) { p.owedAt = seq; p.gaps = dc.gaps.slice(0, 3); }
+    polish.set(proj, p);
   };
   /** The concepts still owed for a new page app: the text of what to do, else "". */
   const conceptsBlock = (proj, userText = "") => {
@@ -328,7 +349,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text) || lint;
           looks.set(proj, { at: ++seq, clean: !bad, what: bad ? (lint ? "the last look still has must-fix design lint items (measured: fix them for real, then look again)" : "the last look still reported page errors, failed loads or layout problems") : "" });
           const dc = parseDesignCheck(text);
-          if (dc) designs.set(proj, { at: seq, ...dc });
+          if (dc) { designs.set(proj, { at: seq, ...dc }); notePolish(proj, dc); }
         }
         if (name === "try_page" && typeof a.folder === "string") {
           const proj = projectOf(abs(a.folder));
@@ -411,6 +432,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         }
         const dz = designBlock(proj, w.at);
         if (dz) out.push({ project: proj, kind: "design", text: dz });
+        else { const pz = polishBlock(proj); if (pz) out.push({ project: proj, kind: "polish", text: pz }); }
       }
       return out;
     },
@@ -495,7 +517,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const lines = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
-        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${scaffolds.has(proj) ? `; scaffold: ${adaptBlock(proj) ? "NOT adapted (app.js / app.test.js as generated)" : "adapted"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
+        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${scaffolds.has(proj) ? `; scaffold: ${adaptBlock(proj) ? "NOT adapted (app.js / app.test.js as generated)" : "adapted"}` : ""}${polish.get(proj) ? `; polish round: ${polish.get(proj).owedAt ? "owed" : polish.get(proj).rounds ? "done" : "not needed"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
       }
       return lines;
     },
@@ -545,6 +567,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           const dz = designBlock(proj, since);
           if (dz) reasons.push(dz);
           else { const d = designs.get(proj); if (d && d.at >= since) ok.push(`design ${d.grade} vs ${d.ref}`); }
+          { const pz = polishBlock(proj); if (pz) reasons.push(pz); else if (polish.get(proj)?.rounds) ok.push("polish round done"); }
           const cz = conceptsBlock(proj, userText);
           if (cz) reasons.push(cz);
           else { const m = concepts.get(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }

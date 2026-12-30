@@ -24,7 +24,7 @@ export const lintMode = (env = process.env) => { const v = String(env.CHAT_DESIG
 export const LINT_SCRIPT = String.raw`
   function designLint(){
     var vw=window.innerWidth, phone=vw<=600;
-    var R={contrast:[],targets:[],smallTargets:[],fontSizes:{},radii:{},accents:{},h1:0,noAlt:0,unlabeled:0,defaultFont:false,dupDots:0,textEls:0,smallText:[],vw:vw,phone:phone};
+    var R={contrast:[],targets:[],smallTargets:[],fontSizes:{},radii:{},accents:{},h1:0,noAlt:0,unlabeled:0,defaultFont:false,dupDots:0,textEls:0,smallText:[],vw:vw,phone:phone,pills:{n:0,dots:0},clipped:[],clippedN:0,align:{kpi:{},numLeft:0,num:0}};
     function parse(c){ var m=/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(c||''); return m?[+m[1],+m[2],+m[3],m[4]==null?1:+m[4]]:null; }
     function lum(c){ function f(v){ v/=255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); } return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2]); }
     function blend(fg,bg){ var a=fg[3]; return [fg[0]*a+bg[0]*(1-a),fg[1]*a+bg[1]*(1-a),fg[2]*a+bg[2]*(1-a),1]; }
@@ -60,6 +60,15 @@ export const LINT_SCRIPT = String.raw`
       }
       var bgc=parse(cs.backgroundColor);
       if(bgc&&bgc[3]>0.5&&r.width>10&&r.height>10&&sat(bgc)>0.3&&light(bgc)>0.22&&light(bgc)<0.88&&!/pill|badge|chip|tag|dot|status|alert|toast|avatar|ic\b|swatch|sw\b/i.test(cls)) R.accents[rgbs(bgc)]=(R.accents[rgbs(bgc)]||0)+1;
+      // facts for the design check (12-30): a small vision model cannot see a 7px dot and invents cut-off text, so both are measured here
+      if(own&&/(^|\s)(pill|badge|chip|status|tag)(\s|$)/i.test(cls)){ R.pills.n++; var pb=getComputedStyle(el,'::before'), pbc=parse(pb.backgroundColor), pw=parseFloat(pb.width)||0; var kid=el.querySelector('i,.dot,svg'); var kw=kid?kid.getBoundingClientRect().width:0; if((pb.content&&pb.content!=='none'&&pw>=5&&pbc&&pbc[3]>0)||kw>=5) R.pills.dots++; }
+      // alignment facts: KPI values share one text-align; .num cells are right-aligned (the eyes claim misalignment at will)
+      if(own&&/(^|\s)value(\s|$)/.test(cls)&&el.closest('.kpi')) R.align.kpi[cs.textAlign]=(R.align.kpi[cs.textAlign]||0)+1;
+      if(own&&(tag==='TD'||tag==='TH')&&/(^|\s)num(\s|$)/.test(cls)){ R.align.num++; if(cs.textAlign!=='right'&&cs.textAlign!=='end') R.align.numLeft++; }
+      if(own&&r.width>0){ var how='';
+        if(/ellipsis|clip/.test(cs.textOverflow)&&cs.overflowX!=='visible'&&el.scrollWidth>el.clientWidth+1) how='ellipsis';
+        else { var anc=el.parentElement; while(anc&&anc!==body){ var ao=getComputedStyle(anc).overflowX; if(/auto|scroll|hidden|clip/.test(ao)){ var ar=anc.getBoundingClientRect(); if(r.right>ar.right+1&&r.width<=ar.width) how=r.left<ar.right-1?'edge':'beyond'; break; } anc=anc.parentElement; } }
+        if(how){ R.clippedN++; if(R.clipped.length<5){ var col='', td=el.closest('td'); if(td){ var tbl=td.closest('table'), idx=Array.prototype.indexOf.call(td.parentElement.children,td), th=tbl?tbl.querySelectorAll('thead th')[idx]:null; col=th?(th.textContent||'').replace(/\s+/g,' ').trim().slice(0,20):''; } R.clipped.push({t:own.slice(0,28),how:how,col:col}); } } }
       if(own){ var fs=parseFloat(cs.fontSize); var k=String(Math.round(fs*2)/2); R.fontSizes[k]=(R.fontSizes[k]||0)+1; R.textEls++;
         if(fs<11&&own.length>2&&R.smallText.length<4) R.smallText.push(own.slice(0,28)+' ('+fs+'px)');
         var fg=parse(cs.color), bg=bgOf(el);
@@ -158,6 +167,7 @@ export function lintFindings(R, src, { device = "desktop" } = {}) {
     if ((R.unlabeled || 0) > 0) should.push(`${R.unlabeled} input(s) without a label, aria-label or placeholder`);
     if ((R.noAlt || 0) > 0) should.push(`${R.noAlt} image(s) without alt text`);
     if (R.smallText?.length) should.push(`text under 11px: ${R.smallText.join("; ")}`);
+    if ((R.clippedN || 0) > 0) should.push(clippedGap(R));
   }
   if (src && src.system) {
     for (const r of src.rawColours) must.push(`${r.n} raw colour(s) in ${r.file} while the design system has tokens — use var(--accent), var(--ok-soft), var(--border)…`);
@@ -165,6 +175,15 @@ export function lintFindings(R, src, { device = "desktop" } = {}) {
     for (const p of src.notLinked) must.push(`${p} does not link design/tokens.css and design/components.css`);
   } else if (src && src.inlineColours > 3) should.push(`${src.inlineColours} inline style colours in the HTML — move them to a stylesheet with variables`);
   return { must, should };
+}
+
+/** The measured cut-off-text gap, in one sentence (the lint's should-fix line and the design check's gap are the same words). */
+export function clippedGap(R) {
+  const list = Array.isArray(R?.clipped) ? R.clipped : [];
+  const cols = [...new Set(list.map((c) => c.col).filter(Boolean))];
+  const n = R?.clippedN || list.length;
+  const advice = cols.length ? `hide a low-value column first at this width (class "lo" in the design system), shorten it, or let it wrap; a table that needs a sideways scroll reads as unfinished` : `give it room at this width (wrap it, shorten it, or drop a low-value item from the row); nothing a reader needs should sit past the edge`;
+  return `${n} text element(s) cut off at the right edge of a scrolling area or by an ellipsis${cols.length ? ` (column${cols.length > 1 ? "s" : ""} ${cols.join(", ")})` : ""}: ${list.slice(0, 3).map((c) => `"${c.t}"`).join(", ")} — measured in the page: ${advice}`;
 }
 
 /** The block for the model. "" when the lint is off. */

@@ -32,6 +32,18 @@ const title = (s) => String(s).replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.t
 const plural = (s) => (/s$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
 
 /** "status:open|scheduled|done" -> { key, label, type, options } */
+/**
+ * Which columns hide under 1280px (class "lo"), so the table never needs a sideways scroll on a laptop (the phone cards show every
+ * field): the title, the first enum (status) and the first money column always stay, plus the next two columns in order; the rest go.
+ */
+export function lowPriority(fields) {
+  const keep = new Set([0]);
+  const enumI = fields.findIndex((f) => f.type === "enum"); if (enumI >= 0) keep.add(enumI);
+  const moneyI = fields.findIndex((f) => f.type === "money" || f.type === "number"); if (moneyI >= 0) keep.add(moneyI);
+  for (let i = 1; i < fields.length && keep.size < 5; i++) keep.add(i);
+  return fields.map((f, i) => !keep.has(i));
+}
+
 export function parseField(spec) {
   const s = String(spec || "").trim();
   if (!s) return null;
@@ -156,7 +168,7 @@ export function resolveScaffold(input = {}) {
   const api = input.api === true || input.api === "true";
   const entities = plural(entity);
   const k = resolveKpis(input.kpis, fields, entities);
-  return { name, entity, entities, fields, layout, api, slug: slug(name), kpis: k.kpis, kpisSkipped: k.skipped, kpisCustom: k.custom };
+  return { name, entity, entities, fields, lo: lowPriority(fields), layout, api, slug: slug(name), kpis: k.kpis, kpisSkipped: k.skipped, kpisCustom: k.custom };
 }
 
 /** One KPI in words, for the tool output and the README: `Open orders (count where status=open)`. */
@@ -211,7 +223,8 @@ export function sampleRows(fields, n = 10) {
 function indexHtml(c) {
   const enumF = c.fields.find((f) => f.type === "enum");
   const kpis = c.kpis.map((k) => `<div class="kpi"><div class="label">${esc(k.label)}</div><div class="value" id="kpi_${k.key}">${k.fmt === "money" ? "$0" : "0"}</div></div>`).join("\n        ");
-  const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/">Schedule</a><a href="#/">Reports</a><a href="#/">Settings</a></div>`;
+  // only places that exist: the list and the add dialog (12-30: placeholder items went nowhere and overflowed the phone top bar)
+  const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/" id="navNew">New ${esc(c.entity)}</a></div>`;
   const brand = `<div class="brand"><i></i>${esc(c.name)}</div>`;
   const search = `<input class="input" id="q" type="search" placeholder="Search ${esc(c.entities)}…" aria-label="Search ${esc(c.entities)}">`;
   const filter = enumF ? `<div class="seg" id="filter" role="tablist" aria-label="${esc(enumF.label)}"><button class="on" data-v="">All</button>${enumF.options.map((o) => `<button data-v="${esc(o)}">${esc(title(o))}</button>`).join("")}</div>` : "";
@@ -223,7 +236,7 @@ function indexHtml(c) {
   <main class="content" id="main">`
     : `<header class="topbar">${brand}<span class="row">${addBtn}</span></header>
   <main class="page${c.layout === "phone" ? " has-tabs" : ""}" id="main">`;
-  const tail = c.layout === "sidebar" ? `  </main>\n</div>` : `  </main>${c.layout === "phone" ? `\n<nav class="tabs"><a class="on" href="#/"><i>☰</i>${esc(title(c.entities))}</a><a href="#/"><i>▦</i>Schedule</a><a href="#/"><i>◔</i>Reports</a><a href="#/"><i>⚙</i>More</a></nav>` : ""}`;
+  const tail = c.layout === "sidebar" ? `  </main>\n</div>` : `  </main>${c.layout === "phone" ? `\n<nav class="tabs"><a class="on" href="#/"><i>☰</i>${esc(title(c.entities))}</a><a href="#/" id="navNew"><i>＋</i>New</a></nav>` : ""}`;
   const formFields = c.fields.map((f) => {
     const id = `f_${f.key}`;
     const req = f === c.fields[0] ? " required" : "";
@@ -255,7 +268,7 @@ ${head}
       </div>
       <div class="toolbar">${filter}<span class="count" id="count"></span></div>
       <div class="tbl-wrap" id="tableWrap">
-        <table class="tbl" id="table"><thead><tr>${c.fields.map((f) => `<th${f.type === "money" || f.type === "number" ? ' class="num"' : ""} data-sort="${f.key}">${esc(f.label)}</th>`).join("")}<th class="actions"></th></tr></thead><tbody id="rows"></tbody></table>
+        <table class="tbl" id="table"><thead><tr>${c.fields.map((f, i) => { const cls = [f.type === "money" || f.type === "number" ? "num" : "", c.lo[i] ? "lo" : ""].filter(Boolean).join(" "); return `<th${cls ? ` class="${cls}"` : ""} data-sort="${f.key}">${esc(f.label)}</th>`; }).join("")}<th class="actions"></th></tr></thead><tbody id="rows"></tbody></table>
       </div>
       <div class="card" id="emptyState" hidden><div class="empty"><div class="ico">📂</div><h3 id="emptyTitle">No ${esc(c.entities)} yet</h3><p id="emptyText">Add your first ${esc(c.entity)} and it will show up here.</p><button class="btn primary" id="emptyAdd">+ New ${esc(c.entity)}</button></div></div>
     </section>
@@ -285,7 +298,7 @@ function stylesCss(c) {
 .row-link{color:inherit}
 .row-link:hover{color:var(--accent-ink)}
 #detailView .page-head{align-items:flex-start}
-@media (max-width:640px){#detailView .page-head .row{width:100%}#detailView .page-head .row .btn{flex:1}}
+@media (max-width:640px){#detailView .page-head .row{width:100%}#detailView .page-head .row .btn{flex:1}#navNew{display:none}} /* the + New button is on the toolbar; the nav link would hang past the phone's top bar */
 `;
 }
 
@@ -295,7 +308,7 @@ function appJs(c) {
   return `/* ${c.name} — generated scaffold. Pure functions at the top are tested (app.test.js); the DOM code below uses them. */
 (function (root) {
   "use strict";
-  var FIELDS = ${JSON.stringify(c.fields)};
+  var FIELDS = ${JSON.stringify(c.fields.map((f, i) => (c.lo[i] ? { ...f, lo: true } : f)))};
   // The numbers at the top: one entry per tile (kpis() computes them, renderList shows them). Rename, add or replace them for the domain.
   var KPIS = ${JSON.stringify(c.kpis.map((k) => ({ key: k.key, label: k.label, rule: describeKpi(k).replace(/^.*\((.*)\)$/, "$1"), fmt: k.fmt })))};
   var SAMPLE = ${JSON.stringify(sampleRows(c.fields, 10))};
@@ -376,7 +389,7 @@ ${c.kpis.map((k) => `    out[${JSON.stringify(k.key)}] = ${kpiExpr(k)}; // ${des
       var tr = document.createElement("tr");
       tr.innerHTML = FIELDS.map(function (f, i) {
         var v = display(f, it[f.key]);
-        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue/i.test(f.key) ? " wrap" : "");
+        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue/i.test(f.key) ? " wrap" : "") + (f.lo ? " lo" : "");
         var inner = i === 0 ? '<a class="row-link" href="#/' + it.id + '">' + esc(v) + "</a>" : f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : esc(v);
         return '<td class="' + cls.trim() + '" data-l="' + esc(f.label) + '">' + inner + "</td>";
       }).join("") + '<td class="actions"><a class="btn ghost sm" href="#/' + it.id + '">Open</a></td>';
@@ -431,6 +444,7 @@ ${c.kpis.map((k) => `    out[${JSON.stringify(k.key)}] = ${kpiExpr(k)}; // ${des
     if (seg) seg.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.filter = b.dataset.v || ""; seg.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); }); renderList(); });
     $("#table").addEventListener("click", function (e) { var th = e.target.closest("th[data-sort]"); if (!th) return; if (state.sortKey === th.dataset.sort) state.sortDir = -state.sortDir; else { state.sortKey = th.dataset.sort; state.sortDir = 1; } renderList(); });
     $("#addBtn").addEventListener("click", function () { openForm(null); });
+    if ($("#navNew")) $("#navNew").addEventListener("click", function (e) { e.preventDefault(); openForm(null); });
     $("#emptyAdd").addEventListener("click", function () { if (store.items.length) { state.q = ""; state.filter = ""; $("#q").value = ""; if (seg) seg.querySelectorAll("button").forEach(function (x, i) { x.classList.toggle("on", i === 0); }); renderList(); } else openForm(null); });
     $("#cancelBtn").addEventListener("click", function () { $("#dlg").close(); });
     $("#form").addEventListener("submit", function (e) {

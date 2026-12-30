@@ -2352,9 +2352,10 @@ async function executeRickChatRoutes(ctx) {
       let usedTools = false;
       let finalRawContent;
       // The step limit and the closing summary: lib/chat-tool-rounds.js says what they are for.
-      const TOOL_RESULTS_ROOM = { maxTotalChars: 400_000 }; // about half of what the cloud model can read
-      const maxRounds = maxToolRounds();
       const repeats = createRepeatWatch();
+      const onCut = (c) => repeats.forget(c.name, c.args); // a read the window no longer holds may be read again (the read rule)
+      const TOOL_RESULTS_ROOM = { maxTotalChars: 400_000, onCut }; // about half of what the cloud model can read
+      const maxRounds = maxToolRounds();
       const lookTokens = []; // screenshots taken this message, attached to the final reply
       const ranSteps = []; // every step that really ran, for the plain stop text
       // The definition-of-done gate (lib/done-gate.js): after writing code, the answer waits for run_tests / a look / a

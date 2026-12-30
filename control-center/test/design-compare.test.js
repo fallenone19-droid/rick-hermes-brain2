@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GALLERY_DIR, REFERENCES, designCheck, formatDesignCheck, parseDesignCheck, parseDesignVerdict, pickReference, referenceNotes } from "../lib/design-compare.js";
+import { GALLERY_DIR, REFERENCES, designCheck, formatDesignCheck, measuredFacts, parseDesignCheck, parseDesignVerdict, pickReference, reconcile, referenceNotes } from "../lib/design-compare.js";
 import { createDoneGate } from "../lib/done-gate.js";
 
 test("pickReference: request words choose the category; Android is always mobile; nothing matched = generic", () => {
@@ -83,6 +83,138 @@ const proj = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "gate-desig
 const env = { CHAT_DONE_INSPECTOR: "0" };
 const look = (grade, gaps = ["cards touch the edge"]) => `LOOK OK (desktop 1100x800).\nPAGE ERRORS (0): none\nLAYOUT PROBLEMS (0): none found\n${formatDesignCheck({ id: "saas-dashboard", ...REFERENCES["saas-dashboard"] }, { grade, matches: [], gaps })}`;
 
+test("measuredFacts + reconcile: dots and cut-off text are decided by the page, not the eyes", () => {
+  const R = { pills: { n: 12, dots: 12 }, defaultFont: false, contrast: [], targets: [], smallTargets: [], fontSizes: { 13: 40, 20: 2, 28: 4 }, accents: { "rgb(0,0,255)": 1 }, clipped: [], clippedN: 0, align: { kpi: { left: 4 }, num: 10, numLeft: 0 } };
+  const f = measuredFacts(R, { device: "phone" });
+  assert.equal(f.measured, true);
+  assert.equal(f.pillsDotted, true);
+  assert.match(f.confirmed.join("|"), /every status pill \(12\) shows a coloured dot/);
+  assert.match(f.confirmed.join("|"), /none under 36px/);
+  assert.match(f.confirmed.join("|"), /no text is cut off/);
+  const v = { grade: "B", matches: ["m"], gaps: ["Status labels use colour alone (e.g. 'Active' is orange) — should be dot + word", "Email column text truncated at edge", "New customer button — blue but no text contrast (should be white text on blue)", "KPI tiles are different heights — one fixed inner layout"], defaultStyling: false };
+  const r = reconcile(v, f);
+  assert.deepEqual(r.v.gaps, ["KPI tiles are different heights — one fixed inner layout"]);
+  assert.equal(r.dropped.length, 3, "dots, truncation and contrast are the page's to decide");
+  assert.match(f.confirmed.join("|"), /alignment is consistent: every KPI value shares one alignment, all 10 number cells are right-aligned/);
+  const ra = reconcile({ grade: "B", matches: [], gaps: ["Phone column — numbers not aligned to right", "TODAY'S APPOINTMENTS: '2' is left-aligned but should be right-aligned", "the empty state copy says 'No items yet'"], defaultStyling: false }, f);
+  assert.deepEqual(ra.v.gaps, ["the empty state copy says 'No items yet'"], "alignment claims are dropped when the page measured consistent alignment");
+  const fa = measuredFacts({ ...R, align: { kpi: { left: 3, right: 1 }, num: 2, numLeft: 1 } });
+  assert.equal(fa.alignOk, false);
+  assert.equal(reconcile({ grade: "B", matches: [], gaps: ["KPI values are not aligned"], defaultStyling: false }, fa).v.gaps.length, 1, "a real mixed alignment keeps the gap");
+  const rc = reconcile({ grade: "B", matches: [], gaps: ["muted label text has low contrast on the tile"], defaultStyling: false }, measuredFacts({ ...R, contrast: [{ t: "Open", r: 3.1, need: 4.5 }] }));
+  assert.equal(rc.v.gaps.length, 1, "a contrast gap stays when the page measured a failing ratio");
+  // measured cut-off text becomes the first gap, in the lint's own words; the model's truncation claims still go
+  const f2 = measuredFacts({ ...R, pills: { n: 3, dots: 1 }, clipped: [{ t: "aisha@khanpartners", how: "edge", col: "Email" }], clippedN: 7 });
+  assert.equal(f2.pillsDotted, false, "one dotted pill of three is not 'dot + word everywhere'");
+  const r2 = reconcile({ grade: "B", matches: [], gaps: ["Status uses colour alone", "'Lead' pill text cut off"], defaultStyling: false }, f2);
+  assert.equal(r2.v.gaps.length, 2);
+  assert.match(r2.v.gaps[0], /^7 text element\(s\) cut off .* \(column Email\): "aisha@khanpartners" — measured in the page: hide a low-value column/);
+  assert.match(r2.v.gaps[1], /colour alone/, "the dot gap stays when the pills are not all dotted");
+  assert.deepEqual(r2.dropped, ["'Lead' pill text cut off"]);
+  // nothing measured (a phone run, a live URL without the report): the verdict is untouched
+  const r3 = reconcile(v, measuredFacts(null));
+  assert.equal(r3.v, v); assert.deepEqual(r3.dropped, []);
+  assert.deepEqual(reconcile(null, f), { v: null, dropped: [] });
+});
+
+test("designCheck: a first B whose gaps the measurements drop gets the polish pass; its A is the grade, both are logged; off switch; real gaps = no second pass", async () => {
+  const facts = measuredFacts({ pills: { n: 4, dots: 4 }, defaultFont: false, contrast: [], targets: [], fontSizes: { 13: 1 }, accents: {}, clipped: [], clippedN: 0 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dc-polish-"));
+  const env = { CONTROL_CENTER_DATA_DIR: dir };
+  const qs = [];
+  const ask = async (bytes, mime, q) => { qs.push(q); return qs.length === 1 ? '{"grade":"B","matches":["sidebar"],"gaps":["Status labels use colour alone — add a dot"]}' : '{"grade":"A","matches":["even spacing"],"gaps":[]}'; };
+  const out = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm for leads", device: "desktop", ask, env, facts });
+  assert.equal(qs.length, 2);
+  assert.match(qs[0], /CONFIRMED BY MEASUREMENT[\s\S]*every status pill \(4\)/, "the first question states the facts");
+  assert.match(qs[1], /FINAL polish review[\s\S]*Business application \(CRM\)[\s\S]*never list these as gaps/);
+  assert.match(out, /^DESIGN CHECK vs reference "Business application \(CRM\)" \(v; polish pass\): grade A — matches the reference\./m);
+  assert.match(out, /First pass: B with no gap left after measurement/);
+  assert.match(out, /Dropped \(contradicted by the page's own measurements, not to be fixed\): Status labels use colour alone — add a dot\./);
+  assert.match(out, /Already right: sidebar; even spacing\./);
+  assert.equal(parseDesignCheck(out).grade, "A", "the gate reads the polish grade");
+  const log = fs.readFileSync(path.join(dir, "design-checks.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(log.map((l) => [l.pass, l.grade]), [["first", "B"], ["polish", "A"]]);
+  assert.equal(log[1].firstGrade, "B"); assert.equal(log[1].used, true);
+  // the polish pass says B with a nameable gap: B, the gap listed, one round owed
+  qs.length = 0;
+  const askB = async (b, m, q) => { qs.push(q); return qs.length === 1 ? '{"grade":"B","matches":[],"gaps":["no dot on pills"]}' : '{"grade":"B","matches":[],"gaps":["KPI numbers — 20px — the label is 13px, make the number 28px bold"]}'; };
+  const outB = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askB, env, facts });
+  assert.match(outB, /\(v; polish pass\): grade B/);
+  assert.match(outB, /asked what separates this from an A, the critic says B and names:/);
+  assert.deepEqual(parseDesignCheck(outB).gaps, ["KPI numbers — 20px — the label is 13px, make the number 28px bold"]);
+  assert.match(outB, /A B with gaps owes ONE polish round before delivery/);
+  // the polish pass says B but names only dot gaps the measurement contradicts: nothing nameable is left, so A, and the text says why
+  qs.length = 0;
+  const askBlind = async (b, m, q) => { qs.push(q); return qs.length === 1 ? '{"grade":"B","matches":[],"gaps":["no dot on pills"]}' : '{"grade":"B","matches":["aligned"],"gaps":["Status pill for Diego Ramos — green but no dot before the word"]}'; };
+  const outUp = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askBlind, env, facts });
+  assert.match(outUp, /\(v; polish pass\): grade A/);
+  assert.match(outUp, /the critic said B but every gap it named is contradicted by the page's measurements — nothing nameable is left, so A\./);
+  assert.match(outUp, /Dropped .*: no dot on pills; Status pill for Diego Ramos/);
+  const last = JSON.parse(fs.readFileSync(path.join(dir, "design-checks.jsonl"), "utf8").trim().split("\n").at(-1));
+  assert.equal(last.said, "B"); assert.equal(last.grade, "A"); assert.equal(last.upgraded, true);
+  // the polish pass says B and names nothing at all (nothing dropped either): B stays, no gap, no round
+  qs.length = 0;
+  const askMute = async (b, m, q) => { qs.push(q); return qs.length === 1 ? '{"grade":"B","matches":[],"gaps":["no dot on pills"]}' : '{"grade":"B","matches":[],"gaps":[]}'; };
+  const outMute = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askMute, env, facts });
+  assert.match(outMute, /\(v; polish pass\): grade B/); assert.doesNotMatch(outMute, /Gaps to fix|nothing nameable/);
+  // switched off: one question, the reconciled first verdict stands (B, no gaps, no round owed)
+  qs.length = 0;
+  const outOff = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask, env: { ...env, CHAT_POLISH_PASS: "0" }, facts });
+  assert.equal(qs.length, 1);
+  assert.match(outOff, /\(v\): grade B/); assert.doesNotMatch(outOff, /polish pass|Gaps to fix/);
+  // a real gap survives the first pass: no second question, the gap is the work
+  qs.length = 0;
+  const askReal = async (b, m, q) => { qs.push(q); return '{"grade":"B","matches":[],"gaps":["the KPI row has three tiles of different heights — one fixed inner layout"]}'; };
+  const outReal = await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askReal, env, facts });
+  assert.equal(qs.length, 1); assert.match(outReal, /different heights/);
+  // no facts (a phone run): no polish pass, nothing dropped, as before
+  qs.length = 0;
+  await designCheck(Buffer.from("png"), { model: "v", base: "http://127.0.0.1:9" }, { userText: "a crm", ask, env });
+  assert.equal(qs.length, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("done gate: the polish round — a B with gaps owes one change-and-look before delivery, once; B without gaps and A pass at once; off switch", async () => {
+  const d = proj();
+  const g = createDoneGate({ env });
+  g.note("write_file", { path: path.join(d, "index.html") }, "ok");
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: d }, look("B", ["KPI tiles are different heights — one fixed inner layout"]));
+  const n = await g.nextStep("build a dashboard");
+  assert.match(n.message, /one polish round is owed for .*: its last look graded B with gaps \(KPI tiles are different heights — one fixed inner layout\) — check each against the page code, fix the real ones, look again/);
+  const r1 = await g.deliveryCheck(d, "build a dashboard");
+  assert.equal(r1.ok, false); assert.match(r1.text, /one polish round is owed/);
+  assert.match(g.evidenceLines()[0], /polish round: owed/);
+  g.note("look_at_page", { target: d }, look("B", ["still"])); // looking again without changing anything is not a round
+  assert.equal((await g.deliveryCheck(d, "build a dashboard")).ok, false);
+  g.note("edit_file", { path: path.join(d, "index.html") }, "ok");
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  const n2 = await g.nextStep("build a dashboard");
+  assert.match(n2.message, /look_at_page/); assert.doesNotMatch(n2.message, /polish round is owed/, "after the change the look rule speaks, not the polish rule");
+  g.note("look_at_page", { target: d }, look("B", ["a second opinion with yet another gap"]));
+  assert.equal(await g.nextStep("build a dashboard"), null, "one round only: a second B with gaps is accepted");
+  const r2 = await g.deliveryCheck(d, "build a dashboard");
+  assert.equal(r2.ok, true, r2.text);
+  assert.match(r2.verified, /polish round done/);
+  assert.match(g.evidenceLines()[0], /polish round: done/);
+  // B without gaps (the polish pass found nothing nameable) and A: nothing owed
+  for (const [grade, gaps] of [["B", []], ["A", []]]) {
+    const d2 = proj(); const g2 = createDoneGate({ env });
+    g2.note("write_file", { path: path.join(d2, "index.html") }, "ok");
+    g2.note("run_tests", { folder: d2 }, "NO TESTS TO RUN (a page).");
+    g2.note("look_at_page", { target: d2 }, look(grade, gaps));
+    const r = await g2.deliveryCheck(d2, "build a dashboard");
+    assert.equal(r.ok, true, r.text); assert.doesNotMatch(r.verified, /polish/);
+    assert.match(g2.evidenceLines()[0], /polish round: not needed/);
+  }
+  // off
+  const d3 = proj(); const g3 = createDoneGate({ env: { ...env, CHAT_POLISH_ROUND: "0" } });
+  g3.note("write_file", { path: path.join(d3, "index.html") }, "ok");
+  g3.note("run_tests", { folder: d3 }, "NO TESTS TO RUN (a page).");
+  g3.note("look_at_page", { target: d3 }, look("B", ["a gap"]));
+  assert.equal((await g3.deliveryCheck(d3, "build a dashboard")).ok, true);
+});
+
 test("done gate: a D design grade after the last change is missing evidence and refuses delivery; a B passes and is shown", async () => {
   const d = proj();
   const g = createDoneGate({ env });
@@ -99,7 +231,7 @@ test("done gate: a D design grade after the last change is missing evidence and 
   // fixed and looked again: B
   g.note("edit_file", { path: path.join(d, "index.html") }, "ok");
   g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
-  g.note("look_at_page", { target: d }, look("B", ["legend is small"]));
+  g.note("look_at_page", { target: d }, look("B", []));
   assert.equal(await g.nextStep("build a dashboard"), null);
   const r2 = await g.deliveryCheck(d, "build a dashboard");
   assert.equal(r2.ok, true, r2.text);

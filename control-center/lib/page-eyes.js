@@ -20,6 +20,7 @@
  * It reports what it saw. It never says the page is right beyond what it checked.
  */
 import { LINT_SCRIPT, formatDesignLint, lintFindings, lintMode, lintSources } from "./design-lint.js";
+import { measuredFacts } from "./design-compare.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -317,6 +318,7 @@ export async function lookAtPage({ target, steps: rawSteps, device = "desktop" }
       issues: rep?.issues ?? [],
       stepFailures: rep?.stepFailures ?? [],
       lint,
+      designData: rep?.design || null, // the lint's raw measurements (pill dots, cut-off text…): the design check's facts
       injected,
       hosted,
       measured: rep?.inner || null, // the width and height the page really laid out at (the eyes' own proof of the device size)
@@ -606,7 +608,7 @@ export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env =
   if (r.status !== "ok") return describeLook(r);
   const review = vision?.model ? await visionReview(r.png, vision, { device: r.device, viewport: r.viewport }) : "";
   // the design check (2026-12-28): the screenshot graded against the matching reference app; `design` = { vision, userText }
-  const designText = design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", pageText: r.text, title: r.title, device: r.device, target: String(args?.target || ""), ask: visionAsk, env }) : "";
+  const designText = design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", pageText: r.text, title: r.title, device: r.device, target: String(args?.target || ""), ask: visionAsk, env, facts: measuredFacts(r.designData, { device: r.device }) }) : "";
   let token = "";
   let note = "";
   if (typeof saveChatFile === "function" && tenantBindKey) {

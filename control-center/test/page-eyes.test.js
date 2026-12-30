@@ -62,6 +62,11 @@ function plantedPage() {
   fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><html><head><title>Planted</title><script defer src="early.js"></script><style>.wide{width:1600px}.tiny{font-size:7px}.ghost{color:#fff;background:#fff}</style></head><body>
 <h1>Planted page</h1><span id=early>deferred not run</span><button id=go>Go</button><div id=out>not yet</div><input id=name placeholder="Your name">
 <div class=wide>too wide</div><p class=tiny>tiny text</p><p class=ghost>invisible</p><img src="missing.png" alt="x">
+<style>.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:#eef}.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:#2a7}.nodot::before{content:none}
+.scroll{width:300px;overflow:auto}.scroll table{border-collapse:collapse}.scroll td,.scroll th{white-space:nowrap;padding:4px 8px}.ell{display:block;width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>
+<span class="pill">Active</span> <span class="pill">Lead</span> <span class="pill nodot">Churned</span>
+<div class=scroll><table><thead><tr><th>Name</th><th>Company</th><th>Email</th></tr></thead><tbody><tr><td>Aisha Khan</td><td>Khan and Partners Ltd</td><td>aisha@khanpartners.example</td></tr></tbody></table></div>
+<span class=ell>a sentence far too long for eighty pixels</span>
 <script>console.error("planted console error"); setTimeout(function(){ undefinedFn(); }, 50);</script>
 <script src="app.js"></script></body></html>`);
   return d;
@@ -85,6 +90,12 @@ test("a real look at a planted page: screenshot, errors, failed loads, layout pr
   assert.match(issues, /same colour as its background/);
   assert.match(issues, /broken image: missing\.png/);
   assert.equal(r.stepFailures.length, 0, JSON.stringify(r.stepFailures));
+  // the design check's facts, measured in the page: two of three pills draw a dot; the email cell is cut by the scrolling box, the span by its ellipsis
+  assert.deepEqual(r.designData.pills, { n: 3, dots: 2 });
+  assert.ok(r.designData.clippedN >= 2, JSON.stringify(r.designData.clipped));
+  assert.ok(r.designData.clipped.some((c) => c.col === "Email" && /^(edge|beyond)$/.test(c.how) && /^aisha@/.test(c.t)), JSON.stringify(r.designData.clipped));
+  assert.ok(r.designData.clipped.some((c) => c.how === "ellipsis" && /^a sentence/.test(c.t)), JSON.stringify(r.designData.clipped));
+  assert.ok(r.lint.should.some((s) => /text element\(s\) cut off at the right edge .*\(column Email\)/.test(s)), JSON.stringify(r.lint.should));
   const phone = await lookAtPage({ target: path.join(d, "index.html"), device: "phone" });
   assert.deepEqual(phone.viewport, DEVICES.phone);
   assert.match(phone.issues.join("\n"), /scrolls sideways/);

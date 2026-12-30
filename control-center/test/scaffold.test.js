@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { KPI_RULES, SCAFFOLD_TOOL, defaultKpis, describeKpi, generateScaffold, parseField, parseKpi, resolveKpis, resolveScaffold, sampleRows, scaffoldApp, writeScaffold } from "../lib/scaffold.js";
+import { KPI_RULES, SCAFFOLD_TOOL, defaultKpis, describeKpi, generateScaffold, lowPriority, parseField, parseKpi, resolveKpis, resolveScaffold, sampleRows, scaffoldApp, writeScaffold } from "../lib/scaffold.js";
 import { candidateBrowsers, lookAndDescribe } from "../lib/page-eyes.js";
 import { lintSources } from "../lib/design-lint.js";
 
@@ -35,6 +35,17 @@ test("parseField: enums, typed fields, guessed types, bad input", () => {
   assert.equal(resolveScaffold({ fields: ["status:a|b"] }).fields[0].key, "name", "a title field is added when the first field is not text");
   // keys that would break generated JS or clash with the row id; duplicates; a zero-option enum; nine fields
   assert.equal(parseField("3rd value:money").key, "n3rdValue");
+  // columns past the fourth hide under 1280px unless they are the status or the money (the table never scrolls sideways on a laptop)
+  const lo = resolveScaffold({ fields: ["name", "company", "status:a|b", "last contact:date", "value:money", "email:email", "phone:phone"] });
+  assert.deepEqual(lowPriority(lo.fields), [false, false, false, false, false, true, true]);
+  assert.deepEqual(lo.lo, lowPriority(lo.fields));
+  // whatever order the columns come in, five stay: the title, the status, the money and the next two
+  assert.deepEqual(lowPriority(resolveScaffold({ fields: ["name", "company", "email:email", "phone:phone", "status:a|b", "last:date", "value:money", "notes:text"] }).fields), [false, false, false, true, false, true, false, true], "company and email are the next two; phone, last and notes hide");
+  assert.deepEqual(lowPriority(resolveScaffold({ fields: ["name", "a", "b"] }).fields), [false, false, false]);
+  const g = generateScaffold({ fields: ["name", "company", "status:a|b", "last contact:date", "value:money", "email:email", "phone:phone"] }).files;
+  assert.match(g["index.html"], /<th class="lo" data-sort="email">Email<\/th><th class="lo" data-sort="phone">Phone<\/th>/);
+  assert.match(g["app.js"], /"key":"email","label":"Email","type":"email","options":\[\],"lo":true/);
+  assert.match(g["app.js"], /\(f\.lo \? " lo" : ""\)/);
   assert.equal(parseField("id").key, "idNumber");
   assert.deepEqual(parseField('sta"tus:a|b|'), { key: "status", label: "Status", type: "enum", options: ["a", "b"] });
   assert.equal(parseField("status:|").type, "text", "an enum with no options is plain text");
@@ -56,6 +67,9 @@ test("generateScaffold: three layouts and the API variant; the static one has no
   const side = generateScaffold(HVAC);
   assert.deepEqual(Object.keys(side.files), ["index.html", "styles.css", "app.js", "app.test.js", "package.json", "README.md"]);
   assert.match(side.files["index.html"], /class="shell"/);
+  assert.match(side.files["index.html"], /<div class="nav"><a class="on" href="#\/">Work Orders<\/a><a href="#\/" id="navNew">New work order<\/a><\/div>/, "only nav items that go somewhere");
+  assert.doesNotMatch(side.files["index.html"], /href="#\/">(Schedule|Reports|Settings|More)</, "no placeholder nav items");
+  assert.match(side.files["styles.css"], /#navNew\{display:none\}/, "on phones the toolbar button is the one New");
   assert.match(side.files["index.html"], /design\/tokens\.css/);
   assert.match(side.files["index.html"], /<th class="num" data-sort="price">Price<\/th>/);
   assert.match(side.files["index.html"], /<select id="f_priority" name="priority"><option value="low">Low<\/option>/);

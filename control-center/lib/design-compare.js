@@ -7,13 +7,22 @@
  * the evidence; the closing note shows it to Michael. Pages that match no category get the general six-layers notes.
  *
  * The coder model never sees pixels, so this is the one place a picture becomes words it can act on. Never throws;
- * CHAT_DESIGN_CHECK=0 turns it off. Tests script the answer by pointing the vision base at a local server, or by
+ * CHAT_DESIGN_CHECK=0 turns it off.
+ *
+ * THE POLISH PASS (Michael, 12-29 "push from B to A"). Every B since the design system exists carried the same gap,
+ * "status uses colour alone, no dot" — while the pills had a 7px dot the 8b vision model cannot see; asked to look for
+ * polish it then INVENTED cut-off text on both devices. So the page is measured first (design-lint.js, in the DOM:
+ * pills with dots, text really cut off at an edge or by an ellipsis) and the measurement decides those two kinds of gap:
+ * a dot gap is dropped when the dots are there, a truncation gap is dropped unless measured, a measured cut-off is
+ * added. When the first pass says B and no gap survives, a second question asks what separates the page from an A,
+ * with the facts stated; its A or B is the grade. Both passes are logged. CHAT_POLISH_PASS=0 keeps the first pass only. Tests script the answer by pointing the vision base at a local server, or by
  * passing `ask` with a base that is not reachable (the native route then falls back to it).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { patternHints } from "./design-kb.js";
+import { clippedGap } from "./design-lint.js";
 
 export const GALLERY_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "design-gallery");
 
@@ -43,6 +52,60 @@ export function logDesignCheck(entry, env = process.env) {
 
 export const DESIGN_CHECK_RE = /^DESIGN CHECK vs reference "([^"]+)"(?: \([^)]*\))?: grade ([A-F])\b/m;
 export const designEnabled = (env = process.env) => env.CHAT_DESIGN_CHECK !== "0";
+export const polishEnabled = (env = process.env) => env.CHAT_POLISH_PASS !== "0";
+
+/** What the page's own DOM proved (design-lint's measurement `R`), in words for the vision model and for the reconciliation. */
+export function measuredFacts(R, { device = "desktop" } = {}) {
+  const f = { measured: false, confirmed: [], pillsDotted: false, contrastOk: false, alignOk: false, clipped: [], clippedN: 0 };
+  if (!R || typeof R !== "object") return f;
+  f.measured = true;
+  if (R.pills && R.pills.n > 0 && R.pills.dots >= R.pills.n) { f.pillsDotted = true; f.confirmed.push(`every status pill (${R.pills.n}) shows a coloured dot before its word (dot + word)`); }
+  if (R.defaultFont === false) f.confirmed.push("no browser-default font");
+  if (Array.isArray(R.contrast) && !R.contrast.length) { f.contrastOk = true; f.confirmed.push("every text passes its contrast ratio (measured on every text element, buttons included)"); }
+  if (Array.isArray(R.targets) && !R.targets.length) f.confirmed.push(`no control under 24px${device === "phone" && Array.isArray(R.smallTargets) && !R.smallTargets.length ? ", none under 36px" : ""}`);
+  const sizes = Object.keys(R.fontSizes || {}).length;
+  if (sizes && sizes <= 8) f.confirmed.push(`one type scale (${sizes} sizes)`);
+  const acc = Object.keys(R.accents || {}).length;
+  if (acc <= 2) f.confirmed.push(acc ? `${acc} accent colour${acc > 1 ? "s" : ""} on large elements` : "no competing accent colours");
+  const kpiAligns = Object.keys(R.align?.kpi || {}).length;
+  if (R.align && kpiAligns <= 1 && !(R.align.numLeft > 0)) { f.alignOk = true; f.confirmed.push(`alignment is consistent: ${kpiAligns ? "every KPI value shares one alignment" : "no KPI value"}${R.align.num ? `, all ${R.align.num} number cells are right-aligned` : ""}; text columns (names, phones, emails) are left-aligned on purpose, like the reference`); }
+  f.clipped = Array.isArray(R.clipped) ? R.clipped.slice(0, 5) : [];
+  f.clippedN = R.clippedN || f.clipped.length;
+  if (!f.clippedN) f.confirmed.push("no text is cut off at an edge or by an ellipsis");
+  return f;
+}
+
+const DOT_GAP_RE = /\b(dots?|colou?r[- ]?(alone|only|blind)|without (a )?dot|no dot)\b/i;
+const CONTRAST_GAP_RE = /\b(contrast|unreadable|hard to read|too (light|faint|pale)|low[- ]contrast|(text|label) (is )?(invisible|washed))\b/i;
+const ALIGN_GAP_RE = /\b(align|aligned|alignment|line up|lined up|centered|centred)\b/i;
+const CLIP_GAP_RE = /\b(truncat|cut[- ]?off|cut at|clipp|ellips|overflow|runs? off|out of (the )?(frame|screen|view)|not fully visible|partially (visible|hidden|cut))/i;
+/** The verdict against the facts: { v, dropped }. Measurement decides dots, contrast and cut-off text; the rest is the model's. */
+export function reconcile(v, facts) {
+  if (!v || !facts?.measured) return { v, dropped: [] };
+  const dropped = [], gaps = [];
+  for (const g of v.gaps || []) {
+    if (facts.pillsDotted && DOT_GAP_RE.test(g)) { dropped.push(g); continue; }
+    if (facts.contrastOk && CONTRAST_GAP_RE.test(g)) { dropped.push(g); continue; } // the page measured every text's ratio; the eyes guess
+    if (facts.alignOk && ALIGN_GAP_RE.test(g)) { dropped.push(g); continue; } // measured: KPI values share one alignment, number cells are right-aligned; the rest is text
+    if (CLIP_GAP_RE.test(g)) { dropped.push(g); continue; }
+    gaps.push(g);
+  }
+  if (facts.clippedN > 0) gaps.unshift(clippedGap(facts));
+  return { v: { ...v, gaps: gaps.slice(0, 5) }, dropped };
+}
+
+/** The second question, asked only after a first B with no gap left: is it an A now, and if not, what exactly is still unpolished? */
+export function polishPrompt(ref, notes, facts, { device = "desktop" } = {}) {
+  return [
+    `You are a senior product designer doing the FINAL polish review of a ${device} screenshot of an app a reviewer already graded B (good, small gaps) against this reference standard: "${ref.name}". Decide whether it is an A now.`,
+    "The reference works because:",
+    ...notes.map((n, i) => `${i + 1}. ${n}`),
+    ...(facts.confirmed.length ? ["CONFIRMED BY MEASUREMENT in the page (true even if too small to see at this image size; never list these as gaps):", ...facts.confirmed.map((f) => `- ${f}`)] : []),
+    "Look for what a careful human would still fix: a row or tile that does not align with its neighbours, uneven spacing between like elements, two type sizes where one is expected, placeholder or generic copy ('Item', 'Lead 2', 'Lorem'), an empty area that looks unfinished, a control that does not look like a control, numbers that do not line up, pills or buttons of different sizes in one row. Judge only what is visible; name the element and say what you see next to what it should be. You cannot see details under about 10 pixels: never report missing dots, thin borders or icons. Text that is cut off is measured separately: do not report it.",
+    "Grade A = nothing visible left to fix; B = at least one such gap you can point at. An A with a visible gap is wrong; a B with no nameable gap is also wrong.",
+    'Answer with ONE JSON object and nothing else: {"grade":"A|B","default_styling":false,"matches":["what is already right, a few words each"],"gaps":["element — what you see — the fix"]}. At most 3 gaps, most visible first; an empty list with an A.',
+  ].join("\n");
+}
 
 /** Which reference a build should be compared with. Android screens are always the mobile reference. */
 export function pickReference({ userText = "", pageText = "", title = "", android = false } = {}) {
@@ -78,11 +141,12 @@ export function referenceNotes(id, dir = GALLERY_DIR) {
 }
 
 /** The question for the vision model. */
-export function designPrompt(ref, notes, { device = "desktop" } = {}) {
+export function designPrompt(ref, notes, { device = "desktop", facts = null } = {}) {
   return [
     `You are a strict but fair UI design reviewer. Grade the DESIGN of this screenshot (a ${device} view of an app someone just built) against this reference standard: "${ref.name}".`,
     "The reference works because:",
     ...notes.map((n, i) => `${i + 1}. ${n}`),
+    ...(facts?.confirmed?.length ? ["CONFIRMED BY MEASUREMENT in the page's own DOM (true even if too small to see here; never list these as gaps):", ...facts.confirmed.map((f) => `- ${f}`)] : []),
     "Judge only what is visible in the screenshot. Do not judge features, data or code. Compare against the reasons above, not personal taste. Only list a gap you can point to: name the element and say what you see next to what it should be (e.g. 'the Referral bar fill is as long as the Organic fill although it says 8%'); if you are not sure something is wrong, leave it out — a short true list beats a long guessed one. You cannot reliably see details under about 10 pixels in this image: do NOT report missing status dots, thin borders, thin bar fills or small icons as gaps. The reference's own colours are examples, not rules: any single consistent accent colour (green, orange, blue) is right; report colour only when several accents compete or meaning is carried by colour alone. A page in browser-default styling (default serif font, bare table borders, plain blue links, unstyled inputs, text where there should be tiles or cards) is a D even when its reading order is right.",
     'Answer with ONE JSON object and nothing else: {"grade":"A|B|C|D|F","default_styling":true|false,"matches":["reasons this screenshot already does well, a few words each"],"gaps":["one specific visible problem — then the concrete fix, e.g. KPI tiles are different heights — give them one fixed inner layout"]}',
     "default_styling is true when the page shows browser-default styling: a default serif font (Times), bare black table borders, plain underlined blue links, unstyled grey inputs or buttons, or plain paragraphs where tiles or cards should be.",
@@ -99,20 +163,30 @@ export const VERDICT_SCHEMA = Object.freeze({ type: "object", properties: { grad
  * characters of thinking, then the JSON), so the budget is wide; with a schema the content is still only the JSON.
  * Anything but a 200 falls back to the OpenAI-style route (`fallback`, page-eyes' visionAsk). Never throws.
  */
+/** Why the last ollamaAskJson left the fast route (for the design-check log): e.g. "prefill: 500, 500" or "prefill: unparseable (B\",\"default…)". */
+export let lastAskNote = "";
 export async function ollamaAskJson(bytes, mime, question, { model, base, apiKey = "", timeoutMs = 300_000 } = {}, fallback = null) {
   const root = String(base || "").replace(/\/+$/, "").replace(/\/v1$/, "");
   const headers = { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
   const user = { role: "user", content: question, images: [bytes.toString("base64")] };
   const post = (body) => fetch(`${root}/api/chat`, { method: "POST", headers, body: JSON.stringify({ model, stream: false, ...body }), signal: AbortSignal.timeout(timeoutMs) });
+  lastAskNote = "";
+  const why = [];
   try {
     // 1. The answer prefilled: no thinking phase, about 2s (qwen3-vl ignores think:false and otherwise thinks for 5-10k
-    //    characters, running out of room on busy pages — seen 2026-12-28).
-    let res = await post({ think: false, options: { num_predict: 1500, temperature: 0 }, messages: [user, { role: "assistant", content: '{"grade":"' }] });
-    if (res.ok) {
-      const k = await res.json();
-      const tail = String(k?.message?.content || "").trim();
-      if (tail) { const full = tail.startsWith('{"grade":"') ? tail : `{"grade":"${tail}`; if (parseDesignVerdict(full)) return full; }
+    //    characters, running out of room on busy pages — seen 2026-12-28). Tried twice: while the coder model holds the
+    //    GPU the first answer sometimes fails, and the slow route below costs two minutes and usually nothing (12-30).
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await post({ think: false, options: { num_predict: 2500, temperature: 0 }, messages: [user, { role: "assistant", content: '{"grade":"' }] }); // 2500: a long measured gap echoed back overran 1500 (12-30)
+      if (res.ok) {
+        const k = await res.json();
+        const tail = String(k?.message?.content || "").trim();
+        if (tail) { const full = tail.startsWith('{"grade":"') ? tail : `{"grade":"${tail}`; if (parseDesignVerdict(full)) return full; }
+        why.push(`unparseable (${tail.replace(/\s+/g, " ").slice(0, 60)})`);
+      } else why.push(String(res.status));
     }
+    lastAskNote = `prefill: ${why.join(", ")}`;
     // 2. The schema route, with room to think.
     res = await post({ format: VERDICT_SCHEMA, options: { num_predict: 8000, temperature: 0 }, messages: [user] });
     if (res.ok) {
@@ -152,10 +226,12 @@ export function parseDesignVerdict(text) {
 const MEANING = { A: "matches the reference", B: "good, small gaps", C: "clearly rougher than the reference", D: "looks unfinished or default-styled", F: "broken or unusable layout" };
 
 /** The DESIGN CHECK block for the look text. `v` null = not graded. */
-export function formatDesignCheck(ref, v, { model = "", reason = "" } = {}) {
-  const head = `DESIGN CHECK vs reference "${ref.name}"${model ? ` (${model})` : ""}`;
+export function formatDesignCheck(ref, v, { model = "", reason = "", pass = "first", firstGrade = "", dropped = [] } = {}) {
+  const head = `DESIGN CHECK vs reference "${ref.name}"${model || pass === "polish" ? ` (${[model, pass === "polish" ? "polish pass" : ""].filter(Boolean).join("; ")})` : ""}`;
   if (!v) return `${head}: not graded${reason ? ` (${reason})` : ""}.`;
   const lines = [`${head}: grade ${v.grade} — ${MEANING[v.grade]}.`];
+  if (pass === "polish" && firstGrade) lines.push(v.upgraded ? `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic said B but every gap it named is contradicted by the page's measurements — nothing nameable is left, so A.` : `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic says ${v.grade}${v.gaps.length ? " and names:" : "."}`);
+  if (dropped.length) lines.push(`Dropped (contradicted by the page's own measurements, not to be fixed): ${dropped.join("; ")}.`);
   if (v.gaps.length) {
     lines.push("Gaps to fix (most important first):"); for (const g of v.gaps) lines.push(`- ${g}`);
     let hints = []; try { hints = patternHints(v.gaps); } catch { hints = []; }
@@ -165,7 +241,9 @@ export function formatDesignCheck(ref, v, { model = "", reason = "" } = {}) {
   lines.push(
     /^[DF]$/.test(v.grade)
       ? `A ${v.grade} blocks delivery: fix the gaps for real, then look again.${ref.file ? ` To compare, look_at_page ${path.join(GALLERY_DIR, ref.file)} and press "Why this works".` : ""}`
-      : `Fix the gaps that are real before you deliver; the Inspector sees this check.${ref.file && v.grade === "C" ? ` To compare, look_at_page ${path.join(GALLERY_DIR, ref.file)}.` : ""}`,
+      : v.grade === "B" && v.gaps.length
+        ? `A B with gaps owes ONE polish round before delivery: check each gap against the page code, fix the real ones, look again (the aim is A; a B after that round is accepted). If you have already done that round for this page, deliver now: chasing the same gap again is waste. The Inspector sees this check.`
+        : `Fix the gaps that are real before you deliver; the Inspector sees this check.${ref.file && v.grade === "C" ? ` To compare, look_at_page ${path.join(GALLERY_DIR, ref.file)}.` : ""}`,
     "The gaps come from a small vision model: check each one against the page code (and the screenshot) before changing anything; a gap that turns out wrong is dropped, not fixed. When you answer, state the grade and the reference by name.",
   );
   return lines.join("\n");
@@ -188,16 +266,33 @@ export function parseDesignCheck(text) {
  * question, vision)` (page-eyes' visionAsk) is the fallback. Returns the DESIGN CHECK text, or "" when the check is
  * off or there is no vision model. Never throws.
  */
-export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, target = "", ask, env = process.env, dir = GALLERY_DIR } = {}) {
+export async function designCheck(png, vision, { userText = "", pageText = "", title = "", device = "desktop", android = false, target = "", ask, env = process.env, dir = GALLERY_DIR, facts = null } = {}) {
   try {
     if (!designEnabled(env) || !vision?.model || !png) return "";
     const ref = pickReference({ userText, pageText, title, android });
     const notes = referenceNotes(ref.id, dir);
+    const asker = typeof ask === "function" ? ask : null;
     const t0 = Date.now();
-    const answer = await ollamaAskJson(png, "image/png", designPrompt(ref, notes, { device }), vision, typeof ask === "function" ? ask : null);
-    const v = parseDesignVerdict(answer);
-    logDesignCheck({ at: new Date().toISOString(), target: String(target || ""), device, android, reference: ref.id, model: vision.model, ms: Date.now() - t0, grade: v ? v.grade : null, defaultStyling: v ? v.defaultStyling : null, gaps: v ? v.gaps : [], matches: v ? v.matches : [], raw: v ? undefined : String(answer || "").slice(0, 300), request: String(userText || "").slice(0, 200) }, env);
-    return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120) });
+    const answer = await ollamaAskJson(png, "image/png", designPrompt(ref, notes, { device, facts }), vision, asker);
+    const first = parseDesignVerdict(answer);
+    let { v, dropped } = reconcile(first, facts);
+    let pass = "first";
+    const base = { at: new Date().toISOString(), target: String(target || ""), device, android, reference: ref.id, model: vision.model, request: String(userText || "").slice(0, 200), facts: facts?.confirmed || [] };
+    logDesignCheck({ ...base, pass, ms: Date.now() - t0, grade: v ? v.grade : null, defaultStyling: v ? v.defaultStyling : null, gaps: v ? v.gaps : [], dropped, matches: v ? v.matches : [], raw: v ? undefined : String(answer || "").slice(0, 300), route: lastAskNote || undefined }, env);
+    if (v && v.grade === "B" && !v.gaps.length && facts?.measured && polishEnabled(env)) {
+      const t1 = Date.now();
+      const a2 = await ollamaAskJson(png, "image/png", polishPrompt(ref, notes, facts, { device }), vision, asker);
+      const r2 = reconcile(parseDesignVerdict(a2), facts);
+      // the critic's own rule: a B with no nameable gap is wrong. When every gap it named is contradicted by the page's measurements, nothing is left: A.
+      const upgraded = !!(r2.v && r2.v.grade === "B" && !r2.v.gaps.length && r2.dropped.length);
+      if (r2.v && /^[AB]$/.test(r2.v.grade)) {
+        pass = "polish";
+        v = { ...r2.v, grade: upgraded ? "A" : r2.v.grade, upgraded, matches: [...new Set([...(v.matches || []), ...(r2.v.matches || [])])].slice(0, 6) };
+        dropped = [...dropped, ...r2.dropped];
+      }
+      logDesignCheck({ ...base, pass: "polish", ms: Date.now() - t1, firstGrade: first?.grade || null, said: r2.v ? r2.v.grade : null, grade: v ? v.grade : null, upgraded, used: pass === "polish", gaps: r2.v ? r2.v.gaps : [], dropped: r2.dropped, matches: r2.v ? r2.v.matches : [], raw: r2.v ? undefined : String(a2 || "").slice(0, 300) }, env);
+    }
+    return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120), pass, firstGrade: first?.grade || "", dropped });
   } catch (e) {
     return `DESIGN CHECK: not graded (${String(e?.message || e).slice(0, 100)}).`;
   }

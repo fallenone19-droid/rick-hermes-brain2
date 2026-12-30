@@ -161,6 +161,8 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
     },
     /** True once the nudge has had to fire NUDGE_LIMIT times: the model is not taking the hint, so the run wraps up. */
     tooManyNudges() { return nudges >= NUDGE_LIMIT || readRefusals >= READ_REFUSAL_LIMIT; },
+    /** A read whose result left the conversation (compactOldSteps cut it): reading it again is useful again, so its count starts over. */
+    forget(name, args) { for (const t of readTargets(name, args)) reads.set(t, READ_REPEAT_LIMIT - 1); runs.delete(`${changeSeq}|${name}|${JSON.stringify(args ?? {})}`); }, // exactly one more read
     nudgeCount() { return nudges; },
     readRefusalCount() { return readRefusals; },
     note(calls) {
@@ -264,8 +266,20 @@ function shortenArguments(call, maxChars) {
  *   3. with `maxTotalChars`: while the conversation is still longer than that, results and arguments are cut
  *      further, oldest first, and after that the oldest whole steps are replaced by one note that lists them.
  * The newest two steps are never touched: the model needs to see what it just did. Nothing but tool steps is touched.
+ * `opts.onCut({ name, args })` is told about every tool call whose result was shortened or dropped: the read rule
+ * (createRepeatWatch) forgets those reads, so a file whose content left the window may be read again instead of being
+ * refused with "the content is above" (12-30: on the 3090's 60k window that refusal was false after a few steps,
+ * and the model looped on reads it could neither see nor repeat).
  */
 export function compactOldSteps(messages, opts = {}) {
+  const tellCut = (step) => {
+    if (typeof opts.onCut !== "function") return;
+    for (const c of messages[step.at]?.tool_calls || []) {
+      let args = {};
+      try { args = JSON.parse(c?.function?.arguments || "{}"); } catch { /* name only */ }
+      try { opts.onCut({ name: c?.function?.name, args }); } catch { /* a listener must not break the chat */ }
+    }
+  };
   const keepWhole = Math.max(2, opts.keepWhole ?? KEEP_WHOLE_RESULTS);
   const shortLen = opts.shortLen ?? OLD_RESULT_CHARS;
   const argLen = opts.argLen ?? OLD_ARGUMENT_CHARS;
@@ -290,6 +304,7 @@ export function compactOldSteps(messages, opts = {}) {
   const shortenStep = (step) => {
     let saved = 0;
     for (const i of step.results) saved += shortenResult(i);
+    if (saved > 0) tellCut(step);
     for (const c of messages[step.at].tool_calls) {
       const s = shortenArguments(c, argLen);
       if (s) changed += 1;
@@ -322,6 +337,7 @@ export function compactOldSteps(messages, opts = {}) {
       return `- ${describeStep({ name: c?.function?.name, args })}`;
     });
     const noteAt = messages.findIndex((m) => m?.role === "user" && String(m.content || "").startsWith(EARLIER_STEPS_NOTE));
+    tellCut(step);
     const span = [step.at, ...step.results];
     const removed = span.reduce((n, i) => n + sizeOf(messages[i]), 0);
     if (noteAt >= 0) {
