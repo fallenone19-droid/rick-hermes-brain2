@@ -135,6 +135,8 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
   // and a look after the change — before delivery; whatever that look says is accepted. Once per project. CHAT_POLISH_ROUND=0 off.
   const polish = new Map(); // project -> { owedAt, gaps, rounds }
   const polishOn = () => env.CHAT_POLISH_ROUND !== "0";
+  const graded = new Map(); // project -> graded looks so far (the look cap)
+  const LOOK_CAP = 6; // graded looks per project before the critic stops (Michael 12-30: a strong critic + Muse looped 45 looks; "I'm ok with B")
   // The concepts stage (Michael, 2026-12-29): a NEW app (its folder had no page or code before this message wrote to
   // it) needs three design concepts of its main screen in <project>/concepts/<name>/ first, each looked at (and so
   // graded), and the real build made from the best. Files under concepts/ belong to the parent project and are not
@@ -349,7 +351,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           const bad = /PAGE ERRORS \((?!0\))/.test(text) || /FAILED TO LOAD/.test(text) || /LAYOUT PROBLEMS \((?!0\))/.test(text) || /STEPS THAT FAILED/.test(text) || /never finished loading/.test(text) || lint;
           looks.set(proj, { at: ++seq, clean: !bad, what: bad ? (lint ? "the last look still has must-fix design lint items (measured: fix them for real, then look again)" : "the last look still reported page errors, failed loads or layout problems") : "" });
           const dc = parseDesignCheck(text);
-          if (dc) { designs.set(proj, { at: seq, ...dc }); notePolish(proj, dc); }
+          if (dc) { designs.set(proj, { at: seq, ...dc }); notePolish(proj, dc); graded.set(proj, (graded.get(proj) || 0) + 1); }
         }
         if (name === "try_page" && typeof a.folder === "string") {
           const proj = projectOf(abs(a.folder));
@@ -620,6 +622,23 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     },
 
     /** The line under the answer that tells Michael what was verified. Empty when no code was written. Never throws. */
+    /**
+     * The look cap (Michael 12-30, "I'm ok with B"): once a project's polish round is done, or after LOOK_CAP graded looks,
+     * further looks skip the critic. Returns the text the look shows instead of a DESIGN CHECK, else "" (grade as usual).
+     * Concepts and the design-system preview are never capped. The look itself still runs: errors and measured lint stay.
+     */
+    lookCap(target) {
+      if (!polishOn() || typeof target !== "string") return "";
+      const url = /^https?:\/\//i.test(target);
+      if (!url) { const file = abs(target); if (systemOf(file) || conceptOf(file)) return ""; }
+      const proj = url ? projectForUrl(target) : projectOf(abs(target));
+      if (!proj) return "";
+      const p = polish.get(proj);
+      const n = graded.get(proj) || 0;
+      if (!(p?.rounds >= 1) && n < LOOK_CAP) return "";
+      const why = p?.rounds >= 1 ? "the polish round for this project is done" : `this project has had ${n} graded looks`;
+      return `DESIGN CHECK: skipped — ${why}; its last grade (${designs.get(proj)?.grade || "B"}) is accepted. Do not look again for design: page errors and measured lint above are all that is left to check. Deliver now.`;
+    },
     closingNote(answerText = "") {
       try {
         if (!gateEnabled(env)) return "";

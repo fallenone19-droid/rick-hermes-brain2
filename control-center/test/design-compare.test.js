@@ -185,6 +185,7 @@ test("done gate: the polish round — a B with gaps owes one change-and-look bef
   const r1 = await g.deliveryCheck(d, "build a dashboard");
   assert.equal(r1.ok, false); assert.match(r1.text, /one polish round is owed/);
   assert.match(g.evidenceLines()[0], /polish round: owed/);
+  assert.equal(g.lookCap(d), "", "the owed round is not done: the next look still grades");
   g.note("look_at_page", { target: d }, look("B", ["still"])); // looking again without changing anything is not a round
   assert.equal((await g.deliveryCheck(d, "build a dashboard")).ok, false);
   g.note("edit_file", { path: path.join(d, "index.html") }, "ok");
@@ -197,6 +198,10 @@ test("done gate: the polish round — a B with gaps owes one change-and-look bef
   assert.equal(r2.ok, true, r2.text);
   assert.match(r2.verified, /polish round done/);
   assert.match(g.evidenceLines()[0], /polish round: done/);
+  // the look cap: the round is done, so further looks skip the critic and say so
+  assert.match(g.lookCap(d), /^DESIGN CHECK: skipped — the polish round for this project is done; its last grade \(B\) is accepted\. Do not look again for design: .*Deliver now\.$/);
+  assert.equal(g.lookCap(path.join(d, "concepts", "a", "index.html")), "", "concepts are never capped");
+  assert.equal(createDoneGate({ env: { ...env, CHAT_POLISH_ROUND: "0" } }).lookCap(d), "", "off with the polish round");
   // B without gaps (the polish pass found nothing nameable) and A: nothing owed
   for (const [grade, gaps] of [["B", []], ["A", []]]) {
     const d2 = proj(); const g2 = createDoneGate({ env });
@@ -289,4 +294,15 @@ test("reconcile: text the page measured as cut off keeps the grade at B even whe
   assert.equal(r.v.grade, "B");
   assert.match(r.v.gaps[0], /10 text element\(s\) cut off/);
   assert.equal(reconcile({ grade: "A", matches: [], gaps: [], defaultStyling: false }, measuredFacts({ pills: { n: 0, dots: 0 }, contrast: [], targets: [], smallTargets: [], fontSizes: {}, accents: {}, clipped: [], clippedN: 0 })).v.grade, "A", "nothing cut off: the A stands");
+});
+
+test("done gate: the look cap by count — six graded looks without a polish round and the critic stops", async () => {
+  const d = proj();
+  const g = createDoneGate({ env });
+  g.note("write_file", { path: path.join(d, "index.html") }, "ok");
+  for (let i = 0; i < 5; i++) g.note("look_at_page", { target: d }, look("B", []));
+  assert.equal(g.lookCap(d), "", "five graded looks: still grading");
+  g.note("look_at_page", { target: d }, look("B", []));
+  assert.match(g.lookCap(d), /this project has had 6 graded looks; its last grade \(B\) is accepted/);
+  assert.equal(g.lookCap("http://127.0.0.1:1/nothing"), "", "an unknown target is not capped");
 });

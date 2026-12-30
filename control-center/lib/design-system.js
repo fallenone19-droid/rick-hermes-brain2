@@ -156,7 +156,7 @@ export function componentsCss() {
 .row{display:flex;align-items:center;gap:var(--s2)}.row.between{justify-content:space-between}.row.end{justify-content:flex-end}.wrap{flex-wrap:wrap}
 .stack{display:grid;gap:var(--s3)}
 .shell>.top .input{flex:1;min-width:0;width:auto}
-@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}.shell>.top{height:auto;min-height:var(--topbar);flex-wrap:wrap;padding:var(--s2) var(--s3)}.shell>.top .input{flex:1 1 160px}.shell>.side{grid-row:auto;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:var(--s2);overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:var(--s2)}.shell>.side .nav{display:flex;flex-direction:row;flex-wrap:nowrap;gap:var(--s1);flex:1}.shell>.side .nav a{white-space:nowrap}.brand{padding:var(--s1) var(--s2);white-space:nowrap}.split{grid-template-columns:1fr}}
+@media (max-width:900px){.wide-only{display:none!important}.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}.shell>.top{height:auto;min-height:var(--topbar);flex-wrap:wrap;padding:var(--s2) var(--s3)}.shell>.top .input{flex:1 1 160px}.shell>.side{grid-row:auto;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:var(--s2);overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:var(--s2)}.shell>.side .nav{display:flex;flex-direction:row;flex-wrap:nowrap;gap:var(--s1);flex:1}.shell>.side .nav a{white-space:nowrap}.brand{padding:var(--s1) var(--s2);white-space:nowrap}.split{grid-template-columns:1fr}}
 @media (max-width:640px){.shell>.top,.topbar{padding:0 var(--s3)}.shell>.content,.page{padding:var(--s4) var(--s3)}.page-head{flex-direction:column;align-items:flex-start}h1{font-size:var(--fs-xl)}.kpis{grid-template-columns:1fr 1fr;gap:var(--s2)}.kpi{min-height:0;padding:var(--s3)}.kpi .value{font-size:var(--fs-xl)}.kpi .delta span{display:none}}
 /* surfaces */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow)}
@@ -212,7 +212,7 @@ export function componentsCss() {
 .tbl-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:auto;box-shadow:var(--shadow)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .tbl th{text-align:left;font-size:var(--fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:var(--s3) var(--s3);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);white-space:nowrap}
-.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}.tbl td.wrap{white-space:normal;min-width:10em;overflow-wrap:anywhere}
+.tbl td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}.tbl td.wrap{white-space:normal;min-width:10em;overflow-wrap:anywhere}.tbl td.email{min-width:14em;overflow-wrap:normal;word-break:keep-all} /* an email breaks only at the <wbr> after its @ */
 .tbl tbody tr:last-child td{border-bottom:0}.tbl tbody tr:hover td{background:var(--raised)}
 .tbl .num,.tbl th.num{text-align:right}.tbl .actions{text-align:right;white-space:nowrap}
 .tbl .primary-cell{font-weight:600}

@@ -224,7 +224,7 @@ function indexHtml(c) {
   const enumF = c.fields.find((f) => f.type === "enum");
   const kpis = c.kpis.map((k) => `<div class="kpi"><div class="label">${esc(k.label)}</div><div class="value" id="kpi_${k.key}">${k.fmt === "money" ? "$0" : "0"}</div></div>`).join("\n        ");
   // only places that exist: the list and the add dialog (12-30: placeholder items went nowhere and overflowed the phone top bar)
-  const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/" id="navNew">New ${esc(c.entity)}</a></div>`;
+  const nav = `<div class="nav"><a class="on" href="#/">${esc(title(c.entities))}</a><a href="#/" id="navNew" class="wide-only">New ${esc(c.entity)}</a></div>`;
   const brand = `<div class="brand"><i></i>${esc(c.name)}</div>`;
   const search = `<input class="input" id="q" type="search" placeholder="Search ${esc(c.entities)}…" aria-label="Search ${esc(c.entities)}">`;
   const filter = enumF ? `<div class="seg" id="filter" role="tablist" aria-label="${esc(enumF.label)}"><button class="on" data-v="">All</button>${enumF.options.map((o) => `<button data-v="${esc(o)}">${esc(title(o))}</button>`).join("")}</div>` : "";
@@ -389,8 +389,8 @@ ${c.kpis.map((k) => `    out[${JSON.stringify(k.key)}] = ${kpiExpr(k)}; // ${des
       var tr = document.createElement("tr");
       tr.innerHTML = FIELDS.map(function (f, i) {
         var v = display(f, it[f.key]);
-        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue|email|url|website|link/i.test(f.key) || f.type === "email" ? " wrap" : "") + (f.lo ? " lo" : "");
-        var inner = i === 0 ? '<a class="row-link" href="#/' + it.id + '">' + esc(v) + "</a>" : f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : esc(v);
+        var cls = (i === 0 ? "primary-cell" : "") + ((f.type === "money" || f.type === "number") ? " num" : "") + (/notes|address|description|issue|email|url|website|link/i.test(f.key) || f.type === "email" ? " wrap" : "") + (f.type === "email" ? " email" : "") + (f.lo ? " lo" : "");
+        var inner = i === 0 ? '<a class="row-link" href="#/' + it.id + '">' + esc(v) + "</a>" : f.type === "enum" ? '<span class="pill ' + pillClass(it[f.key]) + '">' + esc(titleCase(v)) + "</span>" : f.type === "email" ? esc(v).replace("@", "@<wbr>") : esc(v); // an address may break after the @, never mid-word
         return '<td class="' + cls.trim() + '" data-l="' + esc(f.label) + '">' + inner + "</td>";
       }).join("") + '<td class="actions"><a class="btn ghost sm" href="#/' + it.id + '">Open</a></td>';
       rows.appendChild(tr);

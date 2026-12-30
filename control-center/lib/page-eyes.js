@@ -608,7 +608,7 @@ export async function lookAndDescribe(args, { tenantBindKey, saveChatFile, env =
   if (r.status !== "ok") return describeLook(r);
   const review = vision?.model ? await visionReview(r.png, vision, { device: r.device, viewport: r.viewport }) : "";
   // the design check (2026-12-28): the screenshot graded against the matching reference app; `design` = { vision, userText }
-  const designText = design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", pageText: r.text, title: r.title, device: r.device, target: String(args?.target || ""), ask: visionAsk, env, facts: measuredFacts(r.designData, { device: r.device }) }) : "";
+  const designText = design?.capped ? String(design.capped) : design?.vision?.model ? await designCheck(r.png, design.vision, { userText: design.userText || "", pageText: r.text, title: r.title, device: r.device, target: String(args?.target || ""), ask: visionAsk, env, facts: measuredFacts(r.designData, { device: r.device }) }) : "";
   let token = "";
   let note = "";
   if (typeof saveChatFile === "function" && tenantBindKey) {

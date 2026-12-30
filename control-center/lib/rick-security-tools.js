@@ -590,7 +590,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
       const target = isUrl ? a.target : resolveToolPath(a.target);
       lookCounter += 1;
       // design: the screenshot graded against the matching reference app (design-compare.js, 2026-12-28); the general vision review stays off for Rick
-      return await lookAndDescribe({ target, steps: a.steps, device: a.device }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter, design: { vision: rickVision(), userText: ctx.userText } });
+      return await lookAndDescribe({ target, steps: a.steps, device: a.device }, { tenantBindKey: ctx.tenantBindKey, saveChatFile, counter: () => lookCounter, design: { vision: rickVision(), userText: ctx.userText, capped: ctx.lookCap ? ctx.lookCap(target) : "" } });
     }
     if (name === "scan_code") {
       if (typeof a.folder !== "string" || !a.folder) return "error: folder is required";

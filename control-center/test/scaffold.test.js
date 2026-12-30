@@ -67,9 +67,11 @@ test("generateScaffold: three layouts and the API variant; the static one has no
   const side = generateScaffold(HVAC);
   assert.deepEqual(Object.keys(side.files), ["index.html", "styles.css", "app.js", "app.test.js", "package.json", "README.md"]);
   assert.match(side.files["index.html"], /class="shell"/);
-  assert.match(side.files["index.html"], /<div class="nav"><a class="on" href="#\/">Work Orders<\/a><a href="#\/" id="navNew">New work order<\/a><\/div>/, "only nav items that go somewhere");
+  assert.match(side.files["index.html"], /<div class="nav"><a class="on" href="#\/">Work Orders<\/a><a href="#\/" id="navNew" class="wide-only">New work order<\/a><\/div>/, "only nav items that go somewhere");
   assert.doesNotMatch(side.files["index.html"], /href="#\/">(Schedule|Reports|Settings|More)</, "no placeholder nav items");
   assert.match(side.files["styles.css"], /#navNew\{display:none\}/, "on phones the toolbar button is the one New");
+  assert.match(side.files["app.js"], /f\.type === "email" \? esc\(v\)\.replace\("@", "@<wbr>"\) : esc\(v\)/, "an email cell may break only after the @");
+  assert.match(side.files["app.js"], /\(f\.type === "email" \? " email" : ""\)/, "email cells carry the class the design system gives room to");
   assert.match(side.files["index.html"], /design\/tokens\.css/);
   assert.match(side.files["index.html"], /<th class="num" data-sort="price">Price<\/th>/);
   assert.match(side.files["index.html"], /<select id="f_priority" name="priority"><option value="low">Low<\/option>/);

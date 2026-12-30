@@ -60,6 +60,8 @@ test("the preview links both CSS files and shows the component classes; componen
   assert.match(p, /href="components\.css"/);
   for (const cls of ["shell", "kpi", "card", "btn primary", "pill ok", "field err", "tbl", "toolbar", "seg", "list", "empty", "alert warn", "sk"]) assert.ok(p.includes(`class="${cls}`) || p.includes(` ${cls}"`) || p.includes(`class="${cls} `) || p.includes(cls), cls);
   const comp = g.files["components.css"];
+  assert.match(comp, /\.tbl td\.email\{min-width:14em;overflow-wrap:normal;word-break:keep-all\}/, "email cells break only at the @");
+  assert.match(comp, /@media \(max-width:900px\)\{\.wide-only\{display:none!important\}/, "the nav's New link hides on phones through the design system, which a model does not rewrite");
   const rawColours = comp.replace(/#0b0f14|#d6dde6|#7c8794|#f87171|#1b222b|#9cc7ff|#fff\b/g, "").match(/#[0-9a-f]{3,6}\b/gi) || [];
   assert.deepEqual(rawColours, [], "components take colours from tokens (the dark log feed and toast are the allowed exceptions)");
 });
