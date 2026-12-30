@@ -95,13 +95,17 @@ export function reconcile(v, facts) {
   return { v: { ...v, gaps: gaps.slice(0, 5) }, dropped };
 }
 
-/** The second question, asked only after a first B with no gap left: is it an A now, and if not, what exactly is still unpolished? */
-export function polishPrompt(ref, notes, facts, { device = "desktop" } = {}) {
+/**
+ * The second question, asked after a first B: is it an A now, and if not, what exactly is still unpolished? `claims` are
+ * the first look's gaps (a small model's; given to a stronger critic to confirm or dismiss — a dismissed claim is no gap).
+ */
+export function polishPrompt(ref, notes, facts, { device = "desktop", claims = [] } = {}) {
   return [
     `You are a senior product designer doing the FINAL polish review of a ${device} screenshot of an app a reviewer already graded B (good, small gaps) against this reference standard: "${ref.name}". Decide whether it is an A now.`,
     "The reference works because:",
     ...notes.map((n, i) => `${i + 1}. ${n}`),
     ...(facts.confirmed.length ? ["CONFIRMED BY MEASUREMENT in the page (true even if too small to see at this image size; never list these as gaps):", ...facts.confirmed.map((f) => `- ${f}`)] : []),
+    ...(claims.length ? ["CLAIMED BY A FIRST LOOK from a small vision model (often wrong; check each against the picture — keep it as a gap only if you can see it yourself, otherwise leave it out):", ...claims.map((c) => `- ${c}`)] : []),
     "Look for what a careful human would still fix: a row or tile that does not align with its neighbours, uneven spacing between like elements, two type sizes where one is expected, placeholder or generic copy ('Item', 'Lead 2', 'Lorem'), an empty area that looks unfinished, a control that does not look like a control, numbers that do not line up, pills or buttons of different sizes in one row. Judge only what is visible; name the element and say what you see next to what it should be. You cannot see details under about 10 pixels: never report missing dots, thin borders or icons. Text that is cut off is measured separately: do not report it.",
     "Grade A = nothing visible left to fix; B = at least one such gap you can point at. An A with a visible gap is wrong; a B with no nameable gap is also wrong.",
     'Answer with ONE JSON object and nothing else: {"grade":"A|B","default_styling":false,"matches":["what is already right, a few words each"],"gaps":["element — what you see — the fix"]}. At most 3 gaps, most visible first; an empty list with an A.',
@@ -232,7 +236,10 @@ export function formatDesignCheck(ref, v, { model = "", reason = "", pass = "fir
   const head = `DESIGN CHECK vs reference "${ref.name}"${model || pass === "polish" ? ` (${[model, pass === "polish" ? `polish pass${grader ? ` by ${costLine(grader)}` : ""}` : ""].filter(Boolean).join("; ")})` : ""}`;
   if (!v) return `${head}: not graded${reason ? ` (${reason})` : ""}.`;
   const lines = [`${head}: grade ${v.grade} — ${MEANING[v.grade]}.`];
-  if (pass === "polish" && firstGrade) lines.push(v.upgraded ? `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic said B but every gap it named is contradicted by the page's measurements — nothing nameable is left, so A.` : `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic says ${v.grade}${v.gaps.length ? " and names:" : "."}`);
+  if (pass === "polish" && firstGrade) {
+    if (v.claims) lines.push(`First pass: ${firstGrade} with ${v.claims} gap${v.claims === 1 ? "" : "s"} claimed by the small model; the cloud critic checked ${v.claims === 1 ? "it" : "them"} against the picture and says ${v.grade}${v.gaps.length ? " and names:" : ": nothing left to fix."}`);
+    else lines.push(v.upgraded ? `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic said B but every gap it named is contradicted by the page's measurements — nothing nameable is left, so A.` : `First pass: ${firstGrade} with no gap left after measurement; asked what separates this from an A, the critic says ${v.grade}${v.gaps.length ? " and names:" : "."}`);
+  }
   if (pass === "polish" && graderError) lines.push(`Cloud critic not used (${graderError.replace(/[()]/g, "")}); the local model answered the polish question.`);
   if (dropped.length) lines.push(`Dropped (contradicted by the page's own measurements, not to be fixed): ${dropped.join("; ")}.`);
   if (v.gaps.length) {
@@ -283,26 +290,29 @@ export async function designCheck(png, vision, { userText = "", pageText = "", t
     let g = null, graderError = ""; // the cloud critic's answer to the polish question (cost shown in the head), or why it did not answer
     const base = { at: new Date().toISOString(), target: String(target || ""), device, android, reference: ref.id, model: vision.model, request: String(userText || "").slice(0, 200), facts: facts?.confirmed || [] };
     logDesignCheck({ ...base, pass, ms: Date.now() - t0, grade: v ? v.grade : null, defaultStyling: v ? v.defaultStyling : null, gaps: v ? v.gaps : [], dropped, matches: v ? v.matches : [], raw: v ? undefined : String(answer || "").slice(0, 300), route: lastAskNote || undefined }, env);
-    if (v && v.grade === "B" && !v.gaps.length && facts?.measured && polishEnabled(env)) {
+    // The polish question. Local model only: after a B with no gap left (asking it about its own gaps is noise). With a
+    // cloud critic (lib/design-grader.js): after EVERY B — it gets the small model's gaps as claims to confirm or dismiss,
+    // and its verdict replaces them. One cloud call per look, never more.
+    const cloud = grader !== undefined ? grader : graderEnabled(env) ? gradeWithCloud : null;
+    if (v && v.grade === "B" && facts?.measured && polishEnabled(env) && (!v.gaps.length || cloud)) {
       const t1 = Date.now();
-      const q2 = polishPrompt(ref, notes, facts, { device });
-      // the polish question goes to the stronger cloud critic when one is set up (lib/design-grader.js); the local model answers when it is off or fails
-      const cloud = grader !== undefined ? grader : graderEnabled(env) ? gradeWithCloud : null;
+      const claims = v.gaps.slice();
+      const q2 = polishPrompt(ref, notes, facts, { device, claims });
       let a2 = "";
       if (cloud) {
         const r = await cloud({ png, prompt: q2, note: `${device} ${String(target || "").slice(0, 120)}` });
         if (r && !r.error && r.text) { g = r; a2 = r.text; } else if (r?.error) graderError = r.error;
       }
-      if (!a2) a2 = await ollamaAskJson(png, "image/png", q2, vision, asker);
-      const r2 = reconcile(parseDesignVerdict(a2), facts);
+      if (!a2 && !claims.length) a2 = await ollamaAskJson(png, "image/png", q2, vision, asker); // the local model answers only the no-gaps question
+      const r2 = a2 ? reconcile(parseDesignVerdict(a2), facts) : { v: null, dropped: [] };
       // the critic's own rule: a B with no nameable gap is wrong. When every gap it named is contradicted by the page's measurements, nothing is left: A.
       const upgraded = !!(r2.v && r2.v.grade === "B" && !r2.v.gaps.length && r2.dropped.length);
       if (r2.v && /^[AB]$/.test(r2.v.grade)) {
         pass = "polish";
-        v = { ...r2.v, grade: upgraded ? "A" : r2.v.grade, upgraded, matches: [...new Set([...(v.matches || []), ...(r2.v.matches || [])])].slice(0, 6) };
+        v = { ...r2.v, grade: upgraded ? "A" : r2.v.grade, upgraded, claims: claims.length, matches: [...new Set([...(v.matches || []), ...(r2.v.matches || [])])].slice(0, 6) };
         dropped = [...dropped, ...r2.dropped];
       }
-      logDesignCheck({ ...base, pass: "polish", ms: Date.now() - t1, firstGrade: first?.grade || null, said: r2.v ? r2.v.grade : null, grade: v ? v.grade : null, upgraded, used: pass === "polish", gaps: r2.v ? r2.v.gaps : [], dropped: r2.dropped, matches: r2.v ? r2.v.matches : [], raw: r2.v ? undefined : String(a2 || "").slice(0, 300), grader: g ? { model: g.model, promptTokens: g.promptTokens, completionTokens: g.completionTokens, ms: g.ms, today: g.today } : null, graderError: graderError || undefined }, env);
+      logDesignCheck({ ...base, pass: "polish", ms: Date.now() - t1, firstGrade: first?.grade || null, claims, said: r2.v ? r2.v.grade : null, grade: v ? v.grade : null, upgraded, used: pass === "polish", gaps: r2.v ? r2.v.gaps : [], dropped: r2.dropped, matches: r2.v ? r2.v.matches : [], raw: r2.v ? undefined : String(a2 || "").slice(0, 300), grader: g ? { model: g.model, promptTokens: g.promptTokens, completionTokens: g.completionTokens, ms: g.ms, today: g.today } : null, graderError: graderError || undefined }, env);
     }
     return formatDesignCheck(ref, v, { model: vision.model, reason: v ? "" : String(answer || "no answer").replace(/\s+/g, " ").slice(0, 120), pass, firstGrade: first?.grade || "", dropped, grader: pass === "polish" ? g : null, graderError: pass === "polish" ? graderError : "" });
   } catch (e) {

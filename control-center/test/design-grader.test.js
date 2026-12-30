@@ -18,7 +18,7 @@ const { designCheck, designLogPath } = await import("../lib/design-compare.js");
 
 const png = Buffer.from("not really a png but bytes");
 const okJson = (obj, status = 200) => ({ ok: status < 300, status, json: async () => obj });
-const answer = (text, usage = { prompt_tokens: 1234, completion_tokens: 88 }) => okJson({ choices: [{ message: { role: "assistant", content: text } }], usage });
+const answer = (text, usage = { prompt_eval_count: 1234, eval_count: 88 }, thinking = "") => okJson({ message: { role: "assistant", content: text, ...(thinking ? { thinking } : {}) }, ...usage });
 
 test("gradeDirect: the picture and the question go to the cloud model, the cost lands in the ledger apart from the stronger-model budget", async () => {
   const seen = [];
@@ -33,12 +33,13 @@ test("gradeDirect: the picture and the question go to the cloud model, the cost 
   assert.ok(r.ms >= 0);
   assert.deepEqual(r.today, { calls: 1, tokens: 1322 });
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].url, "https://cloud.example/v1/chat/completions");
+  assert.equal(seen[0].url, "https://cloud.example/api/chat", "Ollama's native chat API, which takes think:false");
   assert.equal(seen[0].init.headers.authorization, "Bearer sk-test");
   const body = JSON.parse(seen[0].init.body);
   assert.equal(body.model, "glm-5.4");
-  assert.equal(body.messages[0].content[0].text, "FINAL polish review …");
-  assert.equal(body.messages[0].content[1].image_url.url, `data:image/png;base64,${png.toString("base64")}`);
+  assert.equal(body.think, false);
+  assert.equal(body.messages[0].content, "FINAL polish review …");
+  assert.deepEqual(body.messages[0].images, [png.toString("base64")]);
   // the ledger has the row under its own caller; the stronger-model budget does not count it
   assert.equal(sm.usageToday(now).calls, 0, "the stronger-model budget ignores grader rows");
   assert.deepEqual(g.graderUsageToday(now), { calls: 1, tokens: 1322 });
@@ -58,9 +59,18 @@ test("gradeDirect: the daily cap, the off switch, a failed call and a model that
   const before = g.graderUsageToday(now).calls;
   const bad = await g.gradeDirect({ png, prompt: "q", now, env: {} }, { ...rt, fetch: async () => okJson({ error: { message: "model busy" } }, 503) });
   assert.match(bad.error, /glm-5.4 answered 503: model busy/);
-  const mute = await g.gradeDirect({ png, prompt: "q", now, env: {} }, { ...rt, fetch: async () => okJson({ choices: [{ message: { content: "", reasoning: "hmm" } }] }) });
+  const mute = await g.gradeDirect({ png, prompt: "q", now, env: {} }, { ...rt, fetch: async () => answer("", {}, "hmm hmm") });
   assert.match(mute.error, /only reasoned/);
-  assert.equal(g.graderUsageToday(now).calls, before, "failed calls do not count as looks");
+  // thought instead of answering once → the second call prefills the answer and the tail is completed into the verdict; tokens of both calls count
+  const calls = [];
+  const second = await g.gradeDirect({ png, prompt: "q", now, env: {} }, { ...rt, fetch: async (url, init) => { calls.push(JSON.parse(init.body)); return calls.length === 1 ? answer("", { prompt_eval_count: 1000, eval_count: 3000 }, "let me think") : answer('B","default_styling":false,"matches":[],"gaps":["tile heights"]}', { prompt_eval_count: 1000, eval_count: 20 }); } });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].messages[1].role, "assistant");
+  assert.equal(calls[1].messages[1].content, '{"grade":"');
+  assert.equal(second.text, '{"grade":"B","default_styling":false,"matches":[],"gaps":["tile heights"]}');
+  assert.equal(second.promptTokens, 2000);
+  assert.equal(second.completionTokens, 3020);
+  assert.equal(g.graderUsageToday(now).calls, before + 1, "failed calls do not count as looks; the prefilled one above does");
   assert.match((await g.gradeDirect({ png, prompt: "q", now }, { ...rt, key: "" })).error, /OLLAMA_API_KEY/);
   assert.match((await g.gradeDirect({ png: Buffer.alloc(0), prompt: "q", now }, rt)).error, /nothing to grade/);
   assert.match((await g.gradeDirect({ png, prompt: "q", now }, null)).error, /not configured/);
@@ -109,6 +119,27 @@ test("designCheck: the polish question goes to the cloud critic; its cost is in 
   const polish = log.find((e) => e.pass === "polish");
   assert.deepEqual(polish.grader, { model: "glm-5.4", promptTokens: 1500, completionTokens: 60, ms: 7200, today: { calls: 5, tokens: 9000 } });
   assert.equal(polish.said, "A");
+  // a first B WITH gaps: the cloud critic gets the small model's claims and its verdict replaces them (the local model alone never re-asks about gaps)
+  localAsks = 0; graderCalls.length = 0;
+  const askGaps = async () => { localAsks++; return '{"grade":"B","matches":[],"gaps":["Status pills use inconsistent colors: all grey, should all be grey","KPI tiles are different heights"]}'; };
+  const outClaims = await designCheck(png, { model: "qwen3-vl:8b-64k", base: "http://127.0.0.1:9" }, { userText: "a crm", device: "phone", target: "p", ask: askGaps, env, facts, grader: async (a) => { graderCalls.push(a); return { text: '{"grade":"B","matches":["pills consistent"],"gaps":["KPI tiles — the third is 8px taller — one fixed inner layout"]}', model: "glm-5.4", promptTokens: 1700, completionTokens: 90, ms: 9000, today: { calls: 6, tokens: 11000 } }; } });
+  assert.equal(localAsks, 1);
+  assert.equal(graderCalls.length, 1);
+  assert.match(graderCalls[0].prompt, /CLAIMED BY A FIRST LOOK[\s\S]*- Status pills use inconsistent colors[\s\S]*- KPI tiles are different heights/);
+  assert.match(outClaims, /polish pass by glm-5.4 cloud, 1.8k tokens, 9 s; today 6 looks, 11.0k tokens\): grade B/);
+  assert.match(outClaims, /First pass: B with 2 gaps claimed by the small model; the cloud critic checked them against the picture and says B and names:/);
+  assert.match(outClaims, /- KPI tiles — the third is 8px taller — one fixed inner layout/);
+  assert.doesNotMatch(outClaims, /inconsistent colors/, "the dismissed claim is gone");
+  const outClear = await designCheck(png, { model: "qwen3-vl:8b-64k", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askGaps, env, facts, grader: async () => ({ text: '{"grade":"A","matches":["even"],"gaps":[]}', model: "glm-5.4", promptTokens: 1, completionTokens: 1, ms: 1000 }) });
+  assert.match(outClear, /: grade A/);
+  assert.match(outClear, /says A: nothing left to fix\./);
+  // the cloud critic fails on a B with gaps → the first verdict stands, the local model is NOT asked about its own gaps, the check says why
+  localAsks = 0;
+  const outStand = await designCheck(png, { model: "qwen3-vl:8b-64k", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askGaps, env, facts, grader: async () => ({ error: "timed out" }) });
+  assert.equal(localAsks, 1);
+  assert.match(outStand, /\(qwen3-vl:8b-64k\): grade B/);
+  assert.match(outStand, /- KPI tiles are different heights/);
+  assert.doesNotMatch(outStand, /Cloud critic not used/, "the first pass was the only pass; nothing to explain");
   // the critic fails → the local model answers the polish question, the check says so
   localAsks = 0;
   const outFail = await designCheck(png, { model: "qwen3-vl:8b-64k", base: "http://127.0.0.1:9" }, { userText: "a crm", ask: askLocal, env, facts, grader: async () => ({ error: "glm-5.4 answered 503 (busy)" }) });

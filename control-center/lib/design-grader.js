@@ -50,11 +50,6 @@ export function costLine(g) {
   return `${g.model} cloud, ${fmtTokens((g.promptTokens || 0) + (g.completionTokens || 0))} tokens, ${Math.round((g.ms || 0) / 1000)} s${today}`;
 }
 
-function parseCompletion(data) {
-  const msg = data?.choices?.[0]?.message;
-  const content = Array.isArray(msg?.content) ? msg.content.map((p) => (typeof p === "string" ? p : p?.text || "")).join("") : msg?.content;
-  return { text: String(content || "").trim(), reasoning: msg?.reasoning || msg?.reasoning_content || "", promptTokens: data?.usage?.prompt_tokens || 0, completionTokens: data?.usage?.completion_tokens || 0 };
-}
 
 /**
  * Rick's side (also Rick's loopback route for Morty). png: Buffer of the screenshot; prompt: the polish question.
@@ -73,20 +68,30 @@ export async function gradeDirect({ png, prompt, who = "self", tenantBindKey = "
   const id = ledgerRecord({ tenantBindKey, caller: `${GRADER_CALLER}:${who}`, at: now.toISOString(), model: rt.model, question: `polish look ${String(note || "").slice(0, 200)}`.trim(), promptTokens: estimate, completionTokens: 0, ok: false, error: "pending" });
   const t0 = Date.now();
   try {
-    const res = await (rt.fetch || fetch)(`${String(rt.base).replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${String(key).trim()}` },
-      body: JSON.stringify({ model: rt.model, stream: false, temperature: 0, max_tokens: MAX_TOKENS, messages: [{ role: "user", content: [{ type: "text", text: String(prompt) }, { type: "image_url", image_url: { url: `data:image/png;base64,${png.toString("base64")}` } }] }] }),
-      signal: AbortSignal.timeout(rt.timeoutMs || TIMEOUT_MS),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`${rt.model} answered ${res.status}${data?.error?.message ? `: ${String(data.error.message).slice(0, 120)}` : ""}`);
-    const p = parseCompletion(data);
-    if (!p.text) throw new Error(p.reasoning ? `${rt.model} only reasoned, no answer` : `${rt.model} answered with nothing`);
-    const promptTokens = p.promptTokens || estimate;
-    const completionTokens = p.completionTokens || Math.ceil(p.text.length / 4);
+    // Ollama's native chat API (ollama.com serves it for cloud models too), not the OpenAI-style one: it takes `think:false`,
+    // and through /v1 glm-5.4 spent the whole answer reasoning and printed nothing (seen 12-30, 15 s a look, both devices).
+    const root = String(rt.base).replace(/\/+$/, "").replace(/\/v1$/, "");
+    const headers = { "content-type": "application/json", authorization: `Bearer ${String(key).trim()}` };
+    const user = { role: "user", content: String(prompt), images: [png.toString("base64")] };
+    const post = (messages) => (rt.fetch || fetch)(`${root}/api/chat`, { method: "POST", headers, body: JSON.stringify({ model: rt.model, stream: false, think: false, options: { num_predict: MAX_TOKENS, temperature: 0 }, messages }), signal: AbortSignal.timeout(rt.timeoutMs || TIMEOUT_MS) });
+    const usage = { p: 0, c: 0 };
+    const take = (data) => { usage.p += data?.prompt_eval_count || 0; usage.c += data?.eval_count || 0; return String(data?.message?.content || "").trim(); };
+    let res = await post([user]);
+    let data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(`${rt.model} answered ${res.status}${data?.error ? `: ${String(data.error?.message || data.error).slice(0, 120)}` : ""}`);
+    let text = take(data);
+    const thought = !!data?.message?.thinking;
+    if (!text) {
+      // it thought instead of answering: prefill the answer, as the local route does, so the first token is already the verdict
+      res = await post([user, { role: "assistant", content: '{"grade":"' }]);
+      data = await res.json().catch(() => null);
+      if (res.ok) { const tail = take(data); if (tail) text = tail.startsWith('{"grade":"') ? tail : `{"grade":"${tail}`; }
+    }
+    if (!text) throw new Error(thought ? `${rt.model} only reasoned, no answer` : `${rt.model} answered with nothing`);
+    const promptTokens = usage.p || estimate;
+    const completionTokens = usage.c || Math.ceil(text.length / 4);
     ledgerFinish(id, { ok: true, promptTokens, completionTokens });
-    return { text: p.text, model: rt.model, promptTokens, completionTokens, ms: Date.now() - t0, today: graderUsageToday(now) };
+    return { text, model: rt.model, promptTokens, completionTokens, ms: Date.now() - t0, today: graderUsageToday(now) };
   } catch (e) {
     const error = String(e?.name === "TimeoutError" ? `${rt.model} timed out` : e?.message || e).slice(0, 160);
     ledgerFinish(id, { ok: false, error });
