@@ -255,6 +255,7 @@ describe("control-center Stage B", () => {
       const syncPost = await httpRequest(base, "POST", "/system/sync", {
         headers: {
           cookie,
+          Connection: "close", // the steps above can outlast the 5 s keep-alive, and a reused idle socket then resets
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: `csrf=${encodeURIComponent(csrf)}`,

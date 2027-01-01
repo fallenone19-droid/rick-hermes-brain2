@@ -69,10 +69,12 @@ export function isReadOnlyShell(command) {
     if (/^cd\s/.test(seg) || seg === "cd") continue;
     if (/^sed\s/.test(seg)) { if (/\s-[a-zA-Z]*i|--in-place/.test(seg)) return false; continue; }
     if (/^xargs\s+(cat|grep|head|wc|ls)\b/.test(seg)) continue;
+    if (/^(python3?\s+-c|node\s+-e)\s/.test(seg) && !WRITEY_CODE.test(cmd)) continue; // 01-01: a python/node one-liner that only reads and prints is a read (Muse used them to slip past the read rule: every such "change" reset the counts)
     if (!READ_ONLY_CMDS.test(seg)) return false;
   }
   return true;
 }
+const WRITEY_CODE = /\bwrite|open\([^)]*['"][wax]|\bremove\(|\bunlink|\brename|\bmkdir|\brmtree|\bsubprocess|os\.system|\bshutil|\bexec|\bspawn|\bchmod|\btruncate|\bappendFile|\bcopyFile|\brm\(|\bsymlink/i;
 const READ_ONLY_SHELL = { test: isReadOnlyShell };
 /**
  * What a read-only call reads: file paths (and search terms), so re-reading the same unchanged file can be counted
@@ -94,7 +96,15 @@ export function readTargets(name, args) {
   return [];
 }
 export const READ_REPEAT_LIMIT = 2; // a file may be read twice unchanged; the third read is refused
-export const READ_REFUSAL_LIMIT = 10;
+/** The files a SCAFFOLD WRITTEN result wrote, as absolute paths: they are seeded as read once (the EDIT MAP in the result stands for the read). */
+export function scaffoldSeedTargets(resultText) {
+  const m = /^SCAFFOLD WRITTEN to (.+?) \((?:sidebar|topbar|phone) layout[^)]*\): (.+?) \+ design\//.exec(String(resultText || ""));
+  if (!m) return [];
+  const folder = m[1].replace(/\/$/, "");
+  return m[2].split(",").map((x) => x.trim()).filter((x) => /\.(js|html|css|md|json)$/.test(x)).map((rel) => `${folder}/${rel}`);
+}
+export const READ_REFUSAL_LIMIT = 40; // 01-01: was 10 — a refused model that keeps re-wording reads should be refused, not stopped (the step budget bounds the run)
+export const HARD_READ_CAP = 4; // an unchanged file is read at most this often per change cycle, compaction forgets included (01-01: 154 shell dumps of four scaffold files in 24 minutes)
 /**
  * adb commands that only poke or read the emulator — tap/swipe/key input, screencap, uiautomator dump, getprop/dumpsys.
  * They change no files on disk, so running one again is a loop to catch, not a "change" that should reset the nudge
@@ -128,6 +138,8 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
   let changeSeq = 0;
   let nudges = 0;
   let readRefusals = 0;
+  const seeded = new Map(); // file -> why it counts as read already (the scaffold's EDIT MAP)
+  const totals = new Map(); // file -> reads since the last change, compaction or not (01-01: the cut-and-forget leak let one file be re-read 20+ times)
   const changes = (name, args) => {
     if (CHANGING_TOOLS.has(name)) return true;
     if (name === "run_shell") { const cmd = String(args?.command || ""); return ADB_POKE.test(cmd) ? false : !READ_ONLY_SHELL.test(cmd); }
@@ -144,25 +156,32 @@ export function createRepeatWatch(limit = SAME_STEP_LIMIT, longestCycle = LONGES
      * Returns null when the call should simply run.
      */
     before(name, args) {
-      if (changes(name, args)) { changeSeq += 1; runs.clear(); reads.clear(); readRefusals = 0; return null; } // read refusals followed by real work were heeded: not a stuck model // workers(wait) again is normal, and counts as a change
+      if (changes(name, args)) { changeSeq += 1; runs.clear(); reads.clear(); totals.clear(); readRefusals = 0; seeded.clear(); return null; } // read refusals followed by real work were heeded: not a stuck model // workers(wait) again is normal, and counts as a change
       const key = `${changeSeq}|${name}|${JSON.stringify(args ?? {})}`;
       const n = (runs.get(key) || 0) + 1;
       runs.set(key, n);
       // the read rule (2026-12-29): the same unchanged files, read a third time in any wording, are not read again
       const targets = readTargets(name, args);
-      if (targets.length && targets.every((t) => (reads.get(t) || 0) >= READ_REPEAT_LIMIT)) {
+      // 01-01: ONE file at its limit is enough to refuse (a dump that mixes a fresh file with three re-reads is a re-read); the fresh ones may be read on their own
+      const hot = targets.filter((t) => (reads.get(t) || 0) >= READ_REPEAT_LIMIT);
+      if (hot.length) {
         readRefusals += 1;
-        const names = targets.map((t) => (t.startsWith("search:") ? `the search for "${t.split(":")[2]}"` : t.startsWith("list:") ? `the listing of ${t.slice(5).split("/").filter(Boolean).pop()}` : t.split("/").pop())).slice(0, 4).join(", ");
-        return `Not run: you have already read ${names} ${targets.length === 1 ? "twice" : "two or more times each"} since you last changed anything, and nothing in ${targets.length === 1 ? "it" : "them"} is different. The content is above in this conversation; use it. Make the edit you were going to make, run a different step, or write your answer. (Reading a file is only useful again after an edit.)`;
+        const rest = targets.filter((t) => !hot.includes(t)).map((t) => t.split("/").pop()).slice(0, 3);
+        const others = rest.length ? ` (${rest.join(", ")} you may read on ${rest.length === 1 ? "its" : "their"} own, in a separate call)` : "";
+        if (hot.every((t) => seeded.has(t))) return `Not run: ${hot.map((t) => t.split("/").pop()).join(", ")} ${hot.length === 1 ? "was" : "were"} written by scaffold_app in this message and ${hot.length === 1 ? "has" : "have"} not changed since; you have read ${hot.length === 1 ? "it" : "them"} once already, and the EDIT MAP in the SCAFFOLD WRITTEN result above has every place to adapt with its line number and exact text. Reading again gives nothing new${others}. Make the edits now with edit_file (old_text from the map), then run_tests.`;
+        const names = hot.map((t) => (t.startsWith("search:") ? `the search for "${t.split(":")[2]}"` : t.startsWith("list:") ? `the listing of ${t.slice(5).split("/").filter(Boolean).pop()}` : t.split("/").pop())).slice(0, 4).join(", ");
+        return `Not run: you have already read ${names} ${hot.length === 1 ? "twice" : "two or more times each"} since you last changed anything, and nothing in ${hot.length === 1 ? "it" : "them"} is different. The content is above in this conversation; use it. Make the edit you were going to make, run a different step, or write your answer. (Reading a file is only useful again after an edit.)${others}`;
       }
-      if (n < 3) { for (const t of targets) reads.set(t, (reads.get(t) || 0) + 1); return null; }
+      if (n < 3) { for (const t of targets) { reads.set(t, (reads.get(t) || 0) + 1); totals.set(t, (totals.get(t) || 0) + 1); } return null; }
       nudges += 1;
       return "Not run: you have already run this exact step more than once in this message and nothing has changed since, so it can only give the same answer again. Stop checking. If the job is done, write your answer for Michael now, in plain words, with no more tool calls. If something still needs doing, do that different step instead.";
     },
     /** True once the nudge has had to fire NUDGE_LIMIT times: the model is not taking the hint, so the run wraps up. */
     tooManyNudges() { return nudges >= NUDGE_LIMIT || readRefusals >= READ_REFUSAL_LIMIT; },
+    /** After a SCAFFOLD WRITTEN result: its files count as read once (the EDIT MAP stands for the read), so one real read is allowed and the next is refused with the map named. */
+    seed(targets, why = "scaffold") { for (const t of targets) { reads.set(t, READ_REPEAT_LIMIT - 1); seeded.set(t, why); } },
     /** A read whose result left the conversation (compactOldSteps cut it): reading it again is useful again, so its count starts over. */
-    forget(name, args) { for (const t of readTargets(name, args)) reads.set(t, READ_REPEAT_LIMIT - 1); runs.delete(`${changeSeq}|${name}|${JSON.stringify(args ?? {})}`); }, // exactly one more read
+    forget(name, args) { for (const t of readTargets(name, args)) { if (seeded.has(t) || (totals.get(t) || 0) >= HARD_READ_CAP) continue; reads.set(t, READ_REPEAT_LIMIT - 1); } runs.delete(`${changeSeq}|${name}|${JSON.stringify(args ?? {})}`); }, // exactly one more read — never for a scaffold file (its map stands), and at most HARD_READ_CAP reads of one unchanged file in all
     nudgeCount() { return nudges; },
     readRefusalCount() { return readRefusals; },
     note(calls) {
@@ -229,7 +248,7 @@ export function fallbackStopText(why, rounds, steps = [], detail = "") {
 export const KEEP_WHOLE_RESULTS = 30;
 export const OLD_RESULT_CHARS = 800;
 export const OLD_ARGUMENT_CHARS = 200;
-const LEFT_OUT = "\n[the rest of this older tool result was left out to save room; run the step again if you need it]\n</external_data>";
+const LEFT_OUT = "\n[the rest of this older tool result was left out to save room]\n</external_data>"; // 01-01: no longer says "run the step again" — that line was an invitation to re-read
 export const EARLIER_STEPS_NOTE = "[Note from the chat system, not from Michael: earlier tool steps of this same message were left out to save room. They already ran; do not repeat them unless you need their result again. They were:";
 
 const sizeOf = (m) => String(m?.content || "").length + (m?.tool_calls ? JSON.stringify(m.tool_calls).length : 0);

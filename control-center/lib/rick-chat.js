@@ -33,7 +33,7 @@ import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { executeRickSecurityTool, resolveToolPath, rickToolsFor } from "./rick-security-tools.js";
-import { compactOldSteps, createRepeatWatch, fallbackStopText, looksLikeAToolCall, maxToolRounds, wrapUpInstruction } from "./chat-tool-rounds.js";
+import { compactOldSteps, createRepeatWatch, fallbackStopText, looksLikeAToolCall, maxToolRounds, scaffoldSeedTargets, wrapUpInstruction } from "./chat-tool-rounds.js";
 import { SANDBOX_OFF_PROMPT, SANDBOX_ON_PROMPT } from "./chat-sandbox.js";
 import { looksLikeKeyMaterial, scrubSecrets } from "./secret-scrub.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -2471,6 +2471,7 @@ async function executeRickChatRoutes(ctx) {
           thisRound.push({ name: fnName, args: fnArgs, out });
           ranSteps.push({ name: fnName, args: fnArgs });
           doneGate.note(fnName, fnArgs, out);
+          if (fnName === "scaffold_app") repeats.seed(scaffoldSeedTargets(out)); // the EDIT MAP stands for one read of the scaffold's files (01-01)
         }
         // Eyes: a screenshot from look_at_page goes to the vision model (glm-5.3-flash) as a picture, so Rick judges how the
         // page LOOKS, not only what the automatic checks said. The vision model then answers the rest of this message.

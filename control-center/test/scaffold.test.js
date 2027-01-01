@@ -9,7 +9,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { KPI_RULES, SCAFFOLD_TOOL, defaultKpis, describeKpi, generateScaffold, lowPriority, parseField, parseKpi, resolveKpis, resolveScaffold, sampleRows, scaffoldApp, writeScaffold } from "../lib/scaffold.js";
+import { KPI_RULES, SCAFFOLD_TOOL, defaultKpis, describeKpi, generateScaffold, lowPriority, parseField, parseKpi, pillMap, resolveKpis, resolveScaffold, sampleRows, scaffoldApp, statusField, writeScaffold } from "../lib/scaffold.js";
+import { lookAtPage } from "../lib/page-eyes.js";
 import { candidateBrowsers, lookAndDescribe } from "../lib/page-eyes.js";
 import { lintSources } from "../lib/design-lint.js";
 
@@ -39,8 +40,8 @@ test("parseField: enums, typed fields, guessed types, bad input", () => {
   const lo = resolveScaffold({ fields: ["name", "company", "status:a|b", "last contact:date", "value:money", "email:email", "phone:phone"] });
   assert.deepEqual(lowPriority(lo.fields), [false, false, false, false, false, true, true]);
   assert.deepEqual(lo.lo, lowPriority(lo.fields));
-  // whatever order the columns come in, five stay: the title, the status, the money and the next two
-  assert.deepEqual(lowPriority(resolveScaffold({ fields: ["name", "company", "email:email", "phone:phone", "status:a|b", "last:date", "value:money", "notes:text"] }).fields), [false, false, false, true, false, true, false, true], "company and email are the next two; phone, last and notes hide");
+  // whatever order the columns come in, five stay: the title, the status, the first date, the money and the next one
+  assert.deepEqual(lowPriority(resolveScaffold({ fields: ["name", "company", "email:email", "phone:phone", "status:a|b", "last:date", "value:money", "notes:text"] }).fields), [false, false, true, true, false, false, false, true], "company is the next one; email, phone and notes hide; the date stays (01-01)");
   assert.deepEqual(lowPriority(resolveScaffold({ fields: ["name", "a", "b"] }).fields), [false, false, false]);
   const g = generateScaffold({ fields: ["name", "company", "status:a|b", "last contact:date", "value:money", "email:email", "phone:phone"] }).files;
   assert.match(g["index.html"], /<th class="lo" data-sort="email">Email<\/th><th class="lo" data-sort="phone">Phone<\/th>/);
@@ -69,7 +70,7 @@ test("generateScaffold: three layouts and the API variant; the static one has no
   assert.match(side.files["index.html"], /class="shell"/);
   assert.match(side.files["index.html"], /<div class="nav"><a class="on" href="#\/">Work Orders<\/a><a href="#\/" id="navNew" class="wide-only">New work order<\/a><\/div>/, "only nav items that go somewhere");
   assert.doesNotMatch(side.files["index.html"], /href="#\/">(Schedule|Reports|Settings|More)</, "no placeholder nav items");
-  assert.match(side.files["styles.css"], /#navNew\{display:none\}/, "on phones the toolbar button is the one New");
+  assert.doesNotMatch(side.files["styles.css"], /#navNew/, "01-01: no stray #navNew rule; the nav link's wide-only class (design system) hides it on phones");
   assert.match(side.files["app.js"], /f\.type === "email" \? esc\(v\)\.replace\("@", "@<wbr>"\) : esc\(v\)/, "an email cell may break only after the @");
   assert.match(side.files["app.js"], /\(f\.type === "email" \? " email" : ""\)/, "email cells carry the class the design system gives room to");
   assert.match(side.files["index.html"], /design\/tokens\.css/);
@@ -92,14 +93,14 @@ test("writeScaffold: files + design system on disk; the generated tests pass as 
   assert.ok(fs.existsSync(path.join(d, "side", "design", "tokens.css")));
   assert.equal(lintSources(path.join(d, "side")).redefined.length, 0);
   assert.equal(lintSources(path.join(d, "side")).rawColours.length, 0);
-  assert.match(nodeTest(path.join(d, "side"), ["app.test.js"]), /^# pass 6$/m);
+  assert.match(nodeTest(path.join(d, "side"), ["app.test.js"]), /^# pass 7$/m);
   const p = writeScaffold(path.join(d, "phone"), { name: "Pocket Leads", entity: "lead", fields: ["name", "phone:phone", "stage:new|contacted|won|lost", "value:money", "follow up:date"], layout: "phone", mood: "warm", hue: "violet" });
   assert.equal(p.ok, true);
-  assert.match(nodeTest(path.join(d, "phone"), ["app.test.js"]), /^# pass 6$/m);
+  assert.match(nodeTest(path.join(d, "phone"), ["app.test.js"]), /^# pass 7$/m);
   const a = writeScaffold(path.join(d, "api"), { name: "Invoices", entity: "invoice", fields: ["client", "email:email", "status:draft|sent|paid", "due:date", "amount:money", "notes:text"], layout: "topbar", api: true, hue: "green" });
   assert.equal(a.ok, true);
   assert.equal(a.appFolder, path.join(d, "api", "public"));
-  assert.match(nodeTest(path.join(d, "api"), ["test/api.test.js", "public/app.test.js"]), /^# pass 7$/m);
+  assert.match(nodeTest(path.join(d, "api"), ["test/api.test.js", "public/app.test.js"]), /^# pass 8$/m);
   // refuse to overwrite
   assert.match(writeScaffold(path.join(d, "side"), HVAC).reason, /already has index\.html/);
   assert.match(scaffoldApp({ folder: path.join(d, "api"), name: "x", entity: "x", fields: ["name"] }), /^error: .*already has/);
@@ -131,7 +132,7 @@ test("kpis: rules parse by field key or label, bad ones are skipped with a reaso
   assert.equal(parseKpi({ label: "Eq", rule: "count where customer=a=b" }, f).value, "a=b");
   assert.equal(parseKpi({ label: "Tr", rule: "count where customer=İstanbul" }, f).value, "İstanbul", "a value whose lower-case form has another length");
   assert.equal(KPI_RULES.split("|").length, 6);
-  assert.deepEqual(defaultKpis(f, "work orders").map(describeKpi), ["Work Orders (count)", "Low (count where priority=low)", "This week (count this week scheduled)", "Price total (sum price)"]);
+  assert.deepEqual(defaultKpis(f, "work orders").map(describeKpi), ["Work Orders (count)", "Open (count where status=open)", "This week (count this week scheduled)", "Price total (sum price)"]);
   const r = resolveKpis([{ label: "Open", rule: "count where status=open" }, { label: "Open", rule: "count where priority=urgent" }, { label: "Bad", rule: "median price" }], f, "work orders");
   assert.equal(r.custom, true);
   assert.deepEqual(r.kpis.map((k) => k.key), ["open", "open2"], "duplicate labels get unique keys");
@@ -144,19 +145,20 @@ test("kpis: rules parse by field key or label, bad ones are skipped with a reaso
   assert.doesNotMatch(g.files["index.html"], /Price total|class="label">Low</, "no generic tile labels (the Low filter button is fine)");
   assert.match(g.files["app.js"], /out\["openOrders"\] = items\.filter\(function \(it\) \{ return String\(it\["status"\]\) === "open"; \}\)\.length; \/\/ Open orders \(count where status=open\)/);
   assert.match(g.files["app.test.js"], /test\("kpis: open orders, urgent, scheduled this week, booked revenue; nextId/);
-  assert.match(g.files["README.md"], /KPIs: Open orders \(count where status=open\)/);
+  assert.doesNotMatch(g.files["README.md"], /KPIs: Open orders/, "01-01: the README no longer lists fields or KPIs (it went stale when the model renamed them)");
+  assert.match(g.files["README.md"], /defined once, in app\.js \(`FIELDS`, `KPIS`, `SAMPLE`\)/);
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "scaf-k-"));
   const out = scaffoldApp({ ...HVAC, kpis: [...kpis, { label: "Avg ticket", rule: "average price" }], folder: path.join(d, "k") });
   assert.match(out, /KPIs: Open orders \(count where status=open\) · Urgent \(count where priority=urgent\) · Scheduled this week \(count this week scheduled\) · Booked revenue \(sum price\)\.\n- only the first 4 KPIs were read \(5 given\)/);
   assert.match(out, /ADAPT it to the request in app\.js \+ app\.test\.js/);
-  assert.match(nodeTest(path.join(d, "k"), ["app.test.js"]), /^# pass 6$/m, "the generated KPI test passes for custom rules");
+  assert.match(nodeTest(path.join(d, "k"), ["app.test.js"]), /^# pass 7$/m, "the generated KPI test passes for custom rules");
   const odd = scaffoldApp({ ...HVAC, name: "Odd */ one", fields: ["3rd name", 'sta"tus:open|done', "id", "2nd due:date", "a`mount:money"], kpis: [{ label: "123", rule: "count" }, { label: "constructor", rule: "sum amount" }, { label: "---", rule: "count where status=Open" }, { label: "Due", rule: "2nd due this week" }], folder: path.join(d, "odd") });
   assert.match(odd, /Entity: work order with fields n3rdName:text, status:enum\(open\|done\), idNumber:text, n2ndDue:date, amount:money\./);
   assert.match(odd, /KPIs: 123 \(count\) · constructor \(sum amount\) · --- \(count where status=open\) · Due \(count this week n2ndDue\)\./);
-  assert.match(nodeTest(path.join(d, "odd"), ["app.test.js"]), /^# pass 6$/m, "odd labels still give valid JS and a passing test");
+  assert.match(nodeTest(path.join(d, "odd"), ["app.test.js"]), /^# pass 7$/m, "odd labels still give valid JS and a passing test");
   const avg = scaffoldApp({ ...HVAC, kpis: [{ label: "Avg ticket", rule: "average price" }, { label: "Today", rule: "count today scheduled" }], folder: path.join(d, "avg") });
   assert.match(avg, /KPIs: Avg ticket \(average price\) · Today \(count today scheduled\)\./);
-  assert.match(nodeTest(path.join(d, "avg"), ["app.test.js"]), /^# pass 6$/m, "average and today are tested too");
+  assert.match(nodeTest(path.join(d, "avg"), ["app.test.js"]), /^# pass 7$/m, "average and today are tested too");
   const def = scaffoldApp({ ...HVAC, folder: path.join(d, "def") });
   assert.match(def, /KPIs \(GENERIC DEFAULTS, no kpis were given: rename them for the domain in app\.js KPIS\/kpis\(\) \+ index\.html before delivering\): Work Orders \(count\)/);
   assert.ok(SCAFFOLD_TOOL.function.parameters.properties.kpis, "the tool advertises kpis");
@@ -179,4 +181,93 @@ test("with a browser: every layout renders with 0 errors, 0 layout problems and 
   assert.match(out, /PAGE ERRORS \(0\)/);
   assert.match(out, /LAYOUT PROBLEMS \(0\)/);
   assert.match(out, /DESIGN LINT \(0 must-fix/, out.slice(out.indexOf("DESIGN LINT"), out.indexOf("DESIGN LINT") + 500));
+});
+
+test("01-01 scaffold repairs: Actions header, meaningful status colours, a wired detail action slot, BUSINESS RULES marker, todayISO test", () => {
+  const g = generateScaffold(HVAC);
+  assert.match(g.files["index.html"], /<th class="actions">Actions<\/th>/);
+  assert.match(g.files["index.html"], /<button class="btn primary" id="actionBtn" hidden>Action<\/button><button class="btn" id="editBtn">Edit<\/button>/);
+  assert.match(g.files["app.js"], /function pillClass\(v\)\{ var m=\{"open":"info","scheduled":"warn","done":"ok"\}; return m\[v\] \|\| "plain"; \}/);
+  assert.deepEqual(pillMap(["lead", "active", "churned", "vip", "beta"]), { lead: "warn", active: "ok", churned: "bad", vip: "info", beta: "accent" });
+  assert.match(g.files["app.js"], /\n  var ACTION = null;\n/);
+  assert.match(g.files["app.js"], /if \(ACTION && ab && \(!ACTION\.when \|\| ACTION\.when\(it\)\)\) \{ ab\.hidden = false; ab\.textContent = ACTION\.label; ab\.onclick = function \(\) \{ var patch = ACTION\.run\(it, todayISO\(\)\) \|\| \{\}; var next = Object\.assign\(\{\}, it, patch\); store\.upsert\(next\)/);
+  assert.match(g.files["app.js"], /\n  \/\/ BUSINESS RULES \(adapt here\)/);
+  assert.match(g.files["app.js"], /var pure = \{ FIELDS: FIELDS, KPIS: KPIS, SAMPLE: SAMPLE, ACTION: ACTION, todayISO: todayISO,/);
+  assert.match(g.files["app.test.js"], /test\("todayISO gives a YYYY-MM-DD day; ACTION is either null or \{ label, run, when\? \}"/);
+});
+
+test("01-01 edit map: SCAFFOLD WRITTEN carries every adapt place with its line number and exact line, and says the files need not be read", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scaf-map-"));
+  const out = scaffoldApp({ ...HVAC, folder: path.join(d, "m") });
+  const app = fs.readFileSync(path.join(d, "m", "app.js"), "utf8").split("\n");
+  assert.match(out, /\nEDIT MAP — you do NOT need to read app\.js, index\.html or app\.test\.js: everything to adapt is here/);
+  const m = /- app\.js L(\d+): var FIELDS = /.exec(out); assert.ok(m, "FIELDS line"); assert.match(app[Number(m[1]) - 1], /^  var FIELDS = /);
+  const k = /and L(\d+): function kpis\(items, now\) \{/.exec(out); assert.ok(k); assert.match(app[Number(k[1]) - 1], /^  function kpis\(items, now\)/);
+  const a = /- app\.js L(\d+): var ACTION = null; → the detail view's action/.exec(out); assert.ok(a); assert.equal(app[Number(a[1]) - 1], "  var ACTION = null;");
+  const r = /- app\.js L(\d+): \/\/ BUSINESS RULES/.exec(out); assert.ok(r); assert.match(app[Number(r[1]) - 1], /^  \/\/ BUSINESS RULES/);
+  const t = /- app\.test\.js ends at L(\d+): append test/.exec(out); assert.equal(Number(t[1]), fs.readFileSync(path.join(d, "m", "app.test.js"), "utf8").split("\n").length);
+  assert.match(out, /index\.html: copy in the domain's words — L\d+: .*<h1>Work Orders<\/h1>/);
+  assert.match(out, /a button without a handler fails the Inspector/);
+  assert.ok(out.indexOf("EDIT MAP") < out.indexOf("\nNext: run_tests"), "the map comes before the Next line");
+});
+
+const GROOM = { name: "Paws", entity: "appointment", fields: ["dog name", "owner", "service:bath|puppy-cut", "groomer", "when:date", "status:scheduled|done|cancelled", "price:money", "phone:phone"] };
+
+test("01-01 starter faults: the status (not the first list field) and the date never hide; open and done differ; appointments have a time", () => {
+  const c = resolveScaffold(GROOM);
+  assert.equal(statusField(c.fields).key, "status");
+  const shown = c.fields.filter((_, i) => !c.lo[i]).map((f) => f.key);
+  for (const k of ["dogName", "when", "status", "price"]) assert.ok(shown.includes(k), `${k} stays on a laptop`);
+  assert.equal(shown.length, 5);
+  assert.equal(c.fields.find((f) => f.key === "when").type, "datetime", "a plain date on an appointment gets a time");
+  assert.equal(resolveScaffold({ ...GROOM, entity: "job" }).fields.find((f) => f.key === "when").type, "date", "other apps keep a plain date");
+  assert.equal(resolveScaffold({ entity: "booking", fields: ["name", "birth date:date"] }).fields[1].type, "date");
+  assert.equal(parseField("starts:datetime").type, "datetime");
+  assert.deepEqual(pillMap(["open", "scheduled", "done"]), { open: "info", scheduled: "warn", done: "ok" });
+  assert.deepEqual(pillMap(["active", "completed", "cancelled"]), { active: "info", completed: "ok", cancelled: "bad" });
+  const g = generateScaffold({ ...GROOM, kpis: [{ label: "Today", rule: "count today when" }, { label: "This week", rule: "count this week when" }] });
+  assert.match(g.files["index.html"], /name="when" type="datetime-local"/);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scaf-g-"));
+  for (const [f, t] of Object.entries(g.files)) fs.writeFileSync(path.join(d, f), t);
+  assert.match(nodeTest(d, ["app.test.js"]), /^# pass 7$/m, "the generated tests pass with times in the dates");
+});
+
+test("01-01 starter faults, clicked through in a real browser: Undo only after a delete and only for that row; the action button only when it applies", async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scaf-b-"));
+  const r = writeScaffold(d, GROOM); assert.ok(r.ok);
+  const js = path.join(d, "app.js");
+  fs.writeFileSync(js, fs.readFileSync(js, "utf8").replace("var ACTION = null;", 'var ACTION = { label: "Mark done", when: function (it) { return it.status === "scheduled"; }, run: function () { return { status: "done" }; } };'));
+  const probe = `<script>
+window.addEventListener("load", async function () {
+  var $ = function (s) { return document.querySelector(s); }, wait = function (n) { return new Promise(function (r) { setTimeout(r, n); }); };
+  function ok(v, why) { if (!v) console.error("PROBE: " + why); }
+  function shown(s) { return getComputedStyle($(s)).display !== "none"; }
+  var items = function () { return JSON.parse(localStorage.getItem("paws:items:v1") || "[]"); };
+  await wait(60);
+  ["dogName", "when", "status"].forEach(function (k) { ok(shown('th[data-sort="' + k + '"]'), k + " column hidden"); });
+  ok(/\\d:\\d\\d [AP]M/.test($("#rows").textContent), "no time of day in the list");
+  location.hash = "#/1"; await wait(60);
+  ok(!shown("#actionBtn"), "action offered on a cancelled row"); // sample row 1 is cancelled
+  $("#deleteBtn").click(); await wait(60);
+  ok(shown("#toastUndo"), "no Undo after a delete");
+  $("#toastUndo").click(); await wait(60);
+  ok(items().some(function (x) { return x.id === 1; }), "Undo did not bring the row back");
+  location.hash = "#/1"; await wait(60); $("#deleteBtn").click(); await wait(60);
+  var open = items().find(function (x) { return x.status === "scheduled"; });
+  location.hash = "#/" + open.id; await wait(60); ok(shown("#actionBtn"), "action missing on a row it applies to"); $("#actionBtn").click(); await wait(60);
+  ok(shown("#toast"), "no message after the action");
+  ok(!shown("#toastUndo"), "Undo offered after the action");
+  ok(!shown("#actionBtn"), "Mark done still offered on a done row");
+  $("#toastUndo").click(); await wait(60);
+  ok(!items().some(function (x) { return x.id === 1; }), "an old delete came back");
+  document.title = "PROBE-FINISHED"; console.error("PROBE-FINISHED");
+});
+</script></body>`;
+  const html = path.join(d, "index.html");
+  fs.writeFileSync(html, fs.readFileSync(html, "utf8").replace("</body>", () => probe));
+  const look = await lookAtPage({ target: d, steps: [{ wait: 1500 }] });
+  if (look.status === "could_not_run") return t.skip(look.reason);
+  const errors = JSON.stringify(look.errors ?? look);
+  assert.match(errors, /PROBE-FINISHED/, "the probe ran to its end");
+  assert.doesNotMatch(errors, /PROBE: /);
 });

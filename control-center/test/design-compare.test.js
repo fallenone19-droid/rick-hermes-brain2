@@ -176,7 +176,7 @@ test("designCheck: a first B whose gaps the measurements drop gets the polish pa
 
 test("done gate: the polish round — a B with gaps owes one change-and-look before delivery, once; B without gaps and A pass at once; off switch", async () => {
   const d = proj();
-  const g = createDoneGate({ env });
+  let g = createDoneGate({ env });
   g.note("write_file", { path: path.join(d, "index.html") }, "ok");
   g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
   g.note("look_at_page", { target: d }, look("B", ["KPI tiles are different heights — one fixed inner layout"]));
@@ -186,7 +186,13 @@ test("done gate: the polish round — a B with gaps owes one change-and-look bef
   assert.equal(r1.ok, false); assert.match(r1.text, /one polish round is owed/);
   assert.match(g.evidenceLines()[0], /polish round: owed/);
   assert.equal(g.lookCap(d), "", "the owed round is not done: the next look still grades");
-  g.note("look_at_page", { target: d }, look("B", ["still"])); // looking again without changing anything is not a round
+  // 01-01: looking again WITHOUT a change now settles the round (the model checked the gaps and found nothing real); a second gate keeps the test's change-and-look path
+  g.note("look_at_page", { target: d }, look("B", ["still"]));
+  assert.equal((await g.deliveryCheck(d, "build a dashboard")).ok, true, "looked again without a change: the round is done, a B is accepted");
+  g = createDoneGate({ env });
+  g.note("write_file", { path: path.join(d, "index.html") }, "ok");
+  g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: d }, look("B", ["KPI tiles are different heights — one fixed inner layout"]));
   assert.equal((await g.deliveryCheck(d, "build a dashboard")).ok, false);
   g.note("edit_file", { path: path.join(d, "index.html") }, "ok");
   g.note("run_tests", { folder: d }, "NO TESTS TO RUN (a page).");
@@ -305,4 +311,21 @@ test("done gate: the look cap by count — six graded looks without a polish rou
   g.note("look_at_page", { target: d }, look("B", []));
   assert.match(g.lookCap(d), /this project has had 6 graded looks; its last grade \(B\) is accepted/);
   assert.equal(g.lookCap("http://127.0.0.1:1/nothing"), "", "an unknown target is not capped");
+});
+
+test("01-01 polish round: a second graded look with no change in between settles the owed round (the model checked the gaps and found nothing real)", async () => {
+  const { createDoneGate } = await import("../lib/done-gate.js");
+  const { formatDesignCheck } = await import("../lib/design-compare.js");
+  const g = createDoneGate({ env: {} });
+  const proj = "/w/job-repos/crm";
+  const ref = { name: "Business application (CRM)", file: "" };
+  const b = formatDesignCheck(ref, { grade: "B", gaps: ["Open column has no header"], matches: [] }, { model: "m" });
+  g.note("write_file", { path: `${proj}/app.js`, content: "x" }, "ok");
+  g.note("write_file", { path: `${proj}/app.test.js`, content: "x" }, "ok");
+  g.note("run_tests", { folder: proj }, "TESTS: passed 3, failed 0");
+  g.note("look_at_page", { target: `${proj}/index.html` }, `PAGE ERRORS (0)\n${b}`);
+  assert.match(g.missing("build a crm").map((m) => m.text).join("\n"), /one polish round is owed/);
+  g.note("look_at_page", { target: `${proj}/index.html`, device: "phone" }, `PAGE ERRORS (0)\n${b}`);
+  assert.doesNotMatch(g.missing("build a crm").map((m) => m.text).join("\n"), /polish round is owed/, "looked again: the round is done");
+  assert.match(g.lookCap(`${proj}/index.html`), /the polish round for this project is done/);
 });

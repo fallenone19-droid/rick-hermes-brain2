@@ -231,6 +231,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     const p = polish.get(proj) || { owedAt: 0, gaps: [], rounds: 0 };
     const w = writes.get(proj);
     if (p.owedAt && w && w.at > p.owedAt) { p.owedAt = 0; p.rounds++; }
+    else if (p.owedAt && seq > p.owedAt) { p.owedAt = 0; p.rounds++; } // 01-01: looked again without a change = checked the gaps and found nothing real; the round is done (7 refused deliveries in one run otherwise)
     if (!p.owedAt && p.rounds < 1 && dc.grade === "B" && dc.gaps.length) { p.owedAt = seq; p.gaps = dc.gaps.slice(0, 3); }
     polish.set(proj, p);
   };
