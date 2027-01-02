@@ -9,6 +9,8 @@ Most apps Michael asks for are a list of things with search, filters, numbers at
 
 2. Concepts (skill 10) with scaffolds: scaffold each concept folder (<project>/concepts/a, b, c) with a DIFFERENT layout/mood/theme/hue (sidebar·calm·light / topbar·warm·light / phone·technical·dark), look at each, pick, then scaffold the real project with the winner's choices. Concepts in minutes, each one a real working screen. Concepts are not adapted; the project is.
 
+   TWO THINGS IN THE REQUEST ("customers and jobs", "clients and invoices", "properties and tenants"): pass `parent` — entity/fields are the jobs, parent the customers. You get both lists, a page per customer with their jobs and totals, a pick in the job form, delete with undo, and the API if asked, all wired and tested. Never type a customer's name, phone or address into each job, and never build that second list by hand. Mark must-fill fields with ! ('owner!'). Name tiles for exactly what they count and narrow the rule to match ("Collected" = sum price where status=paid); cancelled and no-show rows are already left out of money and date tiles.
+
 3. ADAPT — required, in this order, before any look or delivery of the project folder:
    a. run_tests first (they pass as written: that is your baseline).
    b. One BUSINESS RULE from the request, as a pure function in app.js next to kpis() (examples: isOverdue(order, now), needsFollowUp(customer, now) = no contact in 30 days, isOverBudget(job), daysUntil(appointment)), exported in `pure`, with a test in app.test.js that proves it on real cases (a row that triggers it, a row that does not, the edge). If the request names no rule, pick the one that business obviously has.

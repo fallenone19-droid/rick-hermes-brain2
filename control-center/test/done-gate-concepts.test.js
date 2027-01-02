@@ -117,3 +117,23 @@ test("the design system: make_design_system counts as a write of the project (a 
   g2.note("look_at_page", { target: path.join(p, "concepts", "a", "design", "preview.html") }, graded("A"));
   assert.match(g2.evidenceLines()[0], /concepts: a not looked at/);
 });
+
+test("an app in a subfolder (<project>/app) counts the concepts made next to it (<project>/concepts); two are still short; another project's do not count", async () => {
+  const d = fresh(), app = path.join(d, "app");
+  const g = createDoneGate({ env });
+  const concept = (n) => { write(g, path.join(d, "concepts", n, "index.html")); g.note("look_at_page", { target: path.join(d, "concepts", n) }, graded("B")); };
+  concept("a"); concept("b");
+  write(g, path.join(app, "index.html"));
+  g.note("run_tests", { folder: app }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: app }, graded("A"));
+  assert.match((await g.deliveryCheck(app, "build me a crm")).text, /so far: a B, b B/);
+  concept("c");
+  const r = await g.deliveryCheck(app, "build me a crm");
+  assert.equal(r.ok, true, r.text);
+  assert.match(r.verified, /3 concepts tried \(a B, b B, c B\)/);
+  const other = path.join(fresh(), "app");
+  write(g, path.join(other, "index.html"));
+  g.note("run_tests", { folder: other }, "NO TESTS TO RUN (a page).");
+  g.note("look_at_page", { target: other }, graded("A"));
+  assert.match((await g.deliveryCheck(other, "build me a crm")).text, /concepts stage is owed/);
+});

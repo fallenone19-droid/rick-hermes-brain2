@@ -235,12 +235,14 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
     if (!p.owedAt && p.rounds < 1 && dc.grade === "B" && dc.gaps.length) { p.owedAt = seq; p.gaps = dc.gaps.slice(0, 3); }
     polish.set(proj, p);
   };
+  /** A project's concepts: its own concepts/ folder, or the one next to it when the app sits in a subfolder (<project>/app + <project>/concepts, 01-01: that build was refused after making all three). */
+  const conceptsOf = (proj) => concepts.get(proj) || concepts.get(path.dirname(proj));
   /** The concepts still owed for a new page app: the text of what to do, else "". */
   const conceptsBlock = (proj, userText = "") => {
     if (!conceptsOn() || !newProjects.has(proj) || !conceptsWanted(userText)) return "";
     const w = writes.get(proj);
     if (!w || !w.kinds.has("page") || w.kinds.has("android")) return "";
-    const m = concepts.get(proj) || new Map();
+    const m = conceptsOf(proj) || new Map();
     const looked = [...m.values()].filter((e) => e.lookedAt).length;
     if (looked >= 3) return "";
     const have = m.size ? ` (so far: ${[...m.entries()].map(([n, e]) => `${n}${e.lookedAt ? ` ${e.grade || "looked"}` : " not looked at"}`).join(", ")})` : "";
@@ -520,7 +522,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
       const lines = [];
       for (const [proj, w] of writes) {
         const t = tests.get(proj); const l = looks.get(proj); const b = builds.get(proj); const r = runs.get(proj);
-        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${concepts.get(proj)?.size ? [...concepts.get(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${scaffolds.has(proj) ? `; scaffold: ${adaptBlock(proj) ? "NOT adapted (app.js / app.test.js as generated)" : "adapted"}` : ""}${polish.get(proj) ? `; polish round: ${polish.get(proj).owedAt ? "owed" : polish.get(proj).rounds ? "done" : "not needed"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
+        lines.push(`${proj}: ${w.files.size} file(s) written; tests: ${t ? `${t.status}${t.at < w.at ? " (before the last change)" : ""}` : "not run"}; page look: ${l ? `${l.clean ? "clean" : "problems"}${l.at < w.at ? " (before the last change)" : ""}` : "none"}${designs.get(proj) ? `; design check: ${designs.get(proj).grade} vs "${designs.get(proj).ref}"${designs.get(proj).at < w.at ? " (before the last change)" : ""}${designs.get(proj).gaps.length ? ` — gaps: ${designs.get(proj).gaps.join("; ")}` : ""}` : ""}${newProjects.has(proj) ? `; new app, concepts: ${conceptsOf(proj)?.size ? [...conceptsOf(proj).entries()].map(([n, e]) => `${n} ${e.lookedAt ? e.grade || "looked" : "not looked at"}`).join(", ") : "none"}` : ""}${scaffolds.has(proj) ? `; scaffold: ${adaptBlock(proj) ? "NOT adapted (app.js / app.test.js as generated)" : "adapted"}` : ""}${polish.get(proj) ? `; polish round: ${polish.get(proj).owedAt ? "owed" : polish.get(proj).rounds ? "done" : "not needed"}` : ""}${w.kinds.has("android") ? `; android build: ${b ? (b.ok ? "ok" : "FAILED") : "none"}; phone run: ${r ? r.status : "none"}` : ""}`);
       }
       return lines;
     },
@@ -573,7 +575,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
           { const pz = polishBlock(proj); if (pz) reasons.push(pz); else if (polish.get(proj)?.rounds) ok.push("polish round done"); }
           const cz = conceptsBlock(proj, userText);
           if (cz) reasons.push(cz);
-          else { const m = concepts.get(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
+          else { const m = conceptsOf(proj); if (m && m.size) ok.push(`${[...m.values()].filter((e) => e.lookedAt).length} concepts tried (${[...m.entries()].filter(([, e]) => e.lookedAt).map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
           const az = adaptBlock(proj);
           if (az) reasons.push(az);
           else if (scaffoldOf(proj)) ok.push("scaffold adapted (app.js + tests changed)");
@@ -663,7 +665,7 @@ export function createDoneGate({ env = process.env, inspector = null, say = () =
         if (anyLooks) parts.push("page looked at, no problems");
         if (anyRuns) parts.push("ran on the virtual phone");
         for (const [proj, d] of designs) { const w = writes.get(proj); if (w && d.at >= w.at) parts.push(`design ${d.grade} vs ${d.ref}`); }
-        for (const [proj, m] of concepts) { if (!writes.has(proj)) continue; const looked = [...m.entries()].filter(([, e]) => e.lookedAt); if (looked.length) parts.push(`${looked.length} concepts tried (${looked.map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
+        for (const proj of writes.keys()) { const m = conceptsOf(proj); if (!m) continue; const looked = [...m.entries()].filter(([, e]) => e.lookedAt); if (looked.length) parts.push(`${looked.length} concepts tried (${looked.map(([n, e]) => `${n} ${e.grade || "?"}`).join(", ")})`); }
         if (inspection?.grade) parts.push(`Inspector ${inspection.grade}${inspection.pass ? "" : ` (${list(inspection.wrong)[0] || inspection.summary || "see above"}${inspectorNudged && !regraded ? "; not graded again after the fix" : ""})`}`);
         else if (inspection?.notGraded) parts.push(`Inspector: ${inspection.notGraded}`);
         const notOk = miss.map((m) => m.text.replace(/^(run_tests|look_at_page|build_android|run_android) /, (s) => `${s.trim()} not done for `));
