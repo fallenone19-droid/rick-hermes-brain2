@@ -255,7 +255,9 @@
   }
 
   let inFlightSince = 0;
-  let readonlyView = false; // an older chat is on screen: the message box stays locked until the current chat is back
+  const CONTINUE_HINT = "Click here to keep talking in this chat…";
+  const FOCUS_KEY = "rick.cc.chatFocusAfterContinue.v1";
+  let readonlyView = false; // an older chat is on screen: a click in the message box makes it the current chat (continueViewedChat)
 
   function showSendError(reason, content) {
     appendBubble({
@@ -273,7 +275,7 @@
     if (next && !inFlight) inFlightSince = Date.now();
     if (!next) inFlightSince = 0;
     inFlight = next;
-    input.disabled = next || readonlyView;
+    input.disabled = next && !readonlyView;
     if (sendBtn) sendBtn.disabled = next || readonlyView;
     if (stopBtn) { stopBtn.hidden = !next; if (!next) { stopBtn.disabled = false; stopBtn.textContent = "■ Stop"; } }
   }
@@ -1265,6 +1267,7 @@
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (readonlyView) { continueViewedChat(); return; }
     try {
     if (releaseStaleActiveIdentity("submit")) suppressActiveObservation = false;
     if (inFlight) {
@@ -1872,13 +1875,14 @@
     form.classList.toggle("is-readonly-view", !!on);
     readonlyView = !!on;
     if (on) {
-      input.placeholder = "This is an older chat: you can read it, not write in it.";
-      input.disabled = true;
+      input.placeholder = CONTINUE_HINT;
+      input.disabled = false; // it must take the click; readOnly keeps text out until the chat is the current one
+      input.readOnly = true;
       if (sendBtn) sendBtn.disabled = true;
       if (composerStatus) {
         composerStatus.hidden = false;
         composerStatus.textContent =
-          label || "Older chat, reading only. ";
+          label || "Older chat. Click in the box to keep talking here. ";
         addBackToCurrentChat(composerStatus);
       }
     } else if (!inFlight) {
@@ -1901,6 +1905,50 @@
     markSessionSelected(currentActiveThreadId());
     if (!input.disabled && typeof input.focus === "function") input.focus();
   }
+
+  /** A click in the box while an older chat is on screen: make that chat the current one, then load it ready to type. */
+  let continuing = false;
+  function continueViewedChat() {
+    if (!readonlyView || continuing) return;
+    const id = thread.getAttribute("data-viewing-thread-id") || "";
+    if (!id) return;
+    const say = function (text) {
+      input.placeholder = CONTINUE_HINT;
+      if (composerStatus) { composerStatus.hidden = false; composerStatus.textContent = text + " "; addBackToCurrentChat(composerStatus); }
+    };
+    const busyText = "Your current chat is still being answered. Wait for that, or press Stop, then click here again.";
+    if (inFlight) { say(busyText); return; }
+    continuing = true;
+    input.placeholder = "Opening this chat…";
+    fetch(threadsEndpoint.replace(/\/$/, "") + "/" + encodeURIComponent(id) + "/continue", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ csrf: csrfInput.value, expectedThreadId: currentActiveThreadId() || null }),
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data && data.ok === true) {
+          try { sessionStorage.setItem(FOCUS_KEY, "1"); } catch (_e) { void _e; }
+          window.location.reload();
+          return;
+        }
+        continuing = false;
+        const code = (data && (data.errorCode || data.error)) || "";
+        say(code === "CHAT_CONTINUE_BUSY" ? busyText
+          : code === "CHAT_STALE_THREAD" ? "Your current chat changed in another window. Refresh this page, then open this chat again."
+          : code === "CHAT_THREAD_IN_TRASH" ? "This chat is in the trash. Restore it first."
+          : "This chat could not be opened for writing (" + (code || "no answer") + ").");
+      })
+      .catch(function () { continuing = false; say("No answer from the server. Click here to try again."); });
+  }
+  input.addEventListener("click", continueViewedChat);
+  input.addEventListener("keydown", function (ev) {
+    if (readonlyView && ev && ev.key && (ev.key.length === 1 || ev.key === "Enter") && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); continueViewedChat(); }
+  });
+  try {
+    if (sessionStorage.getItem(FOCUS_KEY)) { sessionStorage.removeItem(FOCUS_KEY); if (typeof input.focus === "function") input.focus(); }
+  } catch (_e) { void _e; }
 
   function addBackToCurrentChat(el) {
     const btn = document.createElement("button");
@@ -1967,12 +2015,12 @@
       !archived;
     if (archived) {
       setViewBanner(
-        "You are reading an older chat. To write, go back to your current chat or press New Chat. ",
+        "This is an older chat. Click in the message box to keep talking here, or go back. ",
       );
       if (viewBanner) addBackToCurrentChat(viewBanner);
       setReadonlyComposer(true);
     } else if (!writableView) {
-      setViewBanner("You are reading another chat. To write, go back to your current chat. ");
+      setViewBanner("This is another chat. Click in the message box to keep talking here, or go back. ");
       if (viewBanner) addBackToCurrentChat(viewBanner);
       setReadonlyComposer(true);
     } else {

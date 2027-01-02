@@ -517,7 +517,7 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
     assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
-    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "OWNER_CONTINUE_ONLY");
   });
 
   it("getOrCreatePrimaryThread recovers active USER (compat)", () => {
@@ -863,7 +863,7 @@ describe("Roadmap #10 Slice-1 Repair-1 archived completion authority", () => {
     assert.equal(CHAT_THREAD_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
     assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
-    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "OWNER_CONTINUE_ONLY");
     // Source wall: no role===assistant auto-allow
     const rick = fs.readFileSync(path.join(ROOT, "lib/rick-chat.js"), "utf8");
     assert.doesNotMatch(

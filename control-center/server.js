@@ -273,6 +273,7 @@ import {
 import { loadVaultSessionContext } from "./lib/vault-session-context.js";
 import {
   performNewChat,
+  continueUserThread,
   listUserThreads,
   openUserThreadReadOnly,
   resolveActiveUserThread,
@@ -1660,6 +1661,25 @@ const server = http.createServer(async (req, res) => {
       // never include cross-tenant task/receipt lists here
     });
     return;
+  }
+
+  // Keep talking in an older chat (2027-01-01): Michael's own click makes it the current chat again.
+  {
+    const m = method === "POST" && /^\/api\/chat\/threads\/([^/]+)\/continue$/.exec(p);
+    if (m) {
+      if (!attachC5Api(req, res)) return;
+      const body = await readBody(req);
+      if (!csrfOrFailJson(req, res, body)) return;
+      const tenantOpts = { tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) };
+      try {
+        const out = continueUserThread({ threadId: safeDecode(m[1]), expectedThreadId: body.expectedThreadId, tenantOpts, auditOpts: { actor: "michael", ip: clientIp(req), ...tenantOpts } });
+        send(res, 200, { ...out, fabricated: false, grantsSensitiveAuthority: false });
+      } catch (e) {
+        const code = e?.code || "CHAT_THREAD_CONTINUE_FAILED";
+        send(res, code === CHAT_THREAD_NOT_FOUND ? 404 : code === CHAT_THREAD_TENANT_MISMATCH ? 403 : 409, { ok: false, error: code, errorCode: code });
+      }
+      return;
+    }
   }
 
   // Conversations sidebar: move a finished chat (archive, unarchive, delete to trash, restore). Never the open chat.

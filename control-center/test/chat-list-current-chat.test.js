@@ -34,14 +34,30 @@ test("clicking the current chat leaves the message box usable and puts the curso
   assert.deepEqual(opened.filter((id) => id === "cc_thr_now"), []);
 });
 
-test("an older chat locks the box, says why, and the current chat or the Back button brings it back", async () => {
-  for (const back of ["list", "button"]) {
-    const { ux } = page();
-    ux.clickChatInList("cc_thr_old"); await settle();
-    assert.equal(ux.input.disabled, true); assert.match(ux.input.placeholder, /older chat/);
-    assert.equal(ux.viewBanner.hidden, false); assert.match(ux.viewBanner.textContent, /older chat/);
-    const btn = ux.viewBanner.children.find((c) => c.getAttribute("data-rick-chat-back"));
-    assert.ok(btn, "a Back button"); assert.equal(ux.reloaded, false);
-    if (back === "list") { ux.clickChatInList("cc_thr_now"); assert.equal(ux.reloaded, true); }
-  }
+test("an older chat: typing is held back, the page says what a click does, and there is a way back", async () => {
+  const { ux } = page();
+  ux.clickChatInList("cc_thr_old"); await settle();
+  assert.equal(ux.input.disabled, false, "a disabled box would swallow the click"); assert.equal(ux.input.readOnly, true);
+  assert.equal(ux.sendBtn.disabled, true); assert.match(ux.input.placeholder, /Click here to keep talking/);
+  assert.match(ux.viewBanner.textContent, /older chat/);
+  assert.ok(ux.viewBanner.children.find((c) => c.getAttribute("data-rick-chat-back")), "a Back button");
+  ux.clickChatInList("cc_thr_now"); assert.equal(ux.reloaded, true);
+});
+
+test("a click in the box asks the server to continue that chat, then loads it ready to type", async () => {
+  const { ux } = page(); const posts = [];
+  ux.clickChatInList("cc_thr_old"); await settle();
+  ux.setFetch(async (url, o) => { posts.push([url, o.method, JSON.parse(o.body)]); return { ok: true, json: async () => ({ ok: true, threadId: "cc_thr_old" }) }; });
+  ux.clickMessageBox(); ux.clickMessageBox(); await settle();
+  assert.deepEqual(posts, [["/api/chat/threads/cc_thr_old/continue", "POST", { csrf: "csrf_test", expectedThreadId: "cc_thr_now" }]]);
+  assert.equal(ux.reloaded, true); assert.equal(ux.storage.getItem("rick.cc.chatFocusAfterContinue.v1"), "1");
+});
+
+test("when the server says no, the page says why in plain words and can be tried again", async () => {
+  const { ux } = page(); let n = 0;
+  ux.clickChatInList("cc_thr_old"); await settle();
+  ux.setFetch(async () => { n += 1; return { ok: false, json: async () => ({ ok: false, errorCode: "CHAT_CONTINUE_BUSY" }) }; });
+  ux.clickMessageBox(); await settle();
+  assert.match(ux.composerStatus.textContent, /still being answered/); assert.equal(ux.reloaded, false);
+  ux.clickMessageBox(); await settle(); assert.equal(n, 2);
 });

@@ -150,7 +150,8 @@ export function loadPublicRickChatLifecycle(opts = {}) {
       : null;
   };
 
-  const input = el({ id: "chat-input" });
+  const inputListeners = {};
+  const input = el({ id: "chat-input", addEventListener(type, fn) { inputListeners[type] = fn; } });
   const csrf = el({ id: "rick-chat-csrf", value: "csrf_test" });
   const sendBtn = el({ id: "chat-send-btn" });
   const working = el({ id: "chat-working", hidden: true });
@@ -301,6 +302,8 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     },
     viewBanner,
     sendBtn,
+    composerStatus,
+    clickMessageBox() { inputListeners.click({}); },
     clickChatInList(threadId) {
       const item = { getAttribute: (n) => (n === "data-thread-id" ? threadId : null) };
       listeners.sessionClick({ type: "click", preventDefault() {}, target: { closest: () => item } });

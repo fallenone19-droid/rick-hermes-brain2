@@ -792,7 +792,7 @@ describe("Roadmap #10 Slice-1 Repair-2 regressions (U18–U24)", () => {
     assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
     assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
     assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
-    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "OWNER_CONTINUE_ONLY");
   });
 
   it("U19 smoke: Item #6 UNKNOWN retain + no blind retry decision intact", () => {

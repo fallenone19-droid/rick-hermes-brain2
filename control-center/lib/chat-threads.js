@@ -80,7 +80,9 @@ export const CHAT_THREAD_WALLS = Object.freeze({
   MEMORY_RETRIEVAL: "NO",
   // Files in chat (Michael 2026-10-17): allow-listed types only, checked content, owner-only (lib/chat-files.js).
   ATTACHMENTS: "SAFE_TYPES_OWNER_ONLY",
-  ARCHIVED_REACTIVATE: "NO",
+  // An archived chat becomes writable again only through continueUserThread: a signed-in click on "keep talking" (Michael,
+  // 2027-01-01). Opening a chat, and every other function here, still never reactivates one.
+  ARCHIVED_REACTIVATE: "OWNER_CONTINUE_ONLY",
   NEW_CHAT_GRANTS_AUTHORITY: false,
 });
 
@@ -1078,6 +1080,48 @@ export function performNewChat(opts = {}) {
       archivedThreadId: archived.thread_id,
       createdThreadId: created.thread_id,
     };
+  });
+}
+
+export const CHAT_CONTINUE_BUSY = "CHAT_CONTINUE_BUSY";
+export const CHAT_THREAD_IN_TRASH = "CHAT_THREAD_IN_TRASH";
+
+/**
+ * Keep talking in an older chat: it becomes the one current chat, and the chat that was current is archived, in one
+ * transaction (the mirror image of performNewChat). Refused while either chat still has an answer on its way, when the
+ * page's idea of the current chat is out of date, and for trashed, OPS or another tenant's threads. An unused new chat
+ * that this leaves behind goes to the trash, so the list does not fill up with empty ones.
+ */
+export function continueUserThread(opts = {}) {
+  ensureSchema();
+  const bind = normalizeTenantBindKey(opts.tenantBindKey ?? resolveCallerTenantBindKey(opts.tenantOpts || {}));
+  const auditOpts = opts.auditOpts || {};
+  const fail = (code, extra = {}) => { const err = new Error(code); err.code = code; Object.assign(err, extra); throw err; };
+  const target = requireStringIdentity(opts.threadId, "threadId"), expected = requireStringIdentity(opts.expectedThreadId, "expectedThreadId");
+  if (!target.ok || !expected.ok) fail(CHAT_IDENTITY_TYPE_INVALID);
+  if (!target.value) fail(CHAT_THREAD_NOT_FOUND);
+  if (!expected.value) fail(CHAT_EXPECTED_THREAD_REQUIRED);
+  return withUserStateTransaction(() => {
+    const db = getDbInternal();
+    const current = resolveActiveUserThread(bind);
+    if (expected.value !== current.thread_id) fail(CHAT_STALE_THREAD, { activeThreadId: current.thread_id });
+    const thread = getChatThreadById(target.value);
+    if (!thread) fail(CHAT_THREAD_NOT_FOUND);
+    assertThreadTenantMatch(thread, bind);
+    if (String(thread.thread_kind) !== THREAD_KIND_USER) fail(CHAT_THREAD_NOT_USER);
+    if (thread.thread_id === current.thread_id) return { ok: true, noop: true, threadId: current.thread_id, archivedThreadId: null };
+    if (thread.trashed_at) fail(CHAT_THREAD_IN_TRASH);
+    if (String(thread.status) !== THREAD_STATUS_ARCHIVED) fail(CHAT_THREAD_STATUS_INVALID);
+    const busy = db.prepare("SELECT COUNT(*) AS n FROM chat_requests WHERE thread_id IN (?, ?) AND terminal_at IS NULL").get(current.thread_id, thread.thread_id);
+    if (Number(busy?.n) > 0) fail(CHAT_CONTINUE_BUSY);
+    const unused = isFreshEmptyUserThread(current);
+    archiveUserThread(current.thread_id, "CONTINUED_OTHER_CHAT", bind, { audit: true, auditOpts });
+    const now = new Date().toISOString();
+    if (unused) db.prepare("UPDATE chat_threads SET trashed_at = ? WHERE thread_id = ?").run(now, current.thread_id);
+    db.prepare("UPDATE chat_threads SET status = ?, archived_at = NULL, archived_reason = NULL, shelved_at = NULL, updated_at = ? WHERE thread_id = ?").run(THREAD_STATUS_ACTIVE, now, thread.thread_id);
+    setActiveUserPointer(bind, thread.thread_id, { audit: true, auditOpts, healStrays: true });
+    writeAudit({ actor: auditOpts.actor || "michael", action: "CHAT_THREAD_CONTINUED", target: thread.thread_id, detail: `archived=${current.thread_id}|bind=${bind}`, ip: auditOpts.ip || "", tenantContext: auditOpts.tenantContext, allowLegacyUnbound: auditOpts.allowLegacyUnbound });
+    return { ok: true, noop: false, threadId: thread.thread_id, archivedThreadId: current.thread_id };
   });
 }
 

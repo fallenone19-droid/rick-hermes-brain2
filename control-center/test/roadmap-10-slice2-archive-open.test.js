@@ -89,7 +89,7 @@ describe("Roadmap #10 Slice-2 archive open (lib)", () => {
       opened.messages.some((m) => m.content === "seed before archive"),
       true,
     );
-    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "OWNER_CONTINUE_ONLY");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
 
     const afterPtr = getActiveUserPointer(LEGACY_TENANT_BIND_KEY)?.thread_id;
@@ -269,7 +269,7 @@ describe("Roadmap #10 Slice-2 archive open (HTTP + UX wiring)", () => {
     assert.equal(CHAT_THREAD_WALLS.BUSINESS_OPERATIONS_GATE, "CLOSED");
     assert.equal(CHAT_THREAD_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
     assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
-    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "OWNER_CONTINUE_ONLY");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_EXTRACTION, "NO");
     assert.equal(CHAT_THREAD_WALLS.MEMORY_RETRIEVAL, "NO");
     assert.equal(CHAT_THREAD_WALLS.ATTACHMENTS, "SAFE_TYPES_OWNER_ONLY");
