@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withTestServer, httpRequest, login, extractCsrf, isolateLiveRickState } from "./helpers.js";
+import { withTestServer, httpRequest as rawRequest, login, extractCsrf, isolateLiveRickState } from "./helpers.js";
 import {
   FAKE_FINANCIAL_DATA_USED,
   ESTIMATED_COUNTS_AS_ACTUAL,
@@ -39,6 +39,9 @@ import { runMigrations, closeDb, getSchemaVersion, CONTROL_CENTER_USER_STATE_ATO
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+// A step here can outlast the server's 5 s keep-alive, and a reused idle connection then resets: a new one per request.
+const httpRequest = (base, method, url, o = {}) => rawRequest(base, method, url, { ...o, headers: { Connection: "close", ...o.headers } });
 
 describe("control-center Stage B", () => {
   it("holds financial and goal safety constants", () => {
@@ -255,7 +258,6 @@ describe("control-center Stage B", () => {
       const syncPost = await httpRequest(base, "POST", "/system/sync", {
         headers: {
           cookie,
-          Connection: "close", // the steps above can outlast the 5 s keep-alive, and a reused idle socket then resets
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: `csrf=${encodeURIComponent(csrf)}`,

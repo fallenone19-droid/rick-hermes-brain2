@@ -255,6 +255,7 @@
   }
 
   let inFlightSince = 0;
+  let readonlyView = false; // an older chat is on screen: the message box stays locked until the current chat is back
 
   function showSendError(reason, content) {
     appendBubble({
@@ -272,8 +273,8 @@
     if (next && !inFlight) inFlightSince = Date.now();
     if (!next) inFlightSince = 0;
     inFlight = next;
-    input.disabled = next;
-    if (sendBtn) sendBtn.disabled = next;
+    input.disabled = next || readonlyView;
+    if (sendBtn) sendBtn.disabled = next || readonlyView;
     if (stopBtn) { stopBtn.hidden = !next; if (!next) { stopBtn.disabled = false; stopBtn.textContent = "■ Stop"; } }
   }
 
@@ -1869,13 +1870,16 @@
    */
   function setReadonlyComposer(on, label) {
     form.classList.toggle("is-readonly-view", !!on);
+    readonlyView = !!on;
     if (on) {
+      input.placeholder = "This is an older chat: you can read it, not write in it.";
       input.disabled = true;
       if (sendBtn) sendBtn.disabled = true;
       if (composerStatus) {
         composerStatus.hidden = false;
         composerStatus.textContent =
-          label || "Viewing archived chat — send disabled (active write target unchanged)";
+          label || "Older chat, reading only. ";
+        addBackToCurrentChat(composerStatus);
       }
     } else if (!inFlight) {
       input.disabled = false;
@@ -1885,6 +1889,27 @@
         composerStatus.textContent = "";
       }
     }
+  }
+
+  /**
+   * Your current chat, from the list or a Back button (2027-01-01). It is never a read-only view: before this, a click on
+   * it in the list asked the server for a read-only copy and locked the message box until the page was reloaded.
+   * Already on screen: just put the cursor in the box. An older chat on screen: load the page, which shows the current one.
+   */
+  function openCurrentChat() {
+    if (readonlyView) { window.location.reload(); return; }
+    markSessionSelected(currentActiveThreadId());
+    if (!input.disabled && typeof input.focus === "function") input.focus();
+  }
+
+  function addBackToCurrentChat(el) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "secondary";
+    btn.setAttribute("data-rick-chat-back", "1");
+    btn.textContent = "Back to your current chat";
+    btn.addEventListener("click", openCurrentChat);
+    el.appendChild(btn);
   }
 
   function setViewBanner(text) {
@@ -1942,11 +1967,13 @@
       !archived;
     if (archived) {
       setViewBanner(
-        "ARCHIVED · read-only — browsing history does not change the active chat or reactivate this thread.",
+        "You are reading an older chat. To write, go back to your current chat or press New Chat. ",
       );
+      if (viewBanner) addBackToCurrentChat(viewBanner);
       setReadonlyComposer(true);
     } else if (!writableView) {
-      setViewBanner("Read-only view — active write target unchanged.");
+      setViewBanner("You are reading another chat. To write, go back to your current chat. ");
+      if (viewBanner) addBackToCurrentChat(viewBanner);
       setReadonlyComposer(true);
     } else {
       setViewBanner("");
@@ -2031,6 +2058,7 @@
     } else {
       ev.preventDefault();
     }
+    if (tid === currentActiveThreadId()) { openCurrentChat(); return; }
     openThreadReadOnly(tid);
   }
 

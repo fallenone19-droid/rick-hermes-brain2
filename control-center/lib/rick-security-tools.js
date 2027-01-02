@@ -22,6 +22,7 @@ import { MAKE_DESIGN_SYSTEM_TOOL, makeDesignSystem } from "./design-system.js";
 import { recordDesignMemory } from "./design-memory.js";
 import { recordTrainingExample } from "./design-training.js";
 import { SCAFFOLD_TOOL, scaffoldApp } from "./scaffold.js";
+import { LIBRARY_TOOL, libraryEnabled, runLibraryTool } from "./library-tools.js";
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES, PROJECT_MEMORY_TOOL, runMemoryTool, runProjectMemoryTool } from "./memory-tools.js";
 import { ASK_STRONGER_MODEL_TOOL, runAskStrongerModel } from "./stronger-model.js";
 import { SECRETS_TOOL, runSecretsTool } from "./guardrails.js";
@@ -133,6 +134,7 @@ export const RICK_SECURITY_TOOLS = [
   WEB_SEARCH_TOOL,
   READ_DOCS_TOOL,
   DESIGN_LOOKUP_TOOL,
+  ...(libraryEnabled() ? [LIBRARY_TOOL] : []),
   MAKE_DESIGN_SYSTEM_TOOL,
   SCAFFOLD_TOOL,
   ...MEMORY_TOOLS,
@@ -535,6 +537,7 @@ export async function executeRickSecurityTool(name, args, ctx = {}) {
     if (name === "web_search") return (await webSearch({ query: a.query, focus: a.focus, deep: a.deep === true, maxResults: a.maxResults })).text;
     if (name === "read_docs") return await readDocs(a);
     if (name === "design_lookup") return designLookup(a);
+    if (name === "search_library" && libraryEnabled()) return runLibraryTool(a);
     if (name === "make_design_system") { if (typeof a.folder === "string" && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL; return makeDesignSystem(a, { resolve: resolveToolPath, onFileChange: ctx.onFileChange }); }
     if (name === "scaffold_app") { if (typeof a.folder === "string" && isNetworkPath(a.folder)) return NETWORK_PATH_REFUSAL; return scaffoldApp(a, { resolve: resolveToolPath, onFileChange: ctx.onFileChange }); }
     if (MEMORY_TOOL_NAMES.has(name)) return runMemoryTool(name, a, ctx.tenantBindKey);

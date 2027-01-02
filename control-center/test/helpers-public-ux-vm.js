@@ -168,8 +168,15 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     },
   };
 
+  // The chat list on the left and the "reading an older chat" notice (both only when a test asks for them).
+  const viewBanner = el({ id: "chat-view-banner", hidden: true });
+  const sessions = { addEventListener(type, fn) { if (type === "click") listeners.sessionClick = fn; } };
+  const formClasses = new Set();
+  form.classList = { toggle: (c, on) => (on ? formClasses.add(c) : formClasses.delete(c)), add: (c) => formClasses.add(c), remove: (c) => formClasses.delete(c), contains: (c) => formClasses.has(c) };
+
   const document = {
     getElementById(id) {
+      if (id === "chat-view-banner" && opts.chatList) return viewBanner;
       return (
         {
           "rick-chat-form": form,
@@ -185,6 +192,7 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     },
     querySelector(sel) {
       if (sel === "[data-active-thread-id]") return thread;
+      if (sel === "[data-rick-chat-sessions]" && opts.chatList) return sessions;
       return null;
     },
     querySelectorAll(sel) {
@@ -290,6 +298,12 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     submitForm() {
       if (!listeners.formSubmit) throw new Error("no form submit listener");
       listeners.formSubmit({ preventDefault() {} });
+    },
+    viewBanner,
+    sendBtn,
+    clickChatInList(threadId) {
+      const item = { getAttribute: (n) => (n === "data-thread-id" ? threadId : null) };
+      listeners.sessionClick({ type: "click", preventDefault() {}, target: { closest: () => item } });
     },
     clickNewChat() {
       newChatBtn.click();
