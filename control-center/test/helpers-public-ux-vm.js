@@ -129,6 +129,15 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     addEventListener(type, fn) {
       if (type === "submit") listeners.formSubmit = fn;
     },
+    requestSubmit() {
+      if (listeners.formSubmit) listeners.formSubmit({ preventDefault() {} });
+    },
+    dispatchEvent(ev) {
+      if (ev && ev.type === "submit" && listeners.formSubmit) {
+        listeners.formSubmit({ preventDefault() {} });
+      }
+      return true;
+    },
   });
   const thread = el({
     id: "chat-thread",

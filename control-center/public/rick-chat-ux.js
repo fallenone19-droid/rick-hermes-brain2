@@ -420,6 +420,114 @@
     return { ok: true, cleared: true, alreadyEmpty: !!cleared.alreadyEmpty };
   }
 
+  // --- Self-heal for a Send wedged by a stale ACTIVE identity (Michael, 2027-01-02) ---
+  // Symptom: "Cannot durably persist request identity (active_identity_replace_forbidden)".
+  // Cause: the browser still holds a prior request as live (QUEUED/RUNNING) while the server
+  // already finished it — e.g. the app was backgrounded on the phone before the reply landed, so
+  // the local marker never moved to terminal. The age-based stale sweep only frees it after the
+  // full request timeout (and never at all when the marker carries no timestamp), so Send stays
+  // blocked. Fix: ask the server for that request's real state and, ONLY on proof it is not live,
+  // drop the ghost marker and resend. Any ambiguity keeps the block (never double-send live work).
+  let reconcileResendInFlight = false;
+  let autoResendGuard = 0;
+
+  function appendActiveBlockedBubble(reason) {
+    appendBubble({
+      role: "assistant",
+      content:
+        "Cannot durably persist request identity (" +
+        (reason || "storage_failed") +
+        ") — send blocked to keep the request observable.",
+      error: true,
+    });
+    stickToBottom = true;
+    scrollThreadToLatest(true);
+  }
+
+  function forceDropStaleActiveIdentity() {
+    // Last-resort local drop. Reached only after the server has PROVEN the request is not live
+    // (terminal state) or has no record of it at all — so there is nothing left to keep observable.
+    try {
+      const st = sessionStore();
+      if (st) st.removeItem(Life.activeReqStorageKey());
+    } catch (_e) {
+      void _e;
+    }
+    activeClientRequestId = null;
+    activeRequestId = null;
+    pollCeilingReached = false;
+    suppressActiveObservation = false;
+  }
+
+  function resubmitAfterReconcile() {
+    if (!input || !String(input.value || "").trim()) return;
+    if (autoResendGuard >= 1) {
+      appendActiveBlockedBubble("resend_capped");
+      return;
+    }
+    autoResendGuard += 1;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+  }
+
+  function reconcileStuckIdentityThenResend(stored) {
+    if (reconcileResendInFlight) {
+      appendActiveBlockedBubble("reconcile_in_flight");
+      return;
+    }
+    const lookupId = stored && (stored.requestId || stored.clientRequestId);
+    if (!lookupId) {
+      // No server handle and not stale by age: an unobservable ghost. Drop it so Send is not
+      // wedged forever, then resend.
+      forceDropStaleActiveIdentity();
+      resubmitAfterReconcile();
+      return;
+    }
+    reconcileResendInFlight = true;
+    setWorking(true, "Checking the last request…");
+    fetch("/api/chat/request/" + encodeURIComponent(lookupId), {
+      method: "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (r) {
+        if (r.status === 404) return { kind: "not_found" };
+        if (!r.ok) return { kind: "http_error", status: r.status };
+        return r.json().then(function (d) {
+          return { kind: "status", data: d };
+        });
+      })
+      .then(function (out) {
+        reconcileResendInFlight = false;
+        setWorking(false);
+        if (out.kind === "not_found") {
+          // Server has no such request → the local marker points at nothing. Drop and resend.
+          forceDropStaleActiveIdentity();
+          resubmitAfterReconcile();
+          return;
+        }
+        if (out.kind === "status" && out.data && isProvenTerminalState(out.data.state)) {
+          const cleared = clearActiveIdentity("PROVEN_TERMINAL", out.data);
+          if (!cleared || !cleared.ok) forceDropStaleActiveIdentity();
+          resubmitAfterReconcile();
+          return;
+        }
+        // Server says still live (QUEUED/RUNNING/UNKNOWN) or state unreadable → honest block.
+        appendActiveBlockedBubble(
+          out.kind === "status"
+            ? (out.data && out.data.state) || "still_live"
+            : out.kind === "http_error"
+              ? "server_" + out.status
+              : out.kind,
+        );
+      })
+      .catch(function () {
+        reconcileResendInFlight = false;
+        setWorking(false);
+        appendActiveBlockedBubble("reconcile_failed");
+      });
+  }
+
   function rememberActiveIdentity(clientRequestId, requestId, state) {
     if (suppressActiveObservation) return { ok: false, reason: "suppressed" };
     activeClientRequestId = clientRequestId || activeClientRequestId;
@@ -1399,24 +1507,25 @@
       const storageThrew =
         durable &&
         (durable.reason === "quota" || durable.reason === "storage_unavailable");
+      const staleBlocked =
+        durable && durable.reason === "active_identity_replace_forbidden";
       if (finishedStored || storageThrew) {
         // Finished identity or a storage throw must not block the next Send.
         activeClientRequestId = clientRequestId;
         activeRequestId = null;
         suppressActiveObservation = false;
+      } else if (staleBlocked) {
+        // A prior request is still marked live locally. It may already be finished on the server
+        // (app backgrounded before the reply landed). Reconcile against the server and resend if
+        // it is proven not live, instead of blocking until the request-timeout sweep.
+        activeClientRequestId = null;
+        activeRequestId = null;
+        reconcileStuckIdentityThenResend(stored);
+        return;
       } else {
         activeClientRequestId = null;
         activeRequestId = null;
-        appendBubble({
-          role: "assistant",
-          content:
-            "Cannot durably persist request identity (" +
-            ((durable && durable.reason) || "storage_failed") +
-            ") — send blocked to keep the request observable.",
-          error: true,
-        });
-        stickToBottom = true;
-        scrollThreadToLatest(true);
+        appendActiveBlockedBubble((durable && durable.reason) || "storage_failed");
         return;
       }
     }
@@ -1453,6 +1562,7 @@
       }, RICK_CHAT_REQUEST_TIMEOUT_MS);
 
     postInitiated = true;
+    autoResendGuard = 0;
     const expectedThreadId = currentActiveThreadId();
     fetch(endpoint, {
       method: "POST",
