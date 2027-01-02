@@ -150,19 +150,64 @@
     return true;
   }
 
+  // On a computer the conversation is its own scrolling box; on a phone the whole page scrolls instead (phone layout).
+  function pageScrolls() {
+    if (typeof getComputedStyle !== "function" || typeof thread.getBoundingClientRect !== "function") return false;
+    return getComputedStyle(form).position === "fixed"; // phone.css pins the message box to the screen
+  }
+
+  /** How far the page is from showing the end of the conversation just above the message box (phone layout). */
+  function pageGap() {
+    const box = form.getBoundingClientRect();
+    return Math.max(thread.getBoundingClientRect().bottom - box.top, box.bottom - window.innerHeight);
+  }
+
   function isNearBottom() {
+    if (pageScrolls()) return pageGap() <= NEAR_BOTTOM_PX;
     const gap = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
     return gap <= NEAR_BOTTOM_PX;
   }
 
   function scrollThreadToLatest(force) {
     if (!force && !stickToBottom) return;
+    if (pageScrolls()) {
+      if (thread.offsetParent === null) return; // the Jobs screen is showing, not the chat
+      const gap = pageGap();
+      if (gap > 0) window.scrollBy(0, gap);
+      return;
+    }
     thread.scrollTop = thread.scrollHeight;
+  }
+
+  /**
+   * A chat opens at its newest message (Michael, 2027-01-01) and stays there while pictures and formatting still load,
+   * until Michael scrolls, taps or types.
+   */
+  let holdAtLatest = false;
+  function openAtLatest() {
+    stickToBottom = true;
+    holdAtLatest = true;
+    scrollThreadToLatest(true);
+    if (typeof window.addEventListener !== "function") return; // the small test page has no events of its own
+    [0, 150, 500, 1500].forEach(function (ms) { setTimeout(keepAtLatest, ms); });
+  }
+  function keepAtLatest() {
+    if (holdAtLatest) { stickToBottom = true; scrollThreadToLatest(true); }
   }
 
   thread.addEventListener("scroll", function () {
     stickToBottom = isNearBottom();
   });
+  if (typeof window.addEventListener === "function") {
+    thread.addEventListener("load", keepAtLatest, true); // a picture finished loading
+    window.addEventListener("load", keepAtLatest);
+    window.addEventListener("hashchange", function () { if (pageScrolls()) openAtLatest(); }); // back from the phone's Jobs screen
+    window.addEventListener("scroll", function () { if (pageScrolls()) stickToBottom = isNearBottom(); }, { passive: true });
+    ["wheel", "touchmove", "mousedown", "keydown"].forEach(function (ev) {
+      window.addEventListener(ev, function () { holdAtLatest = false; }, { passive: true, capture: true });
+    });
+    try { if (window.history && "scrollRestoration" in window.history) window.history.scrollRestoration = "manual"; } catch (_e) { void _e; }
+  }
 
   function setWorking(on, label) {
     if (!working) return;
@@ -918,8 +963,7 @@
    * (Decision helpers call Life.shouldObserveAfterTransportFailure directly.)
    */
 
-  stickToBottom = true;
-  scrollThreadToLatest(true);
+  openAtLatest();
 
   function maybeRunSessionOpenDiagnostics() {
     if (sessionOpenInFlight) return;
@@ -2006,7 +2050,7 @@
         });
       }
     }
-    scrollThreadToLatest(true);
+    openAtLatest();
 
     const archived = !!payload.archivedBanner || t.status === "ARCHIVED";
     const writableView =

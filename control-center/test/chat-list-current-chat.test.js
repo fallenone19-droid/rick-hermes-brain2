@@ -61,3 +61,15 @@ test("when the server says no, the page says why in plain words and can be tried
   assert.match(ux.composerStatus.textContent, /still being answered/); assert.equal(ux.reloaded, false);
   ux.clickMessageBox(); await settle(); assert.equal(n, 2);
 });
+
+test("a chat opens at its newest message: the page scrolls on a phone, the conversation box on a computer", async () => {
+  for (const phone of [true, false]) {
+    const { ux } = page(); const thread = ux.root.document.getElementById("chat-thread"); const moved = [];
+    ux.root.getComputedStyle = () => ({ position: phone ? "fixed" : "static" });
+    ux.root.innerHeight = 800; ux.root.scrollBy = (_x, y) => moved.push(y);
+    thread.offsetParent = {}; thread.scrollTop = 0; thread.scrollHeight = 5000;
+    thread.getBoundingClientRect = () => ({ bottom: 5000 }); ux.form.getBoundingClientRect = () => ({ top: 600, bottom: 740 });
+    ux.clickChatInList("cc_thr_old"); await settle();
+    assert.deepEqual(moved, phone ? [4400] : []); assert.equal(thread.scrollTop, phone ? 0 : 5000);
+  }
+});
